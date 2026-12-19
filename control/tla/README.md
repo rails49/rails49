@@ -1,22 +1,40 @@
-# PROTOTYPE: a TLA+ model of what track is kept for a train
+# The TLA+ specification of the dispatch rules
 
-Throwaway, for rails49/rails49#2168 and #2170. Never merged.
-
-- `KeptTrack.tla`: the model. The world moves trains over cells. The
-  dispatcher sees sensor readings and keeps or opens pieces of track. The
-  properties at the end are 1, 2, 3 and part of 7 of #2166.
-- `check.sh`: runs TLC once for each case below.
+- `KeptTrack.tla`: the specification. The world moves trains over cells. The
+  dispatcher sees sensor readings and keeps or opens pieces of track by the
+  rules of [RULES.md](../docs/dispatcher/RULES.md). The properties at the end
+  are those of [GOALS.md](../docs/GOALS.md#required-properties).
+- `check.sh`: runs TLC once for each case below, and exits non-zero when a
+  case finds anything other than what it is expected to find.
 - `trace.py`: prints the run in a TLC log one line a step.
+- `SHA256`: the sha256 of `KeptTrack.tla` and `check.sh`. The gate fails when
+  either file changes and `SHA256` does not.
+
+## What it covers
+
+Rules 1, 9 and 11 to 16. Properties 1, 2 and 3, and of property 7 that a train
+is told only onto track kept for it. Each rule it covers has a constant that
+deletes it: `OnlyOpen` (rule 1), `InOrder` (9), `TailRule` (11), `OwnClear`
+(12), `Opens` (13), `RestOnly` (14), `ReversalVoids` (15) and
+`ReversalMode = "strict"` (16). `FarShowsNothing = FALSE` adds a far sensor's
+own clear, which rule 12 rules out.
+
+Property 3 is checked twice. `Property3` checks it against what the readings
+show. `OpensInTime` checks it against the world, as GOALS.md words it, and is
+the invariant that fails when a rule that names property 3 is deleted.
 
 ## Run
 
 Needs Java 11 or later and `tla2tools.jar`, release v1.7.4 of
-`github.com/tlaplus/tlaplus`.
+`github.com/tlaplus/tlaplus`. Keep the jar and TLC's output outside the
+repository.
 
-    TLA2TOOLS=/path/to/tla2tools.jar OUT=/tmp/tlc ./check.sh
-    python3 trace.py /tmp/tlc/today-long/tlc.log
+    TLA2TOOLS=/path/to/tla2tools.jar OUT=/path/to/out ./check.sh
+    python3 trace.py /path/to/out/del-16-run/tlc.log
 
-`check.sh del-16-run two-false` runs the named cases only.
+A run of every case that finds what each expects writes `SHA256`. Commit it
+with the change to `KeptTrack.tla` or `check.sh`. `check.sh del-16-run
+two-false` runs the named cases only, and does not write `SHA256`.
 
 ## The track
 
@@ -29,64 +47,49 @@ Train lengths 1, 2, 3, 5 and 9 cells: shorter than the gap between two
 sensors, longer than the gap and shorter than a block, as long as a block,
 longer than one block, longer than two.
 
-## Changed for #2170
-
-- A train longer than its block runs back after a reversal. It is next told
-  from the first block of its kept track, the new way.
-- `ReversalMode`: what counts as passed at a reversal. `"run"` is rule 16 of
-  the #2170 answer, `"strict"` deletes it, `"all"` checks no order until the
-  nose is next shown.
-- `MaxPuts`: how many times a stray is put on in one run.
-- `SinceTurn`: `OpensInTime` counts only a sensor the nose reached since the
-  train was last told to reverse. `FALSE` is property 3 as #2169 worded it.
-- One switch for each rule the model reaches: `OnlyOpen` (rule 1), `InOrder`
-  (9), `TailRule` (11), `OwnClear` (12), `Opens` (13), `RestOnly` (14),
-  `ReversalVoids` (15). `FarShowsNothing = FALSE` adds a far sensor's own
-  clear.
+A train longer than its block runs back after a reversal. It is next told from
+the first block of its kept track, the new way. `MaxPuts` is how many times a
+stray is put on in one run.
 
 ## Cases
 
-Run on 2026-12-19, TLC 2.19, Java 25, 12 cores, 6 workers. Seconds include
-starting Java. The base case is one train, 5 blocks of 3 cells, transits of 1
-cell, lengths 1, 2, 3, 5 and 9, reversals, no stray.
+The base case is one train, 5 blocks of 3 cells, transits of 1 cell, lengths
+1, 2, 3, 5 and 9, reversals, no stray. The result and date of each case's last
+run are in [RULES.md](../docs/dispatcher/RULES.md#tla-cases).
 
-| Case | What differs from the base | TLC found | States | Seconds |
-| --- | --- | --- | --- | --- |
-| `one-train` | | no error | 5,966 | 2 |
-| `two-trains` | two trains of 1, 3 or 5 cells, 4 blocks | no error | 523,760 | 58 |
-| `long-transit` | a transit of 3 cells, lengths 1 to 6 | no error | 4,298 | 1 |
-| `block-4` | a block of 4 cells, lengths 1 to 11 | no error | 3,931 | 2 |
-| `block-4-long` | a block of 4 cells, a transit of 3, lengths 1 to 12 | no error | 5,130 | 1 |
-| `one-false` | one stray put on once, never on the sensor a nose is due at next | no error | 125,524 | 14 |
-| `one-false-long` | the same, a transit of 3 cells | no error | 77,860 | 6 |
-| `one-false-block-5` | the same, a block of 5 cells, a transit of 2 | no error | 100,665 | 8 |
-| `one-false-far` | one stray put on once, also on the far sensor a nose is due at next | no error | 138,888 | 15 |
-| `two-false` | a stray put on twice | property 1 fails | 37,996 | 5 |
-| `two-false-no-reversal` | a stray put on twice, the far sensor allowed, no reversal | property 1 fails | 16,511 | 3 |
-| `false-on-entry` | one stray put on once, on any sensor | property 1 fails | 9,459 | 1 |
-| `property-3-as-worded` | `SinceTurn = FALSE` | `OpensInTime` fails | 1,235 | 1 |
-| `reversal-unchecked` | `ReversalMode = "all"`, one stray put on once | property 1 fails | 5,204 | 1 |
-| `del-1-only-open` | rule 1 deleted, two trains | property 2 fails | 342 | 1 |
-| `del-9-nose` | rule 9 deleted, one stray put on once | property 1 fails | 2,243 | 2 |
-| `del-11-tail` | rule 11 deleted | `OpensInTime` fails | 543 | 1 |
-| `del-12-own-clear` | rule 12 deleted | `OpensInTime` fails | 1,579 | 1 |
-| `add-far-own-clear` | a far sensor's own clear added | property 1 fails | 208 | 1 |
-| `del-13-opens` | rule 13 deleted | `OpensInTime` fails | 541 | 1 |
-| `del-14-rest` | rule 14 deleted | `OpensInTime` fails | 2,108 | 2 |
-| `del-15-void` | rule 15 deleted, one stray put on once | property 1 fails | 5,289 | 1 |
-| `del-16-run` | rule 16 deleted, a transit of 3 cells | `OpensInTime` fails | 1,366 | 1 |
-| `today` | today's records with the `at_far` drop, lengths 1 to 3, no reversal | property 3 fails | 590 | 2 |
-| `today-long` | the same, a train as long as its block | property 3 fails | 220 | 1 |
-| `today-no-drop` | today's records without the drop | no error | 605 | 1 |
+| Case | What differs from the base | Expected |
+| --- | --- | --- |
+| `one-train` | | no error |
+| `two-trains` | two trains of 1, 3 or 5 cells, 4 blocks | no error |
+| `long-transit` | a transit of 3 cells, lengths 1 to 6 | no error |
+| `block-4` | a block of 4 cells, lengths 1 to 11 | no error |
+| `block-4-long` | a block of 4 cells, a transit of 3, lengths 1 to 12 | no error |
+| `one-false` | one stray put on once, never on the sensor a nose is due at next | no error |
+| `one-false-long` | the same, a transit of 3 cells | no error |
+| `one-false-block-5` | the same, a block of 5 cells, a transit of 2 | no error |
+| `one-false-far` | one stray put on once, also on the far sensor a nose is due at next | no error |
+| `two-false` | a stray put on twice | `Property1` |
+| `two-false-no-reversal` | a stray put on twice, the far sensor allowed, no reversal | `Property1` |
+| `false-on-entry` | one stray put on once, on any sensor | `Property1` |
+| `reversal-unchecked` | `ReversalMode = "all"`, one stray put on once | `Property1` |
+| `del-1-only-open` | rule 1 deleted, two trains | `Property2` |
+| `del-9-nose` | rule 9 deleted, one stray put on once | `Property1` |
+| `del-11-tail` | rule 11 deleted | `OpensInTime` |
+| `del-11-as-long-as-block` | rule 11 deleted, a train as long as its block, no reversal | `OpensInTime` |
+| `del-12-own-clear` | rule 12 deleted | `OpensInTime` |
+| `add-far-own-clear` | a far sensor's own clear added | `Property1` |
+| `del-13-opens` | rule 13 deleted | `OpensInTime` |
+| `del-14-rest` | rule 14 deleted | `OpensInTime` |
+| `del-15-void` | rule 15 deleted, one stray put on once | `Property1` |
+| `del-16-run` | rule 16 deleted, a transit of 3 cells | `OpensInTime` |
 
-Rule numbers are those of the #2170 answer. A failing case stops at the first
-error, so its state count is not the whole space.
+A failing case stops at the first error, so its state count is not the whole
+space.
 
-## Not in the model
+## Not in the specification
 
-- Properties 4, 6, 8, 9, 10 and 11. Property 5 is a condition of `Grant` and
-  is not checked.
+- Rules 2 to 8, 10 and 17 to 20.
+- Properties 4 to 6 and 8 to 12, and of property 7 that the telling is taken
+  back before the piece opens.
 - Points, conflicting transits, a loop, a join, a split, a cancel, a move taken
-  back, a placement, a removal, `unknown` readings, running without sensors.
-- The records rule is today's `Following` records without the check of the
-  order of readings. It is run with no stray and no reversal.
+  back, a placement, a removal, a restart, `unknown` readings.

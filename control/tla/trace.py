@@ -1,6 +1,4 @@
-"""PROTOTYPE for rails49/rails49#2168. Throwaway, never merged.
-
-Prints the run in a TLC log one line a step: the action, and what changed.
+"""Prints the run in a TLC log one line a step: the action, and what changed.
 
     python trace.py <tlc.log>
 
