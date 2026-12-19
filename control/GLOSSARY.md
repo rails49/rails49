@@ -625,8 +625,7 @@ would strand it. A train standing in a block, at a signal partway along its rout
 or anywhere else, is not moving, nor is one no throttle holds that `layout` has
 stopped with both its sensors `unknown`. Nor is one `layout` has stopped for not arriving within its
 allowance and lists on `state/overdue`: it stands until it arrives, a throttle
-takes it, or it is placed or removed. While the railroad runs **without
-sensors** nothing is moving. It is a
+takes it, or it is placed or removed. It is a
 boolean beside power, not a fourth value
 ([SYSTEM.md](docs/SYSTEM.md#dispatcher)).
 _Avoid_: busy, in motion, rolling, quiet, still (say not moving)
@@ -645,9 +644,8 @@ _Avoid_: emergency stop (track power cut for the whole railroad), emergency
 brake, overrun
 
 **Cancellation**:
-A request ended without the train arriving, because a person cancelled it,
-placed the train somewhere, or turned **without sensors** on or off, which ends
-every request. The reason is `revoked`, `removed` or `displaced`
+A request ended without the train arriving, because a person cancelled it or
+placed the train somewhere. The reason is `revoked`, `removed` or `displaced`
 ([SYSTEM.md](docs/SYSTEM.md#dispatcher)).
 _Avoid_: abort, kill, delete, revoke (one of the three reasons), rejection
 (which refuses a request before it is queued)
@@ -656,8 +654,7 @@ _Avoid_: abort, kill, delete, revoke (one of the three reasons), rejection
 Of a block: it has an **unexplained reading**, at every power value. It can
 be a block a train occupies. The set points a person at each block and
 resolves nothing. No train is sent into a block on it, and a train that
-occupies one is granted no move out of it. While the railroad runs **without
-sensors** no block is disputed
+occupies one is granted no move out of it
 ([GOALS.md](docs/GOALS.md#what-the-app-is-assumed-to-be-told)).
 _Avoid_: mismatch, discrepancy, error, conflict (two transits that may not be
 in use at once)
@@ -678,13 +675,8 @@ _Avoid_: unexpected sensor, stray reading, phantom occupancy, false positive
 (one cause of such a reading)
 
 **Out of use**:
-The [org glossary](../GLOSSARY.md)'s word. Here: a block the dispatcher grants nothing into while a failure holds on it. A sensor `unknown` stops grants into, out of and through its block (#1152). A dispute stops grants into its block (ADR-0077), and out of it for a train that occupies it (#1492). What resumes use is the org's [OPERATING.md](../docs/OPERATING.md). While the railroad runs **without sensors** no block is out of use.
+The [org glossary](../GLOSSARY.md)'s word. Here: a block the dispatcher grants nothing into while a failure holds on it. A sensor `unknown` stops grants into, out of and through its block (#1152). A dispute stops grants into its block (ADR-0077), and out of it for a train that occupies it (#1492). What resumes use is the org's [OPERATING.md](../docs/OPERATING.md).
 _Avoid_: blocked, disabled, failed
-
-**Without sensors**:
-Of a railroad: its setting `without_sensors` is on. The dispatcher ignores sensor readings, locks the whole route of a request when the request starts, sets its points, and grants no move. A person drives each train with a throttle and says where it is: arrived, not left its block (a cancel), or in a block they name (a placement). Off by default and kept with the railroad
-([GOALS.md](docs/GOALS.md#approach)).
-_Avoid_: manual (the driving mode), sensorless, test mode
 
 **Active / idle train**:
 A train is active while it has a committed route, launched and not yet

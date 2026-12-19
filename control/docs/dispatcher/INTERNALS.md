@@ -57,7 +57,6 @@ both. It holds:
 - `unknown_sensors`: the sensors `layout` lists as not reporting;
 - `residue`: what a train taken off the layout still holds until it reads
   clear (ADR-0069);
-- `without_sensors`: whether the railroad runs without sensors (#1314);
 - `unexplained`: the sensors whose `occupied` reading no train explained when
   it came, until the sensor reads `clear` or a train is placed in its block
   (#1492);
@@ -83,7 +82,7 @@ told whether the head is known to be short of the exit sensor, which
 sensors gives no fact (#1492). A record is
 dropped once the whole train is in `Y`, or once a later move is granted after
 the head reached the far sensor. The tail leaving `X` drops an older move into `X`, and a placement, a
-removal, a withdrawn move and a change of `without_sensors` drop records too.
+removal and a withdrawn move drop records too.
 
 ### Transitions
 
@@ -99,18 +98,15 @@ nothing returns that table as given.
 | `placing` | a train placed in a block, its requests already ended |
 | `removing` | a train taken off the layout |
 | `committing` | a route committed, with the locks the strategy said to take |
-| `committing_whole` | a route committed while the railroad runs without sensors: the train occupies the whole route |
 | `granting` | a move granted, with what it newly locks and what it locks ahead |
 | `withdrawing` | `layout` took back the train's outstanding move, the train still in its block (#1068, #1495) |
 | `cancelling` | a person's cancel, taking effect at once |
 | `retiring` | a run ended without arriving: everything held given up but what the train is on, or what the caller keeps |
 | `completing` | a run ended at its route's last block |
-| `arriving` | a person saying the train is in its route's last block, without sensors |
-| `setting_without_sensors` | the setting changing, which ends every run (#1321) |
 | `adopting` | a restart's kept allocation adopted |
 
 `releasing` gives up everything a train holds but what is kept; `retiring`,
-`placing`, `removing`, `arriving` and `setting_without_sensors` use it.
+`placing` and `removing` use it.
 
 ### Effects
 
@@ -127,7 +123,6 @@ Each effect is a fact, and the dispatcher acts on them in the order returned:
 | `MoveEnded` | decides what the train's request does: it completes, retires or goes on |
 | `Placed` | publishes `train_placed`, and `state/unfit` again where it named the train |
 | `Removed` | publishes `train_removed` |
-| `RunsEnded` | cancels every request `revoked` |
 
 ### Questions
 

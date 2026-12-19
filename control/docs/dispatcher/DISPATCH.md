@@ -121,92 +121,6 @@ This section covers the sensor cause; [GLOSSARY.md](../../GLOSSARY.md)'s
 The list changing runs a sweep, so a sensor returning routes at once with no
 press.
 
-### Without sensors
-
-While `tc49/layout/state/settings` says `without_sensors: true`, the dispatcher
-ignores sensor readings, locks a request's whole route at its launch and grants
-no move: a person drives the train with a throttle and says where it is
-([#1314](https://github.com/rails49/control/issues/1314)). The value is `false`
-until a row is heard, and a row whose field does not read leaves it held. A row
-that changes it sweeps.
-
-- **Readings are ignored.** No block is out of use, none is disputed and none
-  reads occupied, so a launch is refused only on locks and transit conflicts.
-  `state/disputed` reads `{"blocks": []}`. Each reading and the list of sensors
-  not reporting are still recorded, for when the setting goes off.
-- **Residue goes.** The value turning `true` releases every train's residue, one
-  `lock_released` per train, and a removal keeps none: no reading will open it.
-- **Nothing is moving.** `state/moving` reads `false`, so a drain ends at once.
-- **No via.** A request that names a via is rejected `via_without_sensors`:
-  a person makes two requests instead.
-- **A launch takes the whole route.** Admission, the request list, route choice,
-  the fit check and `short_blocks` are as above. A waiting request is launched by
-  the full-route rule, whatever strategy the dispatcher was built with, and
-  `safe()` is not asked. A route that cannot be taken is refused `held` or
-  `transit_conflict` naming the holder.
-- **What a launch publishes:** `route_chosen`; one `lock_granted` for the route
-  beyond the origin in crossing order; one `tc49/layout/align` per transit of
-  the route, naming it, in route order. A transit that conflicts with an earlier
-  transit of the route gets none: the route is held until the run ends, so its
-  points stay as the earlier transit needs them. No `move_granted`.
-- **While the run is under way** the train is recorded in its origin block and
-  is not crossing. Its `occupied` list is what it held before off the route,
-  then the whole route, origin first, since it may be anywhere on it. It is
-  offered no move. The signals along the route show by the locks (*Aspects*)
-  until the run ends: each exit shows `stop` until the transit past it is on
-  `state/set`, whatever the transit before it, so one whose `align` is never
-  sent stays at `stop` ([#1425](https://github.com/rails49/control/issues/1425)).
-- **"Arrived"** (`tc49/dispatch/arrival_wanted`, naming the request) is a
-  person saying the train is in its destination block
-  ([#1320](https://github.com/rails49/control/issues/1320)). It is accepted at
-  any power for a request under way. Everything the train holds but the route's
-  last block is released in one `lock_released`, the request completes
-  (`request_completed`), and `train_placed` names the train and that block,
-  which its `occupied` list then holds alone. A request chained after it departs
-  from there at the sweep that follows, by the end opposite the one the route
-  came in by, or a terminal block's connected end, as after any arrival. An
-  id the dispatcher does not hold, a request still waiting, and any request
-  while the setting is off are dropped.
-- **A join** locks its whole route but the held block, the last transit
-  included, and aligns that transit too. It waits while another train holds
-  that transit or one that conflicts with it
-  ([#2140](https://github.com/rails49/rails49/issues/2140)). "Arrived" for it is "joined", and
-  ends it as "joined" ends a join whose last move is granted (*Requests*).
-- **A cancel** ends the run at once: the train occupies its origin alone, the
-  rest is released in one `lock_released`, and the request is cancelled
-  `revoked`. Nothing is asked of `layout`. A request chained after it ends or
-  follows as for any cancel, departing by the end the route left by.
-- **A placement** cancels the request `displaced` and stands the train in the
-  block named, as everywhere. One on the origin is refused `not_free`: cancel is
-  the gesture for a train that has not left.
-- **A removal** releases everything the train held.
-- **A hand throw** on a transit of the route is dropped, as on any locked route.
-
-**Changing the setting.** A row that changes the value the dispatcher holds,
-either way, ends every request before the sweep, and the sweep after it runs
-under the new value alone
-([#1321](https://github.com/rails49/control/issues/1321)):
-
-- Each request, started or waiting, is cancelled `revoked`, in list order, and
-  ends with no onward end: a request submitted `after` one of them later is
-  cancelled `revoked` too.
-- No move is followed any more, and nothing is asked of `layout`: no
-  `withdraw_wanted`.
-- Each train keeps the blocks and transits on its `occupied` list, its standing
-  block, and its place in `crossing` where it has one, as after a restart. What
-  it held ahead is released, one `lock_released` per train. The track it keeps
-  is released by its next run or by a placement. A run without sensors takes
-  the train out of `crossing` as it starts, and the track stays on its
-  `occupied` list until the run ends.
-- Turning `false`, the readings and the sensors not reporting recorded while it
-  was `true` are back in use at the sweep: the blocks out of use are worked out
-  from them, and `state/disputed` lists each reading judged unexplained as it
-  came and each block that reads `occupied` where no train occupies it and no
-  move enters it ([GOALS.md](../GOALS.md#what-the-app-is-assumed-to-be-told)). A train left crossing counts as moving, as a
-  crossing with no move behind it does, until it is placed or removed, and a
-  request for it is rejected `crossing` until then.
-- A row that says the value already held ends nothing.
-
 ### Requests
 
 A request is `(train, departure end, vias, arrival ends)`. The
@@ -257,14 +171,12 @@ need different information:
   is deleted nothing stands in front of the dispatcher, so a train the
   session does not have is answered `unknown_train`, a train that lists no
   cars `no_cars` (it holds a block and cannot move, so no route is locked for
-  it; with sensors or without), a departure or arrival
+  it), a departure or arrival
   block the layout does not have `unknown_block`, and a payload carrying a
   readable id that is otherwise not a request `malformed`. A via counts as an
   arrival end does: a `via` that is not a list of non-empty lists of block
   ends is `malformed`, and one naming a block the layout does not have
-  `unknown_block`. Right after that, while the railroad runs without sensors,
-  a request with a via is rejected `via_without_sensors` (*Without sensors*).
-  One with no readable id is dropped — every rejection is addressed by id, and the frame
+  `unknown_block`. One with no readable id is dropped — every rejection is addressed by id, and the frame
   is a line in the trace by virtue of having been published
   ([ADR-0034](../adr/0034-the-bridge-enforces-the-topic-the-dispatcher-the-payload.md)).
 - Via ends and arrival ends not reachable from the origin are pruned
@@ -436,8 +348,8 @@ in, the held block.
   removal of the joining train end the join as they end any request.
 - **"Joined"** ([#2135](https://github.com/rails49/rails49/issues/2135)) is
   `tc49/dispatch/arrival_wanted` naming the join, accepted at any power once
-  its last move is granted, and for a join under way on a railroad without
-  sensors. Anything else for a join is dropped. The dispatcher first asks
+  its last move is granted. Anything else for a join is dropped, and so is
+  `arrival_wanted` for a request that is not a join. The dispatcher first asks
   the store to join the train named into the joining train, once, with
   `POST /rosters/<name>/join`, naming the end of each that met the other.
   The joining train met it with its nose, or with its tail where it left
@@ -592,9 +504,7 @@ not "taking a lock on the train's own block"; it is the safety layer granting
 the request's first increment: the first transit plus the second block under
 incremental locking, with the increment beyond it asked for in the sweep that
 grants the first move and in each sweep after while that move runs
-(*Time model*), or the whole route under the full-route baseline. While the
-railroad runs without sensors every launch takes the whole route and no move
-follows (*Without sensors*).
+(*Time model*), or the whole route under the full-route baseline.
 
 **The queue does not filter on arrival occupancy.** A request whose arrival
 blocks are occupied is scanned like any other; whether it launches is the
@@ -614,10 +524,6 @@ train passes its block as any block of the route, and nothing is published for
 the request there, so a request with vias has one `route_chosen` and one
 `request_completed`. Latency is completion time −
 arrival time.
-
-While the railroad runs without sensors no sensor says so, and a request
-completes when a person says "arrived" instead: the train parks in the route's
-last block holding that alone (*Without sensors*).
 
 A request **cancelled** ends the same way and short of the arrival: what its train
 holds ahead is released and what it is on is not, and the train parks wherever along
@@ -648,8 +554,7 @@ its lock passes to a new train with no cars, and the mark is cleared
 ([#2128](https://github.com/rails49/rails49/issues/2128)). The cars left
 behind keep their block, and no other train is sent into them. It happens at
 a release behind the train on a move, at a placement of the train in another
-block, at a removal of the train, at `arrival_wanted` on a railroad without
-sensors, and at any other release of that block from that train. At a removal
+block, at a removal of the train, and at any other release of that block from that train. At a removal
 the block passes at once and is no residue.
 
 The new train is `<train> cars`, or `<train> cars (2)`, `<train> cars (3)` and
@@ -846,8 +751,7 @@ sooner.
 
 Locks are taken in the order of the passes. `move_granted` and `move` for each
 move granted wait until pass 3 is done, so a grant's aspect is the one its
-signal then shows (ADR-0025). Under `FullRoute`, and while the railroad runs
-without sensors, there is no pass 3.
+signal then shows (ADR-0025). Under `FullRoute` there is no pass 3.
 
 Serving moves before launches favours makespan and mirrors the progress argument of
 [SAFETY.md](SAFETY.md): advancing the first train of the witness ordering is
