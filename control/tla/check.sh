@@ -45,6 +45,9 @@ cases=(
   "del-4|Property5|BothClear = FALSE;MaxStray = 1;MaxPuts = 1"
   "del-5|Property1|LeaveKnown = FALSE;MaxUnknown = 1"
   "del-10|Property9|DeadEntry = FALSE;MaxUnknown = 1"
+  "cancel|no error|Cancels = TRUE"
+  "del-7-not-told|Property12|Cancels = TRUE;CancelOpens = FALSE"
+  "del-7-told|Property1|Cancels = TRUE;TakeBackOnly = FALSE"
 )
 
 base="Blocks = 5
@@ -68,6 +71,9 @@ OnlyOpen = TRUE
 BothClear = TRUE
 LeaveKnown = TRUE
 DeadEntry = TRUE
+CancelOpens = TRUE
+TakeBackOnly = TRUE
+Cancels = FALSE
 MaxUnknown = 0"
 
 wrong=""
@@ -82,7 +88,7 @@ for entry in "${cases[@]}"; do
   cp "$here/KeptTrack.tla" "$dir/"
   {
     echo "SPECIFICATION Spec"
-    echo "INVARIANTS Property1 Property2 Property3 OpensInTime Property7 Requirement Property9"
+    echo "INVARIANTS Property1 Property2 Property3 OpensInTime Property7 Requirement Property9 Property12"
     echo "PROPERTIES Property5"
     echo "CONSTANTS"
     while IFS= read -r line; do
