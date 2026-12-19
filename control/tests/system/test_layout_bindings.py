@@ -420,8 +420,7 @@ def test_a_press_that_cannot_be_read_changes_nothing(
 def test_the_settings_a_person_sets_are_said_the_same(build: Build) -> None:
     """A gesture taken, a field left out keeping its value, and one the
     contract does not read dropped whole: both bindings say the same row
-    after each (#1140, #1188, #1286, #1316, rails49/.github#88,
-    rails49/.github#90)."""
+    after each (#1140, #1188, #1286, rails49/.github#88, rails49/.github#90)."""
     binding = build()
     for wanted in [
         {"point_gap": 1.0},
@@ -440,15 +439,12 @@ def test_the_settings_a_person_sets_are_said_the_same(build: Build) -> None:
         {"scale": "tt"},
         {"short_blocks": True},
         {"short_blocks": 1},
-        {"without_sensors": True},
-        {"without_sensors": 1},
     ]:
         binding.bus.publish(SETTINGS_WANTED, wanted)
         binding.bus.drain()
     assert binding.bus.last_values[SETTINGS] == {
         "point_gap": 1.0,
         "short_blocks": True,
-        "without_sensors": True,
         "throttle_silence": 10.0,
         "sensor_silence": 20.0,
         "arrival_allowance": 120.0,

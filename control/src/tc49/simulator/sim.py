@@ -235,8 +235,7 @@ class Simulator:
         said and nothing here runs on them, nor on the sensor silence, the
         arrival allowance, the confirm time, the clear hold or the scale.
         `short_blocks` is said the same, routing on it being the dispatcher's
-        (#1286), and so is `without_sensors`, acting on it being the
-        dispatcher's too (#1316).
+        (#1286).
 
         `throttle_silence_s`: the installation's throttle silence, said
         beside the railroad's settings and run on by nothing here.

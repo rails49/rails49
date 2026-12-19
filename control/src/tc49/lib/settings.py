@@ -1,8 +1,7 @@
 """The settings a person sets from the Settings dialog: the railroad's, its
 **point gap** (#1125, #1126, #1132),
 `short_blocks`, whether a route may use a block shorter than the train
-(#1286), and `without_sensors`, whether the railroad runs **without sensors**
-(#1316), and the installation's, its **throttle silence** (#1132), **sensor silence**
+(#1286), and the installation's, its **throttle silence** (#1132), **sensor silence**
 (#1149), **arrival allowance** (#1188), **confirm time**, **clear hold**
 (rails49/.github#88) and **scale** (rails49/.github#90) — and the shape of
 `tc49/layout/state/settings`, which says them all (#1130).
@@ -231,49 +230,39 @@ def on_or_off(value: object) -> bool | None:
 short_blocks = on_or_off
 """`value` as a `short_blocks`: `on_or_off`."""
 
-without_sensors = on_or_off
-"""`value` as a `without_sensors`: `on_or_off`."""
-
 
 @dataclass(frozen=True)
 class KeptSettings:
     """What a railroad keeps of its settings: the point gap, in seconds
-    (#1132), `short_blocks`, whether a route may end in or pass through a
-    block shorter than the train (#1286), and `without_sensors`, whether
-    the railroad runs without sensors (#1316)."""
+    (#1132), and `short_blocks`, whether a route may end in or pass through a
+    block shorter than the train (#1286)."""
 
     point_gap: float = POINT_GAP_S
     short_blocks: bool = False
-    without_sensors: bool = False
 
     def document(self) -> dict[str, object]:
         """The store's document."""
         return {
             "point_gap": self.point_gap,
             "short_blocks": self.short_blocks,
-            "without_sensors": self.without_sensors,
         }
 
 
-_RAILROAD_FIELDS = frozenset({"point_gap", "short_blocks", "without_sensors"})
+_RAILROAD_FIELDS = frozenset({"point_gap", "short_blocks"})
 
 
 def kept_settings(doc: object) -> KeptSettings:
     """The `KeptSettings` a store document says, or `ValueError` or
     `TypeError` naming what is wrong with it: `point_gap` in range,
-    `short_blocks` and `without_sensors`, where given, each a bool, and
-    nothing else. A document without `short_blocks` keeps `False` (#1286),
-    and one without `without_sensors` keeps `False` (#1316)."""
+    `short_blocks`, where given, a bool, and nothing else. A document without
+    `short_blocks` keeps `False` (#1286)."""
     if not isinstance(doc, dict):
-        raise TypeError(
-            "settings are a document of 'point_gap', 'short_blocks'"
-            " and 'without_sensors'"
-        )
+        raise TypeError("settings are a document of 'point_gap' and 'short_blocks'")
     fields = cast(dict[str, Any], doc)
     if "point_gap" not in fields or not set(fields) <= _RAILROAD_FIELDS:
         raise ValueError(
-            "settings have 'point_gap' and may have 'short_blocks'"
-            f" and 'without_sensors', not {sorted(map(str, fields))}"
+            "settings have 'point_gap' and may have 'short_blocks',"
+            f" not {sorted(map(str, fields))}"
         )
     gap = point_gap(fields["point_gap"])
     if gap is None:
@@ -287,13 +276,7 @@ def kept_settings(doc: object) -> KeptSettings:
             f"settings 'short_blocks' is {fields['short_blocks']!r},"
             " not true or false"
         )
-    without = without_sensors(fields.get("without_sensors", False))
-    if without is None:
-        raise TypeError(
-            f"settings 'without_sensors' is {fields['without_sensors']!r},"
-            " not true or false"
-        )
-    return KeptSettings(gap, short, without)
+    return KeptSettings(gap, short)
 
 
 @dataclass(frozen=True)
@@ -413,15 +396,14 @@ def kept_installation(doc: object) -> KeptInstallation:
 
 
 def said(kept: KeptSettings, installation: KeptInstallation) -> dict[str, object]:
-    """The payload of `tc49/layout/state/settings`: the railroad's point gap,
-    `short_blocks` and `without_sensors`, and the installation's throttle
-    silence, sensor silence, arrival allowance, confirm time, clear hold and
-    scale, every field always present (#1130, #1149, #1188, #1286, #1316,
-    rails49/.github#88, rails49/.github#90)."""
+    """The payload of `tc49/layout/state/settings`: the railroad's point gap
+    and `short_blocks`, and the installation's throttle silence, sensor
+    silence, arrival allowance, confirm time, clear hold and scale, every
+    field always present (#1130, #1149, #1188, #1286, rails49/.github#88,
+    rails49/.github#90)."""
     return {
         "point_gap": kept.point_gap,
         "short_blocks": kept.short_blocks,
-        "without_sensors": kept.without_sensors,
         "throttle_silence": installation.throttle_silence,
         "sensor_silence": installation.sensor_silence,
         "arrival_allowance": installation.arrival_allowance,
@@ -436,26 +418,17 @@ def taken(
 ) -> tuple[KeptSettings, KeptInstallation, list[KeptSettings | KeptInstallation]]:
     """The settings as they stand once a person's `settings_wanted` is
     taken, the rule both bindings of the layout interface take it by
-    (#1126, #1132, #1140, #1149, #1188, #1286, #1316, rails49/.github#88,
+    (#1126, #1132, #1140, #1149, #1188, #1286, rails49/.github#88,
     rails49/.github#90): the railroad's, the installation's, and the
-    documents to keep — the railroad's where the gesture set the gap,
-    `short_blocks` or `without_sensors`, the installation's where it set
+    documents to keep — the railroad's where the gesture set the gap or
+    `short_blocks`, the installation's where it set
     either silence, the arrival allowance, the confirm time, the clear hold
     or the scale. A field left out keeps its value."""
     changed: list[KeptSettings | KeptInstallation] = []
-    if (
-        wanted.point_gap is not None
-        or wanted.short_blocks is not None
-        or wanted.without_sensors is not None
-    ):
+    if wanted.point_gap is not None or wanted.short_blocks is not None:
         kept = KeptSettings(
             kept.point_gap if wanted.point_gap is None else wanted.point_gap,
             kept.short_blocks if wanted.short_blocks is None else wanted.short_blocks,
-            (
-                kept.without_sensors
-                if wanted.without_sensors is None
-                else wanted.without_sensors
-            ),
         )
         changed.append(kept)
     if (

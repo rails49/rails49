@@ -460,23 +460,17 @@ def test_a_settings_gesture_reads_as_the_fields_it_sets() -> None:
     assert wanted_settings({"point_gap": 1, "short_blocks": True}) == SettingsWanted(
         point_gap=1.0, short_blocks=True
     )
-    assert wanted_settings({"without_sensors": True}) == SettingsWanted(
-        without_sensors=True
-    )
-    assert wanted_settings({"without_sensors": False}) == SettingsWanted(
-        without_sensors=False
-    )
     assert wanted_settings({"scale": "H0"}) == SettingsWanted(scale="H0")
     assert wanted_settings({"scale": "0"}) == SettingsWanted(scale="0")
 
 
 def test_a_settings_gesture_that_cannot_be_read_is_dropped() -> None:
-    """None of the nine fields, an unknown field, or any value out of
+    """None of the eight fields, an unknown field, or any value out of
     range, and the whole gesture goes: a good gap beside a bad silence is
     not half taken (#1131)."""
     refused: list[object] = [
         [1],  # not an object at all
-        {},  # none of the nine
+        {},  # none of the eight
         {"gap": 1},  # an unknown field alone
         {"point_gap": 1, "colour": "red"},  # an unknown field beside a good one
         {"point_gap": -0.5},
@@ -521,11 +515,6 @@ def test_a_settings_gesture_that_cannot_be_read_is_dropped() -> None:
         {"short_blocks": "true"},
         {"short_blocks": None},
         {"point_gap": 1, "short_blocks": 1},  # one bad field fails all
-        {"without_sensors": 0},  # a number is no bool
-        {"without_sensors": 1},
-        {"without_sensors": "true"},
-        {"without_sensors": None},
-        {"point_gap": 1, "without_sensors": 1},  # one bad field fails all
         {"scale": 0},  # a number is no scale
         {"scale": 1},
         {"scale": "HO"},
@@ -558,7 +547,7 @@ def test_the_settings_row_reads_as_the_short_blocks_it_says() -> None:
 def test_the_settings_row_reads_as_the_point_gap_it_says() -> None:
     """A gap from 0 to the longest a person may set, and None for a row
     without the field or with one that is no gap (#1427)."""
-    row = {"at": 3.0, "short_blocks": False, "without_sensors": False}
+    row = {"at": 3.0, "short_blocks": False}
     assert said_point_gap({**row, "point_gap": 0.5}) == 0.5
     assert said_point_gap({**row, "point_gap": 0}) == 0.0
     refused: list[object] = [

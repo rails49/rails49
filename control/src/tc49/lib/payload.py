@@ -171,7 +171,6 @@ from tc49.lib.settings import (
     sensor_silence,
     short_blocks,
     throttle_silence,
-    without_sensors,
 )
 from tc49.lib.timetable import Entry, read_entry, read_time
 from tc49.lib.vias import read_vias
@@ -657,9 +656,8 @@ class SettingsWanted:
     """What a person sets from the Settings dialog (#1126, #1131): the
     railroad's point gap, in seconds, the installation's throttle silence, sensor silence (#1149) and arrival
     allowance (#1188), in seconds, and the railroad's `short_blocks`, whether
-    a route may use a block shorter than the train (#1286), and
-    `without_sensors`, whether the railroad runs without sensors (#1316),
-    and the installation's confirm time and clear hold, in seconds
+    a route may use a block shorter than the train (#1286), and the
+    installation's confirm time and clear hold, in seconds
     (rails49/.github#88), and its scale (rails49/.github#90). None leaves
     that setting as it is."""
 
@@ -668,7 +666,6 @@ class SettingsWanted:
     sensor_silence: float | None = None
     arrival_allowance: float | None = None
     short_blocks: bool | None = None
-    without_sensors: bool | None = None
     confirm_time: float | None = None
     clear_hold: float | None = None
     scale: str | None = None
@@ -681,7 +678,6 @@ _SETTINGS_FIELDS = frozenset(
         "sensor_silence",
         "arrival_allowance",
         "short_blocks",
-        "without_sensors",
         "confirm_time",
         "clear_hold",
         "scale",
@@ -694,10 +690,9 @@ def wanted_settings(payload: object) -> SettingsWanted | None:
     asks for none.
 
     At least one of `point_gap`, `throttle_silence`,
-    `sensor_silence`, `arrival_allowance`, `short_blocks`,
-    `without_sensors`, `confirm_time`, `clear_hold` and `scale`, nothing
-    else, and each given in range (`lib.settings`), `short_blocks` and
-    `without_sensors` each `true` or `false`, `scale` one of the eight as a
+    `sensor_silence`, `arrival_allowance`, `short_blocks`, `confirm_time`,
+    `clear_hold` and `scale`, nothing else, and each given in range
+    (`lib.settings`), `short_blocks` `true` or `false`, `scale` one of the eight as a
     string, or the gesture is dropped whole: a good gap beside a bad silence is not half taken.
     """
     if not isinstance(payload, dict):
@@ -730,11 +725,6 @@ def wanted_settings(payload: object) -> SettingsWanted | None:
         short = short_blocks(fields["short_blocks"])
         if short is None:
             return None
-    without: bool | None = None
-    if "without_sensors" in fields:
-        without = without_sensors(fields["without_sensors"])
-        if without is None:
-            return None
     confirm: float | None = None
     if "confirm_time" in fields:
         confirm = confirm_time(fields["confirm_time"])
@@ -756,7 +746,6 @@ def wanted_settings(payload: object) -> SettingsWanted | None:
         sensor,
         allowance,
         short,
-        without,
         confirm,
         hold,
         wanted_scale,

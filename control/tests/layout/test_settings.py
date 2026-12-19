@@ -1,6 +1,6 @@
 """The settings a person sets from the Settings dialog on
 `tc49/layout/settings_wanted`: the railroad's point gap (#1126, #1132),
-`short_blocks` (#1286) and `without_sensors` (#1316), and the installation's throttle silence (#1132) and sensor silence
+`short_blocks` (#1286), and the installation's throttle silence (#1132) and sensor silence
 (#1149).
 
 `layout` takes the gesture whatever track power and the run are doing, says
@@ -161,7 +161,6 @@ def test_a_gap_beside_a_good_silence_is_taken_with_it() -> None:
         "at": 0.0,
         "point_gap": 2.0,
         "short_blocks": False,
-        "without_sensors": False,
         "throttle_silence": 10.0,
         "sensor_silence": 3.0,
         "arrival_allowance": 60.0,
@@ -612,49 +611,15 @@ def test_short_blocks_that_is_no_bool_changes_nothing(stated: object) -> None:
     assert app.point_gap == POINT_GAP_S
 
 
-def test_without_sensors_set_is_said_at_once_and_kept_with_the_railroad() -> None:
-    """Alone: the gap and `short_blocks` stay as they stood, and the row
-    says it at once (#1316)."""
-    bus, _app, kept = kept_by_app()
-    sets(bus, {"point_gap": 1.5, "short_blocks": True})
-    said = heard(bus, SETTINGS)
-    sets(bus, {"without_sensors": True})
-    assert kept[-1] == KeptSettings(1.5, True, True)
-    assert said[-1][1]["without_sensors"] is True
-    assert said[-1][1]["point_gap"] == 1.5
-    assert said[-1][1]["short_blocks"] is True
-    sets(bus, {"without_sensors": False})
-    assert kept[-1] == KeptSettings(1.5, True, False)
-    assert bus.last_values[SETTINGS]["without_sensors"] is False
-
-
-def test_a_layout_built_without_without_sensors_says_false() -> None:
-    """The railroad runs by its sensors (#1316)."""
-    bus, _app, _kept = kept_by_app()
-    assert bus.last_values[SETTINGS]["without_sensors"] is False
-
-
-def test_an_app_built_with_kept_without_sensors_says_it() -> None:
-    clock = Clock()
-    bus = InProcessBus(clock)
-    LayoutInterface(bus, railroad(), stock(), clock, without_sensors=True)
-    bus.drain()
-    assert bus.last_values[SETTINGS] == {
-        "at": 0.0,
-        **settings_row(without_sensors=True),
-    }
-
-
-@pytest.mark.parametrize("stated", [0, 1, "true", None])
-def test_without_sensors_that_is_no_bool_changes_nothing(stated: object) -> None:
-    """Dropped whole: nothing said and nothing kept, a good field beside it
-    included (#1316)."""
+def test_a_gesture_that_names_without_sensors_changes_nothing() -> None:
+    """A field no railroad has: dropped whole, a good field beside it
+    included, as any unknown field is."""
     bus, app, kept = kept_by_app()
     said = heard(bus, SETTINGS)
     bus.drain()
     before = list(said)
-    sets(bus, {"without_sensors": stated})
-    sets(bus, {"point_gap": 2, "without_sensors": stated})
+    sets(bus, {"without_sensors": False})
+    sets(bus, {"point_gap": 2, "without_sensors": True})
     assert said == before
     assert kept == []
     assert app.point_gap == POINT_GAP_S
