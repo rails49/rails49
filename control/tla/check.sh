@@ -41,6 +41,10 @@ cases=(
   "del-14-rest|OpensInTime|RestOnly = FALSE"
   "del-15-void|Property1|MaxStray = 1;MaxPuts = 1;ReversalVoids = FALSE"
   "del-16-run|OpensInTime|TransitCells = 3;Lengths = {1, 2, 3, 4, 6};Blocks = 4;ReversalMode = \"strict\""
+  "unknown|no error|MaxUnknown = 1"
+  "del-4|Property5|BothClear = FALSE;MaxStray = 1;MaxPuts = 1"
+  "del-5|Property1|LeaveKnown = FALSE;MaxUnknown = 1"
+  "del-10|Property9|DeadEntry = FALSE;MaxUnknown = 1"
 )
 
 base="Blocks = 5
@@ -60,7 +64,11 @@ TailRule = TRUE
 OwnClear = TRUE
 Opens = TRUE
 RestOnly = TRUE
-OnlyOpen = TRUE"
+OnlyOpen = TRUE
+BothClear = TRUE
+LeaveKnown = TRUE
+DeadEntry = TRUE
+MaxUnknown = 0"
 
 wrong=""
 for entry in "${cases[@]}"; do
@@ -75,6 +83,7 @@ for entry in "${cases[@]}"; do
   {
     echo "SPECIFICATION Spec"
     echo "INVARIANTS Property1 Property2 Property3 OpensInTime Property7 Requirement Property9"
+    echo "PROPERTIES Property5"
     echo "CONSTANTS"
     while IFS= read -r line; do
       key=${line%% =*}
@@ -92,7 +101,7 @@ for entry in "${cases[@]}"; do
   if grep -q "No error has been found" "$dir/tlc.log"; then
     found="no error"
   else
-    found=$(sed -n 's/^Error: Invariant \([A-Za-z0-9]*\) is violated.*/\1/p' "$dir/tlc.log" | head -1)
+    found=$(sed -n -E 's/^Error: (Invariant|Action property) ([A-Za-z0-9]+) is violated.*/\2/p' "$dir/tlc.log" | head -1)
   fi
   states=$(grep -E "distinct states found" "$dir/tlc.log" | tail -1)
   verdict="as expected"
