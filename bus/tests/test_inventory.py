@@ -373,7 +373,6 @@ def test_the_settings_row_says_the_gap_and_the_silences() -> None:
         AT,
         "point_gap",
         "short_blocks",
-        "without_sensors",
         "throttle_silence",
         "sensor_silence",
         "arrival_allowance",
@@ -388,7 +387,6 @@ def test_a_person_sets_the_railroads_settings_from_any_page() -> None:
     assert TOPICS[SETTINGS_WANTED].fields == (
         "point_gap",
         "short_blocks",
-        "without_sensors",
         "throttle_silence",
         "sensor_silence",
         "arrival_allowance",

@@ -72,7 +72,6 @@ TOPICS: dict[str, Topic] = {
             AT,
             "point_gap",
             "short_blocks",
-            "without_sensors",
             "throttle_silence",
             "sensor_silence",
             "arrival_allowance",
@@ -85,7 +84,6 @@ TOPICS: dict[str, Topic] = {
         (
             "point_gap",
             "short_blocks",
-            "without_sensors",
             "throttle_silence",
             "sensor_silence",
             "arrival_allowance",
