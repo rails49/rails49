@@ -1421,7 +1421,7 @@ class Record:
         self.left_stop: dict[str, float] = {}
         # train -> the last block of the route of the join it completed at
         # "joined", until its placement, its removal or the next allocation
-        self.arrivals: dict[str, str] = {}
+        self.joins_completed: dict[str, str] = {}
         for topic, payload in (rows or {}).items():
             self.rows[topic] = payload
             if topic == ALLOCATION:
@@ -1622,7 +1622,7 @@ class Record:
                 self.going.pop(train, None)
                 self.keeps.discard(train)
                 self.joining.discard(train)
-                self.arrivals.pop(train, None)
+                self.joins_completed.pop(train, None)
                 for addr, _orientation in _addresses(self.roster, train):
                     self.removed[addr] = train
         elif topic == TRAIN_JOINED:
@@ -1656,7 +1656,7 @@ class Record:
         elif topic in ENDED:
             rid = readable_id(payload)
             if topic == REQUEST_COMPLETED and rid in self.joins:
-                self._arrived(rid)
+                self._join_completed(rid)
             self._ended(readable_id(payload))
         elif topic == WITHDRAW_WANTED:
             # The dispatcher asks `layout` to take back the train's newest
@@ -1836,7 +1836,7 @@ class Record:
             if request.standing is not None
         }
         self.placed_over.clear()
-        self.arrivals.clear()
+        self.joins_completed.clear()
 
     def _left_stop(self, payload: object) -> None:
         """An `aspects`: each end it shows as anything but `stop` that the row
@@ -2191,7 +2191,7 @@ class Record:
         placed = placement(payload)
         if placed is not None:
             self.withdrawn.pop(placed.train, None)
-            self.arrivals.pop(placed.train, None)
+            self.joins_completed.pop(placed.train, None)
         if placed is None or placed.block is None:
             return
         self.joining.discard(placed.train)
@@ -2223,13 +2223,13 @@ class Record:
         self.placing.pop(train, None)
         self.turns[train] += 1
 
-    def _arrived(self, rid: str | None) -> None:
+    def _join_completed(self, rid: str | None) -> None:
         """A join ended by "joined": a person said its train is in its
         route's last block, where `train_placed` stands it next."""
         train = None if rid is None else self.requests.get(rid)
         route = None if rid is None else self.routes.get(rid)
         if train is not None and route:
-            self.arrivals[train] = route[-1]
+            self.joins_completed[train] = route[-1]
 
     def _ended(self, rid: str | None) -> None:
         if rid is None:
@@ -2902,15 +2902,15 @@ def adr_0049_placed_has_no_request(
         return []
     train = named_train(payload)
     placed = placement(payload) if topic == TRAIN_PLACED else None
-    arrived = (
+    joined = (
         placed is not None
         and placed.block is not None
-        and record.arrivals.get(placed.train) == placed.block
+        and record.joins_completed.get(placed.train) == placed.block
     )
     return [
         f"{train} is {topic.rsplit('_', 1)[-1]} with {rid} left"
         for rid, holder in sorted(record.requests.items())
-        if holder == train and not (arrived and rid not in record.routes)
+        if holder == train and not (joined and rid not in record.routes)
     ]
 
 
