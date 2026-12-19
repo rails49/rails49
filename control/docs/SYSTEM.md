@@ -1235,18 +1235,11 @@ aspect counts only through the transits `state/set` lists, a move is granted
 only over one, and a change to the row sweeps; no row means none is set
 ([#1425](https://github.com/rails49/control/issues/1425),
 [DISPATCH.md](dispatcher/DISPATCH.md#aspects)). Of the
-settings it reads `short_blocks` and `without_sensors`. While `short_blocks` is
+settings it reads `short_blocks` alone. While it is
 `true` a route may end in or pass through a block shorter than the train and
 admission prunes nothing as `no_fit`
-([#1287](https://github.com/rails49/control/issues/1287)). While
-`without_sensors` is `true` readings are ignored, and a launch locks the whole
-route and publishes `route_chosen`, one `lock_granted`, one
-`tc49/layout/align` per transit of the route in route order, none for a transit
-that conflicts with an earlier one of the route, and no `move_granted`: the run ends by "arrived" (`arrival_wanted`), a cancel, a
-placement or a removal
-([#1319](https://github.com/rails49/control/issues/1319),
-[DISPATCH.md](dispatcher/DISPATCH.md#without-sensors)). Until a row is heard
-each is `false`, and a railroad load starts them so again.
+([#1287](https://github.com/rails49/control/issues/1287)). Until a row is heard
+it is `false`, and a railroad load starts it so again.
 *Publishes* the eleven `tc49/dispatch/*` events, plus `state/moving`,
 `state/aspects`, `state/disputed`, `state/unfit`, `state/broken` and `state/allocation`. The last of those is
 its picture of the run, written out from the lock table whenever it changes,
@@ -1422,21 +1415,11 @@ ahead
 stays used for the session; no id ever resumes
 ([ADR-0033](adr/0033-a-request-id-is-unique-not-meaningful.md)).
 
-**It alone reads `tc49/dispatch/arrival_wanted`**, a person saying the train
-of an underway request is in its destination block, on a railroad run without
-sensors, where nothing else says so
-([#1320](https://github.com/rails49/control/issues/1320)). It is accepted at
-any power while `without_sensors` is `true`; anything else is dropped like
-any other gesture it cannot act on. Everything the train holds but the
-route's last block is released as one `lock_released`, `request_completed`
-follows, then `train_placed` naming the train and that block, which the
-scheduler and the layout interface read as for a placement. A request chained
-after it departs from there at the sweep that follows.
-
-For a join, `arrival_wanted` is **"joined"**
+**It alone reads `tc49/dispatch/arrival_wanted`**, which is **"joined"**
 ([#2135](https://github.com/rails49/rails49/issues/2135),
-[DISPATCH.md](dispatcher/DISPATCH.md#requests)), accepted once the join's last
-move is granted, and for a join under way without sensors. The dispatcher asks
+[DISPATCH.md](dispatcher/DISPATCH.md#requests)), accepted at any power once
+the join's last move is granted. Anything else is dropped like any other
+gesture it cannot act on. The dispatcher asks
 the store to join the two trains with the call `python -m tc49.dispatcher`
 hands it, once, on the bus loop's thread, and the bench hands it none. It names the
 end of each train that met the other, read off both trains' rows on
@@ -1808,10 +1791,9 @@ than the train: `layout` keeps and says it and runs on nothing, a placement
 keeping its length check whatever it says, and the dispatcher routes on it
 ([#1286](https://github.com/rails49/control/issues/1286),
 [#1287](https://github.com/rails49/control/issues/1287)).
-`without_sensors` is whether the railroad runs without sensors: `layout` and
-the simulator keep and say it and run on nothing, acting on it being the
-dispatcher's ([#1316](https://github.com/rails49/control/issues/1316),
-[#1319](https://github.com/rails49/control/issues/1319)). The gap,
+`layout` and the simulator keep and say `without_sensors` and run on
+nothing, and the dispatcher does not read it
+([#1316](https://github.com/rails49/control/issues/1316)). The gap,
 `short_blocks` and `without_sensors` are kept with the
 railroad in `layouts/<layout>.settings.yaml`, the two silences and the
 arrival allowance with the installation in `installation.yaml`, read once as

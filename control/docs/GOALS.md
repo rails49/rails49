@@ -463,14 +463,9 @@ trains and stops them. It keeps no record of which block is
 occupied: that is the lock table's. The simulator reports sensor readings at
 block ends, as the physical railroad does, and nothing else.
 
-A railroad may be set to run **without sensors**, for the time its sensors
-are not installed or not working. Sensor readings are then ignored. A request
-locks its whole route and sets its points when it starts, and a person drives
-the train with a throttle. The route stays locked until the person says where
-the train is: arrived in its destination block, not left its block, or in a
-block they name. The lock table still keeps two routes that share track from
-being set at once. What a sensor would have shown is the person's word, and a
-wrong word is not guarded.
+A railroad whose sensors are not installed or not working runs no request:
+a block whose sensor does not report is out of use. A person drives each train
+by throttle and throws points by hand, and nothing is locked for a train.
 
 ### What the app is assumed to be told
 
@@ -519,11 +514,9 @@ reading on a sensor of block B is explained when one of these holds:
    sensor, and the train's tail has not been seen in.
 5. A train occupies B, was placed there, and has not left B since. Nothing
    says where in the block it stands, so it explains both sensors. A train
-   adopted at a restart, and one left by a change of `without_sensors`, count
-   as placed.
+   adopted at a restart counts as placed.
 6. B is residue of a removal, or is at either end of a transit a train is
-   recorded on with no move behind it, as a restart or a change of
-   `without_sensors` leaves it.
+   recorded on with no move behind it, as a restart leaves it.
 7. B is the block a join's last move enters, from the move's grant until the
    join ends.
 
@@ -532,8 +525,7 @@ the dispatcher starts, or when a sensor returns from `unknown`, is explained by
 any train that occupies B or has the move into it outstanding. A block that
 reads `occupied` where no train occupies it, no move enters it and line 6 does
 not hold is judged by that rule too, whatever explained its reading when it
-came: the train that did has left B, been placed elsewhere or run without
-sensors.
+came: the train that did has left B or been placed elsewhere.
 
 Otherwise the reading is unexplained and B is **disputed** until that sensor
 reads `clear` or a train is placed in B. A disputed block is named for a
