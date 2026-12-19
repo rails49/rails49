@@ -13,7 +13,7 @@ from bus.clock import Clock
 from bus.inventory import ON
 
 from tc49.dispatcher import Dispatcher, Incremental
-from tc49.dispatcher.dispatch import Request, State, aspect_of, aspects
+from tc49.dispatcher.dispatch import Request, State
 from tc49.dispatcher.locking import Launched, Move, ReadOnlyState, Refused
 from tc49.dispatcher.table import (
     Active,
@@ -23,6 +23,8 @@ from tc49.dispatcher.table import (
     Released,
     Route,
     Table,
+    aspect_of,
+    aspects,
     granting,
     locked_ahead,
     reading,
@@ -129,12 +131,12 @@ def test_a_block_held_from_the_first_time_adds_nothing_to_the_depth() -> None:
     behind = standing(4, [OUT, "CE1", UP, "C2", DOWN, "CW", BACK, "A1"])
 
     assert locked_ahead(behind.table, "t", LOOP, 4, behind.set) == 0
-    assert aspects(behind, frozenset())["A1.A"] == "stop"
+    assert aspects(behind.table, behind.power, frozenset())["A1.A"] == "stop"
 
     ahead = standing(4, ["CW", BACK, "A1"], ahead=[OUT, "CE1"])
 
     assert locked_ahead(ahead.table, "t", LOOP, 4, ahead.set) == 1
-    assert aspects(ahead, frozenset())["A1.A"] == "caution"
+    assert aspects(ahead.table, ahead.power, frozenset())["A1.A"] == "caution"
 
 
 def test_the_tail_leaving_a_block_the_first_time_releases_it() -> None:

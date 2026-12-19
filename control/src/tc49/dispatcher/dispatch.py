@@ -88,6 +88,8 @@ from tc49.dispatcher.table import (
     Table,
     WithdrawWanted,
     adopting,
+    aspect_of,
+    aspects,
     broken,
     cancelling,
     committing,
@@ -105,6 +107,7 @@ from tc49.dispatcher.table import (
     removing,
     retiring,
     set_listed,
+    standing_index,
     transit_blocks,
     withdrawing,
 )
@@ -280,8 +283,7 @@ class State:
     # move already sent is not retractable and runs to its sensor whatever
     # the power — so it gates the sweep's grant pass and the aspects, and
     # admission goes on: it is cheap and reversible, and launching is the
-    # commitment. State rather than a flag on the dispatcher because
-    # `aspects()` answers off it.
+    # commitment. The dispatcher hands it to `table.aspects`.
     #
     # `off` until the layout says otherwise, because the railroad comes up
     # `off` and nothing is routed over rails nobody has heard from.
@@ -406,98 +408,6 @@ def _aligned(point: Point) -> Payload:
     """A point as `tc49/layout/align` lists it: its address, the position the
     way needs and whether the address reports (ADR-0097)."""
     return {"addr": point.addr, "position": point.position, "reported": point.reported}
-
-
-def standing_index(active: Active) -> int:
-    """The index into `active.route.blocks` of the block its train is
-    recorded in: one back from `cur_index` while a move is outstanding, since
-    `cur_index` advances at the grant and the train is recorded in the next
-    block only once its head is in."""
-    return active.cur_index - (active.outstanding is not None)
-
-
-def aspect_of(depth: int) -> str:
-    """The aspect a signal shows for a locked-ahead depth (ADR-0025)."""
-    if depth >= 2:
-        return Aspect.CLEAR
-    return Aspect.CAUTION if depth else Aspect.STOP
-
-
-def aspects(state: State, refused: AbstractSet[str]) -> dict[str, str]:
-    """Every signalled block end's aspect. An end nothing ever leaves carries
-    no signal and does not appear; an end no train is authorised to leave by
-    shows `stop`, which falls out of there being nothing locked beyond it
-    rather than being a rule of its own.
-
-    **An aspect answers "may a train that reaches this end leave by it"**
-    (ADR-0093). For each train, the exit of every block on its route from the
-    one the dispatcher records it in (`block_of`) through its last locked
-    block shows the depth counted from that block, so a train holding two
-    ahead shows `clear`, then `caution`, then `stop`. The block it is recorded
-    in is the origin of an outstanding move until the head is in the entered
-    block (#1492), and the entered block from then on: the signal it has
-    passed shows `stop` from that moment, not once the move ends. The ends of
-    blocks behind it show `stop`, and a block has one holder, so no end is
-    set by two trains.
-
-    **Power not `on` puts every signal to stop.** While `draining` or `off`
-    the answer is no at every end: nothing is granted, so a train standing at
-    a signal goes nowhere, and a drain stops each moving train in the block
-    it is entering (ADR-0078). Reading the locks instead would show `clear`
-    over a railroad that is going nowhere, and on the physical layout would
-    leave a lineside signal green over a train that will not be let past it,
-    or over dead track. It qualifies ADR-0025 rather than superseding it: the
-    depth still decides which of the other two shows.
-
-    **Nor is a train let into or out of a block out of use**, so a signal over
-    such a move shows `stop` and depth counts only up to that block
-    (`locked_ahead`, #1152). Nor out of a disputed block (#1496).
-
-    **A reading that refuses the next move shows the same** (#1160). A train
-    refused its next move has just been told so, so every end along its route
-    shows `stop`, and it keeps its locks. `refused` names the trains whose
-    request was last refused. Its signals return in the sweep that
-    grants it. A disputed block is not entered (ADR-0077), so depth counts only
-    up to it (#1164).
-
-    **A join's last move shows `caution`** at the exit of the block before
-    while it is granted (`Table.joining`), whatever holds the block
-    it enters, and while `state/set` lists its transit.
-
-    **Nor is a train sent over points that are not set**, so depth counts
-    only through the transits `tc49/layout/state/set` lists (`State.set`),
-    and the exit of a block whose transit ahead is locked and not yet set
-    shows `stop` (#1425). The ends lit are still those of the blocks the
-    train holds, so an exit past a transit not yet set shows its own depth.
-    """
-    shown: dict[str, str] = {
-        end: Aspect.STOP for end in sorted(state.layout.end_connection)
-    }
-    if state.power != ON:
-        return shown
-    for train, active in state.active.items():
-        if train in refused:
-            continue
-        route = active.route
-        standing = standing_index(active)
-        # The blocks it holds, whether or not their transits are set: a
-        # transit not yet set stops the depth of the ends before it, and not
-        # the aspect of an end past it.
-        last = standing + locked_ahead(
-            state.table, train, route, standing, frozenset(route.transits)
-        )
-        for i in range(standing, min(last + 1, len(route.transits))):
-            ends = transit_ends(state.layout, route.blocks[i], route.transits[i])
-            assert ends is not None  # a route's transits reach its blocks
-            depth = locked_ahead(state.table, train, route, i, state.set)
-            shown[ends[0]] = aspect_of(depth)
-    for train in state.table.joining:
-        if state.crossing[train] not in state.set:
-            continue
-        ends = transit_ends(state.layout, state.block_of[train], state.crossing[train])
-        assert ends is not None  # the last transit leaves the block before
-        shown[ends[0]] = Aspect.CAUTION
-    return shown
 
 
 def route_with_last(route: Route, last: tuple[str, str] | None) -> Route:
@@ -2993,7 +2903,7 @@ class Dispatcher:
         changed. Every end each time rather than the ones that moved: a late
         subscriber wants the whole picture on connect, not the first change
         after it arrives (BUS.md)."""
-        shown = aspects(self._state, self._refused())
+        shown = aspects(self._state.table, self._state.power, self._refused())
         if shown != self._aspects:
             self._aspects = shown
             self._bus.publish(ASPECTS, {"aspects": shown})

@@ -144,6 +144,10 @@ The questions read the table and write nothing:
 - `Table.standing_still`: the blocks no train is sent into until something
   changes, which the strategies hand `safe()` with the idle trains' blocks;
 - `locked_ahead`: how many blocks a train holds ahead that it may enter;
+- `aspects`: what every signalled end shows, from the table, the power and
+  the trains whose request was last refused. The dispatcher keeps the power
+  and the refusals and hands them in. `aspect_of` gives the aspect for a
+  depth, which the bus code also uses for a `move_granted`;
 - `Table.moving`: whether a power cut now would strand a train;
 - `Table.kept`: what a removal of a train leaves held;
 - `Table.newest`: a train's newest move whose readings are still expected;
