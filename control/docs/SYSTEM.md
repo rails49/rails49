@@ -1767,8 +1767,7 @@ any of this: the dispatcher sends it only once the transit is listed
 ([#1432](https://github.com/rails49/control/issues/1432)). Signals are not spaced. Time is the injected clock's, as the confirm time's and the clear hold's are.
 
 `layout` says the railroad's settings on `state/settings` as each railroad is
-loaded: the point gap, `short_blocks` and
-`without_sensors`, the railroad's, and the
+loaded: the point gap and `short_blocks`, the railroad's, and the
 throttle silence, the sensor silence and the arrival allowance, the
 installation's and the same whatever railroad is loaded
 ([#1130](https://github.com/rails49/control/issues/1130),
@@ -1785,11 +1784,8 @@ silent, as is the sensor silence for who has gone unheard
 than the train: `layout` keeps and says it and runs on nothing, a placement
 keeping its length check whatever it says, and the dispatcher routes on it
 ([#1286](https://github.com/rails49/control/issues/1286),
-[#1287](https://github.com/rails49/control/issues/1287)).
-`layout` and the simulator keep and say `without_sensors` and run on
-nothing, and the dispatcher does not read it
-([#1316](https://github.com/rails49/control/issues/1316)). The gap,
-`short_blocks` and `without_sensors` are kept with the
+[#1287](https://github.com/rails49/control/issues/1287)). The gap and
+`short_blocks` are kept with the
 railroad in `layouts/<layout>.settings.yaml`, the two silences and the
 arrival allowance with the installation in `installation.yaml`, read once as
 `layout` starts
@@ -1798,9 +1794,8 @@ arrival allowance with the installation in `installation.yaml`, read once as
 [#1188](https://github.com/rails49/control/issues/1188)). The arrival allowance
 holds from the next check of who is overdue
 ([#1190](https://github.com/rails49/control/issues/1190)). A
-railroad that keeps none, or keeps one that does not read, is loaded at 0.5 s,
-`short_blocks` `false` and `without_sensors`
-`false`, an installation that keeps none at 5 s, 3 s and 60 s, and
+railroad that keeps none, or keeps one that does not read, is loaded at 0.5 s
+and `short_blocks` `false`, an installation that keeps none at 5 s, 3 s and 60 s, and
 nothing is written until a person sets it
 ([#1125](https://github.com/rails49/control/issues/1125),
 [#1126](https://github.com/rails49/control/issues/1126),

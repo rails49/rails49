@@ -31,7 +31,7 @@ layouts/<layout>.drawing.yaml                   # the railroad, drawn
 layouts/<layout>.roster.yaml                    # the cars it owns, and its trains
 layouts/<layout>.script.py                      # the script its translator loads
 layouts/<layout>.clock.yaml                     # the start time and speed-up its fast clock is loaded at
-layouts/<layout>.settings.yaml                  # its settings: the point gap, short_blocks and without_sensors
+layouts/<layout>.settings.yaml                  # its settings: the point gap and short_blocks
 timetables/<layout>/<timetable>.timetable.yaml  # e.g. crossover-yard/evening
 scenarios/<layout>/<scenario>.scenario.yaml     # e.g. reversing-loops/meet
 ```
@@ -536,28 +536,24 @@ the drawing, roster and script.
 
 ## Settings schema
 
-A railroad's settings, its point gap, `short_blocks` and
-`without_sensors`
+A railroad's settings, its point gap and `short_blocks`
 ([#1126](https://github.com/rails49/control/issues/1126),
 [#1132](https://github.com/rails49/control/issues/1132),
-[#1286](https://github.com/rails49/control/issues/1286),
-[#1316](https://github.com/rails49/control/issues/1316)):
+[#1286](https://github.com/rails49/control/issues/1286)):
 
 ```yaml
 point_gap: 1.5   # seconds, 0 to 5, `layout` waits after a point command
 short_blocks: false   # whether a route may use a block shorter than the train
-without_sensors: false   # whether the railroad runs without sensors
 ```
 
 `point_gap` always,
-`short_blocks` and `without_sensors` each `true` or `false` or not at all,
+`short_blocks` `true` or `false` or not at all,
 and nothing else. `layout`
 writes it when a person sets any of them
 (`tc49.lib.settings`); the simulator in its place reads it at each build and
 writes it as `layout` does. A railroad
 with no settings document is loaded at a point gap of 0.5 s, and one without
-`short_blocks` or
-`without_sensors` at `false`; nothing is written until somebody
+`short_blocks` at `false`; nothing is written until somebody
 sets it. One that does not read is said in `layout`'s
 log and treated as none. Copy and delete carry it with the clock.
 
