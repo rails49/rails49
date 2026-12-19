@@ -73,9 +73,9 @@ def a_state(layout: Layout, route: Route, ahead: int) -> State:
             locks,
             {"t": route.blocks[0]},
             {"t": Active(request.id, route, 0, None)},
+            set_transits=frozenset(route.transits),
         ),
         power=ON,
-        set=frozenset(route.transits),
     )
 
 
