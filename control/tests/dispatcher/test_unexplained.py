@@ -506,7 +506,7 @@ def test_a_move_taken_back_is_granted_again_when_the_sensor_reads_clear() -> Non
 
 def test_the_move_granted_again_locks_nothing_a_second_time() -> None:
     """`freight_1` kept every lock, the increment it held ahead among them,
-    so the second grant publishes no `lock_granted`."""
+    so the second grant publishes no `track_kept`."""
     assembly = running_on()
     press(assembly, *settled("dn_e.A"))
     press(assembly, MOVE_WITHDRAWN, INTO_DN_E)
@@ -516,7 +516,7 @@ def test_the_move_granted_again_locks_nothing_a_second_time() -> None:
 
     after = events(assembly.trace)[before:]
     assert [line["event"] for line in after if line["event"] == "move_granted"]
-    assert [line for line in after if line["event"] == "lock_granted"] == []
+    assert [line for line in after if line["event"] == "track_kept"] == []
     assert assembly.bus.last_values[ASPECTS]["aspects"]["dn_w.B"] == "clear"
 
 
@@ -655,13 +655,13 @@ def test_a_reading_on_the_sensor_a_train_leaves_by_releases_nothing(
     press(standing, *settled("yard_w.B"))
     press(standing, *settled("yard_w.B", False))
 
-    assert events(standing.trace, "lock_released") == []
+    assert events(standing.trace, "track_opened") == []
     assert kept_for(standing.dispatcher, "yard_w") == "freight_1"
     assert placed_in(standing.dispatcher, "freight_1") == "yard_w"
 
     press(standing, *settled("dn_w.A"))
 
-    assert [line["resources"] for line in events(standing.trace, "lock_released")] == [
+    assert [line["pieces"] for line in events(standing.trace, "track_opened")] == [
         ["yard_w"]
     ]
     assert placed_in(standing.dispatcher, "freight_1") == "dn_w"

@@ -28,7 +28,7 @@ WITHDRAW_WANTED = "tc49/layout/withdraw_wanted"
 MOVE_WITHDRAWN = "tc49/layout/move_withdrawn"
 MOVE_GRANTED = "tc49/dispatch/move_granted"
 GRANT_REFUSED = "tc49/dispatch/grant_refused"
-LOCK_RELEASED = "tc49/dispatch/lock_released"
+TRACK_OPENED = "tc49/dispatch/track_opened"
 REQUEST_COMPLETED = "tc49/dispatch/request_completed"
 TRACTION = "tc49/layout/state/wanted/traction/"
 
@@ -188,8 +188,8 @@ def test_1490_an_obstruction_on_the_entry_sensor_ahead_stops_the_train_short() -
 
     # Nothing of `b` or the transit goes before the train's own readings, and
     # the request completes with the train in `c`.
-    for t, payload in replay.heard(LOCK_RELEASED):
-        resources = set(payload["resources"])
+    for t, payload in replay.heard(TRACK_OPENED):
+        resources = set(payload["pieces"])
         if resources & {"b", "bc.t"}:
             assert t >= 92.0, (t, resources)
     [(completed, _)] = replay.heard(REQUEST_COMPLETED)
@@ -340,15 +340,15 @@ train is leaving, nor the far sensor of the block its head is in (#1501)."""
 
 def runs_to_d(hand: list[Reading]) -> Replay:
     """`freight` sent to `d.A` and run there, with `hand` read on the way.
-    Each `lock_released` is checked against what the train is on."""
+    Each `track_opened` is checked against what the train is on."""
     replay = Replay()
     on = {"a"}
 
     def released(_topic: str, payload: Payload) -> None:
-        under = on & set(payload["resources"])
+        under = on & set(payload["pieces"])
         assert not under, f"{sorted(under)} released at {replay.now()} under the train"
 
-    replay.bus.subscribe(LOCK_RELEASED, released)
+    replay.bus.subscribe(TRACK_OPENED, released)
     replay.requests("d.A")
     for reading in sorted([*((r, None) for r in hand), *TO_D], key=lambda r: r[0][0]):
         (at, end, level), now_on = reading

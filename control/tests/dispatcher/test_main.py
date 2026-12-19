@@ -33,7 +33,7 @@ from tests.startup import WINDOW_S, a_stop_in_the_window_is_acted_on_there
 RAILROAD = "crossover-yard"
 MOVING = "tc49/dispatch/state/moving"
 DISPUTED = "tc49/dispatch/state/disputed"
-GRANTED = "tc49/dispatch/lock_granted"
+KEPT = "tc49/dispatch/track_kept"
 PLACEMENT_WANTED = "tc49/dispatch/placement_wanted"
 PLACED = "tc49/dispatch/train_placed"
 
@@ -240,7 +240,7 @@ def test_the_picture_a_previous_process_left_is_adopted(
     assert drained(witness, lambda: rows(heard, DISPUTED) != []), "it never came up"
     # The standing lock is rebuilt one block per train and announced, and the
     # picture this process publishes carries the train the last one left.
-    assert rows(heard, GRANTED)[-1] == {"train": "freight_1", "resources": ["yard_w"]}
+    assert rows(heard, KEPT)[-1] == {"train": "freight_1", "pieces": ["yard_w"]}
     assert rows(heard, ALLOCATION)[-1]["trains"] == {"freight_1": "yard_w"}
     assert rows(heard, ALLOCATION)[-1]["locks"] == {"yard_w": "freight_1"}
     witness.close()

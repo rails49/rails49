@@ -322,7 +322,7 @@ def test_the_time_stamp_reads_the_run_clock_as_it_records() -> None:
     TraceTap(bus, out, clock)
 
     # The startup cascade lands at 0.0; later events at the clock's reading.
-    bus.publish("tc49/dispatch/lock_granted", {"train": "re460", "resources": ["a"]})
+    bus.publish("tc49/dispatch/track_kept", {"train": "re460", "pieces": ["a"]})
     bus.drain()
     clock.advance(30.0)
     bus.publish("tc49/layout/sensor", {"addr": "b.A", "occupancy": "clear"})
@@ -332,7 +332,7 @@ def test_the_time_stamp_reads_the_run_clock_as_it_records() -> None:
     bus.drain()
 
     assert out.getvalue().splitlines() == [
-        '{"time":0.0,"event":"lock_granted","train":"re460","resources":["a"]}',
+        '{"time":0.0,"event":"track_kept","train":"re460","pieces":["a"]}',
         '{"time":30.0,"event":"sensor","addr":"b.A","occupancy":"clear"}',
         '{"time":60.0,"event":"request_completed","id":"re460-1"}',
     ]
@@ -348,9 +348,7 @@ def test_scripted_sequence_traced_twice_is_byte_identical() -> None:
             bus.publish("tc49/dispatch/request_completed", {"id": payload["id"]})
 
         bus.subscribe("tc49/dispatch/request_submitted", complete)
-        bus.publish(
-            "tc49/dispatch/lock_granted", {"train": "re460", "resources": ["a"]}
-        )
+        bus.publish("tc49/dispatch/track_kept", {"train": "re460", "pieces": ["a"]})
         bus.publish(
             "tc49/dispatch/request_submitted",
             {"id": "re460-1", "train": "re460", "depart": "a.A", "dest": ["b.A"]},

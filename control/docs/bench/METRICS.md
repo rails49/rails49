@@ -11,7 +11,7 @@ derives from the tapped events of [SYSTEM.md](../SYSTEM.md#the-trace):
   stamp.
 - **Per-request latency** — `request_completed` stamp minus the
   `request_submitted` stamp, correlated by id; mean and max.
-- **Utilization** — `lock_granted`/`lock_released` spans per resource, as a
+- **Utilization** — `track_kept`/`track_opened` spans per resource, as a
   fraction of the whole run: the start through the trace's last stamp.
   Standing locks are in the trace from the dispatcher's startup emission
   ([SYSTEM.md](../SYSTEM.md#dispatcher)), so idle trains count.

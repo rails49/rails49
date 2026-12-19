@@ -77,13 +77,13 @@ def test_filter_grammar() -> None:
 
     bus.publish("tc49/layout/boundary", {"boundary": 1})
     bus.publish("tc49/layout/sensor", {"addr": "a.A"})
-    bus.publish("tc49/dispatch/lock_granted", {"train": "re460", "resources": []})
+    bus.publish("tc49/dispatch/track_kept", {"train": "re460", "pieces": []})
     bus.publish("tc49/schedule/state/exhausted", {"exhausted": True})
     bus.drain()
 
     assert seen["exact"] == ["tc49/layout/boundary"]
     assert seen["plus"] == ["tc49/layout/boundary", "tc49/layout/sensor"]
-    assert seen["hash"] == ["tc49/dispatch/lock_granted"]
+    assert seen["hash"] == ["tc49/dispatch/track_kept"]
 
 
 def test_state_topic_delivers_last_value_to_late_subscriber() -> None:

@@ -89,7 +89,7 @@ class Railroad:
         return [p["into"] for p in self.leaf("move_granted")]
 
     def released(self) -> list[list[str]]:
-        return [p["resources"] for p in self.leaf("lock_released")]
+        return [p["pieces"] for p in self.leaf("track_opened")]
 
     def completed(self) -> list[str]:
         return [p["id"] for p in self.leaf("request_completed")]

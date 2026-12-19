@@ -137,7 +137,7 @@ def test_incremental_grants_are_pinned_where_nothing_has_failed() -> None:
     grants = "".join(
         f"{json.dumps(line)}\n"
         for line in events(trace)
-        if line["event"] in ("move_granted", "lock_granted", "grant_refused")
+        if line["event"] in ("move_granted", "track_kept", "grant_refused")
     )
     path = EXPECTED / "reversing-loops-saturation.grants.jsonl"
     if os.environ.get("TC49_REGEN_GOLDENS"):

@@ -97,10 +97,10 @@ def test_the_locks_are_the_lock_table_as_the_dispatcher_holds_it() -> None:
     trace = run(layout, _roster, scenario, Incremental)
     held: dict[str, str] = {}
     for line in events(trace):
-        if line["event"] == "lock_granted":
-            held.update({resource: line["train"] for resource in line["resources"]})
-        elif line["event"] == "lock_released":
-            for resource in line["resources"]:
+        if line["event"] == "track_kept":
+            held.update({resource: line["train"] for resource in line["pieces"]})
+        elif line["event"] == "track_opened":
+            for resource in line["pieces"]:
                 held.pop(resource, None)
         elif line["event"] == "allocation":
             assert line["locks"] == dict(sorted(held.items()))

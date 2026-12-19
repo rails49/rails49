@@ -137,9 +137,9 @@ Each effect is a fact, and the dispatcher acts on them in the order returned:
 | --- | --- |
 | `Disputed` | publishes `state/disputed`; the first effect of a changed reading |
 | `WithdrawWanted` | publishes `withdraw_wanted` for a move whose entered block a reading disputes while the train's head is known to be short of its exit sensor, and notes the move as asked back (#1499) |
-| `Granted` | publishes one `lock_granted` |
-| `Released` | publishes one `lock_released` |
-| `Opened` | publishes one `lock_released` for residue given up |
+| `Granted` | publishes one `track_kept` |
+| `Released` | publishes one `track_opened` |
+| `Opened` | publishes one `track_opened` for residue given up |
 | `HeadIn` | publishes `state/aspects` and then `state/allocation`, before any grant that follows (#1025) |
 | `MoveEnded` | decides what the train's request does: it completes, retires or goes on |
 | `Placed` | publishes `train_placed`, and `state/unfit` again where it named the train |

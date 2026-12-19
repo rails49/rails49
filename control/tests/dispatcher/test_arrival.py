@@ -157,7 +157,7 @@ def test_a_clear_behind_before_the_head_is_in_releases_nothing_until_it_is() -> 
     railroad.deliver(*settled("yard_w.B", False), answer=False)
 
     assert drains(railroad.said) == []
-    assert not railroad.leaf("lock_released")
+    assert not railroad.leaf("track_opened")
     assert kept_for(railroad.dispatcher, "yard_w") == "freight_1"
     assert placed_in(railroad.dispatcher, "freight_1") == "yard_w"
     assert kept_for(railroad.dispatcher, "west_ladder.to_dn") == "freight_1"
@@ -165,8 +165,8 @@ def test_a_clear_behind_before_the_head_is_in_releases_nothing_until_it_is() -> 
 
     railroad.deliver(*settled("dn_w.A"), answer=False)
 
-    assert railroad.leaf("lock_released") == [
-        {"train": "freight_1", "resources": ["yard_w"]}
+    assert railroad.leaf("track_opened") == [
+        {"train": "freight_1", "pieces": ["yard_w"]}
     ]
     assert placed_in(railroad.dispatcher, "freight_1") == "dn_w"
     assert kept_for(railroad.dispatcher, "west_ladder.to_dn") == "freight_1"
@@ -188,17 +188,15 @@ def test_an_exit_sensor_occupied_at_the_grant_then_clear_releases_the_block(
 
     railroad.deliver(*settled("dn_w.A"), answer=False)
 
-    released = railroad.leaf("lock_released")
-    assert not [p for p in released if "yard_w" in p["resources"]]
+    released = railroad.leaf("track_opened")
+    assert not [p for p in released if "yard_w" in p["pieces"]]
     assert kept_for(railroad.dispatcher, "yard_w") == "freight_1"
     assert kept_for(railroad.dispatcher, "west_ladder.to_dn") == "freight_1"
     assert placed_in(railroad.dispatcher, "freight_1") == "dn_w"
 
     railroad.deliver(*settled("yard_w.B", False), answer=False)
 
-    assert {"train": "freight_1", "resources": ["yard_w"]} in railroad.leaf(
-        "lock_released"
-    )
+    assert {"train": "freight_1", "pieces": ["yard_w"]} in railroad.leaf("track_opened")
     assert kept_for(railroad.dispatcher, "west_ladder.to_dn") == "freight_1"
     assert crossing(railroad.dispatcher, "freight_1") == "crossover.dn_straight"
 

@@ -20,13 +20,13 @@ def test_a_launch_over_a_transit_not_set_waits_for_the_row() -> None:
     bare.wants_yard_e()
 
     assert len(bare.said("route_chosen")) == 1
-    assert bare.said("lock_granted")[-1]["resources"] == [FIRST, "dn_w"]
+    assert bare.said("track_kept")[-1]["pieces"] == [FIRST, "dn_w"]
     assert bare.said("move_granted") == []
 
     bare.set(FIRST)
 
     assert [p["transit"] for p in bare.said("move_granted")] == [FIRST]
-    assert bare.said("lock_granted")[-1]["resources"] == [SECOND, "dn_e"]
+    assert bare.said("track_kept")[-1]["pieces"] == [SECOND, "dn_e"]
 
 
 def test_a_launch_over_a_transit_already_set_is_granted_at_once() -> None:

@@ -131,14 +131,14 @@ def test_placement_is_adopted_in_place_of_the_scenario(tmp_path: Path) -> None:
 def test_the_standing_locks_are_published_at_the_adopted_blocks(
     tmp_path: Path,
 ) -> None:
-    """One `lock_granted` per train, exactly as the cold start publishes —
+    """One `track_kept` per train, exactly as the cold start publishes —
     what changes is the block it names."""
     _, _, said = restarted(tmp_path, MOVED)
 
     granted = {
-        line["train"]: line["resources"]
+        line["train"]: line["pieces"]
         for line in said
-        if line["event"] == "tc49/dispatch/lock_granted"
+        if line["event"] == "tc49/dispatch/track_kept"
     }
     assert granted == {"express_2": ["up_w"], "freight_1": ["dn_e"]}
 

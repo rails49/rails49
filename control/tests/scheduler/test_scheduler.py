@@ -1877,7 +1877,7 @@ def test_a_leaf_the_scheduler_does_not_act_on_is_ignored() -> None:
             "k_tried": 1,
         },
     )
-    announce(bus, "lock_granted", {"train": "freight_1", "resources": ["dn_w"]})
+    announce(bus, "track_kept", {"train": "freight_1", "pieces": ["dn_w"]})
     announce(bus, "throttle_moved", {"train": "freight_1", "speed": 40})  # not yet
     assert len(seen) == published
     assert facing(seen) == settled

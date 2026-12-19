@@ -310,12 +310,12 @@ def test_after_the_grant_readings_in_the_held_block_release_and_dispute_nothing(
     submit(assembly, JOIN)
     ticks(assembly, 20)
     assert granted(assembly)[-1] == "yard_w"
-    released = len(events(assembly.trace, "lock_released"))
+    released = len(events(assembly.trace, "track_opened"))
 
     for sensor, occupied in [*readings, ("dn_w.A", True), ("dn_w.A", False)]:
         press(assembly, *settled(sensor, occupied))
 
-    assert len(events(assembly.trace, "lock_released")) == released
+    assert len(events(assembly.trace, "track_opened")) == released
     assert assembly.bus.last_values[DISPUTED]["blocks"] == []
     assert picture(assembly)["trains"]["goods"] == "dn_w"
     assert picture(assembly)["crossing"] == {"goods": LAST}
@@ -349,7 +349,7 @@ def test_after_the_grant_a_placement_in_the_block_before_ends_the_join() -> None
 
     [cancelled] = events(assembly.trace, "request_cancelled", rid="goods-1")
     assert cancelled["reason"] == "displaced"
-    assert LAST in events(assembly.trace, "lock_released")[-1]["resources"]
+    assert LAST in events(assembly.trace, "track_opened")[-1]["pieces"]
     assert picture(assembly)["locks"] == {"dn_w": "goods", "yard_w": "ore"}
     assert picture(assembly)["crossing"] == {}
     assert picture(assembly)["requests"] == []
@@ -517,7 +517,7 @@ def test_a_cancel_before_the_grant_ends_the_join_as_any_request() -> None:
 STOCK = stock(ore=600, goods=600)
 NOSE_FIRST = TrainSpec("up_e", "B-to-A")
 ENDED = (
-    "lock_released",
+    "track_opened",
     "request_completed",
     "request_cancelled",
     "train_removed",
@@ -599,14 +599,14 @@ def test_joined_asks_the_store_once_and_publishes_the_end_in_order() -> None:
 
     assert len(store.asked) == 1
     assert [line["event"] for line in said] == [
-        "lock_released",
+        "track_opened",
         "request_completed",
         "train_removed",
         "train_joined",
         "train_placed",
     ]
     released, completed, removed, joined, placed = said
-    assert (released["train"], released["resources"]) == ("goods", ["dn_w", LAST])
+    assert (released["train"], released["pieces"]) == ("goods", ["dn_w", LAST])
     assert completed["id"] == "goods-1"
     assert removed["train"] == "ore"
     assert (joined["train"], joined["joined"], joined["block"]) == (

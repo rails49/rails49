@@ -38,14 +38,14 @@ def completed(rid: str, at: float) -> dict[str, Any]:
 
 
 def granted(at: float, *resources: str) -> dict[str, Any]:
-    return {"time": at, "event": "lock_granted", "resources": list(resources)}
+    return {"time": at, "event": "track_kept", "pieces": list(resources)}
 
 
 def released(at: float, *resources: str) -> dict[str, Any]:
     return {
         "time": at,
-        "event": "lock_released",
-        "resources": list(resources),
+        "event": "track_opened",
+        "pieces": list(resources),
     }
 
 
@@ -288,8 +288,8 @@ METRIC_FEEDING_EVENTS = [
     "request_admitted",
     "request_completed",
     "grant_refused",
-    "lock_granted",
-    "lock_released",
+    "track_kept",
+    "track_opened",
     "move",
 ]
 

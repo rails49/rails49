@@ -42,8 +42,8 @@ MEET = "crossover-yard/meet"
 
 # What else the dispatcher says, none of which the row may move.
 TRACED = (
-    "lock_granted",
-    "lock_released",
+    "track_kept",
+    "track_opened",
     "move_granted",
     "grant_refused",
     "aspects",

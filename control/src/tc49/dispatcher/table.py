@@ -703,7 +703,7 @@ class Disputed:
 
 @dataclass(frozen=True)
 class Granted:
-    """Locks taken for `train`, for one `lock_granted` naming them in this
+    """Locks taken for `train`, for one `track_kept` naming them in this
     order."""
 
     train: str
@@ -712,7 +712,7 @@ class Granted:
 
 @dataclass(frozen=True)
 class Released:
-    """Locks `train` has given up, for one `lock_released` naming them in
+    """Locks `train` has given up, for one `track_opened` naming them in
     this order."""
 
     train: str
@@ -743,7 +743,7 @@ class MoveEnded:
 @dataclass(frozen=True)
 class Placed:
     """`train` stands in `block` and holds its lock, for `train_placed`: the
-    ledger line for a placement. A `lock_released` and a `lock_granted` would
+    ledger line for a placement. A `track_opened` and a `track_kept` would
     say a route gave a block up and took another, which is not what happened:
     a hand lifted a locomotive."""
 
@@ -760,7 +760,7 @@ class Removed:
 
 @dataclass(frozen=True)
 class Opened:
-    """Residue `train` held, given up, for one `lock_released` naming the
+    """Residue `train` held, given up, for one `track_opened` naming the
     resources sorted."""
 
     train: str

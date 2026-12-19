@@ -212,9 +212,7 @@ def test_a_marked_train_removed_leaves_a_new_train(off: Assembly, cars: bool) ->
         ("train_placed", "freight_1 cars", "yard_w"),
     ]
     assert not [
-        line
-        for line in events(off.trace, "lock_released")
-        if "yard_w" in line["resources"]
+        line for line in events(off.trace, "track_opened") if "yard_w" in line["pieces"]
     ]
     assert picture(off)["split"] == []
     assert picture(off)["trains"] == {"freight_1 cars": "yard_w", "leviathan": "dn_e"}
@@ -236,8 +234,8 @@ def test_the_block_released_behind_a_marked_train_passes_to_a_new_train() -> Non
 
     assert not [
         line
-        for line in events(assembly.trace, "lock_released")
-        if "yard_w" in line["resources"]
+        for line in events(assembly.trace, "track_opened")
+        if "yard_w" in line["pieces"]
     ]
     [placed] = [
         line

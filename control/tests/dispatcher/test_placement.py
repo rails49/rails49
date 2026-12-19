@@ -381,8 +381,8 @@ def test_a_crossing_train_put_back_where_it_stands_ends_its_requests(
         (first, "displaced"),
         (second, "displaced"),
     ]
-    released = events(assembly.trace[start:], "lock_released")
-    assert sorted(r for line in released for r in line["resources"]) == sorted(
+    released = events(assembly.trace[start:], "track_opened")
+    assert sorted(r for line in released for r in line["pieces"]) == sorted(
         [
             "west_ladder.to_dn",
             "dn_w",
@@ -682,11 +682,11 @@ def test_a_removal_takes_the_train_out_of_the_picture_and_frees_what_it_held(
     assert removals(off) == [
         {"time": 0.0, "event": "train_removed", "train": "freight_1"}
     ]
-    assert last(off, "lock_released") == {
+    assert last(off, "track_opened") == {
         "time": 0.0,
-        "event": "lock_released",
+        "event": "track_opened",
         "train": "freight_1",
-        "resources": ["yard_w"],
+        "pieces": ["yard_w"],
     }
     picture = last(off, "allocation")
     assert "freight_1" not in picture["trains"]
@@ -851,7 +851,7 @@ def test_a_run_may_come_up_with_an_empty_layout_and_be_placed_into() -> None:
 
     opening = last(assembly, "allocation")
     assert opening["trains"] == {} and opening["locks"] == {}
-    assert events(assembly.trace, "lock_granted") == []
+    assert events(assembly.trace, "track_kept") == []
     assert last(assembly, "facing")["facing"] == {}
 
     place(assembly, "freight_1", "yard_w")

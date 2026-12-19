@@ -802,12 +802,12 @@ export class Panel {
     // reading re-asserts a level, and nothing is replayed.
     if (!this.ordering.accepts(event)) return;
     switch (event.event) {
-      case "lock_granted": {
-        const { train, resources } = event as unknown as {
+      case "track_kept": {
+        const { train, pieces } = event as unknown as {
           train: string;
-          resources: string[];
+          pieces: string[];
         };
-        for (const resource of resources) {
+        for (const resource of pieces) {
           this.locks.set(resource, train);
           if (!this.started && resource in this.layout.blocks) {
             this.standing.set(resource, train);
@@ -817,19 +817,19 @@ export class Panel {
         }
         return;
       }
-      case "lock_released": {
-        const { train, resources } = event as unknown as {
+      case "track_opened": {
+        const { train, pieces } = event as unknown as {
           train: string;
-          resources: string[];
+          pieces: string[];
         };
-        for (const resource of resources) {
+        for (const resource of pieces) {
           if (this.locks.get(resource) === train) this.locks.delete(resource);
         }
         // Off the list at once, so released track is not drawn occupied until
         // the next picture.
         const listed = this.occupied.get(train);
         if (listed !== undefined) {
-          this.occupied.set(train, listed.filter((entry) => !resources.includes(entry)));
+          this.occupied.set(train, listed.filter((entry) => !pieces.includes(entry)));
         }
         return;
       }
