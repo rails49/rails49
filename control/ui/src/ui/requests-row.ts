@@ -32,10 +32,10 @@
  *   dispatcher holds its cancel (#1115, #1596).
  * - **Action**, where a press means anything: on a request, the cancel, off
  *   while a cancel is held. A join's row from its last move's grant shows
- *   "joined" alone, which says `arrived` with the request's id. Then on a row
- *   with an entry the trash icon,
- *   "Delete entry" as its tooltip and its accessible name. A press on any of
- *   them does not reach the row, so it picks nothing up.
+ *   "joined" alone, whose press goes to `arrived` with the request's id. Then
+ *   on a row with an entry the trash icon, "Delete entry" as its tooltip and
+ *   its accessible name. A press on any of them does not reach the row, so it
+ *   picks nothing up.
  *
  * The note is *driven by a throttle* where a throttle holds the request's
  * train (#1442), then a line per sentence of the request's `note` (#1114),
