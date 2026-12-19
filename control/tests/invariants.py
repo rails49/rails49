@@ -105,7 +105,7 @@ def checked(
     record = Record(layout, bus.last_values, roster)
 
     def assert_held(invariants: Collection[Invariant], after: str) -> None:
-        view = View(bus.last_values, layout, record.roster, record.without_sensors)
+        view = View(bus.last_values, layout, record.roster)
         found = breaches(view, invariants)
         assert not found, f"{after}:\n" + "\n".join(found)
 
@@ -123,7 +123,7 @@ def checked(
     ]
 
     def heard(topic: str, payload: Payload) -> None:
-        view = View(record.rows, layout, record.roster, record.without_sensors)
+        view = View(record.rows, layout, record.roster)
         found = history_breaches(record, view, topic, payload, history)
         assert not found, f"at {topic} {payload}:\n" + "\n".join(found)
         record.observe(topic, payload)
@@ -165,7 +165,7 @@ def checked(
         if depth[0] == 0:
             assert_held(held, "with nothing left to deliver")
             if one_order:
-                view = View(record.rows, layout, record.roster, record.without_sensors)
+                view = View(record.rows, layout, record.roster)
                 found = history_breaches(record, view, QUIET, {}, history)
                 assert not found, "with nothing left to deliver:\n" + "\n".join(found)
                 record.observe(QUIET, {})

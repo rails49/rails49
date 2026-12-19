@@ -1495,7 +1495,7 @@ def held(bus: InProcessBus) -> None:
     record = Record(layout, bus.last_values, roster)
 
     def heard(topic: str, payload: Payload) -> None:
-        view = View(record.rows, layout, roster, record.without_sensors)
+        view = View(record.rows, layout, roster)
         found = history_breaches(record, view, topic, payload, SCHEDULERS)
         assert not found, f"at {topic} {payload}:\n" + "\n".join(found)
         record.observe(topic, payload)
