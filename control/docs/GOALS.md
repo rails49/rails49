@@ -81,16 +81,16 @@ The rolling stock traveling or parked on the tracks, in three levels
   car whose model's kind says so.
 - A **train** is an ordered list of cars, each coupled one way round or the
   other. Its length is the sum of its parts, its kind is derived from the cars
-  it hauls, and it carries a **priority**. A train at rest occupies exactly one
-  block; while crossing it occupies the transit and, until its tail has been
-  seen to leave, the block behind as well. It must fit in every block of its
+  it hauls, and it carries a **priority**. A train at rest covers exactly one
+  block; while crossing it covers the transit and, until its tail has left,
+  the block behind as well. It must fit in every block of its
   route, and it fits a block when it is no longer than the block. A route
   through a shorter block is refused. A placement is not judged on length:
   it says where a train stands, and the length is what a request is planned
   with. A railroad's settings may let a route end in or pass through a
   shorter block. Exceptions for one block or one
-  request are intended and not designed. A train let into a block shorter than itself would occupy whatever
-  its tail has not been seen to leave, turnouts included, and what lies behind
+  request are intended and not designed. A train let into a block shorter than itself would keep whatever
+  its tail has not been shown to leave, turnouts included, and what lies behind
   it could not be reached while it stands there. It is outside the deadlock
   argument until the check is extended to it.
 
@@ -192,89 +192,156 @@ Accepts requests by finding and allocating routes, deadlock-free and with high
 throughput — the research core, in [DISPATCH.md](dispatcher/DISPATCH.md) and
 [SAFETY.md](dispatcher/SAFETY.md). A route is chosen when the train starts
 moving and never changed
-([ADR-0002](adr/0002-fixed-route-per-request.md)); only its locks are
-incremental.
+([ADR-0002](adr/0002-fixed-route-per-request.md)); only the track kept for it
+grows as it runs.
 
 **Incrementally** is the point. An express running Milano to Zürich without
-intermediate stops crosses many blocks, and locking all of them at departure
-would hold most of the railroad for one train for the whole journey. Instead
-the dispatcher locks a little way ahead, sets the turnouts of what it has
-locked, and clears the signal. As the train advances it locks further ahead
-and releases what the train has left. A signal shows `stop` unless a block
-beyond it has been explicitly reserved for a train, which is a consequence of
-locks rather than a rule about signals.
+intermediate stops crosses many blocks, and keeping all of them for it at
+departure would hold most of the railroad for one train for the whole
+journey. Instead the dispatcher keeps track a little way ahead, sets the
+turnouts of what it has kept, and clears the signal. As the train advances it
+keeps track further ahead and opens what the train has left. A signal shows
+`stop` unless a block beyond it is kept for a train, which is a consequence of
+what is kept rather than a rule about signals.
 
-The lock table is the one record of where trains are. Each lock says whether
-its train **occupies** the block or transit, or holds it ahead. The dispatcher
-keeps the table and publishes it, and the layout interface and the UI read it.
-Sensors are how the dispatcher follows a train, each reading taken against the
-move that train was granted
-([#1165](https://github.com/rails49/control/issues/1165)). For a move out of
-block X through its exit sensor, over transit T, into block Y through its
-entry sensor, with Y's far sensor at Y's other end:
+A **piece** is a block or a transit. A train **covers** a piece when some part
+of it is on it, a fact nobody knows directly. A piece is **kept for** a train
+when no other train is told it may run onto it, and **open** when it is kept
+for no train. The dispatcher keeps, for each train, the track kept for it, in
+the order the train runs, and how far along it the train was told. That is the
+one record of where trains are, and the dispatcher publishes it. Twenty rules
+say when a piece is kept, when a train is told, what a reading shows and when
+a piece opens. Track opens by rules 7, 8 and 13 and by nothing else.
+[RULES.md](dispatcher/RULES.md) gives the scenario and the property that fail
+without each.
 
-| Reading | What it shows | The table |
-| --- | --- | --- |
-| none: the move is granted | | T is occupied |
-| X's exit sensor reads `occupied`, then `clear`, and the nose is in Y, at whichever comes last | the tail has left X | X is released |
-| Y's entry sensor reads `occupied` | the nose is in Y | Y is occupied, and the train may be granted its next move |
-| that sensor then reads `clear` | the whole train is in Y | T is released, with anything of that train's still held behind it |
+Keeping track, and telling a train:
 
-The train reaches the move's sensors in order: X's exit sensor, then Y's
-entry sensor, then Y's far sensor. An `occupied` reading out of that order is
-not the train, and gives no fact
-([#1492](https://github.com/rails49/control/issues/1492)):
+1. A piece is kept for a train only while it is open, and a transit only while
+   no transit it conflicts with is kept. This holds for the train's own track
+   as for another's.
+2. A train is told it may run only onto track kept for it: kept before the
+   telling, and the telling taken back before the piece opens.
+3. A point moves only to set a transit kept for a train, and only before that
+   train is told onto it.
+4. A train is told into a block only while both its sensors read `clear`.
+5. A train is told no move that leaves by a sensor that is `unknown` or has an
+   unexplained reading.
+6. The deadlock check is told every piece kept for each train.
 
-- Y's entry sensor, while the nose is known to be short of X's exit sensor.
-  It is known to be short when a move brought the train into X through X's
-  other end, so that X's exit sensor is that move's far sensor, and that
-  sensor has not read `occupied` since the nose came into X and is not
-  `unknown`. A train placed in X, and one that has reached X's far sensor, can
-  stand wholly past it, so for those the reading counts.
-- Y's far sensor, until the nose is in Y, unless Y's entry sensor is
-  `unknown`. Where the nose comes in while that sensor still reads
-  `occupied`, the reading stays out of order and ends no move.
+Track given back without the train passing:
 
-So X is released only once the nose is in Y. Something over X's exit sensor
-releases nothing while the nose is in X, and a train shorter than the run from
-X's exit sensor to Y's entry sensor keeps X until its nose is in Y.
+7. On a cancel or a move taken back, a piece the train was not yet told onto
+   opens at once. A piece it was told onto opens only when `layout` says it
+   took the move back with the train still in its block.
+8. A placement keeps the named block for the train. A removal opens everything
+   kept for it, and so does a placement in another block.
 
-X's exit sensor reading `occupied` when the move is granted counts as its first
-reading, unless the train came into X by that end. Its tail may then still
-roll off that sensor before the train stops and turns, so only a reading after
-the grant counts. Where none comes, the train having stopped with its tail on
-the sensor, X is released with T at the last line
-([#1336](https://github.com/rails49/control/issues/1336)). The last line
-does not release a block on the train's route ahead that it holds with the
-transit into it
-([#1230](https://github.com/rails49/control/issues/1230)).
+What the readings show:
 
-A reading changes the table only for the move that expects it. A train that
-leaves a block by the end it came in through follows the same four lines, and
-a person backing a train at a platform changes nothing. The last line also
-covers a train placed beyond the sensor it would leave by, and an exit sensor
-that is `unknown` as the train passes it and still `unknown` when the nose
-comes into Y. A report that never comes is not covered
-([What the app is assumed to be told](#what-the-app-is-assumed-to-be-told)).
+9. An `occupied` reading shows the nose at a sensor when it is the next sensor
+   ahead of where the nose was last shown, on the track kept for the train.
+10. Where the entry sensor was `unknown` at some time in the move, the far
+    sensor's `occupied` shows the nose.
+11. The whole train is shown beyond a sensor that reads `clear` once a reading
+    has shown the nose at a sensor further on. What the sensor read before
+    does not matter.
+12. The whole train is shown beyond an entry sensor that reads `clear` after a
+    reading showed the nose at it. No such rule holds for a far sensor.
+13. When the whole train is shown beyond a sensor, every piece kept for it
+    behind that sensor opens, at that reading.
 
-Where the entry sensor is `unknown` as the train passes, the far sensor reading
-`occupied` says the nose is in. A request ends when the whole train is in its
-last block, or when the far sensor reads `occupied` if the entry sensor was not
-seen to clear. A transit left that way stays occupied until the train's next
-move or a placement. A train reversing starts only after its last request has
-ended, so it is never sent back over its own tail
-([#1171](https://github.com/rails49/control/issues/1171)).
+A reversal and a placement:
 
-A request can end with the train's tail still on the turnout it came over. So
-a train is granted no transit that conflicts with one it occupies while its
-tail may be on that one: the occupied transit ends in a block the train
-occupies behind the one it stands in, and the sensor at that end reads
-`occupied`. The refusal names that block and ends when the sensor reads `clear`
-([#1504](https://github.com/rails49/control/issues/1504)).
+14. A train is told to reverse only at rest, with its last request ended.
+15. A reversal, and the first telling after a placement, void what was shown
+    of the nose. The sensor behind the new tail counts as passed.
+16. The sensors on the kept track that read `occupied` in an unbroken run from
+    the new tail are taken as under the train. The nose is due next at the
+    first sensor beyond them.
 
-How far ahead it has locked is what the train's signal says:
+Joins, splits, a restart and disputes:
 
-| Locked ahead | Aspect | The train |
+17. For a join, the train is told into the block kept for the standing train,
+    and a person drives it. The block stays kept for the standing train, and
+    the readings the train makes on that block's sensors are explained.
+18. Where a block marked "Split" would open, it is kept for a new train
+    instead.
+19. A restart cancels every request by rule 7 and voids what was shown of
+    every nose, as rule 15 does at a placement.
+20. An `occupied` reading is explained when it shows a nose (rules 9 and 10),
+    or when its sensor is one the train may be at: on track kept for that
+    train, not ahead of where its nose was last shown, and not a sensor the
+    whole train has been shown beyond. Any other reading is unexplained, and
+    its block is disputed until the sensor reads `clear` or a train is placed
+    in the block. A reading is judged for as long as it stands.
+
+#### Required properties
+
+The railroad requires that no two trains cover the same piece, and that no two
+trains cover transits that conflict. The two trains of a join, in the join's
+block, are the one exception. Properties 1 and 2 give it. The rules are
+checked against these twelve properties
+([RULES.md](dispatcher/RULES.md#property-against-check)):
+
+1. Every piece a train covers is kept for that train. It holds from a train's
+   placement to its removal, and under the three assumptions in
+   [RULES.md](dispatcher/RULES.md#what-the-rules-assume). It takes the
+   person's word that a placed train stands wholly in the block named: a
+   placed train longer than its block is outside it. The train on a join's
+   last move covers a block kept for the standing train, by design. Its known
+   hole: something on the entry sensor a nose is due at next, and two readings
+   no train made one after the other. A `clear` reading under a train opens
+   the block behind by rule 11
+   ([#1956](https://github.com/rails49/rails49/issues/1956)).
+2. No piece is kept for two trains. No two transits that conflict are kept at
+   once, for one train or for two. The one-train case is a nose meeting its
+   own tail on shared points.
+3. With every reading received and nothing but trains on a sensor: once the
+   whole train is beyond a sensor, and that sensor is an entry sensor the nose
+   has reached, or the nose has reached a sensor further on, in both cases
+   since the train was placed or last told to reverse, no piece behind that
+   sensor is kept for the train. A split passes the marked block to the new
+   train instead.
+4. The guarantee [SAFETY.md](dispatcher/SAFETY.md) states.
+5. No train is told it may run into a block while one of its sensors reads
+   `occupied` or `unknown`, or while the block is disputed. No train is told
+   a move that leaves its block by a sensor that is `unknown` or has an
+   unexplained reading. A join's last move is the exception by design. It is
+   the one guard against stock the dispatcher does not know about.
+6. A point on a transit kept for a train moves only to set that transit, and
+   only before the train is told it may run onto it. With 1 and 2, no point
+   moves under a train the dispatcher has on the railroad, its own tail
+   included.
+7. A signal shows better than `stop` only into a block kept for its train,
+   over a transit kept for that train and set. How far ahead the aspect says
+   counts only such blocks. The signal shows `stop` no later than the track it
+   leads onto opens. A join's last move shows `caution` into a block kept for
+   the standing train, by design.
+8. An `occupied` reading that a train on the railroad makes, moving as it was
+   told, never disputes a block. An `occupied` reading that no train on the
+   railroad could make disputes its block, until the sensor reads `clear` or a
+   train is placed in the block. A reading a train could make but did not is
+   unguarded.
+9. A request ends by arrival at the first of two readings: the last block's
+   entry sensor reads `clear` after the nose came in, or its far sensor reads
+   `occupied`. Not before. The other ways a request ends are not arrival.
+10. A train is placed only in a block that is kept for no other train and is
+    on no other train's remaining route. Sensor readings do not enter, and a
+    placement in a disputed block ends the dispute. The route clause is there
+    for the deadlock check.
+11. [GLOSSARY.md](../GLOSSARY.md)'s **Moving**, as it stands.
+12. A piece is kept for a train only while the train may be on it or has been
+    told, or is about to be told, it may run onto it.
+
+Property 1 ranks above property 3: where the readings do not show the train
+beyond a sensor, the track stays kept, however long. No property names a train
+length. A train longer than its last block ends its request at the far sensor,
+with the track behind it still kept.
+
+How far ahead track is kept for it is what the train's signal says:
+
+| Kept ahead | Aspect | The train |
 | --- | --- | --- |
 | nothing | `stop` | stands |
 | one block | `caution` | enters that block and slows from its entry sensor to stop in it |
@@ -285,15 +352,15 @@ block, and may have to wait there — and **two is what lets it pass**. Two is
 also the most that is ever asked for: a third block ahead shows the same aspect
 as the second, so it buys nothing and holds track another train may be waiting
 for ([ADR-0026](adr/0026-two-blocks-ahead-is-full-speed.md)). A disputed
-block does not count as locked ahead, since no train is sent into it. A train
+block does not count as kept ahead, since no train is told into it. A train
 that is refused its next move shows `stop`.
 
 Each sweep that grants serves the active trains' next moves first, then the
 waiting requests in list order, then the second blocks of trains whose move
 runs. A train refused its second block asks again at each sweep while its move
-runs, so it is given the block at the reading that frees it. Active trains
+runs, so it is given the block at the reading that opens it. Active trains
 are served by **priority**, then in the order their requests were admitted. A
-second block once locked is kept
+second block once kept stays kept
 ([#2093](https://github.com/rails49/rails49/issues/2093)).
 
 A request may name **vias**, in route order. A via is a set of block ends the
@@ -320,15 +387,24 @@ again resumes what was granted
 ([ADR-0078](adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md)).
 
 A person can **split** a train and **join** two. A person marks a standing
-train "Split", and when the train gives up that block, the block passes to a
-new train with no cars instead of being released. A person drops a train's
-marker on a block where another train stands. The dispatcher routes the train
-as far as the block before, a person drives the last move with a throttle at
-the shunting speed and says "joined", and the train that came in takes the
-block and the other train's cars. The block keeps one train at all times. The
-last move does not count as moving, the other train keeps its lock on the
-block until "joined", and the move explains a reading on either sensor of the
-block it enters.
+train "Split", and where the marked block would open, it is kept for a new
+train with no cars instead (rule 18). A person drops a train's marker on a
+block where another train stands. The dispatcher routes the train as far as
+the block before. For the last move the train is told into the block kept for
+the standing train, and a person drives it with a throttle at the shunting
+speed (rule 17). The block stays kept for the standing train, the readings the
+train makes on that block's sensors are explained, and nothing opens during
+the last move. The last move does not count as moving. The person says
+"joined": a removal of the standing train and a placement of the train that
+came in, in that block, in one step (rule 8). The train that came in takes the
+block and the other train's cars. The block is kept for one train at all
+times.
+
+A restart cancels every request by rule 7 and voids what was shown of every
+nose, as at a placement (rule 19). Track a train was told onto stays kept, the
+rest of what was kept ahead opens, and the dispatcher asks `layout` to take
+back each told move. A train whose kept track from before the restart does not
+fit the railroad comes up with its block alone, as a placement.
 
 ### Driving
 
@@ -362,8 +438,8 @@ until its throttle sends `0`, and the person then drives on
 far sensor `unknown`
 it is stopped when the sensor it entered by has read `occupied` and then `clear`,
 or, with that already so, when the far sensor goes `unknown`. Each of these is an
-arrival. Whatever the train's tail has not been seen to leave stays occupied by
-it until its next move or a placement. With both sensors `unknown` a train
+arrival. Whatever the train's tail has not been shown to leave stays kept for it,
+by the rules of [Dispatching](#dispatching). With both sensors `unknown` a train
 `layout` is driving stops, nothing there being able to end its move, and is given
 its speed back when one of them returns and does not say it has arrived.
 
@@ -459,8 +535,8 @@ physical railroad transits take as long as they take
 
 The layout interface passes on what each sensor reads once the reading has
 stood, `occupied` for the confirm time and `clear` for the clear hold, drives
-trains and stops them. It keeps no record of which block is
-occupied: that is the lock table's. The simulator reports sensor readings at
+trains and stops them. It keeps no record of what track is
+kept for a train: that is the dispatcher's. The simulator reports sensor readings at
 block ends, as the physical railroad does, and nothing else.
 
 A railroad whose sensors are not installed or not working runs no request:
@@ -500,62 +576,46 @@ an oversight.
 **The operator is assumed to leave the railroad to the app**, and that is a
 decision of the same kind. The app is correct about the railroad it is told
 about, and a person can change the steel without saying so. Some of that it
-sees. A sensor's reading is judged when it changes to `occupied`, and the
-answer is kept ([#1492](https://github.com/rails49/control/issues/1492)). A
-reading on a sensor of block B is explained when one of these holds:
+sees. A reading is judged for as long as it stands (rule 20). An `occupied`
+reading is explained when it shows a nose (rules 9 and 10), or when its sensor
+is one the train may be at: on track kept for that train, not ahead of where
+its nose was last shown, and not a sensor the whole train has been shown
+beyond. The readings a train on a join's last move makes on the sensors of the
+block it enters are explained too (rule 17). Because a reading is judged while
+it stands, cars left on a sensor after a removal dispute their block at the
+removal, and a reading that is already `occupied` when the dispatcher starts,
+or when a sensor returns from `unknown`, is judged as any other.
 
-1. A move still followed expects that sensor, and the order of the move's
-   sensors ([Dispatching](#dispatching)) allows it.
-2. A throttle holds a train that occupies B: a person backing a train at a
-   platform.
-3. A train occupies B, came into it by a move, and the sensor is that move's
-   far sensor: where the train stands or will stand.
-4. A train occupies B, came into it by a move, the sensor is that move's entry
-   sensor, and the train's tail has not been seen in.
-5. A train occupies B, was placed there, and has not left B since. Nothing
-   says where in the block it stands, so it explains both sensors. A train
-   adopted at a restart counts as placed.
-6. B is residue of a removal, or is at either end of a transit a train is
-   recorded on with no move behind it, as a restart leaves it.
-7. B is the block a join's last move enters, from the move's grant until the
-   join ends.
-
-A lock held ahead explains nothing. A reading that is already `occupied` when
-the dispatcher starts, or when a sensor returns from `unknown`, is explained by
-any train that occupies B or has the move into it outstanding. A block that
-reads `occupied` where no train occupies it, no move enters it and line 6 does
-not hold is judged by that rule too, whatever explained its reading when it
-came: the train that did has left B or been placed elsewhere.
-
-Otherwise the reading is unexplained and B is **disputed** until that sensor
-reads `clear` or a train is placed in B. A disputed block is named for a
-person to walk, and no train is sent into it, whoever holds it ahead. It can
-be a block a train occupies, and that train is granted no move out of it. The
-others run ([#1154](https://github.com/rails49/control/issues/1154)). Where
-B is the block a train is granted into and the train's nose is known to be
-short of the sensor it leaves by, the move is taken back: the train stops at
-its own block's far sensor, keeps its route and its locks, and is granted the
-move again when B is no longer disputed
-([BUS.md](../../bus/docs/BUS.md#layout), `withdraw_wanted`). So a hand over the layout stops
-no train at once, bar a train whose nose comes into a block while the hand is
-over that block's far sensor: `layout` stops it there, and gives it its speed
-back when the sensor reads `clear`. A hand's disputes end when it leaves. A
-`clear` reading never contradicts a train, since both sensors of a block read
-`clear` with a train between them.
+Any other reading is unexplained, and its block is **disputed** until that
+sensor reads `clear` or a train is placed in the block. A disputed block is
+named for a person to walk, and no train is told into it, whoever it is kept
+for (rule 4). It can be a block kept for a train, and that train is told no
+move that leaves by the sensor with the unexplained reading (rule 5); it may
+leave by the other end. The others run
+([#1154](https://github.com/rails49/control/issues/1154)). Where a train is
+told into a block that becomes disputed, the move is asked back
+([BUS.md](../../bus/docs/BUS.md#layout), `withdraw_wanted`). Where `layout`
+takes it back with the train still in its block, the pieces the train was told
+onto open, and a later telling keeps them again (rule 7). The train can lose
+the track ahead to another train while it waits. So a hand over the layout
+stops no train at once, bar a train whose nose comes into a block while the
+hand is over that block's far sensor: `layout` stops it there, and gives it
+its speed back when the sensor reads `clear`. A hand's disputes end when it
+leaves. A `clear` reading never contradicts a train, since both sensors of a
+block read `clear` with a train between them.
 
 A dispute under a train that stands on the sensor whose reading is
 unexplained does not end by itself: the train keeps that sensor from reading
-`clear`. A person ends it by removing the train and placing it again, and the
-removal drops the train's leading end.
+`clear`. A person ends it by placing the train again.
 
 Most of it it cannot see, and none of this is guarded:
 
 - A train lifted off, or pushed off its sensor, without the UI being told. It
-  stays in the table and is granted its moves. The first sign is a train that
+  stays kept for it and it is told its moves. The first sign is a train that
   does not arrive, or an `occupied` reading somewhere else.
 - A train reversed on a throttle after its nose has passed a sensor and before
   its tail has. The readings are those of a short train that came in whole, so
-  the table has it in the block and releases the transit it stands on.
+  the dispatcher shows it in the block and opens the transit it stands on.
 - Cars left between sensors.
 - A train whose entry sensor goes `unknown` as the train passes it, whose far
   sensor then goes `unknown`, and whose entry sensor returns `clear` having never
@@ -567,32 +627,24 @@ Most of it it cannot see, and none of this is guarded:
   reaches the point a sensor watches until its tail has left it, no `clear`
   lasts as long as the clear hold.
 - A train driven from a throttle the app does not know about.
-- Something on the entry sensor of the block a train is granted into. It reads
-  as that train's nose coming in, unless the nose is known to be short of the
-  sensor the train leaves by ([Dispatching](#dispatching)). A train placed in
-  its block is not known to be short. Nor is one whose exit sensor has read
-  `occupied` since its nose came in, whatever made that reading
-  ([#1492](https://github.com/rails49/control/issues/1492)).
+- Something on the entry sensor a train's nose is due at next. It reads as
+  that train's nose, and can open track the train covers (rule 9). While the
+  nose is due at the sensor the train leaves by, a reading on the next entry
+  sensor is out of order and disputes its block.
 - Something on the far sensor of the block a train's nose is in. It reads as
   the train reaching that sensor. A train with no move out of that block is
   stopped where it is by `layout`. Where the whole train is not yet in, the
   dispatcher's move ends there, and the request where that block is the last.
-  Nothing is released: the train keeps what its tail has not been seen to
-  leave ([#1492](https://github.com/rails49/control/issues/1492)).
-- A train stopped by a false reading of its block's far sensor, with its tail
-  past the sensor of the block it left and still on the turnout. The table and
-  the readings are those of a long train standing clear of the turnout, so it
-  is granted a transit that conflicts with the one it stands on
-  ([#1504](https://github.com/rails49/control/issues/1504)).
+  Nothing opens: what the train's tail has not been shown to leave stays
+  kept for it ([#1492](https://github.com/rails49/control/issues/1492)).
 - An entry sensor report shorter than `layout`'s confirm time. `layout` takes
   it as the nose coming in and stops the train at the block's far sensor. The
   dispatcher, which reads only a level that has stood, takes that far sensor's
   reading as out of order: the move never ends and the block stays disputed
-  until the train is removed and placed again
+  until the train is placed again
   ([#1497](https://github.com/rails49/control/issues/1497)).
 - An exit sensor report shorter than `layout`'s confirm time. `layout` counts
-  it, so its nose is no longer known to be short of that sensor. The
-  dispatcher, which reads only a level that has stood, does not: the train's
+  it. The dispatcher, which reads only a level that has stood, does not: the train's
   reading at the next block's entry sensor is out of order and disputes that
   block, and the move is asked back and not given
   ([#1492](https://github.com/rails49/control/issues/1492)).
@@ -604,11 +656,6 @@ Most of it it cannot see, and none of this is guarded:
   missed far sensor of the block a train leaves, at `layout`, makes the next
   block's entry reading out of order for `layout` too, so the train is not
   stopped at that block's far sensor.
-- A dispatcher restart after a move was taken back for a dispute and before it
-  is granted again. The `align` the dispatcher sends again for its transit
-  with the second grant is lost, so the train stays at its own block's far
-  sensor
-  ([#1499](https://github.com/rails49/control/issues/1499)).
 
 Asking for power off with a train in hand is a user error it does not guard
 (`GLOSSARY.md`, **Moving**).
@@ -622,9 +669,9 @@ describing the steel, and collision safety is the property that rests on it.
 Placing and lifting stock by hand is not the deviation. It is how stock joins
 an evening and how every session starts
 ([ADR-0039](adr/0039-a-train-may-be-off-the-layout.md)), and it ends with a
-person confirming a placement. A removal keeps the track under any sensor that
-still reads `occupied` until that sensor reads `clear`
-([ADR-0069](adr/0069-a-train-comes-off-while-running-and-its-track-opens-when-it-reads-clear.md)).
+person confirming a placement. A removal opens everything kept for the
+train, and a block with a sensor that still reads `occupied` is disputed
+(rules 8 and 20).
 The deviation is moving a train the app believes is somewhere else, or driving
 one it does not know is moving.
 
