@@ -284,7 +284,7 @@ def test_a_placement_over_a_broken_table() -> None:
     state = railroad.dispatcher.state
     state.table = replace(
         state.table,
-        locks={r: h for r, h in state.locks.items() if r != "yard_w"},
+        locks={r: h for r, h in kept(railroad.dispatcher).items() if r != "yard_w"},
     )
 
     railroad.deliver(PLACEMENT_WANTED, {"train": "freight_1", "block": "dn_w"})
