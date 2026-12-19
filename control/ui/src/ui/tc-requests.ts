@@ -46,7 +46,7 @@ export interface EntryChange {
   now: Entry | null;
 }
 
-/** A row's cancel or "arrived" pressed: the request the row shows. */
+/** A row's cancel or "joined" pressed: the request the row shows. */
 export interface RequestPress {
   id: string;
 }
@@ -77,11 +77,6 @@ export class TcRequests extends LitElement {
   /** Whether a press means anything: only a joined session has a dispatcher
    *  to send a cancel or a move to. */
   @property({ type: Boolean }) live = false;
-
-  /** Whether an underway row offers "arrived": only while the railroad runs
-   *  without sensors, where the person says the train is in its destination
-   *  block (#1323). */
-  @property({ type: Boolean }) arrivable = false;
 
   /** The row being dragged, so it reads as picked up. */
   @state() private held: string | null = null;
@@ -203,7 +198,6 @@ export class TcRequests extends LitElement {
   private actions(): RowActions {
     return {
       live: this.live,
-      arrivable: this.arrivable,
       arrived: (id) => this.arrived(id),
       cancel: (id) => this.cancel(id),
       edit: (event, entry, field) => this.edit(event, entry, field),

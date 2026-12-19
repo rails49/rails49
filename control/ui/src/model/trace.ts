@@ -280,9 +280,8 @@ export function cancellation(id: string): Frame {
   return { topic: CANCEL_WANTED, payload: { id } };
 }
 
-/** An `arrival_wanted` frame: on a railroad run without sensors, the train of
- *  this underway request is in its destination block. The dispatcher drops it
- *  for any other request, and while the railroad runs by its sensors (#1320). */
+/** An `arrival_wanted` frame: "joined" for a join whose last move is granted.
+ *  The dispatcher drops it for any other request. */
 export function arrival(id: string): Frame {
   return { topic: ARRIVAL_WANTED, payload: { id } };
 }

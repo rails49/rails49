@@ -19,7 +19,6 @@ import { nameOf } from "./support/named.js";
 
 const LIVE: RowActions = {
   live: true,
-  arrivable: false,
   arrived: () => {},
   cancel: () => {},
   edit: () => {},
@@ -175,25 +174,13 @@ describe("a row's action", () => {
     expect(buttons(drawn({ entry: MEETS, state: "later" }, { ...LIVE, live: false }))).toEqual([]);
   });
 
-  /** Running without sensors a person says the train is in its destination
-   *  block (#1323). */
-  it("is arrived, then cancel, on an underway row where the list is arrivable", () => {
-    const arrivable = { ...LIVE, arrivable: true };
-    expect(buttons(drawn({ request: EXPRESS }, arrivable))).toEqual([
-      ["arrived", "Train has arrived"],
-      ["cancel", "Cancel request"],
-    ]);
-    expect(buttons(drawn({ request: GOODS }, arrivable))).toEqual([["cancel", "Cancel request"]]);
+  it("is the cancel alone on an underway row that is not a join", () => {
+    expect(buttons(drawn({ request: EXPRESS }))).toEqual([["cancel", "Cancel request"]]);
   });
 
-  /** A join says "joined" where another row says "arrived", and from its
-   *  last move's grant offers no cancel (#2138). */
-  it("is joined in place of arrived on a join's row, and joined alone once its last move is granted", () => {
+  /** A join's last move's grant offers no cancel (#2138). */
+  it("is the cancel on a join's row, and joined alone once its last move is granted", () => {
     const join = { ...EXPRESS, join: "ore" };
-    expect(buttons(drawn({ request: join }, { ...LIVE, arrivable: true }))).toEqual([
-      ["joined", "Train has joined"],
-      ["cancel", "Cancel request"],
-    ]);
     expect(buttons(drawn({ request: join }))).toEqual([["cancel", "Cancel request"]]);
     expect(buttons(drawn({ request: { ...join, joinGranted: true } }))).toEqual([
       ["joined", "Train has joined"],
@@ -209,22 +196,22 @@ describe("a row's action", () => {
 
   it("says the request's id to the press, and lets no press through to the row", () => {
     const pressed: string[] = [];
-    const element = drawn(
-      { request: EXPRESS },
-      {
-        ...LIVE,
-        arrivable: true,
-        arrived: (id) => pressed.push(`arrived ${id}`),
-        cancel: (id) => pressed.push(`cancel ${id}`),
-      },
-    );
+    const actions = {
+      ...LIVE,
+      arrived: (id: string) => pressed.push(`joined ${id}`),
+      cancel: (id: string) => pressed.push(`cancel ${id}`),
+    };
+    const joined: RequestRow = { ...EXPRESS, id: "j1", join: "ore", joinGranted: true };
+    const elements = [drawn({ request: EXPRESS }, actions), drawn({ request: joined }, actions)];
     let reached = 0;
-    element.addEventListener("pointerdown", () => (reached += 1));
-    for (const button of element.querySelectorAll<HTMLElement>("sl-button, sl-icon-button")) {
-      button.dispatchEvent(new PointerEvent("pointerdown", { button: 0, bubbles: true }));
-      button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    for (const element of elements) {
+      element.addEventListener("pointerdown", () => (reached += 1));
+      for (const button of element.querySelectorAll<HTMLElement>("sl-button, sl-icon-button")) {
+        button.dispatchEvent(new PointerEvent("pointerdown", { button: 0, bubbles: true }));
+        button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      }
     }
-    expect(pressed).toEqual(["arrived e1", "cancel e1"]);
+    expect(pressed).toEqual(["cancel e1", "joined j1"]);
     expect(reached).toBe(0);
   });
 });

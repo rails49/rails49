@@ -780,20 +780,6 @@ describe("tc-requests with a timetable", () => {
         null,
       ]);
     });
-
-    it("has arrived while it is underway and the railroad runs without sensors", async () => {
-      const element = await list(EVENING, SERVED);
-      element.arrivable = true;
-      await element.updateComplete;
-      const seen: string[] = [];
-      element.addEventListener("request-arrived", (event) =>
-        seen.push((event as CustomEvent<{ id: string }>).detail.id),
-      );
-      const buttons = element.renderRoot.querySelectorAll<HTMLButtonElement>(".arrived");
-      expect(buttons).toHaveLength(1);
-      buttons[0]!.click();
-      expect(seen).toEqual(["e1"]);
-    });
   });
 
   describe("a drag", () => {

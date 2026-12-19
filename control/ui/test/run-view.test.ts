@@ -346,20 +346,10 @@ describe("the request list", () => {
     expect(session.run.blocks).toEqual(["a", "b"]);
   });
 
-  /** A request may be marked arrived by hand while the railroad runs
-   *  without sensors (#1322). */
-  it("takes an arrival while the railroad runs without sensors", () => {
-    const { session, broker } = joined();
-    expect(session.run.arrivable).toBe(false);
-
-    broker.says(SETTINGS, { at: 1, without_sensors: true });
-    expect(session.run.arrivable).toBe(true);
-  });
-
-  it("has neither with no panel model", () => {
+  it("names no block with no panel model", () => {
     const { session, broker } = standing();
     broker.opens();
-    expect(session.run).toMatchObject({ blocks: [], arrivable: false });
+    expect(session.run).toMatchObject({ blocks: [] });
   });
 });
 

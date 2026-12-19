@@ -56,9 +56,6 @@ export interface RunView {
   startColumn: boolean;
   /** The names of the railroad's blocks, which an entry's open row offers. */
   blocks: readonly string[];
-  /** Whether a request may be marked arrived by hand: the railroad runs
-   *  without sensors (#1322). */
-  arrivable: boolean;
 }
 
 /** What the picture is built from: the session's panel model and drawing,
@@ -105,7 +102,6 @@ export function runView(sources: RunSources): RunView {
     colours: colours(stock),
     startColumn: panel?.startColumn ?? false,
     blocks: panel?.blockNames ?? [],
-    arrivable: panel?.withoutSensors ?? false,
   };
 }
 

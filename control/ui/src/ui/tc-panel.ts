@@ -407,7 +407,7 @@ export class TcPanel extends LitElement {
     this.session?.send(cancellation(event.detail.id));
   }
 
-  /** A row's "arrived": one `arrival_wanted` naming that request. The row
+  /** A join's "joined": one `arrival_wanted` naming that request. The row
    *  goes when the dispatcher's picture drops it (#1320). */
   private arrived(event: CustomEvent<RequestPress>): void {
     this.session?.send(arrival(event.detail.id));
@@ -502,7 +502,6 @@ export class TcPanel extends LitElement {
           .blocks=${picture.blocks}
           .colours=${picture.colours}
           ?live=${picture.live}
-          ?arrivable=${picture.arrivable}
           @request-cancelled=${this.cancelled}
           @request-arrived=${this.arrived}
           @request-reordered=${this.reordered}

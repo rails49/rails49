@@ -30,11 +30,9 @@
  * - **State**: the entry's state, or the request's `waiting` or `underway`,
  *   and `cancelling — stops in <block>, or place the train` while the
  *   dispatcher holds its cancel (#1115, #1596).
- * - **Action**, where a press means anything: on a request, "arrived" on an
- *   underway row where the list is arrivable (#1323), then the cancel, off
- *   while a cancel is held. A join's row says "joined" in place of
- *   "arrived", and from its last move's grant shows "joined" alone, arrivable
- *   or not. Both say `arrived` with the request's id. Then on a row
+ * - **Action**, where a press means anything: on a request, the cancel, off
+ *   while a cancel is held. A join's row from its last move's grant shows
+ *   "joined" alone, which says `arrived` with the request's id. Then on a row
  *   with an entry the trash icon,
  *   "Delete entry" as its tooltip and its accessible name. A press on any of
  *   them does not reach the row, so it picks nothing up.
@@ -68,8 +66,7 @@ export interface RowActions {
   /** Whether a press means anything: only a joined session has a dispatcher
    *  to send it to and a scheduler to send a change to. */
   live: boolean;
-  /** Whether an underway row offers "arrived" (#1323). */
-  arrivable: boolean;
+  /** A join's "joined" pressed. */
   arrived(id: string): void;
   cancel(id: string): void;
   /** Words typed in the cell of `field` of `entry`'s row. */
@@ -136,28 +133,27 @@ function ends(at: readonly string[]): string {
   return at.join(", ");
 }
 
-/** A request's "arrived" or "joined" and its cancel, then an entry's trash
- *  icon, where a press means anything. */
+/** A request's cancel, or a join's "joined" once its last move is granted,
+ *  then an entry's trash icon, where a press means anything. */
 function buttons(
   entry: Entry | undefined,
   request: ListRow["request"],
-  { live, arrivable, arrived, cancel, remove }: RowActions,
+  { live, arrived, cancel, remove }: RowActions,
 ) {
   if (!live) return nothing;
   const stop = (event: PointerEvent) => event.stopPropagation();
   const granted = request?.joinGranted === true;
-  const word = request?.join === undefined ? "arrived" : "joined";
   return html`
-    ${request !== undefined && (granted || (arrivable && request.state === "underway"))
+    ${request !== undefined && granted
       ? html`<sl-button
-          class=${word}
+          class="joined"
           variant="text"
           size="small"
           @pointerdown=${stop}
           @click=${() => arrived(request.id)}
         >
-          <span aria-hidden="true">${word}</span>
-          <sl-visually-hidden>Train has ${word}</sl-visually-hidden>
+          <span aria-hidden="true">joined</span>
+          <sl-visually-hidden>Train has joined</sl-visually-hidden>
         </sl-button>`
       : nothing}
     ${request === undefined || granted
