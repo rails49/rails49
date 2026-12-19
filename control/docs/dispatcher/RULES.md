@@ -257,21 +257,21 @@ code. File and line below are as of c4446c91c, paths under `control/`.
 
 All run by hand, never in the gate. The base case is one train on 5 blocks of
 3 cells with transits of 1 cell, lengths 1, 2, 3, 5 and 9, with reversals.
-Case names are those of the README on branch `2170-rule-list-tla`. A case run
+Case names are those of [`tla/README.md`](../../tla/README.md). A case run
 has its last result and date in its row.
 
 | Cases | Reason | TLC finds | Last result | Date |
 | --- | --- | --- | --- | --- |
-| `one-train` | each train length on the map | no error | | |
-| `two-trains` | property 2 | no error | | |
-| `long-transit`, `block-4`, `block-4-long` | a transit shorter than the train and one longer; a block length that changes which sensors a train spans | no error | | |
-| `one-false`, `one-false-long`, `one-false-block-5` | one reading no train made | no error | | |
-| `one-false-far` | a past fault: the stray on a far sensor of [#2168](https://github.com/rails49/rails49/issues/2168) | no error | | |
-| `del-1`, `del-9`, `del-11`, `del-12`, `del-13`, `del-14`, `del-15`, `del-16` | one for each rule's deletion | the property the rule names | | |
-| `del-11` on a train as long as its block | a past fault: the run of [#2155](https://github.com/rails49/rails49/issues/2155) | property 3 | | |
-| `del-16` on a transit of 3 cells | a past fault: the long transit | property 3 | | |
-| `add-far-own-clear`, `reversal-unchecked` | a variant decided against | property 1 | | |
-| `two-false`, `two-false-no-reversal`, `false-on-entry` | the known hole of property 1, shown | property 1 | | |
+| `one-train` | each train length on the map | no error | no error | 2026-12-19 |
+| `two-trains` | property 2 | no error | no error | 2026-12-19 |
+| `long-transit`, `block-4`, `block-4-long` | a transit shorter than the train and one longer; a block length that changes which sensors a train spans | no error | no error | 2026-12-19 |
+| `one-false`, `one-false-long`, `one-false-block-5` | one reading no train made | no error | no error | 2026-12-19 |
+| `one-false-far` | a past fault: the stray on a far sensor of [#2168](https://github.com/rails49/rails49/issues/2168) | no error | no error | 2026-12-19 |
+| `del-1`, `del-9`, `del-11`, `del-12`, `del-13`, `del-14`, `del-15`, `del-16` | one for each rule's deletion | the property the rule names | `del-1` property 2; `del-9`, `del-15` property 1; `del-11`, `del-12`, `del-13`, `del-14`, `del-16` property 3 | 2026-12-19 |
+| `del-11` on a train as long as its block | a past fault: the run of [#2155](https://github.com/rails49/rails49/issues/2155) | property 3 | property 3 | 2026-12-19 |
+| `del-16` on a transit of 3 cells | a past fault: the long transit | property 3 | property 3 | 2026-12-19 |
+| `add-far-own-clear`, `reversal-unchecked` | a variant decided against | property 1 | property 1 | 2026-12-19 |
+| `two-false`, `two-false-no-reversal`, `false-on-entry` | the known hole of property 1, shown | property 1 | property 1 | 2026-12-19 |
 | New: one `clear` under a train longer than its block | the run of [#1956](https://github.com/rails49/rails49/issues/1956), shown as the cost of the third assumption | property 1 | | |
 | New: one passing case for each of a cancel and a move taken back, a removal and a placement, an `unknown` sensor, a join, a split, a restart, a dispute | each feature of rules 7, 8, 10 and 17 to 20 | no error | | |
 | New: `del-4`, `del-5`, `del-7` first sentence, `del-7` second sentence, `del-8`, `del-10`, `del-17`, `del-18`, `del-19`, `del-20` | one for each rule's deletion | the property the rule names | | |
