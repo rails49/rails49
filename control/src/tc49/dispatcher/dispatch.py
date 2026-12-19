@@ -2036,7 +2036,12 @@ class Dispatcher:
         self._sweep()
 
     def _published(self, effects: list[Effect]) -> None:
-        """What a transition returned, published in the order returned."""
+        """What a transition returned, published in the order returned. Where
+        it releases anything, the aspects row of the table it returned goes
+        out first, so a signal shows `stop` before the track it leads onto is
+        released (#2194)."""
+        if any(isinstance(effect, Released | Opened) for effect in effects):
+            self._publish_aspects()
         for effect in effects:
             match effect:
                 case Disputed(blocks):

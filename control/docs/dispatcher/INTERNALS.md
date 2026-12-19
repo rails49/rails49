@@ -145,6 +145,11 @@ Each effect is a fact, and the dispatcher acts on them in the order returned:
 | `Placed` | publishes `train_placed`, and `state/unfit` again where it named the train |
 | `Removed` | publishes `train_removed` |
 
+Where the effects hold a `Released` or an `Opened`, the dispatcher first
+publishes the `state/aspects` row of the table the transition returned, unless
+it equals the last row, so a signal shows `stop` before the track it leads onto
+is released (#2194).
+
 ### Questions
 
 The questions read the table and write nothing:
