@@ -178,16 +178,13 @@ describe("what the band says", () => {
     expect(chips(shell)).toEqual(["automatic: 1 of 2 blocks have no sensor report"]);
   });
 
-  /** The sensors not reporting are faults the owner already knows about
-   *  while the railroad runs without sensors (#1322): the band says that
-   *  instead, for as long as `state/settings` does. */
-  it("shows that the railroad runs without sensors in place of the sensor chips", async () => {
+  /** A row of the layout's settings that names `without_sensors` hides no
+   *  fault (#2182). */
+  it("shows a sensor not reporting whatever state/settings says", async () => {
     const shell = await joined();
     const sensors = [{ sensor: "a.A", reason: "no report for 3 s", reported: true }];
     await said(shell, STATE_UNKNOWN_SENSORS, { sensors });
     await said(shell, STATE_SETTINGS, { at: 1, without_sensors: true });
-    expect(chips(shell)).toEqual(["without sensors: trains are driven by throttle"]);
-    await said(shell, STATE_SETTINGS, { at: 2, without_sensors: false });
     expect(chips(shell)).toEqual(["a.A: no report for 3 s"]);
   });
 

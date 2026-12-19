@@ -681,8 +681,7 @@ export class Session {
       return;
     }
     if (event.event === "settings") {
-      // The Settings dialog's, and the panel model's `withoutSensors`, which
-      // `settle` hands over.
+      // The Settings dialog's.
       this.settings = settingsOf(event);
       this.changed();
       return;
@@ -1109,8 +1108,6 @@ export class Session {
     this.repay(power);
     this.unbrake();
     const settings = joined && this.connected ? this.settings : null;
-    // Off wherever no row is held (#1322).
-    if (this.panel !== null) this.panel.withoutSensors = settings?.withoutSensors === true;
     const now: RunStatus = {
       joined,
       railroad: this.nameless ? "" : this.session,
@@ -1271,7 +1268,6 @@ function sameSettings(was: LayoutSettings | null, now: LayoutSettings | null): b
     was.confirmTime === now.confirmTime &&
     was.clearHold === now.clearHold &&
     was.shortBlocks === now.shortBlocks &&
-    was.withoutSensors === now.withoutSensors &&
     was.scale === now.scale
   );
 }

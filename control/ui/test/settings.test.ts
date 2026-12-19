@@ -295,7 +295,6 @@ const ROW = {
   confirm_time: 0.3,
   clear_hold: 1,
   short_blocks: false,
-  without_sensors: false,
   scale: "N",
 };
 
@@ -308,7 +307,6 @@ const HEARD: LayoutSettings = {
   confirmTime: 0.3,
   clearHold: 1,
   shortBlocks: false,
-  withoutSensors: false,
   scale: "N",
 };
 
@@ -518,16 +516,8 @@ describe("what state/settings says", () => {
     }
   });
 
-  it("reads without_sensors as the boolean it is, and anything else as null (#1322)", () => {
-    expect(settingsOf({ ...ROW, without_sensors: true })).toEqual({
-      ...HEARD,
-      withoutSensors: true,
-    });
-    expect(settingsOf({ ...ROW, without_sensors: false })).toEqual(HEARD);
-    const { without_sensors: _, ...missing } = ROW;
-    for (const row of [missing, { ...ROW, without_sensors: 1 }]) {
-      expect(settingsOf(row)).toEqual({ ...HEARD, withoutSensors: null });
-    }
+  it("reads a row that says without_sensors as the same row without it (#2182)", () => {
+    expect(settingsOf({ ...ROW, without_sensors: true })).toEqual(HEARD);
   });
 
   it("reads a row with speeds and one without alike, taking none of them (#1665)", () => {

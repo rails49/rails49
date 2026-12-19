@@ -954,7 +954,6 @@ describe("the layout's settings", () => {
     confirm_time: 0.3,
     clear_hold: 1,
     short_blocks: false,
-    without_sensors: false,
     scale: "N",
   };
   const READ = {
@@ -965,7 +964,6 @@ describe("the layout's settings", () => {
     confirmTime: 0.3,
     clearHold: 1,
     shortBlocks: false,
-    withoutSensors: false,
     scale: "N",
   };
 
@@ -1055,44 +1053,10 @@ describe("the layout's settings", () => {
     expect(stood.session.status.settings).toBeNull();
   });
 
-  /** The panel model is told whether the railroad runs without sensors
-   *  (#1322), and reads it as off wherever the row is not held. */
-  describe("without_sensors", () => {
-    const WITHOUT = { ...ROW, without_sensors: true };
-
-    it("reads as off before the row is heard", () => {
-      const stood = joined();
-      expect(stood.session.panel!.withoutSensors).toBe(false);
-    });
-
-    it("is handed to the panel model as the row says it", () => {
-      const stood = joined();
-      stood.broker.says(STATE_SETTINGS, WITHOUT);
-      expect(stood.session.panel!.withoutSensors).toBe(true);
-      stood.broker.says(STATE_SETTINGS, { ...ROW, without_sensors: false });
-      expect(stood.session.panel!.withoutSensors).toBe(false);
-    });
-
-    it("reaches a panel model built after the row", () => {
-      const stood = joined();
-      stood.broker.says(STATE_SETTINGS, WITHOUT);
-      stood.session.documents(stored("other"), DERIVES, STOCK);
-      expect(stood.session.panel!.withoutSensors).toBe(true);
-    });
-
-    it("reads as off once the session is left", () => {
-      const stood = joined();
-      stood.broker.says(STATE_SETTINGS, WITHOUT);
-      stood.broker.closes();
-      expect(stood.session.panel!.withoutSensors).toBe(false);
-    });
-
-    it("reads as off once another railroad is named", () => {
-      const stood = joined();
-      stood.broker.says(STATE_SETTINGS, WITHOUT);
-      stood.broker.says(RAILROAD, { name: "other", built: true });
-      expect(stood.session.panel!.withoutSensors).toBe(false);
-    });
+  it("reads a row that says without_sensors as the same row without it (#2182)", () => {
+    const stood = joined();
+    stood.broker.says(STATE_SETTINGS, { ...ROW, without_sensors: true });
+    expect(stood.session.status.settings).toEqual(READ);
   });
 });
 

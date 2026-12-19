@@ -32,7 +32,6 @@ const ROW: Record<string, unknown> = {
   confirm_time: 0.3,
   clear_hold: 1,
   short_blocks: false,
-  without_sensors: false,
   scale: "N",
 };
 

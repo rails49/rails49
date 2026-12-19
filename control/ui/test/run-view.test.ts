@@ -172,24 +172,17 @@ describe("the overlay", () => {
     expect(marked()).toEqual([]);
   });
 
-  /** Running without sensors the mark is a fault the owner already knows
-   *  about, and what each sensor reads is still there to be checked as it is
-   *  installed (#1322). */
-  it("marks no block while the railroad runs without sensors, and reads its sensors", () => {
+  /** A row of the layout's settings that names `without_sensors` hides no
+   *  mark (#2182). */
+  it("marks a block with a sensor not reporting and a disputed block, whatever state/settings says", () => {
     const { session, broker } = joined();
     broker.says(UNKNOWN_SENSORS, {
       sensors: [{ sensor: "a.A", reason: "no report", reported: true }],
     });
-    broker.says("tc49/layout/sensor", { addr: "a.A", occupancy: "occupied" });
-    const detected = session.run.overlay!.detected;
-    expect(detected).toEqual(new Map([["a.A", "occupied"]]));
-
+    broker.says("tc49/dispatch/state/disputed", { blocks: ["b"] });
     broker.says(SETTINGS, { at: 1, without_sensors: true });
-    expect(session.run.overlay!.blocks.get("a")!.unknownSensor).toBeUndefined();
-    expect(session.run.overlay!.detected).toEqual(detected);
-
-    broker.says(SETTINGS, { at: 2, without_sensors: false });
     expect(session.run.overlay!.blocks.get("a")!.unknownSensor).toBe(true);
+    expect(session.run.overlay!.blocks.get("b")!.dispute).toBe("occupied");
   });
 
   /** A train `layout` stopped for not arriving (#1192): marked in the block

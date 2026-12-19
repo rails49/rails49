@@ -143,7 +143,7 @@ export const settingsStyles = css`
     }
   }
 
-  /* Automatic driving's checkboxes, one under the other (#1322). */
+  /* Automatic driving's checkbox on a line of its own. */
   .driving sl-checkbox {
     display: block;
     margin-top: 0.4rem;

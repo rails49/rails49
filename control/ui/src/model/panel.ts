@@ -681,14 +681,6 @@ export class Panel {
    *  is a consumer of state topics like any other, and the frames it is
    *  handed came off the same wire. */
   private readonly ordering = new Ordering();
-  /** Whether the railroad runs without sensors, as the last
-   *  `tc49/layout/state/settings` row said (#1322). The session sets it from
-   *  that row, and to `false` before any row and whenever it drops its
-   *  settings; `reset()` leaves it. While it is `true` the sensors not
-   *  reporting mark nothing, and one fault says the railroad runs without
-   *  sensors. */
-  withoutSensors = false;
-
   /** The layout the store last derived, as `relayout` was last handed it. */
   private layout!: Layout;
   /** The names of that layout's blocks, the same list until `relayout`. */
@@ -1300,10 +1292,8 @@ export class Panel {
   /** The sensors not reporting in words, for the band (#1153). Those that
    *  stopped are a fault in any driving mode, one line per reason. Those never
    *  heard are what a railroad with no sensors wired yet looks like, so they
-   *  are one line and only while `automatic` depends on them. None while the
-   *  railroad runs without sensors. */
+   *  are one line and only while `automatic` depends on them. */
   private unknownSensorFaults(): string[] {
-    if (this.withoutSensors) return [];
     const stopped = new Map<string, string[]>();
     for (const { sensor, reason, reported } of this.unknownRows) {
       if (reported) stopped.set(reason, [...(stopped.get(reason) ?? []), sensor]);
@@ -1335,15 +1325,13 @@ export class Panel {
 
   /** The band's faults in band order and its words (#1186): the supply's,
    *  each broken rule as the dispatcher's, the disputes, the sensors not
-   *  reporting — or, while the railroad runs without sensors, the one line
-   *  that says so (#1322) — then the trains overdue. The band shows the first
+   *  reporting, then the trains overdue. The band shows the first
    *  of its faults and a count of the rest (#1583). */
   faults(): string[] {
     return [
       ...(this.fault === null ? [] : [this.fault]),
       ...this.broken().map((rule) => `dispatcher: ${rule}`),
       ...this.disputeFaults(),
-      ...(this.withoutSensors ? ["without sensors: trains are driven by throttle"] : []),
       ...this.unknownSensorFaults(),
       ...this.overdueFaults(),
     ];
@@ -1910,10 +1898,8 @@ export class Panel {
     return startShown(this.timetableRow);
   }
 
-  /** The blocks with a sensor not reporting, none while the railroad runs
-   *  without sensors (#1322). */
+  /** The blocks with a sensor not reporting. */
   private unknownBlocks(): Set<string> {
-    if (this.withoutSensors) return new Set();
     return new Set(this.unknownRows.map(({ sensor }) => blockOf(sensor)));
   }
 

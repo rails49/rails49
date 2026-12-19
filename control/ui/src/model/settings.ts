@@ -273,7 +273,6 @@ export interface SettingsChange {
   confirm_time?: number;
   clear_hold?: number;
   short_blocks?: boolean;
-  without_sensors?: boolean;
   scale?: Scale;
 }
 
@@ -281,8 +280,7 @@ export interface SettingsChange {
  * `tc49/layout/state/settings` as the Settings dialog reads it (#1185): the
  * point gap, the two silences, the arrival allowance, the confirm time and
  * the clear hold in seconds, whether the dispatcher may send a train into a
- * block shorter than itself (`short_blocks`, #1288), whether the railroad
- * runs without sensors (`without_sensors`, #1322), and the scale of its
+ * block shorter than itself (`short_blocks`, #1288), and the scale of its
  * trains (`scale`, #1467). BUS.md
  * says every field is present; one that does not read as `layout` could have
  * meant it is `null` on its own, and disables only its own input.
@@ -295,7 +293,6 @@ export interface LayoutSettings {
   confirmTime: number | null;
   clearHold: number | null;
   shortBlocks: boolean | null;
-  withoutSensors: boolean | null;
   scale: Scale | null;
 }
 
@@ -303,8 +300,7 @@ export interface LayoutSettings {
  * What a `tc49/layout/state/settings` payload says, field by field: the point
  * gap a number from `0` to `POINT_GAP_MAX_S`, each silence, the arrival
  * allowance, the confirm time and the clear hold a number within its bounds,
- * `short_blocks` and `without_sensors` each a boolean, and `scale` one of
- * `SCALES`.
+ * `short_blocks` a boolean, and `scale` one of `SCALES`.
  */
 export function settingsOf(payload: Record<string, unknown>): LayoutSettings {
   return {
@@ -323,8 +319,6 @@ export function settingsOf(payload: Record<string, unknown>): LayoutSettings {
     confirmTime: within(payload["confirm_time"], 0, CONFIRM_TIME_MAX_S),
     clearHold: within(payload["clear_hold"], 0, CLEAR_HOLD_MAX_S),
     shortBlocks: typeof payload["short_blocks"] === "boolean" ? payload["short_blocks"] : null,
-    withoutSensors:
-      typeof payload["without_sensors"] === "boolean" ? payload["without_sensors"] : null,
     scale: isScale(payload["scale"]) ? payload["scale"] : null,
   };
 }
