@@ -16,8 +16,8 @@ from bus.bus import Payload
 from hypothesis import given, note, settings
 from hypothesis import strategies as st
 
-from tc49.dispatcher import FullRoute, Incremental
-from tc49.dispatcher.dispatch import Request, State, effective_departure
+from tc49.dispatcher import Dispatcher, FullRoute, Incremental
+from tc49.dispatcher.dispatch import Request, effective_departure
 from tc49.dispatcher.locking import congested, state_view
 from tc49.dispatcher.routing import candidates
 from tc49.dispatcher.safety import safe
@@ -27,6 +27,7 @@ from tests.generate import fixture_yaml, scenarios
 from tests.harness import ASSETS, Assembly, build, events, run
 from tests.interleaving import InterleavingBus
 from tests.invariants import check as check_invariants
+from tests.kept_track import kept_for, placed
 
 K = 2  # the default candidate budget; the k axis is swept by `tc49 sweep`
 TICK_LIMIT = 100  # a backstop against live-lock, never the normal stop
@@ -47,13 +48,13 @@ def first_requests(pending: tuple[Request, ...]) -> list[Request]:
 
 
 def obstructed_blocks(
-    route_blocks: tuple[str, ...], state: State, train: str
+    route_blocks: tuple[str, ...], dispatcher: Dispatcher, train: str
 ) -> list[str]:
     """The blocks of a route, beyond its origin, held by some other train."""
     return [
         block
         for block in route_blocks[1:]
-        if state.locks.get(block) not in (None, train)
+        if kept_for(dispatcher, block) not in (None, train)
     ]
 
 
@@ -124,7 +125,7 @@ def assert_quiescence_is_a_permanent_obstacle(assembly: Assembly) -> None:
         ), f"{req.id} is pending but was never refused"
         # A train's first waiting request follows none still in the list.
         assert req.depart is not None, f"{req.id} is first and waits on another"
-        origin = state.block_of[req.train]
+        origin = placed(assembly.dispatcher)[req.train]
         depart = effective_departure(origin, req.depart, state.departure.get(req.train))
         assert depart is not None, f"{req.id} is pending though its end is stale"
         routes = candidates(
@@ -138,7 +139,7 @@ def assert_quiescence_is_a_permanent_obstacle(assembly: Assembly) -> None:
         )
         for route in routes:
             assert obstructed_blocks(
-                route.blocks, state, req.train
+                route.blocks, assembly.dispatcher, req.train
             ), f"{req.id} is pending though {route.blocks} was clear"
 
 

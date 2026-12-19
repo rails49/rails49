@@ -39,6 +39,7 @@ from tests.harness import (
     subscribed_before_publishing,
     train,
 )
+from tests.kept_track import crossings, kept, placed, placed_in
 
 POWER = "tc49/layout/state/power"
 REQUESTS = "tc49/dispatch/request_submitted"
@@ -113,9 +114,9 @@ def coherent(dispatcher: Dispatcher) -> None:
     one train to a block, and the standing lock GLOSSARY.md says every parked
     train always has (#164). A train placed by neither holds nothing, which
     is off the layout and not a fault (ADR-0039)."""
-    placed = dispatcher.state.block_of
-    assert len(set(placed.values())) == len(placed), "two trains in one block"
-    assert dispatcher.state.locks == {block: train for train, block in placed.items()}
+    standing = placed(dispatcher)
+    assert len(set(standing.values())) == len(standing), "two trains in one block"
+    assert kept(dispatcher) == {block: train for train, block in standing.items()}
 
 
 def test_placement_is_adopted_in_place_of_the_scenario(tmp_path: Path) -> None:
@@ -123,8 +124,8 @@ def test_placement_is_adopted_in_place_of_the_scenario(tmp_path: Path) -> None:
     where the scenario document says it started."""
     _, dispatcher, _ = restarted(tmp_path, MOVED)
 
-    assert dispatcher.state.block_of == {"express_2": "up_w", "freight_1": "dn_e"}
-    assert dispatcher.state.locks == {"up_w": "express_2", "dn_e": "freight_1"}
+    assert placed(dispatcher) == {"express_2": "up_w", "freight_1": "dn_e"}
+    assert kept(dispatcher) == {"up_w": "express_2", "dn_e": "freight_1"}
 
 
 def test_the_standing_locks_are_published_at_the_adopted_blocks(
@@ -149,7 +150,7 @@ def test_a_train_that_was_crossing_comes_back_crossing(tmp_path: Path) -> None:
     crossing = {**MOVED, "crossing": {"freight_1": "crossover.dn_straight"}}
     _, dispatcher, said = restarted(tmp_path, crossing)
 
-    assert dispatcher.state.crossing == {"freight_1": "crossover.dn_straight"}
+    assert crossings(dispatcher) == {"freight_1": "crossover.dn_straight"}
     picture = [line for line in said if line["event"] == ALLOCATION][-1]
     assert picture["crossing"] == {"freight_1": "crossover.dn_straight"}
     assert picture["requests"] == []  # a hint, never a resumed move
@@ -174,7 +175,7 @@ def test_the_locks_and_the_queue_are_left_behind(tmp_path: Path) -> None:
     }
     _, dispatcher, _ = restarted(tmp_path, running)
 
-    assert dispatcher.state.locks == {"up_w": "express_2", "dn_e": "freight_1"}
+    assert kept(dispatcher) == {"up_w": "express_2", "dn_e": "freight_1"}
     assert dispatcher.pending == ()
     assert dispatcher.state.active == {}
 
@@ -301,7 +302,7 @@ def test_a_train_the_scenario_does_not_carry_is_not_adopted(tmp_path: Path) -> N
     stranger = {**MOVED, "trains": {"north": "station_c_2", "freight_1": "dn_e"}}
     _, dispatcher, _ = restarted(tmp_path, stranger)
 
-    assert dispatcher.state.block_of == {"express_2": "up_e", "freight_1": "dn_e"}
+    assert placed(dispatcher) == {"express_2": "up_e", "freight_1": "dn_e"}
 
 
 def test_a_train_the_scenario_gained_starts_where_the_document_says(
@@ -312,7 +313,7 @@ def test_a_train_the_scenario_gained_starts_where_the_document_says(
     names keep their restored positions beside it."""
     _, dispatcher, _ = restarted(tmp_path, MOVED, added={"local_3": "dn_w"})
 
-    assert dispatcher.state.block_of == {
+    assert placed(dispatcher) == {
         "express_2": "up_w",
         "freight_1": "dn_e",
         "local_3": "dn_w",
@@ -334,7 +335,7 @@ def test_only_the_colliding_train_gives_up_its_restored_position(
     """
     _, dispatcher, _ = restarted(tmp_path, MOVED, added={"local_3": "dn_e"})
 
-    assert dispatcher.state.block_of == {
+    assert placed(dispatcher) == {
         "local_3": "dn_e",  # the document's, the only word for it
         "freight_1": "yard_w",  # the document's, its picture block taken
         "express_2": "up_w",  # the picture's, untouched by the collision
@@ -355,8 +356,8 @@ def test_a_train_with_nowhere_left_is_placed_by_neither(tmp_path: Path) -> None:
     parked = {**MOVED, "trains": {"express_2": "yard_w", "freight_1": "dn_e"}}
     _, dispatcher, _ = restarted(tmp_path, parked, added={"local_3": "dn_e"})
 
-    assert dispatcher.state.block_of == {"local_3": "dn_e", "express_2": "yard_w"}
-    assert "freight_1" not in dispatcher.state.locks.values()
+    assert placed(dispatcher) == {"local_3": "dn_e", "express_2": "yard_w"}
+    assert "freight_1" not in kept(dispatcher).values()
     coherent(dispatcher)
 
 
@@ -375,7 +376,7 @@ def test_a_colliding_pair_that_is_the_whole_railroad_ends_at_the_document(
     stacked = {**MOVED, "trains": {"freight_1": "up_e"}}  # express_2's own block
     _, dispatcher, _ = restarted(tmp_path, stacked)
 
-    assert dispatcher.state.block_of == {"freight_1": "yard_w", "express_2": "up_e"}
+    assert placed(dispatcher) == {"freight_1": "yard_w", "express_2": "up_e"}
     coherent(dispatcher)
 
 
@@ -396,8 +397,8 @@ def test_the_train_that_falls_back_leaves_its_crossing_hint_behind(
     }
     _, dispatcher, _ = restarted(tmp_path, crossing, added={"local_3": "dn_e"})
 
-    assert dispatcher.state.block_of["freight_1"] == "yard_w"
-    assert dispatcher.state.crossing == {"express_2": "crossover.up_straight"}
+    assert placed_in(dispatcher, "freight_1") == "yard_w"
+    assert crossings(dispatcher) == {"express_2": "crossover.up_straight"}
 
 
 def test_a_train_placed_by_neither_carries_no_crossing_hint(tmp_path: Path) -> None:
@@ -411,8 +412,8 @@ def test_a_train_placed_by_neither_carries_no_crossing_hint(tmp_path: Path) -> N
     }
     _, dispatcher, _ = restarted(tmp_path, parked, added={"local_3": "dn_e"})
 
-    assert "freight_1" not in dispatcher.state.block_of
-    assert dispatcher.state.crossing == {}
+    assert placed_in(dispatcher, "freight_1") is None
+    assert crossings(dispatcher) == {}
 
 
 def test_the_opening_statement_corrects_a_stale_aspect(tmp_path: Path) -> None:
@@ -484,11 +485,11 @@ def test_a_retained_value_that_states_no_picture_is_a_cold_start(
     for picture in unreadable:
         _, dispatcher, _ = restarted(tmp_path, picture)
 
-        assert dispatcher.state.block_of == {
+        assert placed(dispatcher) == {
             "express_2": "up_e",
             "freight_1": "yard_w",
         }, picture
-        assert dispatcher.state.crossing == {}, picture
+        assert crossings(dispatcher) == {}, picture
         assert dispatcher.pending == (), picture
         coherent(dispatcher)
 
@@ -509,8 +510,8 @@ def test_a_train_the_picture_names_unreadably_loses_only_itself(
     }
     _, dispatcher, _ = restarted(tmp_path, damaged)
 
-    assert dispatcher.state.block_of == {"express_2": "up_w", "freight_1": "yard_w"}
-    assert dispatcher.state.crossing == {"express_2": "crossover.up_straight"}
+    assert placed(dispatcher) == {"express_2": "up_w", "freight_1": "yard_w"}
+    assert crossings(dispatcher) == {"express_2": "crossover.up_straight"}
     coherent(dispatcher)
 
 
@@ -573,7 +574,7 @@ def test_a_restart_stands_a_train_in_a_block_shorter_than_it() -> None:
 
     dispatcher = Dispatcher(bus, shortened, roster, {}, FullRoute(shortened, DEFAULT_K))
 
-    assert dispatcher.state.block_of == {"express_2": "up_w", "freight_1": "dn_e"}
+    assert placed(dispatcher) == {"express_2": "up_w", "freight_1": "dn_e"}
 
 
 def test_a_train_left_off_carries_no_crossing_hint() -> None:
@@ -630,7 +631,7 @@ def test_a_split_mark_is_dropped_for_a_train_that_comes_up_elsewhere(
         tmp_path, {**MOVED, "split": ["freight_1"]}, added={"local_3": "dn_e"}
     )
 
-    assert dispatcher.state.block_of["freight_1"] == "yard_w"
+    assert placed_in(dispatcher, "freight_1") == "yard_w"
     picture = [line for line in said if line["event"] == ALLOCATION][-1]
     assert picture["split"] == []
 

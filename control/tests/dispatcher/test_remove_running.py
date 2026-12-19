@@ -21,6 +21,7 @@ from bus.inventory import OFF, ON
 
 from tc49.bench.runner import Assembly
 from tests.harness import drains, events, live, minted, power, press, settled, ticks
+from tests.kept_track import crossings, occupied_by, placed_in
 
 PLACEMENT_WANTED = "tc49/dispatch/placement_wanted"
 REQUEST_WANTED = "tc49/schedule/request_wanted"
@@ -64,7 +65,7 @@ def arrived() -> Assembly:
     press(assembly, REQUEST_WANTED, {"train": "freight_1", "dest": ["yard_e.A"]})
     ticks(assembly, 8)
     state = assembly.dispatcher.state
-    assert state.block_of["freight_1"] == "yard_e"
+    assert placed_in(assembly.dispatcher, "freight_1") == "yard_e"
     assert not state.active and state.reads_occupied("yard_e")
     return assembly
 
@@ -77,7 +78,7 @@ def standing() -> Assembly:
     assembly = live("crossover-yard/meet")
     reading(assembly, OCCUPIED, "yard_w")
     state = assembly.dispatcher.state
-    assert state.block_of["freight_1"] == "yard_w"
+    assert placed_in(assembly.dispatcher, "freight_1") == "yard_w"
     assert state.reads_occupied("yard_w")
     return assembly
 
@@ -90,7 +91,7 @@ def crossing() -> Assembly:
     press(assembly, REQUEST_WANTED, {"train": "freight_1", "dest": ["yard_e.A"]})
     ticks(assembly, 2)
     state = assembly.dispatcher.state
-    assert state.occupied["freight_1"] == [
+    assert occupied_by(assembly.dispatcher, "freight_1") == [
         "west_ladder.to_dn",
         "dn_w",
         "crossover.dn_straight",
@@ -154,7 +155,9 @@ def test_a_train_with_a_request_is_cancelled_and_its_clear_route_opens() -> None
     press(assembly, REQUEST_WANTED, {"train": "freight_1", "dest": ["yard_e.A"]})
     ticks(assembly, 1)
     state = assembly.dispatcher.state
-    assert state.block_of["freight_1"] == "dn_w" and state.reads_occupied("dn_w")
+    assert placed_in(
+        assembly.dispatcher, "freight_1"
+    ) == "dn_w" and state.reads_occupied("dn_w")
     before = len(released(assembly))
 
     remove(assembly, "freight_1")
@@ -173,7 +176,7 @@ def test_a_train_with_a_request_is_cancelled_and_its_clear_route_opens() -> None
         ["crossover.dn_straight", "dn_w", "west_ladder.to_dn"],
     ]
     assert locks(assembly) == {"up_e": "express_2"}
-    assert not state.active and not state.crossing
+    assert not state.active and not crossings(assembly.dispatcher)
     assert drains(assembly) == []
 
 

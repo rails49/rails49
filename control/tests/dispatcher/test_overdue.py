@@ -31,6 +31,7 @@ from tests.harness import (
     stock,
     ticks,
 )
+from tests.kept_track import crossing, crossings, kept
 
 OVERDUE = "tc49/layout/state/overdue"
 UNKNOWN_SENSORS = "tc49/layout/state/unknown_sensors"
@@ -73,7 +74,7 @@ def under_way() -> Assembly:
     assembly = live(MEET)
     wants(assembly, "freight_1", "yard_e.A")
     assert movings(assembly) == [False, True]
-    assert assembly.dispatcher.state.crossing
+    assert crossings(assembly.dispatcher)
     return assembly
 
 
@@ -98,7 +99,7 @@ def test_a_listed_train_under_way_is_not_moving() -> None:
 
     assert movings(assembly) == [False, True, False]
     state = assembly.dispatcher.state
-    assert "freight_1" in state.crossing
+    assert crossing(assembly.dispatcher, "freight_1") is not None
     assert "freight_1" in state.active
 
 
@@ -135,7 +136,7 @@ def test_a_listed_train_with_a_restored_hint_is_not_moving() -> None:
     lists(assembly, "freight_1")
 
     assert not assembly.dispatcher.state.active
-    assert assembly.dispatcher.state.crossing == {"freight_1": "crossover.dn_straight"}
+    assert crossings(assembly.dispatcher) == {"freight_1": "crossover.dn_straight"}
     assert movings(assembly) == [True, False]
 
 
@@ -151,8 +152,8 @@ def test_the_row_changes_nothing_else() -> None:
     assert leaves(assembly, "grant_refused")
 
     before = (
-        dict(state.locks),
-        dict(state.crossing),
+        kept(assembly.dispatcher),
+        crossings(assembly.dispatcher),
         set(state.active),
         state.out_of_use,
         [leaves(assembly, leaf) for leaf in TRACED],
@@ -160,8 +161,8 @@ def test_the_row_changes_nothing_else() -> None:
     lists(assembly, "freight_1")
     lists(assembly, "freight_1", "express_2")
     after = (
-        dict(state.locks),
-        dict(state.crossing),
+        kept(assembly.dispatcher),
+        crossings(assembly.dispatcher),
         set(state.active),
         state.out_of_use,
         [leaves(assembly, leaf) for leaf in TRACED],

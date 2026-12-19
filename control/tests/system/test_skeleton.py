@@ -17,6 +17,7 @@ from tc49.lib.trace import TraceTap
 from tc49.scheduler import Scheduler
 from tc49.simulator import Simulator
 from tests.harness import events, load, run, settled, stock
+from tests.kept_track import placed_in
 
 
 def test_meet_completes_all_requests_and_quiesces() -> None:
@@ -96,7 +97,7 @@ def test_short_blocks_admits_and_grants_into_a_shorter_block() -> None:
     granted = events(trace, "move_granted", rid="leviathan-1")
     assert granted and granted[-1]["into"] == "yard_e"
     assert events(trace, "request_completed", rid="leviathan-1")
-    assert dispatcher.state.block_of["leviathan"] == "yard_e"
+    assert placed_in(dispatcher, "leviathan") == "yard_e"
 
     bus.publish("tc49/layout/settings_wanted", {"short_blocks": False})
     bus.drain()

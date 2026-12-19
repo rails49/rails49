@@ -40,6 +40,7 @@ from tests.harness import (
     press,
     ticks,
 )
+from tests.kept_track import crossings, kept
 
 REQUEST_WANTED = "tc49/schedule/request_wanted"
 
@@ -185,7 +186,7 @@ def test_a_train_under_way_takes_no_next_move(state: str) -> None:
     state_now = assembly.dispatcher.state
     assert len(leaves(assembly, "move_granted")) == 1
     assert "freight_1" in state_now.active
-    assert not state_now.crossing
+    assert not crossings(assembly.dispatcher)
     assert leaves(assembly, "request_completed") == []
 
 
@@ -197,12 +198,12 @@ def test_a_granted_move_completes_under_off() -> None:
     assembly = live("crossover-yard/meet")
     press(assembly, REQUEST_WANTED, {"train": "freight_1", "dest": ["yard_e.A"]})
     granted = leaves(assembly, "move_granted")[0]
-    assert assembly.dispatcher.state.crossing == {"freight_1": granted["transit"]}
+    assert crossings(assembly.dispatcher) == {"freight_1": granted["transit"]}
 
     press(assembly, *power(OFF))
     ticks(assembly, 4)
 
-    assert assembly.dispatcher.state.crossing == {}
+    assert crossings(assembly.dispatcher) == {}
     released = [line["resources"] for line in leaves(assembly, "lock_released")]
     assert released == [["yard_w"], [granted["transit"]]]
     assert len(leaves(assembly, "move_granted")) == 1
@@ -303,16 +304,15 @@ def test_a_stranded_train_keeps_its_locks_and_its_crossing_entry() -> None:
     the supply is off."""
     assembly = live("crossover-yard/meet")
     press(assembly, REQUEST_WANTED, {"train": "freight_1", "dest": ["yard_e.A"]})
-    state = assembly.dispatcher.state
-    crossing = dict(state.crossing)
-    locks = dict(state.locks)
+    crossing = crossings(assembly.dispatcher)
+    locks = kept(assembly.dispatcher)
     assert crossing  # a train is between two blocks
 
     press(assembly, *power(OFF))
     press(assembly, REQUEST_WANTED, {"train": "express_2", "dest": ["yard_w.B"]})
 
-    assert state.crossing == crossing
-    assert state.locks == locks
+    assert crossings(assembly.dispatcher) == crossing
+    assert kept(assembly.dispatcher) == locks
     assert len(leaves(assembly, "move_granted")) == 1
     assert len(leaves(assembly, "route_chosen")) == 1
     assert leaves(assembly, "request_rejected") == []

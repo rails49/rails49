@@ -29,6 +29,7 @@ from tc49.layout import LayoutInterface
 from tc49.scheduler import Scheduler
 from tests.harness import load
 from tests.invariants import checked
+from tests.kept_track import placed_in
 from tests.layout.railroad import (
     DEVICE_LINK,
     DEVICE_TRACK,
@@ -352,7 +353,7 @@ def test_a_drain_under_a_train_partway_along_its_route_cuts() -> None:
 
     assert powers(track) == ["on", "off"]
     assert bus.last_values[POWER]["power"] == "off"
-    assert dispatcher.state.block_of["freight_1"] == "dn_w"
+    assert placed_in(dispatcher, "freight_1") == "dn_w"
     assert "freight_1" in dispatcher.state.active
 
 

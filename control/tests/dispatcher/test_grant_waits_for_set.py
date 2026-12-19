@@ -9,6 +9,7 @@ from tc49.dispatcher.dispatch import ALLOCATION
 from tests.dispatcher.test_aspects import FIRST, SECOND, Bare
 from tests.dispatcher.test_lock_rules import deliver
 from tests.harness import settled
+from tests.kept_track import placed_in
 
 
 def test_a_launch_over_a_transit_not_set_waits_for_the_row() -> None:
@@ -50,7 +51,7 @@ def test_a_train_waiting_for_its_points_is_not_refused() -> None:
         ("dn_w.A", False),
     ):
         deliver(bare.bus, *settled(sensor, occupied))
-    assert bare.dispatcher.state.block_of["freight_1"] == "dn_w"
+    assert placed_in(bare.dispatcher, "freight_1") == "dn_w"
 
     assert [p["into"] for p in bare.said("move_granted")] == ["dn_w"]
     assert bare.said("grant_refused") == []

@@ -25,6 +25,7 @@ from tests.dispatcher.test_lock_rules import a_bus_dispatcher, deliver
 from tests.generate import LAYOUTS, ROSTERS
 from tests.harness import events, load, power, press, run, settled, ticks
 from tests.invariants import check
+from tests.kept_track import kept_for
 
 ASPECTS = "tc49/dispatch/state/aspects"
 DISPUTED = "tc49/dispatch/state/disputed"
@@ -433,7 +434,7 @@ def test_depth_stops_at_a_locked_block_that_reads_occupied(
     assembly = under_way(strategy)
     before = proceed(assembly)
     assert before["yard_w.B"] == "clear"
-    assert assembly.dispatcher.state.locks["dn_e"] == "freight_1"
+    assert kept_for(assembly.dispatcher, "dn_e") == "freight_1"
 
     reading(assembly, OCCUPIED, "dn_e")
     assert proceed(assembly) == {"yard_w.B": "caution"}
@@ -504,7 +505,7 @@ def test_a_signal_shows_stop_over_a_train_refused_its_next_move(
     assert granted(assembly) == ["dn_w"]
     assert events(assembly.trace, "grant_refused")[-1]["reason"] == "unsafe"
     assert proceed(assembly) == {}
-    assert assembly.dispatcher.state.locks["dn_e"] == "freight_1"
+    assert kept_for(assembly.dispatcher, "dn_e") == "freight_1"
 
     recovers(assembly)
 
@@ -605,7 +606,7 @@ def test_a_block_the_train_occupied_stays_locked_once_it_is_granted_into_it() ->
     press(assembly, *settled("up_w.A", False))
 
     assert events(assembly.trace, "move_granted")[-1]["into"] == "dn_e"
-    assert assembly.dispatcher.state.locks.get("dn_e") == "t1"
+    assert kept_for(assembly.dispatcher, "dn_e") == "t1"
     assert broken(assembly.dispatcher.state.table) == []
 
 
@@ -616,7 +617,7 @@ def test_a_block_the_train_occupies_and_was_not_granted_into_is_released() -> No
     press(assembly, *settled("up_w.A"))
     press(assembly, *settled("up_w.A", False))
 
-    assert "dn_e" not in assembly.dispatcher.state.locks
+    assert kept_for(assembly.dispatcher, "dn_e") is None
 
 
 def back_to_dn_e() -> Assembly:

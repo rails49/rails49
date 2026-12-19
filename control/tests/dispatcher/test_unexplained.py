@@ -30,6 +30,7 @@ from tc49.dispatcher import FullRoute, Incremental
 from tc49.lib.scenario import TrainSpec
 from tests.harness import POWER, drains, events, load, power, press, run, settled
 from tests.invariants import check
+from tests.kept_track import crossing, kept, kept_for, occupied_by, placed_in
 
 OCCUPIED = True
 VACATED = False
@@ -148,13 +149,12 @@ def test_a_move_out_of_a_block_reading_clear_ends_on_its_entry_sensor(
 
     reading(standing, OCCUPIED, "dn_w")
 
-    state = standing.dispatcher.state
-    assert "freight_1" not in state.crossing
-    assert state.locks["yard_w"] == "freight_1"
+    assert crossing(standing.dispatcher, "freight_1") is None
+    assert kept_for(standing.dispatcher, "yard_w") == "freight_1"
 
     reading(standing, VACATED, "dn_w")
 
-    assert state.locks.get("yard_w") is None
+    assert kept_for(standing.dispatcher, "yard_w") is None
 
 
 def test_a_short_train_passing_its_exit_sensor_ends_the_move_when_it_clears(
@@ -171,12 +171,11 @@ def test_a_short_train_passing_its_exit_sensor_ends_the_move_when_it_clears(
     assert disputed(standing) == {"blocks": []}
     reading(standing, OCCUPIED, "dn_w")
 
-    state = standing.dispatcher.state
-    assert state.locks["yard_w"] == "freight_1"
+    assert kept_for(standing.dispatcher, "yard_w") == "freight_1"
 
     press(standing, *settled("yard_w.B", False))
 
-    assert state.locks.get("yard_w") is None
+    assert kept_for(standing.dispatcher, "yard_w") is None
 
 
 def test_a_placement_leaves_a_clear_reading_where_it_is(standing: Assembly) -> None:
@@ -218,8 +217,8 @@ def test_an_active_train_whose_block_reads_clear_goes_on(
     press(assembly, *power(DRAINING))
     reading(assembly, OCCUPIED, "dn_w")
     state = assembly.dispatcher.state
-    assert state.block_of["freight_1"] == "dn_w"
-    assert "freight_1" not in state.crossing
+    assert placed_in(assembly.dispatcher, "freight_1") == "dn_w"
+    assert crossing(assembly.dispatcher, "freight_1") is None
     assert "freight_1" in state.active
 
     reading(assembly, VACATED, "dn_w")
@@ -240,7 +239,7 @@ def test_a_block_held_ahead_reading_occupied_is_disputed(
     layout, roster, _ = load("crossover-yard/meet")
     assembly = assemble_live(layout, roster, STOOD, strategy)
     ask(assembly, "freight_1", "yard_e.A")
-    assert assembly.dispatcher.state.locks["dn_e"] == "freight_1"
+    assert kept_for(assembly.dispatcher, "dn_e") == "freight_1"
 
     reading(assembly, OCCUPIED, "dn_e")
 
@@ -254,7 +253,7 @@ def test_a_block_held_ahead_reading_occupied_is_disputed(
     ]
     assert assembly.bus.last_values[ASPECTS]["aspects"]["dn_w.B"] == STOP
     assert granted(assembly) == [("freight_1", "dn_w")]
-    assert assembly.dispatcher.state.locks["dn_e"] == "freight_1"
+    assert kept_for(assembly.dispatcher, "dn_e") == "freight_1"
 
     reading(assembly, VACATED, "dn_e")
 
@@ -277,7 +276,7 @@ def test_the_origin_and_the_arrival_of_a_move_are_explained(
 
     reading(standing, OCCUPIED, "dn_w")
 
-    assert standing.dispatcher.state.block_of["freight_1"] == "dn_w"
+    assert placed_in(standing.dispatcher, "freight_1") == "dn_w"
     assert disputed(standing) == {"blocks": []}
 
 
@@ -313,7 +312,7 @@ def run_in() -> Assembly:
     ask(assembly, "freight_1", "dn_w.A")
     press(assembly, *settled("dn_w.A"))
     press(assembly, *settled("dn_w.A", False))
-    assert assembly.dispatcher.state.occupied["freight_1"] == ["dn_w"]
+    assert occupied_by(assembly.dispatcher, "freight_1") == ["dn_w"]
     return assembly
 
 
@@ -373,23 +372,23 @@ def test_a_reading_ahead_of_a_train_short_of_its_exit_sensor_is_not_the_train() 
     for the move back, so the move stays outstanding throughout (#1499)."""
     assembly = running_on()
     state = assembly.dispatcher.state
-    held = dict(state.locks)
+    held = kept(assembly.dispatcher)
     move = state.active["freight_1"].outstanding
     assert move is not None
 
     press(assembly, *settled("dn_e.A"))
 
     assert disputed(assembly) == {"blocks": ["dn_e"]}
-    assert state.block_of["freight_1"] == "dn_w"
-    assert state.locks == held
+    assert placed_in(assembly.dispatcher, "freight_1") == "dn_w"
+    assert kept(assembly.dispatcher) == held
     assert drains(assembly) == []
     assert state.active["freight_1"].outstanding == move
 
     press(assembly, *settled("dn_e.A", False))
 
     assert disputed(assembly) == {"blocks": []}
-    assert state.block_of["freight_1"] == "dn_w"
-    assert state.locks == held
+    assert placed_in(assembly.dispatcher, "freight_1") == "dn_w"
+    assert kept(assembly.dispatcher) == held
     assert state.active["freight_1"].outstanding == move
     assert granted(assembly) == [("freight_1", "dn_w"), ("freight_1", "dn_e")]
 
@@ -397,7 +396,7 @@ def test_a_reading_ahead_of_a_train_short_of_its_exit_sensor_is_not_the_train() 
     press(assembly, *settled("dn_e.A"))
 
     assert disputed(assembly) == {"blocks": []}
-    assert state.block_of["freight_1"] == "dn_e"
+    assert placed_in(assembly.dispatcher, "freight_1") == "dn_e"
 
 
 def asked_back(assembly: Assembly) -> list[Payload]:
@@ -502,7 +501,7 @@ def test_a_move_taken_back_is_granted_again_when_the_sensor_reads_clear() -> Non
     press(assembly, *settled("dn_w.B"))
     press(assembly, *settled("dn_e.A"))
 
-    assert assembly.dispatcher.state.block_of["freight_1"] == "dn_e"
+    assert placed_in(assembly.dispatcher, "freight_1") == "dn_e"
 
 
 def test_the_move_granted_again_locks_nothing_a_second_time() -> None:
@@ -552,7 +551,7 @@ def test_the_move_granted_again_sends_its_transits_align_again_once() -> None:
     press(assembly, *settled("dn_w.B"))
     press(assembly, *settled("dn_e.A"))
 
-    assert assembly.dispatcher.state.block_of["freight_1"] == "dn_e"
+    assert placed_in(assembly.dispatcher, "freight_1") == "dn_e"
     assert aligned(assembly, INTO_DN_E["transit"]) == 2
 
 
@@ -566,7 +565,7 @@ def test_a_move_layout_did_not_take_back_sends_no_second_align() -> None:
     press(assembly, *settled("dn_w.B"))
     press(assembly, *settled("dn_e.A"))
 
-    assert assembly.dispatcher.state.block_of["freight_1"] == "dn_e"
+    assert placed_in(assembly.dispatcher, "freight_1") == "dn_e"
     assert aligned(assembly, INTO_DN_E["transit"]) == 1
 
 
@@ -609,18 +608,17 @@ def test_a_reading_on_the_far_sensor_ahead_of_a_train_is_not_the_train() -> None
     disputed and the train is not recorded there. Its head comes in under the
     hand: the block stays disputed until that sensor reads clear."""
     assembly = running_on()
-    state = assembly.dispatcher.state
     press(assembly, *settled("dn_w.B"))
 
     press(assembly, *settled("dn_e.B"))
 
     assert disputed(assembly) == {"blocks": ["dn_e"]}
-    assert state.block_of["freight_1"] == "dn_w"
+    assert placed_in(assembly.dispatcher, "freight_1") == "dn_w"
 
     press(assembly, *settled("dn_e.A"))
 
     assert disputed(assembly) == {"blocks": ["dn_e"]}
-    assert state.block_of["freight_1"] == "dn_e"
+    assert placed_in(assembly.dispatcher, "freight_1") == "dn_e"
 
     press(assembly, *settled("dn_e.B", False))
 
@@ -641,7 +639,7 @@ def test_a_hand_over_the_far_sensor_of_a_trains_last_block_ends_no_request(
 
     assert events(standing.trace, "request_completed") == []
     assert disputed(standing) == {"blocks": ["dn_w"]}
-    assert standing.dispatcher.state.block_of["freight_1"] == "yard_w"
+    assert placed_in(standing.dispatcher, "freight_1") == "yard_w"
 
 
 def test_a_reading_on_the_sensor_a_train_leaves_by_releases_nothing(
@@ -653,21 +651,20 @@ def test_a_reading_on_the_sensor_a_train_leaves_by_releases_nothing(
     check(standing)
     press(standing, *settled("yard_w.B", False))
     ask(standing, "freight_1", "dn_w.A")
-    state = standing.dispatcher.state
 
     press(standing, *settled("yard_w.B"))
     press(standing, *settled("yard_w.B", False))
 
     assert events(standing.trace, "lock_released") == []
-    assert state.locks["yard_w"] == "freight_1"
-    assert state.block_of["freight_1"] == "yard_w"
+    assert kept_for(standing.dispatcher, "yard_w") == "freight_1"
+    assert placed_in(standing.dispatcher, "freight_1") == "yard_w"
 
     press(standing, *settled("dn_w.A"))
 
     assert [line["resources"] for line in events(standing.trace, "lock_released")] == [
         ["yard_w"]
     ]
-    assert state.block_of["freight_1"] == "dn_w"
+    assert placed_in(standing.dispatcher, "freight_1") == "dn_w"
 
 
 @pytest.mark.parametrize("end", ["A", "B"])
@@ -706,7 +703,7 @@ def test_a_dispute_under_a_train_ends_when_the_train_is_placed_again() -> None:
     press(assembly, PLACEMENT_WANTED, {"train": "freight_1", "block": "dn_w"})
 
     assert disputed(assembly) == {"blocks": []}
-    assert assembly.dispatcher.state.block_of["freight_1"] == "dn_w"
+    assert placed_in(assembly.dispatcher, "freight_1") == "dn_w"
 
 
 def test_a_block_a_train_explains_keeps_its_holder_in_a_refusal(
@@ -747,7 +744,7 @@ def test_a_crossing_train_whose_origin_reads_clear_is_not_disputed(
 
     reading(standing, VACATED, "yard_w")
 
-    assert "freight_1" in standing.dispatcher.state.crossing
+    assert crossing(standing.dispatcher, "freight_1") is not None
     assert disputed(standing) == {"blocks": []}
 
 

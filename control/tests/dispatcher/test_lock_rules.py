@@ -23,6 +23,7 @@ from tc49.dispatcher.routing import Route, candidates
 from tc49.dispatcher.table import Active, Table, broken
 from tc49.lib.layout import Layout
 from tests.harness import POWER, POWER_WANTED, load
+from tests.kept_track import crossing, crossings
 
 REQUEST_SUBMITTED = "tc49/dispatch/request_submitted"
 SET = "tc49/layout/state/set"
@@ -280,7 +281,7 @@ def test_a_newly_broken_rule_drains_the_railroad_once(
     )
 
     assert drains(said) == [DRAINING]
-    assert dispatcher.state.crossing == {}
+    assert crossings(dispatcher) == {}
     errors = capsys.readouterr().err
     assert any(
         line.startswith("dispatcher: lock table:") and "express_2" in line
@@ -309,11 +310,11 @@ def test_nothing_is_granted_between_asking_for_a_drain_and_the_answer() -> None:
     bus.drain()
 
     assert drains(said) == [DRAINING]
-    assert dispatcher.state.crossing == {}
+    assert crossings(dispatcher) == {}
 
     deliver(bus, POWER_WANTED, {"power": ON})
 
-    assert dispatcher.state.crossing == {"freight_1": "west_ladder.to_dn"}
+    assert crossings(dispatcher) == {"freight_1": "west_ladder.to_dn"}
 
 
 def power_on_is_honoured(
@@ -330,7 +331,7 @@ def power_on_is_honoured(
         REQUEST_SUBMITTED,
         {"id": "r-2", "train": "express_2", "depart": "up_e.A", "dest": ["up_w.B"]},
     )
-    assert dispatcher.state.crossing["express_2"] == "crossover.up_straight"
+    assert crossing(dispatcher, "express_2") == "crossover.up_straight"
     assert broken(dispatcher.state.table)
     assert drains(said) == [DRAINING]
 

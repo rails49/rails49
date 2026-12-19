@@ -19,6 +19,7 @@ from bus.bus import Payload
 from tc49.bench.runner import Assembly, assemble_live
 from tc49.lib.layout import Layout
 from tests.harness import events, live, load, press, ticks
+from tests.kept_track import kept_for
 
 POINT_WANTED = "tc49/dispatch/point_wanted"
 POWER = "tc49/layout/state/power"
@@ -120,7 +121,7 @@ def test_a_point_on_a_locked_transit_is_dropped() -> None:
     """`110` is sw14, on the way of j2's transit out of C4, which the launch
     locked for `mover`."""
     assembly = sent_off(railroad(), "A2.A")
-    assert "j2.C4_A__CE2_A" in assembly.dispatcher.state.locks
+    assert kept_for(assembly.dispatcher, "j2.C4_A__CE2_A") is not None
 
     throw(assembly, "110", "closed")
 
@@ -132,7 +133,7 @@ def test_a_point_on_a_committed_transit_not_yet_locked_is_dropped() -> None:
     locked yet: `113`, sw17, is on that way and is lit all the same."""
     assembly = sent_off(railroad(), "C6.A")
     state = assembly.dispatcher.state
-    assert "j3.C3b_B__C6_A" not in state.locks
+    assert kept_for(assembly.dispatcher, "j3.C3b_B__C6_A") is None
     assert "j3.C3b_B__C6_A" in state.active["mover"].route.transits
 
     throw(assembly, "113", "thrown")
@@ -145,7 +146,7 @@ def test_an_address_two_points_wear_is_dropped_when_one_is_on_a_locked_way() -> 
     locked and names it, so the address is lit whichever turnout a person
     meant — though sw1 and sw2 also lie on ways nothing is lit over."""
     assembly = sent_off(railroad(), "A2.A")
-    assert "j1.A2_A__CE2_B" in assembly.dispatcher.state.locks
+    assert kept_for(assembly.dispatcher, "j1.A2_A__CE2_B") is not None
 
     throw(assembly, "101", "thrown")
 
@@ -162,7 +163,7 @@ def test_the_same_throw_goes_out_once_the_route_has_ended() -> None:
     ticks(assembly, 10)
     state = assembly.dispatcher.state
     assert not state.active
-    assert "j2.C4_A__CE2_A" not in state.locks
+    assert kept_for(assembly.dispatcher, "j2.C4_A__CE2_A") is None
 
     throw(assembly, "110", "closed")
 

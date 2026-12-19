@@ -25,6 +25,7 @@ from tests.dispatcher.test_lock_rules import (
     every_transit,
 )
 from tests.harness import POWER, load, retaining, settled
+from tests.kept_track import crossings, kept, kept_for, occupied_by, placed, placed_in
 
 STRATEGIES = [Incremental, FullRoute]
 Strategy = type[Incremental | FullRoute]
@@ -97,7 +98,7 @@ class Railroad:
         return [p["id"] for p in self.leaf("request_cancelled")]
 
     def on(self) -> list[str]:
-        return list(self.state.occupied[TRAIN])
+        return occupied_by(self.dispatcher, TRAIN)
 
     def picture(self) -> dict[str, list[str]]:
         return dict(self.bus.last_values[ALLOCATION]["occupied"])
@@ -123,7 +124,7 @@ def test_each_reading_of_a_move_in_turn(strategy: Strategy) -> None:
 
     # The move is granted: T is occupied.
     assert railroad.on() == ["yard_w", T1]
-    assert railroad.state.crossing == {TRAIN: T1}
+    assert crossings(railroad.dispatcher) == {TRAIN: T1}
 
     # The exit sensor occupied says nothing to the table.
     railroad.read("yard_w.B")
@@ -132,7 +133,7 @@ def test_each_reading_of_a_move_in_turn(strategy: Strategy) -> None:
     # The head in: Y is occupied, and the next move is granted.
     railroad.read("dn_w.A")
     assert railroad.on() == ["yard_w", T1, "dn_w", T2]
-    assert railroad.state.block_of[TRAIN] == "dn_w"
+    assert placed_in(railroad.dispatcher, TRAIN) == "dn_w"
     assert railroad.granted() == ["dn_w", "dn_e"]
     assert railroad.released() == []
 
@@ -183,17 +184,17 @@ def test_a_short_train_keeps_its_block_until_its_head_is_in(strategy: Strategy) 
     railroad.clear("yard_w.B")
 
     assert railroad.released() == []
-    assert railroad.state.locks["yard_w"] == TRAIN
-    assert railroad.state.block_of[TRAIN] == "yard_w"
-    assert railroad.state.crossing == {TRAIN: T1}
+    assert kept_for(railroad.dispatcher, "yard_w") == TRAIN
+    assert placed_in(railroad.dispatcher, TRAIN) == "yard_w"
+    assert crossings(railroad.dispatcher) == {TRAIN: T1}
     assert railroad.on() == ["yard_w", T1]
     assert railroad.disputed() == []
 
     railroad.read("dn_w.A")
     assert railroad.released() == [["yard_w"]]
-    assert railroad.state.block_of[TRAIN] == "dn_w"
+    assert placed_in(railroad.dispatcher, TRAIN) == "dn_w"
     assert railroad.on() == [T1, "dn_w"]
-    assert railroad.state.locks[T1] == TRAIN
+    assert kept_for(railroad.dispatcher, T1) == TRAIN
 
     railroad.clear("dn_w.A")
     assert railroad.on() == ["dn_w"]
@@ -256,8 +257,8 @@ def test_a_train_passing_an_unknown_entry_sensor_leaves_its_transit_occupied(
     railroad.ends_on_its_far_sensor()
 
     assert railroad.completed() == ["r-1"]
-    assert railroad.state.block_of[TRAIN] == "dn_w"
-    assert railroad.state.locks[T1] == TRAIN
+    assert placed_in(railroad.dispatcher, TRAIN) == "dn_w"
+    assert kept_for(railroad.dispatcher, T1) == TRAIN
     assert T1 in railroad.on()
     assert railroad.moving() is False
 
@@ -269,12 +270,12 @@ def test_that_transit_goes_at_the_next_moves_tail_in() -> None:
 
     railroad.request("r-2", "dn_w.B", "dn_e.A")
     assert railroad.on()[-1] == T2
-    assert railroad.state.locks[T1] == TRAIN
+    assert kept_for(railroad.dispatcher, T1) == TRAIN
 
     railroad.read("dn_e.A")
     railroad.clear("dn_e.A")
 
-    assert T1 not in railroad.state.locks
+    assert kept_for(railroad.dispatcher, T1) is None
     assert railroad.on() == ["dn_e"]
 
 
@@ -284,7 +285,7 @@ def test_that_transit_goes_at_a_placement() -> None:
 
     railroad.deliver(PLACEMENT_WANTED, {"train": TRAIN, "block": "up_w"})
 
-    assert T1 not in railroad.state.locks
+    assert kept_for(railroad.dispatcher, T1) is None
     assert railroad.on() == ["up_w"]
     assert railroad.state.following.get(TRAIN) is None
 
@@ -296,11 +297,11 @@ def test_the_far_sensor_ends_the_request_and_the_entry_sensor_still_releases() -
 
     railroad.read("dn_w.B")
     assert railroad.completed() == ["r-1"]
-    assert railroad.state.locks[T1] == TRAIN
+    assert kept_for(railroad.dispatcher, T1) == TRAIN
 
     railroad.clear("dn_w.A")
 
-    assert T1 not in railroad.state.locks
+    assert kept_for(railroad.dispatcher, T1) is None
     assert railroad.completed() == ["r-1"]
 
 
@@ -316,13 +317,13 @@ def test_a_far_sensor_reading_before_the_head_is_in_completes_no_request() -> No
     railroad.read("dn_w.B")
 
     assert railroad.completed() == []
-    assert railroad.state.block_of[TRAIN] == "yard_w"
+    assert placed_in(railroad.dispatcher, TRAIN) == "yard_w"
     assert railroad.disputed() == ["dn_w"]
 
     railroad.read("dn_w.A")
 
     assert railroad.completed() == []
-    assert railroad.state.block_of[TRAIN] == "dn_w"
+    assert placed_in(railroad.dispatcher, TRAIN) == "dn_w"
     assert railroad.disputed() == ["dn_w"]
 
     railroad.clear("dn_w.B")
@@ -339,7 +340,7 @@ def test_a_reading_no_move_expects_changes_nothing() -> None:
     railroad.read("dn_w.A")
     railroad.clear("dn_w.A")
     assert railroad.completed() == ["r-1"]
-    on, locks = list(railroad.on()), dict(railroad.state.locks)
+    on, locks = list(railroad.on()), kept(railroad.dispatcher)
 
     railroad.read("dn_w.B")
     railroad.clear("dn_w.B")
@@ -348,8 +349,8 @@ def test_a_reading_no_move_expects_changes_nothing() -> None:
     railroad.clear("dn_w.A")
 
     assert railroad.on() == on
-    assert railroad.state.locks == locks
-    assert railroad.state.block_of[TRAIN] == "dn_w"
+    assert kept(railroad.dispatcher) == locks
+    assert placed_in(railroad.dispatcher, TRAIN) == "dn_w"
     assert railroad.disputed() == []
 
 
@@ -359,7 +360,7 @@ def test_an_occupied_reading_on_a_block_only_held_ahead_disputes_it(
 ) -> None:
     railroad = Railroad(strategy)
     railroad.request("r-1", "yard_w.B", "yard_e.A")
-    assert railroad.state.locks["dn_e"] == TRAIN
+    assert kept_for(railroad.dispatcher, "dn_e") == TRAIN
 
     railroad.read("dn_e.B")
 
@@ -418,12 +419,12 @@ def test_a_reversal_starts_only_when_the_last_request_has_ended(
 
     # The block left goes once the head is in the next (#1492).
     assert railroad.on() == ["yard_e", T3]
-    assert railroad.state.block_of[TRAIN] == "yard_e"
+    assert placed_in(railroad.dispatcher, TRAIN) == "yard_e"
 
     railroad.read("dn_e.B")
 
     assert railroad.on() == [T3, "dn_e"]
-    assert railroad.state.block_of[TRAIN] == "dn_e"
+    assert placed_in(railroad.dispatcher, TRAIN) == "dn_e"
     assert railroad.released()[-1] == ["yard_e"]
 
 
@@ -444,8 +445,8 @@ def test_a_reversal_past_an_unknown_entry_sensor_waits_for_the_far_sensor() -> N
     railroad.clear("dn_e.B")
 
     assert railroad.on() == ["dn_e"]
-    assert T3 not in railroad.state.locks
-    assert "yard_e" not in railroad.state.locks
+    assert kept_for(railroad.dispatcher, T3) is None
+    assert kept_for(railroad.dispatcher, "yard_e") is None
 
 
 def sent_back_at_its_far_sensor(strategy: Strategy) -> Railroad:
@@ -475,9 +476,9 @@ def test_a_tail_rolling_off_the_sensor_a_reversal_leaves_by_releases_nothing(
     railroad.clear("dn_w.A")
 
     assert railroad.released() == [["yard_w"]]
-    assert railroad.state.locks["dn_w"] == TRAIN
+    assert kept_for(railroad.dispatcher, "dn_w") == TRAIN
     assert railroad.on() == ["dn_w", T1]
-    assert railroad.state.block_of[TRAIN] == "dn_w"
+    assert placed_in(railroad.dispatcher, TRAIN) == "dn_w"
 
     # Backing out over the sensor, and its head into `yard_w` (#1492).
     railroad.read("dn_w.A")
@@ -488,7 +489,7 @@ def test_a_tail_rolling_off_the_sensor_a_reversal_leaves_by_releases_nothing(
 
     assert railroad.released() == [["yard_w"], ["dn_w"]]
     assert railroad.on() == [T1, "yard_w"]
-    assert railroad.state.block_of[TRAIN] == "yard_w"
+    assert placed_in(railroad.dispatcher, TRAIN) == "yard_w"
 
 
 @pytest.mark.parametrize("strategy", STRATEGIES)
@@ -528,8 +529,8 @@ def test_a_late_clear_on_the_sensor_a_reversal_leaves_by_releases_nothing(
     railroad.clear("dn_w.A")
 
     assert railroad.released() == [["yard_w"]]
-    assert railroad.state.locks["dn_w"] == TRAIN
-    assert railroad.state.block_of[TRAIN] == "dn_w"
+    assert kept_for(railroad.dispatcher, "dn_w") == TRAIN
+    assert placed_in(railroad.dispatcher, TRAIN) == "dn_w"
 
 
 def test_a_cancel_with_the_head_not_in_asks_for_the_move_back() -> None:
@@ -545,7 +546,7 @@ def test_a_cancel_with_the_head_not_in_asks_for_the_move_back() -> None:
 
     assert railroad.cancelled() == ["r-1"]
     assert railroad.on() == ["yard_w"]
-    assert railroad.state.locks == {"yard_w": TRAIN, "up_e": "express_2"}
+    assert kept(railroad.dispatcher) == {"yard_w": TRAIN, "up_e": "express_2"}
     assert not railroad.state.following[TRAIN]
 
 
@@ -572,14 +573,16 @@ def test_a_cancel_with_the_head_in_and_the_tail_behind_retires_at_the_end(
     if ending == "dn_w.A":
         railroad.clear(ending)
         behind: list[str] = ["dn_w"]
-        assert "yard_w" not in railroad.state.locks
+        assert kept_for(railroad.dispatcher, "yard_w") is None
     else:
         railroad.read(ending)
         behind = ["yard_w", T1, "dn_w"]
 
     assert railroad.cancelled() == ["r-1"]
     assert railroad.on() == behind
-    assert {r for r, by in railroad.state.locks.items() if by == TRAIN} == set(behind)
+    assert {r for r, by in kept(railroad.dispatcher).items() if by == TRAIN} == set(
+        behind
+    )
 
 
 def test_a_cancel_with_nothing_outstanding_retires_at_once() -> None:
@@ -592,7 +595,7 @@ def test_a_cancel_with_nothing_outstanding_retires_at_once() -> None:
     railroad.deliver(CANCEL_WANTED, {"id": "r-1"})
 
     assert railroad.cancelled() == ["r-1"]
-    assert {r for r, by in railroad.state.locks.items() if by == TRAIN} == {"dn_w"}
+    assert {r for r, by in kept(railroad.dispatcher).items() if by == TRAIN} == {"dn_w"}
 
 
 def test_a_removal_keeps_what_reads_occupied_and_the_transit_beside_it() -> None:
@@ -604,13 +607,17 @@ def test_a_removal_keeps_what_reads_occupied_and_the_transit_beside_it() -> None
 
     state = railroad.state
     assert state.residue == {"yard_w", T1}
-    assert TRAIN not in state.occupied and TRAIN not in state.following
-    assert state.locks["yard_w"] == TRAIN and state.locks[T1] == TRAIN
+    assert (
+        occupied_by(railroad.dispatcher, TRAIN) == [] and TRAIN not in state.following
+    )
+    assert kept_for(railroad.dispatcher, "yard_w") == TRAIN
+    assert kept_for(railroad.dispatcher, T1) == TRAIN
 
     railroad.clear("yard_w.B")
 
     assert state.residue == set()
-    assert "yard_w" not in state.locks and T1 not in state.locks
+    assert kept_for(railroad.dispatcher, "yard_w") is None
+    assert kept_for(railroad.dispatcher, T1) is None
 
 
 def test_a_removal_residue_waits_for_a_listed_sensor_returning_at_an_equal_level() -> (
@@ -631,7 +638,7 @@ def test_a_removal_residue_waits_for_a_listed_sensor_returning_at_an_equal_level
     railroad.lists()
 
     assert railroad.state.residue == set()
-    assert "yard_w" not in railroad.state.locks
+    assert kept_for(railroad.dispatcher, "yard_w") is None
 
 
 def adopted(rows: dict[str, Payload]) -> tuple[InProcessBus, Dispatcher]:
@@ -658,9 +665,10 @@ def test_a_restart_holds_and_publishes_what_the_picture_says_a_train_occupies() 
     bus, dispatcher = adopted({ALLOCATION: PICTURE})
 
     state = dispatcher.state
-    assert state.occupied == {"freight_1": [T1, "dn_w"], "express_2": ["up_e"]}
-    assert state.locks == {T1: TRAIN, "dn_w": TRAIN, "up_e": "express_2"}
-    assert bus.last_values[ALLOCATION]["occupied"] == state.occupied
+    occupied = {train: occupied_by(dispatcher, train) for train in placed(dispatcher)}
+    assert occupied == {"freight_1": [T1, "dn_w"], "express_2": ["up_e"]}
+    assert kept(dispatcher) == {T1: TRAIN, "dn_w": TRAIN, "up_e": "express_2"}
+    assert bus.last_values[ALLOCATION]["occupied"] == occupied
     assert broken(state.table) == []
 
 
@@ -713,7 +721,7 @@ def test_after_a_restart_nothing_releases_until_the_next_move() -> None:
     for reading in (settled("dn_w.A"), settled("dn_w.A", False)):
         bus.publish(*reading)
     bus.drain()
-    assert state.locks[T1] == TRAIN
+    assert kept_for(dispatcher, T1) == TRAIN
     assert not state.following
 
     bus.publish(POWER, {"power": ON})
@@ -726,8 +734,8 @@ def test_after_a_restart_nothing_releases_until_the_next_move() -> None:
     bus.publish(*settled("dn_e.A", False))
     bus.drain()
 
-    assert T1 not in state.locks
-    assert state.occupied[TRAIN] == ["dn_e"]
+    assert kept_for(dispatcher, T1) is None
+    assert occupied_by(dispatcher, TRAIN) == ["dn_e"]
 
 
 def test_moving_runs_from_the_grant_to_the_end_of_the_move() -> None:
@@ -738,7 +746,7 @@ def test_moving_runs_from_the_grant_to_the_end_of_the_move() -> None:
     assert railroad.moving() is True
 
     railroad.read("dn_w.A")
-    assert railroad.state.crossing == {}
+    assert crossings(railroad.dispatcher) == {}
     assert railroad.moving() is True
 
     railroad.clear("dn_w.A")
@@ -813,7 +821,7 @@ def test_a_second_train_through_the_same_sensor_changes_nothing_for_the_first() 
     railroad.clear("dn_w.A")
     railroad.read("yard_w.B")
     assert railroad.on() == [T1, "yard_w"]
-    locks = {r for r, by in railroad.state.locks.items() if by == TRAIN}
+    locks = {r for r, by in kept(railroad.dispatcher).items() if by == TRAIN}
 
     railroad.request("r-2", "up_e.A", "dn_w.B", train="express_2")
     assert railroad.granted() == ["yard_w", "dn_w"]
@@ -822,9 +830,9 @@ def test_a_second_train_through_the_same_sensor_changes_nothing_for_the_first() 
     railroad.clear("dn_w.B")
     railroad.clear("dn_w.A")
 
-    assert railroad.state.occupied["express_2"] == ["dn_w"]
+    assert occupied_by(railroad.dispatcher, "express_2") == ["dn_w"]
     assert railroad.on() == [T1, "yard_w"]
-    assert {r for r, by in railroad.state.locks.items() if by == TRAIN} == locks
+    assert {r for r, by in kept(railroad.dispatcher).items() if by == TRAIN} == locks
     assert [each.move.into for each in railroad.state.following[TRAIN]] == ["yard_w"]
 
 
@@ -837,11 +845,11 @@ def test_a_move_into_the_block_released_expects_nothing_more() -> None:
     railroad.read("dn_w.A")
     railroad.read("dn_w.B")
     railroad.clear("dn_w.B")
-    assert railroad.state.locks["dn_w"] == TRAIN
+    assert kept_for(railroad.dispatcher, "dn_w") == TRAIN
 
     railroad.read("dn_e.A")
 
-    assert "dn_w" not in railroad.state.locks
+    assert kept_for(railroad.dispatcher, "dn_w") is None
     assert [each.move.into for each in railroad.state.following[TRAIN]] == [
         "dn_e",
         "yard_e",
@@ -849,5 +857,5 @@ def test_a_move_into_the_block_released_expects_nothing_more() -> None:
 
     railroad.clear("dn_w.A")
 
-    assert railroad.state.locks[T1] == TRAIN
+    assert kept_for(railroad.dispatcher, T1) == TRAIN
     assert railroad.on() == ["yard_w", T1, T2, "dn_e", T3]

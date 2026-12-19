@@ -31,6 +31,7 @@ from tests.harness import (
     settled,
     ticks,
 )
+from tests.kept_track import placed_in
 
 REQUEST_WANTED = "tc49/schedule/request_wanted"
 
@@ -238,7 +239,7 @@ def test_a_train_that_cannot_finish_stops_only_itself() -> None:
     }
     assert events(assembly.trace, "request_completed", rid=submitted[running])
     assert not events(assembly.trace, "request_completed", rid=submitted[stuck])
-    assert assembly.dispatcher.state.block_of[stuck] == "CE2"
+    assert placed_in(assembly.dispatcher, stuck) == "CE2"
     last = events(assembly.trace, "grant_refused", rid=submitted[stuck])[-1]
     assert last["reason"] == "unsafe"
     assert last["obstacles"] == [{"resource": "C3b", "holder": ""}]
