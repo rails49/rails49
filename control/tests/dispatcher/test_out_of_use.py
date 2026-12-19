@@ -33,6 +33,7 @@ from tc49.lib.scenario import TrainSpec
 from tc49.store import AssetStore
 from tests.dispatcher.test_power import Reordering
 from tests.harness import ASSETS, leaves, movings, power, press, retaining, stock, ticks
+from tests.kept_track import crossings, kept_for, placed_in
 
 UNKNOWN_SENSORS = "tc49/layout/state/unknown_sensors"
 REQUEST_WANTED = "tc49/schedule/request_wanted"
@@ -225,7 +226,7 @@ def test_an_idle_train_standing_in_the_block_launches_nothing(
     press(assembly, PLACEMENT_WANTED, {"train": "runner", "block": "loop_up"})
 
     assert leaves(assembly, "placement_refused") == []
-    assert assembly.dispatcher.state.block_of["runner"] == "loop_up"
+    assert placed_in(assembly.dispatcher, "runner") == "loop_up"
 
 
 def standing(layout: Layout, *blocks: str) -> Route:
@@ -392,22 +393,22 @@ def test_a_committed_train_waits_with_its_route_and_others_run(
     ticks(assembly, 8)
 
     assert state.active["runner"].route == route
-    assert state.block_of["runner"] == "dn_w"
-    assert state.locks["dn_w"] == "runner"
-    assert not state.crossing
+    assert placed_in(assembly.dispatcher, "runner") == "dn_w"
+    assert kept_for(assembly.dispatcher, "dn_w") == "runner"
+    assert not crossings(assembly.dispatcher)
     assert assembly.dispatcher.requests[0].refused is not None
 
     wants(assembly, "other", "up_w.B")
     ticks(assembly, 8)
 
     assert any(chosen[-1] == "up_w" for chosen in routes(assembly))
-    assert state.block_of["other"] == "up_w"
+    assert placed_in(assembly.dispatcher, "other") == "up_w"
     assert state.active["runner"].route == route
 
     lists(assembly)
     ticks(assembly, 12)
 
-    assert state.block_of["runner"] == "yard_e"
+    assert placed_in(assembly.dispatcher, "runner") == "yard_e"
     assert "runner" not in state.active
 
 
@@ -501,7 +502,7 @@ def crossing_into_dn_w() -> Assembly:
     assembly = railroad(YARD, freight=("yard_w", "A-to-B"))
     wants(assembly, "freight", "yard_e.A")
     assert movings(assembly) == [False, True]
-    assert assembly.dispatcher.state.crossing
+    assert crossings(assembly.dispatcher)
     return assembly
 
 
@@ -513,7 +514,7 @@ def test_a_crossing_with_both_sensors_listed_is_not_moving() -> None:
     lists(assembly, "dn_w.A", "dn_w.B")
 
     assert movings(assembly) == [False, True, False]
-    assert assembly.dispatcher.state.crossing == {"freight": "west_ladder.to_dn"}
+    assert crossings(assembly.dispatcher) == {"freight": "west_ladder.to_dn"}
 
 
 def test_a_crossing_with_only_its_far_sensor_listed_still_moves() -> None:
@@ -606,4 +607,4 @@ def test_a_placement_on_the_block_is_accepted() -> None:
     press(assembly, PLACEMENT_WANTED, {"train": "runner", "block": "loop_up"})
 
     assert leaves(assembly, "placement_refused") == []
-    assert assembly.dispatcher.state.block_of["runner"] == "loop_up"
+    assert placed_in(assembly.dispatcher, "runner") == "loop_up"

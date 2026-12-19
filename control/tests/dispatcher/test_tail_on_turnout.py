@@ -18,6 +18,7 @@ from tests.dispatcher.test_aspects import each_strategy
 from tests.dispatcher.test_exhaustive import RAILROAD
 from tests.dispatcher.test_lock_rules import REQUEST_SUBMITTED, SET, deliver
 from tests.harness import POWER, settled, stock
+from tests.kept_track import occupied_by
 
 ALIGN = "tc49/layout/align"
 
@@ -77,7 +78,7 @@ def test_the_first_request_ends_with_the_train_across_the_turnout(
     stopped = Stopped(strategy)
 
     assert [p["id"] for p in stopped.said("request_completed")] == ["l-1"]
-    assert stopped.dispatcher.state.occupied["l"] == ["up", "points.to_up", "stub"]
+    assert occupied_by(stopped.dispatcher, "l") == ["up", "points.to_up", "stub"]
 
 
 @each_strategy

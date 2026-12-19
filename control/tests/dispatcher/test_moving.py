@@ -17,6 +17,7 @@ from bus.inventory import DRAINING, OFF
 
 from tc49.bench.runner import Assembly
 from tests.harness import live, movings, power, press, ticks
+from tests.kept_track import crossings, kept, placed_in
 
 REQUEST_WANTED = "tc49/schedule/request_wanted"
 PLACEMENT_WANTED = "tc49/dispatch/placement_wanted"
@@ -42,7 +43,7 @@ def test_moving_goes_true_at_the_grant_and_false_at_the_completion() -> None:
 
     press(assembly, REQUEST_WANTED, {"train": "freight_1", "dest": ["yard_e.A"]})
     assert movings(assembly) == [False, True]
-    assert assembly.dispatcher.state.crossing
+    assert crossings(assembly.dispatcher)
 
     ticks(assembly, 40)
     assert assembly.dispatcher.state.active == {}
@@ -57,7 +58,7 @@ def test_a_drain_over_a_train_under_way_is_moving() -> None:
     press(assembly, *power(DRAINING))
 
     assert movings(assembly)[-1] is True
-    assert assembly.dispatcher.state.crossing
+    assert crossings(assembly.dispatcher)
 
 
 def test_a_restored_crossing_hint_with_no_request_is_moving() -> None:
@@ -93,7 +94,7 @@ def test_lifting_the_wedged_train_off_stops_the_moving() -> None:
     press(assembly, PLACEMENT_WANTED, {"train": "freight_1", "block": None})
 
     assert movings(assembly)[-1] is False
-    assert not assembly.dispatcher.state.crossing
+    assert not crossings(assembly.dispatcher)
     assert not assembly.dispatcher.state.active
 
 
@@ -119,10 +120,12 @@ def test_a_train_standing_partway_along_its_route_is_not_moving() -> None:
     ticks(assembly, 6)
 
     assert movings(assembly)[-1] is False
-    assert not state.crossing
+    assert not crossings(assembly.dispatcher)
     assert "freight_1" in state.active
-    assert state.block_of["freight_1"] == "dn_e"
+    assert placed_in(assembly.dispatcher, "freight_1") == "dn_e"
     assert state.active["freight_1"].route.blocks[-1] == "yard_e"
     assert {"dn_e", "east_ladder.from_dn", "yard_e"} <= {
-        resource for resource, holder in state.locks.items() if holder == "freight_1"
+        resource
+        for resource, holder in kept(assembly.dispatcher).items()
+        if holder == "freight_1"
     }

@@ -41,6 +41,7 @@ from tests.dispatcher.test_out_of_use import YARD, drawing, standing
 from tests.dispatcher.test_out_of_use import under_way as under_way_at
 from tests.dispatcher.test_unexplained import run_in
 from tests.harness import events, load, power, retaining, settled, train
+from tests.kept_track import kept, placed_in
 
 DISPUTED = "tc49/dispatch/state/disputed"
 SETTLED = "tc49/layout/state/settled/sensor/dn_w.A"
@@ -268,7 +269,7 @@ def test_a_train_adoption_placed_nowhere_is_disputed_as_a_block() -> None:
     """
     parked = {**MOVED, "trains": {"express_2": "yard_w", "freight_1": "dn_e"}}
     bus, dispatcher = restored(parked, added={"local_3": "dn_e"})
-    assert "freight_1" not in dispatcher.state.block_of
+    assert placed_in(dispatcher, "freight_1") is None
 
     reports(bus, occupied=("dn_e", "dn_w"), clear=("up_e", "up_w"))
 
@@ -374,7 +375,7 @@ def test_a_train_in_a_disputed_block_is_granted_no_move_out_of_it(
     assembly = standing_in_dn_w(strategy)
     state = assembly.dispatcher.state
     route = state.active["freight_1"].route
-    locks = dict(state.locks)
+    locks = kept(assembly.dispatcher)
 
     press(assembly.bus, *settled("dn_e.A", False))
 
@@ -383,7 +384,7 @@ def test_a_train_in_a_disputed_block_is_granted_no_move_out_of_it(
     assert refused(assembly) == held_in("dn_w")
     assert proceed(assembly) == {}
     assert state.active["freight_1"].route == route
-    assert {r: h for r, h in state.locks.items() if h == "freight_1"} == {
+    assert {r: h for r, h in kept(assembly.dispatcher).items() if h == "freight_1"} == {
         r: h for r, h in locks.items() if h == "freight_1"
     }
 

@@ -22,6 +22,7 @@ from tc49.dispatcher.table import broken
 from tests.dispatcher.test_lock_rules import SET, a_bus_dispatcher, every_transit
 from tests.dispatcher.test_power import Reordering
 from tests.harness import POWER, load, retaining, settled
+from tests.kept_track import kept_for, placed_in
 
 REQUEST_SUBMITTED = "tc49/dispatch/request_submitted"
 ALLOCATION = "tc49/dispatch/state/allocation"
@@ -142,8 +143,8 @@ def test_a_tail_that_never_clears_the_entry_sensor_keeps_its_transit() -> None:
         ("dn_w.B", True),
     ):
         deliver(bus, *settled(sensor, occupied))
-    assert state.block_of["freight_1"] == "dn_w"
-    assert state.locks[T1] == "freight_1"
+    assert placed_in(dispatcher, "freight_1") == "dn_w"
+    assert kept_for(dispatcher, T1) == "freight_1"
 
     deliver(
         bus,
@@ -151,12 +152,12 @@ def test_a_tail_that_never_clears_the_entry_sensor_keeps_its_transit() -> None:
         {"id": "e-1", "train": "express_2", "depart": "up_w.A", "dest": ["yard_w.B"]},
     )
     assert [p["id"] for p in granted] == ["f-1"]
-    assert state.locks[T1] == "freight_1"
+    assert kept_for(dispatcher, T1) == "freight_1"
     assert broken(state.table) == []
 
     deliver(bus, *settled("dn_w.A", False))
 
-    assert T1 not in state.locks
+    assert kept_for(dispatcher, T1) is None
     assert [p["id"] for p in granted] == ["f-1", "e-1"]
     assert granted[-1]["into"] == "yard_w"
     assert broken(state.table) == []

@@ -54,6 +54,7 @@ from tests.harness import (
     ticks,
 )
 from tests.invariants import check as check_invariants
+from tests.kept_track import placed
 
 ALLOCATION = "tc49/dispatch/state/allocation"
 ARRIVAL_WANTED = "tc49/dispatch/arrival_wanted"
@@ -282,9 +283,9 @@ class GesturesAndReadings(RuleBasedStateMachine):
         library rosters hold far more trains than a case places, and a train
         off the layout goes nowhere, so drawn evenly most drags would move
         nothing."""
-        placed = sorted(self.assembly.dispatcher.state.block_of)
+        on_layout = sorted(placed(self.assembly.dispatcher))
         everyone = st.sampled_from(sorted(self.roster.trains))
-        return st.sampled_from(placed) | everyone if placed else everyone
+        return st.sampled_from(on_layout) | everyone if on_layout else everyone
 
     def ids(self) -> st.SearchStrategy[str]:
         return st.sampled_from([*self.minted, UNMINTED])
@@ -349,12 +350,12 @@ class GesturesAndReadings(RuleBasedStateMachine):
             {"train": data.draw(self.trains()), "split": split},
         )
 
-    @precondition(lambda self: len(self.assembly.dispatcher.state.block_of) > 1)
+    @precondition(lambda self: len(placed(self.assembly.dispatcher)) > 1)
     @rule(data=st.data())
     def join(self, data: st.DataObject) -> None:
         """A train dropped on a block another train stands in."""
         event("step: a join")
-        standing = self.assembly.dispatcher.state.block_of
+        standing = placed(self.assembly.dispatcher)
         joined = data.draw(st.sampled_from(sorted(standing)))
         train = data.draw(st.sampled_from(sorted(set(standing) - {joined})))
         self.press(
@@ -390,10 +391,10 @@ class GesturesAndReadings(RuleBasedStateMachine):
             },
         )
 
-    @precondition(lambda self: bool(self.assembly.dispatcher.state.block_of))
+    @precondition(lambda self: bool(placed(self.assembly.dispatcher)))
     @rule(data=st.data())
     def dropout(self, data: st.DataObject) -> None:
-        held = sorted(set(self.assembly.dispatcher.state.block_of.values()))
+        held = sorted(set(placed(self.assembly.dispatcher).values()))
         self.press(*settled(f"{data.draw(st.sampled_from(held))}.A", False))
 
     @rule(data=st.data())

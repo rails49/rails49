@@ -25,6 +25,7 @@ from tc49.dispatcher import FullRoute, Incremental
 from tc49.dispatcher.table import broken
 from tests.dispatcher.test_lock_rules import a_bus_dispatcher, deliver, drains
 from tests.harness import POWER, settled
+from tests.kept_track import crossing, kept, kept_for, placed, placed_in
 
 REQUEST_SUBMITTED = "tc49/dispatch/request_submitted"
 PLACEMENT_WANTED = "tc49/dispatch/placement_wanted"
@@ -103,9 +104,8 @@ def test_a_block_that_reads_occupied_is_not_entered(
     railroad.deliver(*settled("yard_e.A", False))
 
     assert {"id": "r-1"} in railroad.leaf("request_completed")
-    state = railroad.dispatcher.state
-    assert state.block_of["freight_1"] == "yard_e"
-    assert state.locks["yard_e"] == "freight_1"
+    assert placed_in(railroad.dispatcher, "freight_1") == "yard_e"
+    assert kept_for(railroad.dispatcher, "yard_e") == "freight_1"
 
 
 @pytest.mark.parametrize("strategy", STRATEGIES)
@@ -131,17 +131,17 @@ def test_a_train_does_not_enter_its_own_residue() -> None:
     railroad.deliver(PLACEMENT_WANTED, {"train": "freight_1", "block": "yard_e"})
     railroad.power(ON)
     state = railroad.dispatcher.state
-    assert state.block_of["freight_1"] == "yard_e"
+    assert placed_in(railroad.dispatcher, "freight_1") == "yard_e"
 
     railroad.request("r-2", "yard_e.A", "yard_w.B")
 
     assert "dn_w" not in [p["into"] for p in railroad.granted()[1:]]
-    assert state.locks["dn_w"] == "freight_1"
+    assert kept_for(railroad.dispatcher, "dn_w") == "freight_1"
     assert "dn_w" in state.residue
 
     railroad.deliver(*settled("dn_w.B", False))
 
-    assert "dn_w" not in state.locks
+    assert kept_for(railroad.dispatcher, "dn_w") is None
     assert "dn_w" not in state.residue
 
 
@@ -152,16 +152,15 @@ def test_a_clear_behind_before_the_head_is_in_releases_nothing_until_it_is() -> 
     railroad = Railroad()
     railroad.request("r-1", "yard_w.B", "yard_e.A", answer=False)
     assert [p["into"] for p in railroad.granted()] == ["dn_w"]
-    state = railroad.dispatcher.state
 
     railroad.deliver(*settled("yard_w.B"), answer=False)
     railroad.deliver(*settled("yard_w.B", False), answer=False)
 
     assert drains(railroad.said) == []
     assert not railroad.leaf("lock_released")
-    assert state.locks["yard_w"] == "freight_1"
-    assert state.block_of["freight_1"] == "yard_w"
-    assert state.locks["west_ladder.to_dn"] == "freight_1"
+    assert kept_for(railroad.dispatcher, "yard_w") == "freight_1"
+    assert placed_in(railroad.dispatcher, "freight_1") == "yard_w"
+    assert kept_for(railroad.dispatcher, "west_ladder.to_dn") == "freight_1"
     assert len(railroad.granted()) == 1
 
     railroad.deliver(*settled("dn_w.A"), answer=False)
@@ -169,8 +168,8 @@ def test_a_clear_behind_before_the_head_is_in_releases_nothing_until_it_is() -> 
     assert railroad.leaf("lock_released") == [
         {"train": "freight_1", "resources": ["yard_w"]}
     ]
-    assert state.block_of["freight_1"] == "dn_w"
-    assert state.locks["west_ladder.to_dn"] == "freight_1"
+    assert placed_in(railroad.dispatcher, "freight_1") == "dn_w"
+    assert kept_for(railroad.dispatcher, "west_ladder.to_dn") == "freight_1"
     assert len(railroad.granted()) == 2
 
 
@@ -184,7 +183,6 @@ def test_an_exit_sensor_occupied_at_the_grant_then_clear_releases_the_block(
     railroad = Railroad(strategy)
     railroad.deliver(*settled("yard_w.B", False))
     railroad.deliver(*settled("yard_w.B"))
-    state = railroad.dispatcher.state
     railroad.request("r-1", "yard_w.B", "yard_e.A", answer=False)
     assert [p["into"] for p in railroad.granted()] == ["dn_w"]
 
@@ -192,46 +190,44 @@ def test_an_exit_sensor_occupied_at_the_grant_then_clear_releases_the_block(
 
     released = railroad.leaf("lock_released")
     assert not [p for p in released if "yard_w" in p["resources"]]
-    assert state.locks["yard_w"] == "freight_1"
-    assert state.locks["west_ladder.to_dn"] == "freight_1"
-    assert state.block_of["freight_1"] == "dn_w"
+    assert kept_for(railroad.dispatcher, "yard_w") == "freight_1"
+    assert kept_for(railroad.dispatcher, "west_ladder.to_dn") == "freight_1"
+    assert placed_in(railroad.dispatcher, "freight_1") == "dn_w"
 
     railroad.deliver(*settled("yard_w.B", False), answer=False)
 
     assert {"train": "freight_1", "resources": ["yard_w"]} in railroad.leaf(
         "lock_released"
     )
-    assert state.locks["west_ladder.to_dn"] == "freight_1"
-    assert state.crossing["freight_1"] == "crossover.dn_straight"
+    assert kept_for(railroad.dispatcher, "west_ladder.to_dn") == "freight_1"
+    assert crossing(railroad.dispatcher, "freight_1") == "crossover.dn_straight"
 
 
 def test_a_clear_reading_with_no_occupied_before_it_releases_nothing() -> None:
     railroad = Railroad()
     railroad.request("r-1", "yard_w.B", "yard_e.A", answer=False)
-    state = railroad.dispatcher.state
 
     railroad.deliver(*settled("yard_w.B", False), answer=False)
     assert drains(railroad.said) == []
     railroad.deliver(*settled("dn_w.A"), answer=False)
 
-    assert state.locks["yard_w"] == "freight_1"
+    assert kept_for(railroad.dispatcher, "yard_w") == "freight_1"
 
 
 def test_a_repeat_reading_changes_nothing() -> None:
     railroad = Railroad()
     railroad.request("r-1", "yard_w.B", "yard_e.A", answer=False)
-    state = railroad.dispatcher.state
 
     for reading in (settled("yard_w.B", False), settled("dn_w.A")):
         railroad.deliver(*reading, answer=False)
         locks, block_of, said = (
-            dict(state.locks),
-            dict(state.block_of),
+            kept(railroad.dispatcher),
+            placed(railroad.dispatcher),
             len(railroad.said),
         )
         railroad.deliver(*reading, answer=False)
-        assert state.locks == locks
-        assert state.block_of == block_of
+        assert kept(railroad.dispatcher) == locks
+        assert placed(railroad.dispatcher) == block_of
         assert len(railroad.said) == said
         assert drains(railroad.said) == []
 
@@ -242,7 +238,7 @@ def test_a_request_completes_when_its_entry_sensor_clears() -> None:
 
     railroad.deliver(*settled("dn_w.A"), answer=False)
     assert not railroad.leaf("request_completed")
-    assert railroad.dispatcher.state.block_of["freight_1"] == "dn_w"
+    assert placed_in(railroad.dispatcher, "freight_1") == "dn_w"
 
     railroad.deliver(*settled("dn_w.A", False), answer=False)
     assert railroad.leaf("request_completed") == [{"id": "r-1"}]
@@ -274,7 +270,7 @@ def test_a_cancelled_request_retires_at_the_end_of_its_move() -> None:
 
     railroad.deliver(*settled("dn_w.A", False), answer=False)
     assert [p["id"] for p in railroad.leaf("request_cancelled")] == ["r-1"]
-    assert railroad.dispatcher.state.locks == {
+    assert kept(railroad.dispatcher) == {
         "dn_w": "freight_1",
         "up_e": "express_2",
     }
@@ -293,8 +289,8 @@ def test_a_placement_over_a_broken_table() -> None:
 
     railroad.deliver(PLACEMENT_WANTED, {"train": "freight_1", "block": "dn_w"})
 
-    assert state.block_of["freight_1"] == "dn_w"
-    assert state.locks["dn_w"] == "freight_1"
+    assert placed_in(railroad.dispatcher, "freight_1") == "dn_w"
+    assert kept_for(railroad.dispatcher, "dn_w") == "freight_1"
 
 
 ALLOCATION = "tc49/dispatch/state/allocation"

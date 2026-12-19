@@ -33,6 +33,7 @@ from tc49.lib.speed_curve import curve_topic
 from tc49.scheduler import Scheduler
 from tests.harness import load
 from tests.invariants import checked
+from tests.kept_track import placed, placed_in
 from tests.layout.railroad import (
     ASPECTS,
     FACING,
@@ -705,7 +706,7 @@ def runs_every_move(binding: type[InProcessBus]) -> None:
         grant = granted[answered][1]
         answered += 1
         assert app.position["freight_1"] == grant["into"]
-        origin = dispatcher.state.block_of["freight_1"]
+        origin = placed(dispatcher)["freight_1"]
         for end in (f"{origin}.A", f"{origin}.B"):
             reads(bus, end, "clear")
         settle(bus, app, clock)
@@ -716,7 +717,7 @@ def runs_every_move(binding: type[InProcessBus]) -> None:
 
     assert [p["into"] for _t, p in granted] == ["dn_w", "dn_e", "yard_e"]
     assert completed
-    assert dispatcher.state.block_of["freight_1"] == "yard_e"
+    assert placed_in(dispatcher, "freight_1") == "yard_e"
     # The train ran from its first move to the far sensor of its last: a
     # move `layout` dropped would have stopped it at the far sensor of the one
     # before. A further move at the speed it runs at writes nothing under
