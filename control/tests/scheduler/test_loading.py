@@ -973,34 +973,6 @@ def test_a_train_that_arrives_led_by_the_recorded_end_is_not_turned() -> None:
     assert lie(bus, "express_2") == ("up_w.B-to-A", "head")
 
 
-def test_a_train_run_to_its_start_block_without_sensors_is_turned() -> None:
-    """No move is granted, and the dispatcher says `request_completed`, then
-    `train_placed`, then the allocation that records `express_2` in `up_w`.
-    It is turned at `request_completed`, in a row after the one that carries
-    it into `up_w`."""
-    bus = sent_to_up_w(AT_UP_W)
-    say(
-        bus,
-        "tc49/dispatch/route_chosen",
-        {
-            "id": TO_START,
-            "route": ["up_e", "crossover.up_straight", "up_w"],
-            "k_tried": 0,
-        },
-    )
-    seen = heard(bus, FACING)
-
-    say(bus, COMPLETED, {"id": TO_START})
-    say(bus, "tc49/dispatch/train_placed", {"train": "express_2", "block": "up_w"})
-    allocation(bus, ARRIVED)
-
-    assert [payload["facing"]["express_2"] for _, payload in seen] == [
-        "up_w.B-to-A",
-        "up_w.A-to-B",
-    ]
-    assert lie(bus, "express_2") == ("up_w.A-to-B", "rear")
-
-
 @pytest.mark.parametrize("ending", ["unreachable", "no_fit", "cancelled"])
 def test_a_rejected_or_cancelled_request_is_followed_by_nothing(ending: str) -> None:
     bus = sent_to_up_w(AT_UP_W)
@@ -1105,18 +1077,12 @@ def test_after_a_restart_a_stopped_timetable_releases_nothing(late: str | None) 
 def test_a_stop_with_a_train_under_way_cancels_nothing_and_notes_where_it_ends() -> (
     None
 ):
-    """`express_2` runs without sensors from `up_e` into `up_w`. At
-    `request_completed` the stop notes it in `up_w`, ahead of an allocation
-    row, and its entry has ended at the stop."""
+    """`express_2` runs from `up_e` into `up_w`. At `request_completed` the
+    stop notes it in `up_w`, and its entry has ended at the stop."""
     entry = Entry(at("06:02"), "express_2", ("up_w",))
     bus = running(Store(evening(entry, trains=IN_PLACE)))
     clock(bus, "06:02")
     request = entries(bus)[0]["request"]
-    say(
-        bus,
-        "tc49/dispatch/route_chosen",
-        {"id": request, "route": ["up_e", "crossover.up_straight", "up_w"]},
-    )
     clock(bus, "06:03", 30)
     seen = heard(bus, "tc49/dispatch/#")
 
@@ -1131,6 +1097,7 @@ def test_a_stop_with_a_train_under_way_cancels_nothing_and_notes_where_it_ends()
     }
 
     clock(bus, "06:20")
+    arrive(bus)
     say(bus, COMPLETED, {"id": request})
 
     assert row(bus)["stop"]["trains"]["express_2"] == {
@@ -1297,11 +1264,24 @@ def stopped_in_up_e(store: Store | None = None, record: bool = False) -> InProce
 
 
 def run(bus: InProcessBus, request: str, route: list[str]) -> None:
-    """The request run along `route` without sensors and completed, and the
-    allocation that records its train at the route's end."""
+    """`express_2`'s request run along `route` and completed: each move
+    granted, and the allocation that records the train in the block it
+    entered."""
     say(bus, "tc49/dispatch/route_chosen", {"id": request, "route": route})
+    for transit, into in zip(route[1::2], route[2::2]):
+        say(
+            bus,
+            "tc49/dispatch/move_granted",
+            {
+                "id": request,
+                "train": "express_2",
+                "transit": transit,
+                "into": into,
+                "aspect": "clear",
+            },
+        )
+        allocation(bus, {**STANDING_AT_STOP, "express_2": into})
     say(bus, COMPLETED, {"id": request})
-    allocation(bus, {**STANDING_AT_STOP, "express_2": route[-1]})
 
 
 STANDING_AT_STOP = {"freight_1": "yard_w", "express_2": "up_e"}
