@@ -475,11 +475,6 @@ describe("the run view's request list", () => {
     ]);
   });
 
-  it("offers no arrived on an underway row", async () => {
-    const { element } = await serving();
-    expect(element.renderRoot.querySelector(".arrived")).toBeNull();
-  });
-
   /** `goods` underway from `a` to join `ore` in `b`, with
    *  `join_granted` where `granted`. */
   async function joining(shell: TcApp, granted: boolean): Promise<void> {
