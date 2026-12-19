@@ -52,7 +52,6 @@ from tests.layout.railroad import (
     POINTS,
     POWER_WANTED,
     SENSOR,
-    SETTINGS_WANTED,
     SPEEDS,
     TAKE_WANTED,
     THROTTLE_ALIVE,
@@ -534,69 +533,6 @@ def test_on_releasing_a_train_that_runs_the_other_way_from_its_move(
         assert running_at(bus) > 0.0
 
 
-def test_a_run_without_sensors_ended_by_arrived() -> None:
-    """The setting on, `single` dragged from up_w to dn_e and said to have
-    arrived, and the setting off: the rules below in that order (#1324)."""
-    bus, _app, _clock = assembled()
-    submitted = heard(bus, "tc49/dispatch/request_submitted")
-    press(bus, DRIVING_WANTED, {"driving": AUTOMATIC})
-    press(bus, "tc49/dispatch/placement_wanted", {"train": "single", "block": "up_w"})
-    press(bus, POWER_WANTED, {"power": "on"})
-    press(bus, DEVICE_TRACK, {"power": "on"})
-    press(bus, SETTINGS_WANTED, {"without_sensors": True})
-    press(bus, "tc49/schedule/request_wanted", {"train": "single", "dest": ["dn_e.A"]})
-    press(bus, ARRIVAL_WANTED, {"id": submitted[-1][1]["id"]})
-    press(bus, SETTINGS_WANTED, {"without_sensors": False})
-
-    assert bus.last_values[ALLOCATION]["trains"] == {"single": "dn_e"}
-
-
-def test_on_ending_a_drain_by_running_without_sensors() -> None:
-    """`single` is released mid-move during a drain, and `without_sensors`
-    turns on. That ends its run, nothing is moving, and the drain ends with a
-    cut: `layout` writes 0 on every car before `state/power: off`. The
-    invariants had read that 0 as a train released mid-move and stopped, and
-    now read it as dead rails (#1413). Found by the state machine below.
-    """
-    bus, _app, _clock = assembled()
-    press(bus, DRIVING_WANTED, {"driving": AUTOMATIC})
-    press(
-        bus, "tc49/dispatch/placement_wanted", {"train": "freight_1", "block": "dn_e"}
-    )
-    press(bus, "tc49/dispatch/placement_wanted", {"train": "single", "block": "up_w"})
-    press(bus, POWER_WANTED, {"power": "on"})
-    press(bus, DEVICE_TRACK, {"power": "on"})
-    press(bus, "tc49/schedule/request_wanted", {"train": "single", "dest": ["up_e.A"]})
-    press(bus, POWER_WANTED, {"power": "draining"})
-    press(bus, f"{DEVICE_POINT}/12", {"addr": "12", "position": "closed"})
-    press(bus, TAKE_WANTED, {"train": "single", "throttle": "t-1"})
-    press(bus, TAKE_WANTED, {"train": "single", "throttle": None})
-    press(bus, SETTINGS_WANTED, {"without_sensors": True})
-
-
-def test_on_pressing_draining_with_nothing_moving() -> None:
-    """`single` is released mid-move on live rails, and `without_sensors`
-    turns on, which ends its run. `draining` pressed with nothing moving
-    applies as `off` at once, so `state/power` never reads `draining`, and
-    `layout` writes 0 on every car while it reads `on`. The invariants had
-    read that 0 as a train released mid-move and stopped (#1413).
-    """
-    bus, _app, _clock = assembled()
-    press(bus, DRIVING_WANTED, {"driving": AUTOMATIC})
-    press(
-        bus, "tc49/dispatch/placement_wanted", {"train": "freight_1", "block": "dn_e"}
-    )
-    press(bus, "tc49/dispatch/placement_wanted", {"train": "single", "block": "up_w"})
-    press(bus, POWER_WANTED, {"power": "on"})
-    press(bus, DEVICE_TRACK, {"power": "on"})
-    press(bus, "tc49/schedule/request_wanted", {"train": "single", "dest": ["up_e.A"]})
-    press(bus, f"{DEVICE_POINT}/12", {"addr": "12", "position": "closed"})
-    press(bus, TAKE_WANTED, {"train": "single", "throttle": "t-1"})
-    press(bus, TAKE_WANTED, {"train": "single", "throttle": None})
-    press(bus, SETTINGS_WANTED, {"without_sensors": True})
-    press(bus, POWER_WANTED, {"power": "draining"})
-
-
 DEAD = [
     (f"{DEVICE_LINK}/detectors", {"id": "detectors", "link": "down"}),
     (DEVICE_TRACK, {"power": "off"}),
@@ -811,18 +747,11 @@ class LayoutUnderTheAssembly(RuleBasedStateMachine):
         placed = self.placed()
         return st.sampled_from(sorted(placed)) | everyone if placed else everyone
 
-    def joins(self, granted: bool = False) -> list[dict[str, str]]:
+    def joins(self) -> list[dict[str, str]]:
         """The rows of the joins "joined" can end: those granted their last
-        move, and unless `granted`, while the railroad runs without sensors,
-        those under way, which `state/allocation` lists with a route."""
+        move."""
         requests = self.bus.last_values.get(ALLOCATION, {}).get("requests", [])
-        settings = self.bus.last_values.get("tc49/layout/state/settings", {})
-        without = not granted and settings.get("without_sensors", False)
-        return [
-            row
-            for row in requests
-            if row.get("join_granted") or (without and "join" in row and "route" in row)
-        ]
+        return [row for row in requests if row.get("join_granted")]
 
     def ids(self) -> st.SearchStrategy[str]:
         return st.sampled_from([*self.minted, UNMINTED])
@@ -880,10 +809,6 @@ class LayoutUnderTheAssembly(RuleBasedStateMachine):
     @rule(data=st.data())
     def arrived(self, data: st.DataObject) -> None:
         self.press(ARRIVAL_WANTED, {"id": data.draw(self.ids())})
-
-    @rule(without_sensors=st.booleans())
-    def setting(self, without_sensors: bool) -> None:
-        self.press(SETTINGS_WANTED, {"without_sensors": without_sensors})
 
     # -- a split and a join ------------------------------------------------
 
@@ -948,7 +873,7 @@ class LayoutUnderTheAssembly(RuleBasedStateMachine):
             },
         )
 
-    @precondition(lambda self: bool(self.joins(granted=True)))
+    @precondition(lambda self: bool(self.joins()))
     @rule(
         data=st.data(),
         throttle=st.sampled_from(THROTTLES),
@@ -958,7 +883,7 @@ class LayoutUnderTheAssembly(RuleBasedStateMachine):
         """A throttle takes the train on a join's last move and drives it."""
         event("step: a throttle takes a joining train")
         self.reached.add("a throttle on a join's last move")
-        train = data.draw(st.sampled_from(self.joins(granted=True)))["train"]
+        train = data.draw(st.sampled_from(self.joins()))["train"]
         self.press(TAKE_WANTED, {"train": train, "throttle": throttle})
         self.press(
             THROTTLE_WANTED, {"train": train, "speed": speed, "throttle": throttle}

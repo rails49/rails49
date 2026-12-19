@@ -10,7 +10,6 @@ import queue
 import threading
 from collections.abc import Callable
 from typing import Any
-from unittest.mock import ANY
 
 import pytest
 from bus.bus import InProcessBus, Payload
@@ -26,8 +25,6 @@ from tests.invariants import check
 SPLIT_WANTED = "tc49/dispatch/split_wanted"
 PLACEMENT_WANTED = "tc49/dispatch/placement_wanted"
 REQUEST_WANTED = "tc49/schedule/request_wanted"
-SETTINGS_WANTED = "tc49/layout/settings_wanted"
-ARRIVAL_WANTED = "tc49/dispatch/arrival_wanted"
 
 STOCK = stock(freight_1=1100, leviathan=2000, shunter=600)
 
@@ -222,64 +219,6 @@ def test_a_marked_train_removed_leaves_a_new_train(off: Assembly, cars: bool) ->
     assert picture(off)["split"] == []
     assert picture(off)["trains"] == {"freight_1 cars": "yard_w", "leviathan": "dn_e"}
     assert picture(off)["locks"] == {"dn_e": "leviathan", "yard_w": "freight_1 cars"}
-
-
-def without_sensors() -> Assembly:
-    """`on()` run without sensors, with `freight_1`'s request to `yard_e`
-    started and its mark set."""
-    assembly = on()
-    press(assembly, SETTINGS_WANTED, {"without_sensors": True})
-    press(assembly, REQUEST_WANTED, {"train": "freight_1", "dest": ["yard_e.A"]})
-    [request] = picture(assembly)["requests"]
-    assert "route" in request, "the request has not started"
-    mark(assembly, "freight_1")
-    assert picture(assembly)["split"] == ["freight_1"]
-    return assembly
-
-
-def test_a_marked_train_removed_with_a_started_request_ends_it_first() -> None:
-    assembly = without_sensors()
-    before = len(events(assembly.trace))
-
-    press(assembly, PLACEMENT_WANTED, {"train": "freight_1", "block": None})
-
-    said = [
-        (line["event"], line.get("train"))
-        for line in events(assembly.trace)[before:]
-        if line["event"] in ("request_cancelled", "train_removed", "train_placed")
-    ]
-    assert said == [
-        ("request_cancelled", None),
-        ("train_removed", "freight_1"),
-        ("train_placed", "freight_1 cars"),
-    ]
-    assert picture(assembly)["locks"] == {
-        "dn_e": "leviathan",
-        "yard_w": "freight_1 cars",
-    }
-
-
-def test_arrival_without_sensors_leaves_a_new_train() -> None:
-    assembly = without_sensors()
-    [request] = picture(assembly)["requests"]
-
-    press(assembly, ARRIVAL_WANTED, {"id": request["id"]})
-
-    assert events(assembly.trace, "train_placed")[-2:] == [
-        {
-            "time": ANY,
-            "event": "train_placed",
-            "train": "freight_1 cars",
-            "block": "yard_w",
-        },
-        {"time": ANY, "event": "train_placed", "train": "freight_1", "block": "yard_e"},
-    ]
-    assert picture(assembly)["locks"] == {
-        "dn_e": "leviathan",
-        "yard_e": "freight_1",
-        "yard_w": "freight_1 cars",
-    }
-    assert picture(assembly)["split"] == []
 
 
 def run_out() -> Assembly:

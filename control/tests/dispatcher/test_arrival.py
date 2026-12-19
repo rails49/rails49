@@ -29,6 +29,7 @@ from tests.harness import POWER, settled
 REQUEST_SUBMITTED = "tc49/dispatch/request_submitted"
 PLACEMENT_WANTED = "tc49/dispatch/placement_wanted"
 CANCEL_WANTED = "tc49/dispatch/cancel_wanted"
+ARRIVAL_WANTED = "tc49/dispatch/arrival_wanted"
 
 STRATEGIES = [Incremental, FullRoute]
 
@@ -243,6 +244,22 @@ def test_a_request_completes_when_its_entry_sensor_clears() -> None:
     assert not railroad.leaf("request_completed")
     assert railroad.dispatcher.state.block_of["freight_1"] == "dn_w"
 
+    railroad.deliver(*settled("dn_w.A", False), answer=False)
+    assert railroad.leaf("request_completed") == [{"id": "r-1"}]
+
+
+def test_arrived_for_a_request_that_is_not_a_join_is_dropped() -> None:
+    """`arrival_wanted` for the underway request gets no reply and changes
+    nothing: the request stays underway, and its sensors end it."""
+    railroad = Railroad()
+    railroad.request("r-1", "yard_w.B", "dn_w.A", answer=False)
+    said = len(railroad.said)
+
+    railroad.deliver(ARRIVAL_WANTED, {"id": "r-1"}, answer=False)
+
+    assert railroad.said[said:] == [(ARRIVAL_WANTED, {"id": "r-1"})]
+    assert railroad.dispatcher.state.active["freight_1"].request_id == "r-1"
+    railroad.deliver(*settled("dn_w.A"), answer=False)
     railroad.deliver(*settled("dn_w.A", False), answer=False)
     assert railroad.leaf("request_completed") == [{"id": "r-1"}]
 

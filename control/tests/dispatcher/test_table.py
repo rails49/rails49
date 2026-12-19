@@ -30,15 +30,12 @@ from tc49.dispatcher.table import (
     Released,
     Removed,
     Route,
-    RunsEnded,
     Table,
     WithdrawWanted,
     adopting,
-    arriving,
     broken,
     cancelling,
     committing,
-    committing_whole,
     completing,
     granting,
     not_reporting,
@@ -48,7 +45,6 @@ from tc49.dispatcher.table import (
     releasing,
     removing,
     retiring,
-    setting_without_sensors,
     withdrawing,
 )
 from tests.dispatcher.test_exhaustive import RAILROAD
@@ -664,24 +660,6 @@ def test_a_reading_a_train_explained_disputes_its_block_once_it_is_placed_away()
     assert new.disputed_blocks == {"dn_w"}
 
 
-def test_a_reading_under_a_run_without_sensors_is_judged_when_sensors_return() -> None:
-    """`dn_w.A` reads `occupied` while `t` runs without sensors. `t` arrives
-    in `yard_e`, and the railroad runs with sensors again: nothing explains
-    `dn_w.A`."""
-    table, route = a_route()
-    table, _ = setting_without_sensors(table, True)
-    table, _ = placing(table, "t", "yard_w")
-    table, _ = committing_whole(
-        table, "t", "t-1", route, [T1, "dn_w", T2, "dn_e", T3, "yard_e"]
-    )
-    table, _ = reading(table, "dn_w.A", True)
-    table, _ = arriving(table, "t")
-
-    new, _ = setting_without_sensors(table, False)
-
-    assert new.disputed_blocks == {"dn_w"}
-
-
 def test_a_removal_leaves_what_still_reads_occupied_explained_as_residue() -> None:
     table, _ = placing(read_clear(a_route()[0], "dn_w.A"), "t", "dn_w")
     table, _ = reading(table, "dn_w.A", True)
@@ -855,12 +833,6 @@ def test_a_clear_reading_disputes_nothing() -> None:
     assert new.unexplained == frozenset()
 
 
-def test_no_block_is_disputed_while_the_railroad_runs_without_sensors() -> None:
-    table, _ = reading(came_in(tail_in=True), "dn_w.A", True)
-
-    assert replace(table, without_sensors=True).disputed_blocks == frozenset()
-
-
 def test_the_head_in_records_the_move_that_brought_the_train_in() -> None:
     new, _ = reading(granted(), "dn_w.A", True)
 
@@ -925,12 +897,6 @@ def test_a_train_placed_where_a_move_brought_it_explains_both_sensors(
 
 def test_a_removal_forgets_how_the_train_came_into_its_block() -> None:
     new, _ = removing(came_in(tail_in=True), "t")
-
-    assert new.by_move == {}
-
-
-def test_a_change_of_without_sensors_leaves_every_train_as_placed() -> None:
-    new, _ = setting_without_sensors(came_in(tail_in=True), True)
 
     assert new.by_move == {}
 
@@ -1181,22 +1147,6 @@ def test_committing_a_route_locks_what_the_strategy_said_and_makes_the_train_act
     assert broken(new) == []
 
 
-def test_committing_a_whole_route_occupies_all_of_it() -> None:
-    """Without sensors (#1314): a person drives the train, which may be anywhere
-    on its route. A crossing hint a change of the setting left ends (#1324)."""
-    table = replace(crossing(standing(False)), without_sensors=True)
-    _, route = a_route()
-    whole = route.crossing_order()
-
-    new, effects = committing_whole(table, "t", "t-1", route, whole)
-
-    assert effects == [Granted("t", tuple(whole))]
-    assert new.occupied["t"] == ["yard_w", T1, "dn_w", T2, "dn_e", T3, "yard_e"]
-    assert new.crossing == {}
-    assert new.departure == {"t": "yard_e.A"}
-    assert broken(new) == []
-
-
 def committed(occupied: bool) -> Table:
     """`t` at rest in `yard_w`, committed to the down line with T1 and `dn_w`
     locked, as `Incremental` launches."""
@@ -1257,23 +1207,6 @@ def test_cancelling_gives_up_what_the_train_holds_ahead() -> None:
     assert (new.active, new.crossing) == ({}, {})
 
 
-def whole() -> Table:
-    """`t` committed to the whole down line, without sensors."""
-    _, route = a_route()
-    table = replace(standing(False), without_sensors=True)
-    return committing_whole(table, "t", "t-1", route, route.crossing_order())[0]
-
-
-def test_cancelling_without_sensors_leaves_the_train_occupying_its_block() -> None:
-    """It has not left it (#1314)."""
-    new, effects = cancelling(whole(), "t")
-
-    assert effects == [Released("t", (T2, "dn_e", "dn_w", T3, T1, "yard_e"))]
-    assert new.locks == {"yard_w": "t"}
-    assert new.occupied == {"t": ["yard_w"]}
-    assert broken(new) == []
-
-
 def test_withdrawing_puts_the_train_back_where_it_was_before_the_grant() -> None:
     """`layout` took the move back (#1068): the train stays active, one block
     back, with no move, and what the grant locked stays locked."""
@@ -1300,28 +1233,6 @@ def test_completing_ends_the_run_and_keeps_where_the_train_leaves_by() -> None:
     assert new.locks == table.locks
 
 
-def test_arriving_on_a_persons_word_stands_the_train_in_its_last_block() -> None:
-    """Everything else it holds is released, and it is no longer active
-    (#1314)."""
-    new, effects = arriving(whole(), "t")
-
-    assert effects == [Released("t", (T2, "dn_e", "dn_w", T3, T1, "yard_w"))]
-    assert new.locks == {"yard_e": "t"}
-    assert (new.block_of, new.occupied) == ({"t": "yard_e"}, {"t": ["yard_e"]})
-    assert new.active == {}
-    assert broken(new) == []
-
-
-def test_arriving_ends_a_dispute_in_the_block_arrived_in() -> None:
-    """The person's word places the train there (`train_placed`), so what
-    `yard_e` reads is explained, and nothing else (#1492)."""
-    table = replace(whole(), unexplained=frozenset({"yard_e.A", "up_e.A"}))
-
-    new, _ = arriving(table, "t")
-
-    assert new.unexplained == {"up_e.A"}
-
-
 def test_adopting_a_kept_allocation_locks_what_each_train_occupies() -> None:
     """A restart: one `Granted` per train, in the order given, and the crossing
     hint taken with no move behind it (#123, #1171)."""
@@ -1342,70 +1253,19 @@ def test_adopting_a_kept_allocation_locks_what_each_train_occupies() -> None:
     assert broken(new) == []
 
 
-def with_residue(table: Table) -> Table:
-    """`table` with `gone`'s residue in `up_e`, which reads occupied."""
-    return replace(
-        table,
-        locks={**table.locks, "up_e": "gone"},
-        residue={*table.residue, "up_e"},
-        readings={**table.readings, "up_e.A": True},
-    )
-
-
-def test_running_without_sensors_ends_every_run_and_opens_every_residue() -> None:
-    """What each active train held ahead goes, one `Released` per train,
-    before every request ends (`RunsEnded`); it keeps what it is on and its
-    crossing (#1321). Then the residue opens, one `Opened` per train."""
-    new, effects = setting_without_sensors(with_residue(granted()), True)
-
-    assert effects == [
-        Released("t", (T2, "dn_e", "dn_w")),
-        RunsEnded(),
-        Opened("gone", ("up_e",)),
-    ]
-    assert new.without_sensors
-    assert (new.active, new.following, new.departure) == ({}, {}, {})
-    assert new.locks == {"yard_w": "t", T1: "t"}
-    assert new.crossing == {"t": T1}
-    assert new.residue == set()
-
-
-def test_running_by_sensors_again_ends_every_run_and_keeps_the_residue() -> None:
-    table = replace(with_residue(granted()), without_sensors=True)
-
-    new, effects = setting_without_sensors(table, False)
-
-    assert effects == [Released("t", (T2, "dn_e", "dn_w")), RunsEnded()]
-    assert not new.without_sensors
-    assert new.residue == {"up_e"}
-
-
-def test_an_unchanged_setting_is_a_no_op() -> None:
-    table = granted()
-    new, effects = setting_without_sensors(table, False)
-    assert new is table
-    assert effects == []
-
-
-def test_commit_grant_cancel_and_the_without_sensors_events_leave_the_table_unchanged() -> (
-    None
-):
+def test_commit_grant_and_cancel_leave_the_table_unchanged() -> None:
     """So a search can branch from one table (#1315)."""
     _, route = a_route()
-    tables = [standing(True), committed(True), granted(), headed(), whole()]
+    tables = [standing(True), committed(True), granted(), headed()]
     before = [repr(table) for table in tables]
 
     committing(tables[0], "t", "t-1", route, [T1, "dn_w"])
-    committing_whole(tables[0], "t", "t-1", route, route.crossing_order())
     granting(tables[1], "t", Move("yard_w", T1, "dn_w", []))
     withdrawing(tables[2], "t")
     completing(tables[3], "t")
-    arriving(tables[4], "t")
     adopting(tables[0], {"u": "up_e"}, {"u": ["up_e"]}, {})
     for table in tables[1:]:
         cancelling(table, "t")
-    for table in tables:
-        setting_without_sensors(table, not table.without_sensors)
 
     assert [repr(table) for table in tables] == before
 
@@ -1514,12 +1374,4 @@ def test_a_train_is_granted_the_transit_it_came_by_once_the_sensor_behind_it_rea
     )
 
     assert table.obstacle("points.to_up", "l") is None
-    assert table.obstacle("points.to_down", "l") is None
-
-
-def test_a_tail_on_a_sensor_refuses_nothing_while_the_railroad_runs_without_sensors() -> (
-    None
-):
-    table = replace(tail_on_the_turnout(), without_sensors=True)
-
     assert table.obstacle("points.to_down", "l") is None

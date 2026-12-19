@@ -52,14 +52,6 @@ ends in the block, and a train whose route goes on takes the far stop in
 every block, whatever the block's stop position, and waits for its way out at
 the far signal.
 
-While `state/settings` says `without_sensors` the railroad runs without
-sensors (#1314, DISPATCH.md, *Without sensors*): readings are recorded and
-ignored, a launch locks the whole route by the `FullRoute` rule whatever the
-strategy, sends one `align` per transit of it in route order, but none for a
-transit that conflicts with an earlier one of the route, and grants no
-move. A person drives the train, and the run ends by "arrived"
-(`arrival_wanted`), a cancel, a placement or a removal.
-
 A request with `join` is a join (DISPATCH.md, *Requests*): `_to_launch` launches
 it, `_last_moves` grants its last move and `_joined` ends it.
 """
@@ -74,7 +66,6 @@ from bus.bus import Bus, Payload
 from bus.inventory import DRAINING, OFF, ON, Aspect, split_device
 
 from tc49.dispatcher.locking import (
-    FullRoute,
     Launched,
     LockingStrategy,
     Refused,
@@ -94,15 +85,12 @@ from tc49.dispatcher.table import (
     Released,
     Removed,
     Route,
-    RunsEnded,
     Table,
     WithdrawWanted,
     adopting,
-    arriving,
     broken,
     cancelling,
     committing,
-    committing_whole,
     completing,
     entered,
     granting,
@@ -116,7 +104,6 @@ from tc49.dispatcher.table import (
     reading,
     removing,
     retiring,
-    setting_without_sensors,
     transit_blocks,
     withdrawing,
 )
@@ -147,7 +134,6 @@ from tc49.lib.payload import (
     readable_id,
     requested_vias,
     said_short_blocks,
-    said_without_sensors,
     set_transits,
     settled_reading,
     split_wanted,
@@ -369,10 +355,6 @@ class State:
     @property
     def unknown_sensors(self) -> frozenset[str]:
         return self.table.unknown_sensors
-
-    @property
-    def without_sensors(self) -> bool:
-        return self.table.without_sensors
 
     @property
     def out_of_use(self) -> frozenset[str]:
@@ -913,9 +895,6 @@ class Dispatcher:
         """
         self._bus = bus
         self._strategy = strategy
-        # What launches a request while the railroad runs without sensors,
-        # whatever `strategy` is: the whole route or nothing (#1314).
-        self._whole = FullRoute(layout, strategy.k)
         self._reread = reread
         self._add_train = add_train
         # The trains a split made whose store add is still wanted.
@@ -1021,10 +1000,9 @@ class Dispatcher:
         stated = bus.last_values.get(TAKEN)
         if stated is not None and self._ordering.accepts(TAKEN, stated):
             self._state.held = frozenset(taken(stated))
-        # And whether a route may use a block shorter than the train, and
-        # whether the railroad runs without sensors, so the first request is
-        # admitted and launched under the railroad's own settings. No sweep:
-        # the opening rows below follow it.
+        # And whether a route may use a block shorter than the train, so the
+        # first request is admitted and launched under the railroad's own
+        # settings. No sweep: the opening rows below follow it.
         stated = bus.last_values.get(SETTINGS)
         if stated is not None and self._ordering.accepts(SETTINGS, stated):
             self._on_settings(stated)
@@ -1136,9 +1114,6 @@ class Dispatcher:
         if self._names_no_such_block(request):
             self._reject(rid, Reason.UNKNOWN_BLOCK, request.train)
             return
-        if request.vias and self._state.without_sensors:
-            self._reject(rid, Reason.VIA_WITHOUT_SENSORS, request.train)
-            return
         if request.train not in self._state.block_of:
             # Known but off the layout (ADR-0039): a train nothing placed,
             # one adoption could not place (#164), or one a person has
@@ -1151,16 +1126,10 @@ class Dispatcher:
             self._reject(rid, Reason.NO_ORIGIN, request.train)
             return
         expected = self._expected_block(request.train)
-        if (
-            expected is not None
-            and request.train in self._state.crossing
-            and not self._state.without_sensors
-        ):
-            # Listed crossing with no request of its own, as a restart or a
-            # change of `without_sensors` leaves it (#1326, #1321): it may
-            # stand anywhere on that transit until a placement or a removal
-            # ends the entry. Without sensors the run takes it out of
-            # `crossing` as it starts (#1324).
+        if expected is not None and request.train in self._state.crossing:
+            # Listed crossing with no request of its own, as a restart leaves
+            # it (#1326): it may stand anywhere on that transit until a
+            # placement or a removal ends the entry.
             self._reject(rid, Reason.CROSSING, request.train)
             return
         if departs_elsewhere(request.depart, expected):
@@ -1780,11 +1749,7 @@ class Dispatcher:
         train running through its block with its head short of that block's
         far sensor gives it back, and `layout` stops it at that sensor
         (#1495). With the head in there is nothing left to take back, so it
-        asks nothing.
-        While the railroad runs without sensors there is no move: the train has
-        not left its block, which it is left occupying alone, and the request
-        retires at once, asking `layout` nothing (#1314). An id the
-        dispatcher does not hold is dropped in silence and to the trace, as
+        asks nothing. An id the dispatcher does not hold is dropped in silence and to the trace, as
         every gesture it cannot act on is (ADR-0034).
 
         It is accepted **at any power**. Cancelling is how a person ends work
@@ -1816,9 +1781,7 @@ class Dispatcher:
                 return False
             req.cancel_reason = reason
             req.revoking = frozenset(each.id for each in self._followers(req))
-            # While the railroad runs without sensors there is no move, and
-            # the cancel takes effect at once (`table.cancelling`, #1314).
-            if not self._state.without_sensors and active.outstanding is not None:
+            if active.outstanding is not None:
                 # Deferred: it frees nothing yet and dequeues nothing, so
                 # there is nothing for a sweep to hand anybody. `layout` is
                 # asked to take the move back, which it does where the train
@@ -1859,47 +1822,24 @@ class Dispatcher:
                 self._cancel_request(req, Cancellation.NO_JOIN)
 
     def _arrive(self, payload: Payload) -> None:
-        """A person saying the train of an underway request is in its
-        destination block, on a railroad run without sensors (#1314), where
-        nothing else says so. Accepted at any power.
-
-        Everything the train holds but the route's last block is released as
-        one `lock_released`, the request completes, and `train_placed` says
-        the train stands in that block. The requests chained after it depart
-        as after an arrival followed by sensors (`_follow`), and a sweep hands
-        the released track on.
-
-        For a join it is "joined" (`_joined`), accepted once the
-        join's last move is granted, and under way while the railroad runs
-        without sensors.
+        """ "Joined" (`_joined`), for a join whose last move is granted.
+        Accepted at any power.
 
         A payload with no readable id, an id the dispatcher does not hold, a
-        request still waiting, a join whose last move is not granted while
-        the railroad runs by its sensors, and any other request then are
-        dropped in silence and to the trace (ADR-0034).
+        request still waiting, a request that is not a join, and a join whose
+        last move is not granted are dropped in silence and to the trace
+        (ADR-0034).
         """
         state = self._state
         rid = readable_id(payload)
         req = None if rid is None else self._listed(rid)
-        if req is None:
+        if req is None or req.join is None:
             return
         active = state.active.get(req.train)
         if active is None or active.request_id != req.id:
             return
-        if req.join is not None:
-            if state.without_sensors or req.train in state.table.joining:
-                self._joined(req, active)
-            return
-        if not state.without_sensors:
-            return
-        train = req.train
-        block = active.route.arrival_block
-        self._take(arriving(state.table, train))
-        self._requests.remove(req)
-        self._publish("request_completed", {"id": req.id})
-        self._publish("train_placed", {"train": train, "block": block})
-        self._ending(req, opposite_end(self._entered(active.route)))
-        self._sweep()
+        if req.train in state.table.joining:
+            self._joined(req, active)
 
     def _joined(self, req: Request, active: Active) -> None:
         """ "Joined": a person saying the train of a join has met the train
@@ -2208,8 +2148,8 @@ class Dispatcher:
             if self._ordering.accepts(topic, payload):
                 self._on_set(payload)
         elif leaf == "settings":
-            if self._ordering.accepts(topic, payload) and self._on_settings(payload):
-                self._sweep()
+            if self._ordering.accepts(topic, payload):
+                self._on_settings(payload)
         self._check()
 
     def _on_reading(self, sensor: str, occupied: bool) -> None:
@@ -2290,8 +2230,6 @@ class Dispatcher:
                         self._publish_unfit()
                 case Removed(train):
                     self._publish("train_removed", {"train": train})
-                case RunsEnded():
-                    self._end_every_request()
 
     def _request_over(self, train: str) -> None:
         """The newest move of the train has ended, at its `entry` clearing or
@@ -2453,44 +2391,17 @@ class Dispatcher:
         self._state.set = listed
         self._sweep()
 
-    def _on_settings(self, payload: Payload) -> bool:
+    def _on_settings(self, payload: Payload) -> None:
         """What the railroad's settings say the dispatcher runs on: whether a
         route may end in or pass through a block shorter than the train
-        (#1287), and whether the railroad runs without sensors (#1314). A row
-        whose field does not read leaves that value held.
+        (#1287). A row whose field does not read leaves that value held.
 
         `short_blocks` is read for routing and admission alone: what is
-        already routed keeps its route. `without_sensors` changing, either
-        way, ends every train's run (`table.setting_without_sensors`) and
-        every request (`_end_every_request`, #1321); turning `true` it also
-        releases every train's residue, one `lock_released` per train.
-        Turning `false` it brings back the
-        readings and the sensors not reporting recorded meanwhile, at the
-        caller's sweep. Answers whether `without_sensors` changed, for the
-        caller to sweep. The seeding in the constructor finds no request to
-        end.
+        already routed keeps its route, and no request ends.
         """
-        state = self._state
         said = said_short_blocks(payload)
         if said is not None:
-            state.short_blocks = said
-        without = said_without_sensors(payload)
-        if without is None or without == state.without_sensors:
-            return False
-        self._take(setting_without_sensors(state.table, without))
-        return True
-
-    def _end_every_request(self) -> None:
-        """`without_sensors` changed and every run has ended (`RunsEnded`):
-        every request ends `revoked`, in list order, each with no onward end,
-        so one submitted `after` it later is cancelled too (#1321). Nothing is
-        asked of `layout`."""
-        ended, self._requests = self._requests, []
-        for req in ended:
-            self._publish(
-                "request_cancelled", {"id": req.id, "reason": Cancellation.REVOKED}
-            )
-            self._finished[req.id] = (req.train, None)
+            self._state.short_blocks = said
 
     def _on_taken(self, payload: Payload) -> None:
         """Which trains a throttle holds (#1187). Read for `state/moving`,
@@ -2551,26 +2462,23 @@ class Dispatcher:
         state.named_by_join = frozenset(
             req.join for req in self._requests if req.join is not None
         )
-        # None is offered a move while the railroad runs without sensors: a
-        # person drives it (#1314).
-        if not state.without_sensors:
-            for train in self._by_priority():
-                active = state.active[train]
-                if (
-                    active.outstanding is not None
-                    or self._request(active).cancelled
-                    or active.cur_index == len(active.route.blocks) - 1
-                    or train in state.named_by_join
-                ):
-                    # A cancelled request is waiting for the move it was
-                    # already making to end, and takes no other (ADR-0049). A
-                    # train at its route's last block has no next move: its
-                    # tail is what it waits for (#1171). A train a join names
-                    # stays where it is.
-                    continue
-                taken = self._apply_move(active, self._strategy.grant(train, state))
-                if taken is not None:
-                    granted.append(taken)
+        for train in self._by_priority():
+            active = state.active[train]
+            if (
+                active.outstanding is not None
+                or self._request(active).cancelled
+                or active.cur_index == len(active.route.blocks) - 1
+                or train in state.named_by_join
+            ):
+                # A cancelled request is waiting for the move it was
+                # already making to end, and takes no other (ADR-0049). A
+                # train at its route's last block has no next move: its
+                # tail is what it waits for (#1171). A train a join names
+                # stays where it is.
+                continue
+            taken = self._apply_move(active, self._strategy.grant(train, state))
+            if taken is not None:
+                granted.append(taken)
         # The list in its order (ADR-0080): each waiting request is offered
         # the first claim in turn, and one that cannot start is skipped, so a
         # later one still starts where an earlier one cannot. A train's own
@@ -2623,7 +2531,6 @@ class Dispatcher:
                 self._publish("request_completed", {"id": req.id})
                 self._ending(req, depart)
                 continue
-            strategy = self._whole if state.without_sensors else self._strategy
             if (
                 req.join is not None
                 and not req.vias
@@ -2632,9 +2539,9 @@ class Dispatcher:
                 # Standing in the block before: a route of that block alone.
                 result = Launched(Route((origin,), ()), 0, [])
             else:
-                result = strategy.launch(self._to_launch(req), origin, depart, state)
-            if isinstance(result, Launched) and state.without_sensors:
-                result = self._last_free(req, result, depart)
+                result = self._strategy.launch(
+                    self._to_launch(req), origin, depart, state
+                )
             if result is None:
                 self._requests.remove(req)
                 self._reject(req.id, Reason.UNREACHABLE)
@@ -2655,10 +2562,8 @@ class Dispatcher:
                 taken = self._launch(req, result, depart)
                 if taken is not None:
                     granted.append(taken)
-        last: list[Request] = []
-        if not state.without_sensors:
-            last = self._last_moves()
-            self._second_blocks()
+        last = self._last_moves()
+        self._second_blocks()
         for active, move in granted:
             self._announce(active, move)
         for req in last:
@@ -2768,21 +2673,14 @@ class Dispatcher:
         the first move, at once where its transit is already on `state/set`
         and otherwise in the sweep that follows the row listing it (#1425).
         Returns that move where it is granted, as `_apply_move` does. Each transit
-        locked is aligned as it is locked (`_locked`). While the railroad runs
-        without sensors there is no move: the train occupies the whole route,
-        every transit of which is locked and so aligned in route order, but
-        for one held back by a transit of the route it conflicts with
-        (#1314). A join's route of one block, from the block before the held
-        one by `depart`, has no first move (`_last_moves`)."""
+        locked is aligned as it is locked (`_locked`). A join's route of one
+        block, from the block before the held one by `depart`, has no first
+        move (`_last_moves`)."""
         req.refused = None
         locked = launched.locked
         route = launched.route
         if req.join is not None:
             req.last = self._last_step(req, route, depart)
-            if self._state.without_sensors:
-                # The last transit is locked, and so aligned; the held block
-                # stays with the train it holds.
-                locked = [*locked, req.last[0]]
         # The request stays where it is in the list, started (ADR-0080).
         self._publish(
             "route_chosen",
@@ -2797,15 +2695,6 @@ class Dispatcher:
         # it newly locks. The end the route leaves the train facing is settled
         # with it, which is what lets a request dragged in mid-route be
         # answered while it is asked.
-        if self._state.without_sensors:
-            # The train occupies all of its route, and every transit of it is
-            # aligned as it is locked (`table.committing_whole`).
-            self._take(
-                committing_whole(
-                    self._state.table, req.train, req.id, launched.route, locked
-                )
-            )
-            return None
         self._take(
             committing(self._state.table, req.train, req.id, launched.route, locked)
         )
@@ -2822,21 +2711,6 @@ class Dispatcher:
         last = self._held_step(leave, req.arrivals)
         assert last is not None  # admission found a transit into it
         return last
-
-    def _last_free(
-        self, req: Request, launched: Launched, depart: str
-    ) -> Launched | Refused:
-        """A launch while the railroad runs without sensors, refused where it
-        is a join's and its last transit, which the launch locks, is one
-        another train holds or that conflicts with one another train holds."""
-        if req.join is None:
-            return launched
-        transit, _held = self._last_step(req, launched.route, depart)
-        found = self._state.obstacle(transit, req.train)
-        if found is None:
-            return launched
-        reason, resource, holder = found
-        return Refused(reason, [{"resource": resource, "holder": holder}])
 
     def _stopped(self, route: Route, at: int) -> str:
         """The end a train whose request is cancelled underway at block `at`
