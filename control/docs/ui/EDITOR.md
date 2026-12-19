@@ -121,21 +121,15 @@ Railroad, in this order:
   stays in it beside the reason, however often it is committed, until a
   commit is not refused or the row says a different gap
   ([#1137](https://github.com/rails49/control/issues/1137)).
-- **Automatic driving** holds two checkboxes and no speed
+- **Automatic driving** holds one checkbox and no speed
   ([#1665](https://github.com/rails49/control/issues/1665)). How fast a
   train runs is set per block, by its passing speed and stopping speed
-  ([Properties](#properties)). The first checkbox is *Send trains into
+  ([Properties](#properties)). The checkbox is *Send trains into
   blocks shorter than
   themselves* ([#1288](https://github.com/rails49/control/issues/1288)). It
   shows `short_blocks` from `tc49/layout/state/settings`, is dead with the
   section's hint until the row says it, and when ticked or unticked publishes
-  `settings_wanted` with `short_blocks` alone. A second checkbox follows, *Run without sensors*
-  ([#1322](https://github.com/rails49/control/issues/1322)): it shows
-  `without_sensors` from `tc49/layout/state/settings`, is dead with the
-  section's hint until the row says it, and when ticked or unticked publishes
-  `settings_wanted` with `without_sensors` alone. Its help text says that
-  sensor readings are ignored, each train is driven with a throttle, and
-  changing it ends every request.
+  `settings_wanted` with `short_blocks` alone.
 
 Installation, in this order:
 

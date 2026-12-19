@@ -244,8 +244,8 @@ shaded with it.
   where there are none.
 - **State** is the row's word, or "cancelling — stops in B7, or place the
   train" while a cancel is held (below).
-- **The action** column has *arrived* or *joined*, where the row has one,
-  then the cancel, then an entry's trash icon (below).
+- **The action** column has *joined*, where the row has it, or the cancel,
+  then an entry's trash icon (below).
 
 One row per request, in list order — the order the dispatcher serves them, so
 what the list shows is what the dispatcher does next. A row is the train,
@@ -295,20 +295,12 @@ disabled, so a second press is not sent and dropped
 the row, and a page opened after the press shows it, the picture being
 retained.
 
-While the railroad runs without sensors (`without_sensors` on
-`tc49/layout/state/settings`), an **underway** row has an **arrived** button
-before its cancel, for the person to say the train is in its destination
-block. It publishes `tc49/dispatch/arrival_wanted` (`{id}`) naming that
-request, and the dispatcher ends the run there ([BUS.md](../../../bus/docs/BUS.md)). A waiting row has
-none, and while the railroad runs by its sensors no row has one
-([#1323](https://github.com/rails49/control/issues/1323)).
-
-A join's row says **joined** where another row says *arrived*
-([#2138](https://github.com/rails49/rails49/issues/2138)). Without sensors an
-underway join has *joined* and its cancel. Once the dispatcher grants the
-join's last move, the row's `join_granted: true` in `state/allocation`, the
-row has *joined* and no cancel, with sensors or without: the dispatcher drops
-a cancel then. *Joined* publishes the same `arrival_wanted` (`{id}`) and stays
+A join's row has **joined**
+([#2138](https://github.com/rails49/rails49/issues/2138)) once the dispatcher
+grants the join's last move, the row's `join_granted: true` in
+`state/allocation`. The row then has *joined* and no cancel: the dispatcher
+drops a cancel then. *Joined* publishes `tc49/dispatch/arrival_wanted`
+(`{id}`) naming that request ([BUS.md](../../../bus/docs/BUS.md)) and stays
 until the row leaves the list. Where the store did not answer the join, the
 dispatcher changes nothing, the row stays, and the person presses again.
 
@@ -334,8 +326,8 @@ top to bottom ([#1669](https://github.com/rails49/control/issues/1669)):
 
 - **Each request the dispatcher lists**, in the order it serves them. A
   request an entry names as its `request` is that request's row as above:
-  *waiting* or *underway*, its cancel, its "waits for" line, and *arrived*
-  without sensors, with the entry's time, arrival ends and vias. A request
+  *waiting* or *underway*, its cancel or *joined*, and its "waits for" line,
+  with the entry's time, arrival ends and vias. A request
   no entry names has no time: a drag made with Record off is one.
 - **Then each entry still to come** that has no row above: `held`, `later`,
   and `out` while the dispatcher's picture does not list its request. They
@@ -442,7 +434,7 @@ For Via, where the first via that is refused is the one named:
 **The trash icon** in the action column of an entry's row, "Delete entry"
 as its tooltip and for a screen reader, publishes `entry_wanted` with that
 `was` and `now: null`. It does not ask first. On a request's row it follows
-the request's *arrived* and cancel. The cancel still publishes
+the request's cancel. The cancel still publishes
 `cancel_wanted` for the request of this run and leaves the entry. A press on
 the trash icon does not pick the row up.
 
@@ -611,11 +603,8 @@ outline rather than a stroke on it, so a disputed block wears both and the
 state of the block still reads. Grey rather than amber, because a railroad with
 no sensors wired yet wears it on every block. The dispatcher has such a block out of use
 ([DISPATCH.md](../dispatcher/DISPATCH.md#out-of-use)); the mark is why a train
-waits there. No block wears it while the railroad runs without sensors
-(`without_sensors` on `tc49/layout/state/settings`,
-[#1322](https://github.com/rails49/control/issues/1322)): the owner already
-knows those sensors do not report. The sensor squares at each block end are
-drawn either way, so sensors can be checked as they are installed.
+waits there. The sensor squares at each block end are drawn as well, so
+sensors can be checked as they are installed.
 
 **A block naming a train overdue says so.** Each block that names a train
 `tc49/layout/state/overdue` lists says `no arrival` under it in amber
@@ -1611,10 +1600,7 @@ such a sensor out of all the drawing's blocks. A fault goes when the row no long
 lists its sensors, and the row's two changes are the frames a short outage
 leaves behind. A row that cannot be read is ignored and the last value stands,
 one bad entry dropping the whole row. The band only tells: the person acts with
-the tools they already have. While `tc49/layout/state/settings` says
-`without_sensors: true` none of these faults is listed, and one fault stands in
-their place: `without sensors: trains are driven by throttle`
-([#1322](https://github.com/rails49/control/issues/1322)).
+the tools they already have.
 
 **Beside those, each train `layout` stopped for not arriving**, off
 `tc49/layout/state/overdue`, in any view and whichever way power stands
