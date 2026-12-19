@@ -21,9 +21,9 @@ def held_spans(trace: str, resource: str) -> list[tuple[float, float]]:
     spans: list[tuple[float, float]] = []
     start: float | None = None
     for line in events(trace):
-        if line["event"] == "lock_granted" and resource in line["resources"]:
+        if line["event"] == "track_kept" and resource in line["pieces"]:
             start = line["time"]
-        if line["event"] == "lock_released" and resource in line["resources"]:
+        if line["event"] == "track_opened" and resource in line["pieces"]:
             assert start is not None
             spans.append((start, line["time"]))
             start = None
@@ -40,8 +40,8 @@ def assert_no_conflicting_transits_overlap(trace: str, layout: Layout) -> None:
     transits = sorted(
         {
             resource
-            for line in events(trace, "lock_granted")
-            for resource in line["resources"]
+            for line in events(trace, "track_kept")
+            for resource in line["pieces"]
             if "." in resource
         }
     )
@@ -194,14 +194,14 @@ def test_transits_are_never_held_across_a_wait() -> None:
     # whatever of the train is still behind it (#1171).
     layout, _roster, scenario = load("crossover-yard/meet")
     trace = run(layout, _roster, scenario, Incremental)
-    for line in events(trace, "lock_granted"):
-        resources = line["resources"]
+    for line in events(trace, "track_kept"):
+        resources = line["pieces"]
         if line["time"] == 0.0 and len(resources) == 1:
             continue  # a standing lock seeded from the scenario
         assert len(resources) == 2
         assert "." in resources[0] and "." not in resources[1]
-    for line in events(trace, "lock_released"):
-        resources = line["resources"]
+    for line in events(trace, "track_opened"):
+        resources = line["pieces"]
         assert resources == [resources[0]] or "." in resources[-1]
 
 
@@ -326,7 +326,7 @@ def test_a_grant_over_a_transit_not_yet_locked_locks_it_and_waits_for_it() -> No
             if line["event"] == event and line.get("train") == "mover"
         ]
 
-    [locked] = [at for at in mover("lock_granted") if transit in lines[at]["resources"]]
+    [locked] = [at for at in mover("track_kept") if transit in lines[at]["pieces"]]
     [granted] = [at for at in mover("move_granted") if lines[at]["transit"] == transit]
     listed = next(
         at
@@ -334,9 +334,9 @@ def test_a_grant_over_a_transit_not_yet_locked_locks_it_and_waits_for_it() -> No
         if line["event"] == "set" and transit in line["transits"]
     )
 
-    ahead = [at for at in mover("lock_granted") if locked < at < granted]
+    ahead = [at for at in mover("track_kept") if locked < at < granted]
 
-    assert lines[locked]["resources"] == [transit, "A2"]
+    assert lines[locked]["pieces"] == [transit, "A2"]
     assert locked < listed < granted
-    assert [lines[at]["resources"] for at in ahead] == [["j1.A2_B__CE1_B", "CE1"]]
+    assert [lines[at]["pieces"] for at in ahead] == [["j1.A2_B__CE1_B", "CE1"]]
     assert listed < ahead[0]

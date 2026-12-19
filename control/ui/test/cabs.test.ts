@@ -51,7 +51,7 @@ function feed(model: Panel, ...events: Partial<TraceEvent>[]): void {
 function standing(model: Panel): void {
   feed(
     model,
-    { event: "lock_granted", train: "t1", resources: ["a"] },
+    { event: "track_kept", train: "t1", pieces: ["a"] },
     {
       event: "allocation",
       trains: { t1: "a" },
@@ -177,7 +177,7 @@ describe("what the train faces", () => {
     const model = panel();
     feed(
       model,
-      { event: "lock_granted", train: "t1", resources: ["a"] },
+      { event: "track_kept", train: "t1", pieces: ["a"] },
       {
         event: "allocation",
         trains: { t1: "a" },
@@ -218,7 +218,7 @@ describe("the road in front", () => {
       model,
       { event: "request_submitted", id: "r1", train: "t1", depart: "a.B", dest: ["b.A"] },
       { event: "route_chosen", id: "r1", route: ["a", "j.over", "b"] },
-      { event: "lock_granted", train: "t1", resources: ["j.over", "b"] },
+      { event: "track_kept", train: "t1", pieces: ["j.over", "b"] },
     );
     expect(drive(model)[0]!.ahead).toEqual([{ block: "b", claim: "locked" }]);
   });

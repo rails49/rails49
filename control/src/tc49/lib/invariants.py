@@ -55,9 +55,9 @@ stamp of the last `wanted/point` that changed the position, and the
 `point_gap` `state/settings` last said. Both read `wanted/point` and
 `device/point`, not `layout`'s word on which transits are set. A third,
 `adr_0093_stop_before_a_release` (#2195), states when a signal goes back to
-`stop`: at a `lock_released`, no end of the releasing train's route whose
+`stop`: at a `track_opened`, no end of the releasing train's route whose
 aspect counts a released block or transit shows better than `stop`. It reads
-`lock_released`, `state/aspects` and `state/allocation`, the dispatcher's own
+`track_opened`, `state/aspects` and `state/allocation`, the dispatcher's own
 topics, so it is checked after every message.
 
 Two state how a train's leading end is kept beside its facing (#1509), named
@@ -164,8 +164,8 @@ SETTLED_SENSOR = "tc49/layout/state/settled/sensor"
 DISPUTED = "tc49/dispatch/state/disputed"
 ROUTE_CHOSEN = "tc49/dispatch/route_chosen"
 MOVE_GRANTED = "tc49/dispatch/move_granted"
-LOCK_GRANTED = "tc49/dispatch/lock_granted"
-LOCK_RELEASED = "tc49/dispatch/lock_released"
+TRACK_KEPT = "tc49/dispatch/track_kept"
+TRACK_OPENED = "tc49/dispatch/track_opened"
 TRAIN_PLACED = "tc49/dispatch/train_placed"
 TRAIN_REMOVED = "tc49/dispatch/train_removed"
 TRAIN_JOINED = "tc49/dispatch/train_joined"
@@ -1216,9 +1216,9 @@ class _Came:
 
 
 def _held(payload: object) -> tuple[str, list[str]] | None:
-    """The train and resources a `lock_granted` or `lock_released` names."""
+    """The train and resources a `track_kept` or `track_opened` names."""
     fields = _fields(payload)
-    train, resources = fields.get("train"), _strings(fields.get("resources"))
+    train, resources = fields.get("train"), _strings(fields.get("pieces"))
     if not isinstance(train, str) or resources is None:
         return None
     return train, list(resources)
@@ -1596,11 +1596,11 @@ class Record:
                 self.routes.setdefault(found.id, found.route)
         elif topic == MOVE_GRANTED:
             self._granted(payload)
-        elif topic == LOCK_GRANTED:
+        elif topic == TRACK_KEPT:
             held = _held(payload)
             if held is not None:
                 self.locks.update(dict.fromkeys(held[1], held[0]))
-        elif topic == LOCK_RELEASED:
+        elif topic == TRACK_OPENED:
             self._released(payload)
         elif topic == TRAIN_PLACED:
             self._placed(payload)
@@ -1609,7 +1609,7 @@ class Record:
             if train is not None:
                 if train in taken(self.rows.get(TAKEN)):
                     self.unreleased.add(train)
-                # What it gave up went in `lock_released` ahead of this.
+                # What it gave up went in `track_opened` ahead of this.
                 self.residue.update(
                     resource
                     for resource, holder in self.locks.items()
@@ -1635,7 +1635,7 @@ class Record:
             # passes to the joining train, whose `train_placed` follows.
             joined = train_joined(payload)
             if joined is not None:
-                self._released({"train": joined.joined, "resources": [joined.block]})
+                self._released({"train": joined.joined, "pieces": [joined.block]})
         elif topic == PLACEMENT_WANTED:
             # A placement ends the train's moves by hand, not on their readings,
             # and one the dispatcher refuses leaves them running (#1062).
@@ -2207,7 +2207,7 @@ class Record:
         if marked is not None and marked != train and self.split.get(marked) == block:
             # A split: the marked train gave the block up with no release.
             del self.split[marked]
-            self._released({"train": marked, "resources": [block]})
+            self._released({"train": marked, "pieces": [block]})
         before = self.trains.get(train)
         if before is not None:
             holder = self.locks.get(before)
@@ -3120,7 +3120,7 @@ def adr_0077_not_into_occupied(
             return [
                 f"{granted.train} granted into {granted.into}, which reads occupied"
             ]
-    elif topic == LOCK_GRANTED:
+    elif topic == TRACK_KEPT:
         held = _held(payload)
         if held is not None:
             return [
@@ -3149,7 +3149,7 @@ def adr_0077_released_on_the_tail(
     on to the far sensor of the block it is in or not, and its request
     cancelled or not (#1495, #1499)."""
     lines: list[str] = []
-    if topic == LOCK_RELEASED:
+    if topic == TRACK_OPENED:
         held = _held(payload)
         train, resources = held if held is not None else ("", [])
         moves = record.moves.get(train, [])
@@ -3597,7 +3597,7 @@ def adr_0093_points_had_their_gap(
 def adr_0093_stop_before_a_release(
     record: Record, view: View, topic: str, payload: Payload
 ) -> list[str]:
-    """At a `lock_released`, the aspects row then standing shows nothing
+    """At a `track_opened`, the aspects row then standing shows nothing
     better than `stop` at an end of the releasing train's route whose aspect
     counts a released block or transit
     ([ADR-0093](../../../docs/adr/0093-every-signal-along-a-trains-locked-blocks-shows-its-aspect-and-a-passed-signal-shows-stop.md),
@@ -3608,7 +3608,7 @@ def adr_0093_stop_before_a_release(
     enters, and at `clear` the next transit and block too. The ends are taken
     by position along the route from the standing index on, so a block the
     route comes to twice is judged at the visit ahead."""
-    held = _held(payload) if topic == LOCK_RELEASED else None
+    held = _held(payload) if topic == TRACK_OPENED else None
     if held is None:
         return []
     train, resources = held
@@ -3706,7 +3706,7 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
         "0047",
         "No `move_granted` for a train the allocation lists as crossing, bar"
         " one whose move `layout` has taken back since.",
-        (MOVE_GRANTED, ALLOCATION, LOCK_RELEASED, TRAIN_PLACED, TRAIN_REMOVED)
+        (MOVE_GRANTED, ALLOCATION, TRACK_OPENED, TRAIN_PLACED, TRAIN_REMOVED)
         + (CANCEL_WANTED, WITHDRAW_WANTED, MOVE_WITHDRAWN),
         adr_0047_no_grant_while_crossing,
     ),
@@ -3725,7 +3725,7 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
         " reads `clear` or a train is placed in the block, at every power"
         " value, and has no `trains`.",
         (DISPUTED, ALLOCATION, POWER, EVERY_SETTLED)
-        + (LOCK_GRANTED, LOCK_RELEASED, MOVE_GRANTED, TRAIN_PLACED, TRAIN_REMOVED)
+        + (TRACK_KEPT, TRACK_OPENED, MOVE_GRANTED, TRAIN_PLACED, TRAIN_REMOVED)
         + (TAKEN, UNKNOWN_SENSORS, CANCEL_WANTED, WITHDRAW_WANTED, MOVE_WITHDRAWN),
         adr_0048_disputed_lists_contradictions,
     ),
@@ -3741,7 +3741,7 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
     HistoryInvariant(
         "0049",
         "A request cancelled while its move is outstanding gets no further grant.",
-        (CANCEL_WANTED, MOVE_GRANTED, LOCK_RELEASED, *ENDED),
+        (CANCEL_WANTED, MOVE_GRANTED, TRACK_OPENED, *ENDED),
         adr_0049_no_grant_after_cancel,
     ),
     HistoryInvariant(
@@ -3781,7 +3781,7 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
         " aside for a train `state/taken` does not name, and every move of a"
         " train `state/overdue` lists aside.",
         (MOVING, MOVE_GRANTED, EVERY_SETTLED, UNKNOWN_SENSORS, OVERDUE, TAKEN)
-        + (LOCK_RELEASED, WITHDRAW_WANTED)
+        + (TRACK_OPENED, WITHDRAW_WANTED)
         + (MOVE_WITHDRAWN, PLACEMENT_WANTED, TRAIN_PLACED, TRAIN_REMOVED),
         adr_0062_moving_to_the_tail,
     ),
@@ -3811,7 +3811,7 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
         "No move is granted into, and no lock taken on, a block with a sensor"
         " heard reading occupied, whoever holds it, unless the train occupies"
         " it.",
-        (MOVE_GRANTED, LOCK_GRANTED, EVERY_SETTLED, ALLOCATION),
+        (MOVE_GRANTED, TRACK_KEPT, EVERY_SETTLED, ALLOCATION),
         adr_0077_not_into_occupied,
     ),
     HistoryInvariant(
@@ -3821,7 +3821,7 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
         " or at a later `entry` clear; a transit only at its own `entry` clear"
         " or a later one; a request completes only at `entry` clear, or at"
         " `far` occupied once the head is in or with `entry` not reporting.",
-        (EVERY_SETTLED, MOVE_GRANTED, LOCK_RELEASED, REQUEST_COMPLETED)
+        (EVERY_SETTLED, MOVE_GRANTED, TRACK_OPENED, REQUEST_COMPLETED)
         + (PLACEMENT_WANTED, PLACEMENT_REFUSED, MOVE_WITHDRAWN)
         + (UNKNOWN_SENSORS, TRAIN_PLACED, TRAIN_REMOVED, WITHDRAW_WANTED),
         adr_0077_released_on_the_tail,
@@ -3829,7 +3829,7 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
     HistoryInvariant(
         "0077",
         "A placement releases the train's previous block only if the train held it.",
-        (TRAIN_PLACED, ALLOCATION, LOCK_RELEASED),
+        (TRAIN_PLACED, ALLOCATION, TRACK_OPENED),
         adr_0077_placement_releases_its_own,
     ),
     HistoryInvariant(
@@ -3883,8 +3883,8 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
             TRAIN_JOINED,
             ALLOCATION,
             ROUTE_CHOSEN,
-            LOCK_GRANTED,
-            LOCK_RELEASED,
+            TRACK_KEPT,
+            TRACK_OPENED,
         )
         + ENDED,
         adr_0080_placed_into_a_free_block,
@@ -3941,10 +3941,10 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
     ),
     HistoryInvariant(
         "0093",
-        "At a `lock_released`, the aspects row shows nothing better than"
+        "At a `track_opened`, the aspects row shows nothing better than"
         " `stop` at an end of the releasing train's route whose aspect counts"
         " a released block or transit.",
-        (LOCK_RELEASED, ASPECTS, ALLOCATION),
+        (TRACK_OPENED, ASPECTS, ALLOCATION),
         adr_0093_stop_before_a_release,
     ),
     HistoryInvariant(

@@ -363,13 +363,13 @@ in, the held block.
   not answer or refuses, nothing changes and nothing is published: the
   request stays under way, and the person says it again.
 - On the store's answer, in one step: everything the joining train holds
-  is released in one `lock_released`, a block it is marked split in passing
+  is released in one `track_opened`, a block it is marked split in passing
   to a new train as at any split, and the request completes. The train
   named loses its split mark and a store add for it not yet sent. Its
   requests are cancelled `removed` and it is taken off the layout as at any
   removal, but its block is no residue: the joining train holds the held
   block, stands there and counts as placed. Published in this order:
-  `lock_released`, `request_completed`, the `request_cancelled` of the train
+  `track_opened`, `request_completed`, the `request_cancelled` of the train
   named, `train_removed` for it, `train_joined` with `train`, `joined` and
   `block`, and `train_placed` for the joining train and the held block.
   Another join naming the train named is cancelled `no_join` after that.
@@ -563,7 +563,7 @@ so on: the first name no train the dispatcher knows has. The dispatcher adds
 it to its own roster with no cars and length 0, records it in the block and
 gives it the block's lock. It counts as placed, so it explains both sensors of
 the block. `train_placed` names it and the block where the block's
-`lock_released` would have come, and no `lock_released` names the block. At a
+`track_opened` would have come, and no `track_opened` names the block. At a
 placement or a removal of the marked train, the marked train's own events come
 first and the new train's `train_placed` after them. A request for the new
 train is rejected `no_cars`, and it is removed like any train.

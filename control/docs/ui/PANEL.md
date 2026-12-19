@@ -618,7 +618,7 @@ gives each train's blocks and transits, tail to head: a block on a list is
 occupied, and stays so with both its sensors clear. A lock on no list is held
 ahead, or the residue of a train taken off, and draws locked. Where a train
 is, for the roster and for a drop, is `trains` less `crossing`. Between
-pictures, `lock_released` takes a resource off the train's list and
+pictures, `track_opened` takes a resource off the train's list and
 `train_placed` sets the list to the one block
 ([#1172](https://github.com/rails49/control/issues/1172)).
 
@@ -636,7 +636,7 @@ from `via` on `request_admitted` or on the request's entry in
 chosen the markers go, and the route is drawn through the via as any route
 is.
 **Committed** (from `route_chosen`): the route ahead of its train lit as
-committed. **Held** (from `lock_granted` / `lock_released`):
+committed. **Held** (from `track_kept` / `track_opened`):
 the locked stretch of that route lit as locked, and the signals described
 below.
 

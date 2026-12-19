@@ -113,7 +113,7 @@ function feed(model: Panel, ...events: Partial<TraceEvent>[]): void {
 function placed(model: Panel): void {
   feed(
     model,
-    { event: "lock_granted", train: "t1", resources: ["a"] },
+    { event: "track_kept", train: "t1", pieces: ["a"] },
     {
       event: "allocation",
       trains: { t1: "a" },
@@ -140,7 +140,7 @@ describe("occupancy", () => {
     placed(model);
     feed(
       model,
-      { event: "lock_granted", train: "t1", resources: ["sw.main", "b"] },
+      { event: "track_kept", train: "t1", pieces: ["sw.main", "b"] },
       {
         event: "allocation",
         trains: { t1: "a" },
@@ -159,9 +159,9 @@ describe("occupancy", () => {
     const model = panel();
     placed(model);
     feed(model, {
-      event: "lock_granted",
+      event: "track_kept",
       train: "t1",
-      resources: ["sw.main", "b"],
+      pieces: ["sw.main", "b"],
     });
     expect(model.blocks().get("b")).toMatchObject({
       state: "locked",
@@ -179,9 +179,9 @@ describe("occupancy", () => {
       train: "t1",
     });
     feed(model, {
-      event: "lock_released",
+      event: "track_opened",
       train: "t1",
-      resources: ["a", "sw.main"],
+      pieces: ["a", "sw.main"],
     });
     expect(model.blocks().get("a")).toMatchObject({ state: "free" });
   });
@@ -194,7 +194,7 @@ describe("occupancy", () => {
     placed(model);
     feed(
       model,
-      { event: "lock_granted", train: "t1", resources: ["sw.main", "b"] },
+      { event: "track_kept", train: "t1", pieces: ["sw.main", "b"] },
       {
         event: "move_granted",
         id: "t1-1",
@@ -445,7 +445,7 @@ describe("request layers", () => {
       model,
       submitted,
       { event: "route_chosen", id: "t1-1", route: ["a", "sw.side", "c"] },
-      { event: "lock_granted", train: "t1", resources: ["sw.side"] },
+      { event: "track_kept", train: "t1", pieces: ["sw.side"] },
     );
     const lit = model.lit();
     expect(claims(lit, "sw1")).toEqual(["locked"]);
@@ -482,12 +482,12 @@ describe("request layers", () => {
       route: ["a", "sw.side", "c"],
     });
     expect(claims(model.lit(), "sw1")).toEqual(["committed"]);
-    feed(model, { event: "lock_granted", train: "t1", resources: ["sw.side"] });
+    feed(model, { event: "track_kept", train: "t1", pieces: ["sw.side"] });
     expect(claims(model.lit(), "sw1")).toEqual(["locked"]);
     feed(model, {
-      event: "lock_released",
+      event: "track_opened",
       train: "t1",
-      resources: ["sw.side"],
+      pieces: ["sw.side"],
     });
     expect(claims(model.lit(), "sw1")).toEqual(["committed"]);
   });
@@ -578,14 +578,14 @@ describe("request layers", () => {
       model,
       submitted,
       { event: "route_chosen", id: "t1-1", route: ["a", "sw.side", "c"] },
-      { event: "lock_granted", train: "t1", resources: ["sw.side"] },
+      { event: "track_kept", train: "t1", pieces: ["sw.side"] },
       { event: "request_completed", id: "t1-1" },
     );
     expect(claims(model.lit(), "sw1")).toEqual(["locked"]);
     feed(model, {
-      event: "lock_released",
+      event: "track_opened",
       train: "t1",
-      resources: ["sw.side"],
+      pieces: ["sw.side"],
     });
     expect(model.lit().legs.size).toBe(0);
   });
@@ -607,7 +607,7 @@ describe("request layers", () => {
         dest: ["b.A"],
       },
       { event: "route_chosen", id: "t2-1", route: ["a", "sw.main", "b"] },
-      { event: "lock_granted", train: "t2", resources: ["sw.main"] },
+      { event: "track_kept", train: "t2", pieces: ["sw.main"] },
     );
     expect(model.lit().wires.get(wire("a.B", "sw1.toe"))).toEqual({
       claim: "locked",
@@ -622,7 +622,7 @@ describe("request layers", () => {
       model,
       submitted,
       { event: "route_chosen", id: "t1-1", route: ["a", "sw.side", "c"] },
-      { event: "lock_granted", train: "t1", resources: ["sw.side", "c"] },
+      { event: "track_kept", train: "t1", pieces: ["sw.side", "c"] },
     );
     expect(model.blocks().get("a")).toMatchObject({
       state: "occupied",
@@ -766,7 +766,7 @@ describe("the train on each leg", () => {
     feed(
       model,
       ...second("t1-1", "t1", ["a", "sw.side", "c"]),
-      { event: "lock_granted", train: "t1", resources: ["sw.side"] },
+      { event: "track_kept", train: "t1", pieces: ["sw.side"] },
       ...second("t2-1", "t2", ["a", "sw.main", "b"]),
     );
     const lit = model.lit();
@@ -809,7 +809,7 @@ describe("the train on each leg", () => {
     feed(
       model,
       ...second("t1-1", "t1", ["a", "sw.side", "c"]),
-      { event: "lock_granted", train: "t2", resources: ["sw.side"] },
+      { event: "track_kept", train: "t2", pieces: ["sw.side"] },
     );
     expect(model.lit().legs.get("sw1")!.get("diverging")).toEqual({
       claim: "locked",
@@ -1115,18 +1115,18 @@ describe("signals", () => {
     const model = panel();
     placed(model);
     feed(model, {
-      event: "lock_granted",
+      event: "track_kept",
       train: "t1",
-      resources: ["sw.main", "b"],
+      pieces: ["sw.main", "b"],
     });
     expect(model.aspects().size).toBe(0);
 
     feed(model, { event: "aspects", aspects: { "a.B": "caution" } });
     expect(shown(model)).toEqual({ "a.B": "caution" });
     feed(model, {
-      event: "lock_released",
+      event: "track_opened",
       train: "t1",
-      resources: ["sw.main"],
+      pieces: ["sw.main"],
     });
     expect(shown(model)).toEqual({ "a.B": "caution" });
   });
@@ -1198,7 +1198,7 @@ describe("the run's picture", () => {
         dest: ["c.B"],
       },
       { event: "route_chosen", id: "t1-7", route: ["b", "jt.back", "c"] },
-      { event: "lock_granted", train: "t1", resources: ["jt.back", "c"] },
+      { event: "track_kept", train: "t1", pieces: ["jt.back", "c"] },
     );
     expect(replayed.lit()).toEqual(model.lit());
   });
@@ -1303,9 +1303,9 @@ describe("the run's picture", () => {
     // replay.
     const model = panel();
     feed(model, PICTURE, {
-      event: "lock_granted",
+      event: "track_kept",
       train: "t1",
-      resources: ["sw.main", "a"],
+      pieces: ["sw.main", "a"],
     });
     expect(model.blocks().get("a")).toMatchObject({ state: "locked" });
   });
@@ -1317,7 +1317,7 @@ describe("reset", () => {
     placed(model);
     model.reset();
     expect(model.blocks().get("a")).toMatchObject({ state: "free" });
-    feed(model, { event: "lock_granted", train: "t1", resources: ["a"] });
+    feed(model, { event: "track_kept", train: "t1", pieces: ["a"] });
     expect(model.blocks().get("a")).toMatchObject({ state: "occupied" });
   });
 });
@@ -1373,7 +1373,7 @@ describe("facing", () => {
     expect(model.blocks().get("a")?.toward).toBeUndefined();
     feed(
       model,
-      { event: "lock_granted", train: "t1", resources: ["sw.main", "b"] },
+      { event: "track_kept", train: "t1", pieces: ["sw.main", "b"] },
       {
         event: "allocation",
         trains: { t1: "b" },
@@ -1421,7 +1421,7 @@ describe("facing", () => {
     placed(model);
     feed(model, facing("a.A-to-B"));
     model.reset();
-    feed(model, { event: "lock_granted", train: "t1", resources: ["a"] });
+    feed(model, { event: "track_kept", train: "t1", pieces: ["a"] });
     expect(model.blocks().get("a")?.toward).toBeUndefined();
   });
 });
@@ -1630,7 +1630,7 @@ describe("a request in flight", () => {
     expect(model.shows("t1", "a")).toBe(true);
     feed(
       model,
-      { event: "lock_granted", train: "t1", resources: ["sw.main", "b"] },
+      { event: "track_kept", train: "t1", pieces: ["sw.main", "b"] },
       {
         event: "allocation",
         trains: { t1: "b" },
@@ -1769,9 +1769,9 @@ describe("a reported point", () => {
   }
 
   const locked: Partial<TraceEvent> = {
-    event: "lock_granted",
+    event: "track_kept",
     train: "t1",
-    resources: ["sw.side", "c"],
+    pieces: ["sw.side", "c"],
   };
 
   it("has no position before any report, whatever was asked", () => {
@@ -2036,7 +2036,7 @@ describe("what state/allocation says a train occupies", () => {
         occupied: { t: ["a", "sw.main", "b"] },
         locks: { a: "t", "sw.main": "t", b: "t" },
       }),
-      { event: "lock_released", train: "t", resources: ["a", "sw.main"] },
+      { event: "track_opened", train: "t", pieces: ["a", "sw.main"] },
     );
     expect(model.blocks().get("a")).toEqual({ state: "free" });
     expect(model.lit().legs.has("sw1")).toBe(false);
@@ -2046,9 +2046,9 @@ describe("what state/allocation says a train occupies", () => {
   it("leaves a list alone on another train's release", () => {
     const model = panel();
     feed(model, picture({ occupied: { t: ["b"] }, locks: { b: "t" } }), {
-      event: "lock_released",
+      event: "track_opened",
       train: "other",
-      resources: ["b"],
+      pieces: ["b"],
     });
     expect(model.blocks().get("b")).toMatchObject({
       state: "occupied",
@@ -2652,7 +2652,7 @@ describe("the trains the run has placed", () => {
     const model = panel();
     feed(
       model,
-      { event: "lock_granted", train: "t1", resources: ["a"] },
+      { event: "track_kept", train: "t1", pieces: ["a"] },
       {
         event: "allocation",
         trains: { t1: "a" },
@@ -2660,7 +2660,7 @@ describe("the trains the run has placed", () => {
         locks: { a: "t1" },
         requests: [],
       },
-      { event: "lock_granted", train: "t1", resources: ["b"] },
+      { event: "track_kept", train: "t1", pieces: ["b"] },
       {
         event: "allocation",
         trains: { t1: "b" },
@@ -3377,8 +3377,8 @@ describe("a state value that arrives out of order", () => {
     placed(model);
     feed(
       model,
-      { event: "lock_granted", at: 20, train: "t1", resources: ["b"] },
-      { event: "lock_released", at: 1, train: "t1", resources: ["b"] },
+      { event: "track_kept", at: 20, train: "t1", pieces: ["b"] },
+      { event: "track_opened", at: 1, train: "t1", pieces: ["b"] },
     );
     expect(model.blocks().get("b")).toMatchObject({ state: "free" });
   });

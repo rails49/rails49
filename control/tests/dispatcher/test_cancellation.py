@@ -101,7 +101,7 @@ def test_a_request_still_queued_is_revoked_and_never_launches() -> None:
             "reason": "revoked",
         }
     ]
-    assert leaves(assembly, "lock_released") == []
+    assert leaves(assembly, "track_opened") == []
 
     press(assembly, *power(ON))
     ticks(assembly, 6)
@@ -132,7 +132,7 @@ def test_the_gesture_ends_the_one_request_it_names() -> None:
 
 def test_a_cancelled_request_at_rest_gives_up_all_but_the_block_it_stands_in() -> None:
     """The release path whole: what a route took is given back as one
-    `lock_released`, and what stays is the standing lock every parked train
+    `track_opened`, and what stays is the standing lock every parked train
     holds (GLOSSARY.md). A drain first, so the train is active with no move
     outstanding and its last one ended — the sweep that would have granted the
     next one is the one a drain stops."""
@@ -152,11 +152,11 @@ def test_a_cancelled_request_at_rest_gives_up_all_but_the_block_it_stands_in() -
             "reason": "revoked",
         }
     ]
-    assert last(assembly, "lock_released") == {
+    assert last(assembly, "track_opened") == {
         "time": 90.0,
-        "event": "lock_released",
+        "event": "track_opened",
         "train": "freight_1",
-        "resources": [
+        "pieces": [
             "crossover.dn_straight",
             "dn_e",
             "east_ladder.from_dn",
@@ -318,13 +318,13 @@ def test_a_gesture_naming_a_request_that_completed_says_nothing() -> None:
     request = drag(assembly, "freight_1", "yard_e.A")
     ticks(assembly, 8)
     assert [line["id"] for line in leaves(assembly, "request_completed")] == [request]
-    released = len(leaves(assembly, "lock_released"))
+    released = len(leaves(assembly, "track_opened"))
 
     cancel(assembly, request)
     ticks(assembly, 2)
 
     assert cancellations(assembly) == []
-    assert len(leaves(assembly, "lock_released")) == released
+    assert len(leaves(assembly, "track_opened")) == released
 
 
 def test_a_gesture_that_cannot_be_read_at_all_is_dropped() -> None:

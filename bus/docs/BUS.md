@@ -399,8 +399,8 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 | `tc49/dispatch/route_chosen` | event | dispatcher | the route a launch fixed |
 | `tc49/dispatch/move_granted` | event | dispatcher | one transit authorised |
 | `tc49/dispatch/grant_refused` | event | dispatcher | a grant blocked, and by what |
-| `tc49/dispatch/lock_granted` | event | dispatcher | resources claimed for a train |
-| `tc49/dispatch/lock_released` | event | dispatcher | resources released |
+| `tc49/dispatch/track_kept` | event | dispatcher | the blocks and transits now kept for a train |
+| `tc49/dispatch/track_opened` | event | dispatcher | the blocks and transits that opened |
 | `tc49/dispatch/train_placed` | event | dispatcher | a placement accepted, the standing lock moved with it, or a block passed to a new train at a split |
 | `tc49/dispatch/placement_refused` | event | dispatcher | a placement not accepted, and why ([control's control's ADR-0092](../../control/docs/adr/0092-an-app-reads-the-roster-again-for-a-train-it-has-not-got.md)) |
 | `tc49/dispatch/train_removed` | event | dispatcher | a train taken off the layout |
@@ -476,7 +476,7 @@ and `dest`, which a reader can take from `request_submitted`, while
 `request_admitted` carries what survived of `dest` and `via`, and `pruned`,
 which are new.
 
-`lock_granted` and `lock_released` carry `train` rather than the id, because
+`track_kept` and `track_opened` carry `train` rather than the id, because
 the utilization metric groups by resource. `request_completed` carries no
 latency: the dispatcher has no clock to measure one, so metrics works it out
 from the time stamps the trace carries. `grant_refused` carries one
@@ -1770,7 +1770,7 @@ payload is read defensively, and one that fails the read is dropped.
   accepted at any power where it is **free** to the train: no other placed
   train's lock on it, and on no other active train's remaining route
   (`DispatchState.free()`). A block another train holds only as residue of
-  its removal is free: the placed train takes its lock, and `lock_released`
+  its removal is free: the placed train takes its lock, and `track_opened`
   names the old holder and that block after `train_placed`, with any transit
   kept for that block alone
   ([#2153](https://github.com/rails49/rails49/issues/2153)).
@@ -1831,7 +1831,7 @@ payload is read defensively, and one that fails the read is dropped.
   was marked split in passing to a new train; a split mark on the train
   joined is dropped, and so is a store add for that train not yet sent; the
   train joined is off the layout and its block is no residue. Published in
-  this order: `lock_released`, `request_completed`, a `request_cancelled`
+  this order: `track_opened`, `request_completed`, a `request_cancelled`
   `removed` for each request the train joined had, `train_removed` for it,
   `train_joined`, `train_placed` for the joining train and the held block. A
   request chained after the join starts from that block
@@ -1928,15 +1928,15 @@ payload is read defensively, and one that fails the read is dropped.
   train the refusal is for. A grant not made because power is not `on`
   is not announced here
   ([control's control's ADR-0078](../../control/docs/adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md)).
-- `tc49/dispatch/lock_granted`, `tc49/dispatch/lock_released` — `train`;
-  `resources`: list of blocks and transits.
+- `tc49/dispatch/track_kept`, `tc49/dispatch/track_opened` — `train`;
+  `pieces`: list of blocks and transits.
 - `tc49/dispatch/train_placed` — `train`; `block`. Published for a placement
   accepted, and also after an `arrival_wanted` the dispatcher accepts, naming
   the route's last block. Published too for a split: a train marked split
   (`split_wanted`) gives up its marked block, and the block passes to a new
   train with no cars, `<train> cars` or `<train> cars (<n>)`, which this
-  names. It comes where the block's `lock_released` would have come, and no
-  `lock_released` names the block; at a placement or a removal of the marked
+  names. It comes where the block's `track_opened` would have come, and no
+  `track_opened` names the block; at a placement or a removal of the marked
   train it comes after that train's own events
   ([#2128](https://github.com/rails49/rails49/issues/2128)). Published too
   at "joined", naming the joining train and the held block, after

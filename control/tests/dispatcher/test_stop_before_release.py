@@ -1,8 +1,8 @@
 """A signal shows `stop` before the track it leads onto is released (#2194).
 
 On a cancel, a placement by hand and a removal, the `state/aspects` row of
-the table the transition returned goes out before its `lock_released`, and so
-before any `lock_granted` or `align` the sweep that follows makes for another
+the table the transition returned goes out before its `track_opened`, and so
+before any `track_kept` or `align` the sweep that follows makes for another
 train. A row equal to the last one is not sent.
 
 The dispatcher of `crossover-yard/meet` on a bus of its own, with the power on
@@ -23,8 +23,8 @@ from tests.invariants import checked
 ALIGN = "tc49/layout/align"
 ASPECTS = "tc49/dispatch/state/aspects"
 CANCEL_WANTED = "tc49/dispatch/cancel_wanted"
-LOCK_GRANTED = "tc49/dispatch/lock_granted"
-LOCK_RELEASED = "tc49/dispatch/lock_released"
+TRACK_KEPT = "tc49/dispatch/track_kept"
+TRACK_OPENED = "tc49/dispatch/track_opened"
 MOVE_WITHDRAWN = "tc49/layout/move_withdrawn"
 PLACEMENT_WANTED = "tc49/dispatch/placement_wanted"
 REQUEST_SUBMITTED = "tc49/dispatch/request_submitted"
@@ -120,13 +120,13 @@ def test_a_cancel_with_locks_ahead_shows_stop_before_the_release() -> None:
 
     heard.deliver(CANCEL_WANTED, {"id": "freight_1-1"})
 
-    released = [p for t, p in heard.messages[start:] if t == LOCK_RELEASED]
+    released = [p for t, p in heard.messages[start:] if t == TRACK_OPENED]
     assert released == [
-        {"train": "freight_1", "resources": [SECOND, "dn_e", THIRD, "yard_e"]}
+        {"train": "freight_1", "pieces": [SECOND, "dn_e", THIRD, "yard_e"]}
     ]
     ends = ("dn_w.B", "dn_e.B")
-    assert not_stop_at(heard, start, ends, LOCK_RELEASED) == [{}]
-    assert not_stop_at(heard, start, ends, LOCK_GRANTED, of("express_2")) == [{}]
+    assert not_stop_at(heard, start, ends, TRACK_OPENED) == [{}]
+    assert not_stop_at(heard, start, ends, TRACK_KEPT, of("express_2")) == [{}]
     east = not_stop_at(
         heard, start, ends, ALIGN, lambda p: p["connection"] == "east_ladder"
     )
@@ -139,7 +139,7 @@ def test_a_cancel_ended_by_a_withdrawal_shows_stop_before_the_release() -> None:
     heard = Heard()
     under_way(heard)
     heard.deliver(CANCEL_WANTED, {"id": "freight_1-1"})
-    assert LOCK_RELEASED not in heard.since(0)
+    assert TRACK_OPENED not in heard.since(0)
     start = len(heard.messages)
 
     heard.deliver(
@@ -147,7 +147,7 @@ def test_a_cancel_ended_by_a_withdrawal_shows_stop_before_the_release() -> None:
     )
 
     found = not_stop_at(
-        heard, start, LEAVING_YARD_W_AND_DN_W, LOCK_RELEASED, of("freight_1")
+        heard, start, LEAVING_YARD_W_AND_DN_W, TRACK_OPENED, of("freight_1")
     )
     assert found == [{}] * len(found)
 
@@ -162,7 +162,7 @@ def test_a_placement_by_hand_shows_stop_before_the_release() -> None:
     heard.deliver(PLACEMENT_WANTED, {"train": "freight_1", "block": "yard_w"})
 
     found = not_stop_at(
-        heard, start, LEAVING_YARD_W_AND_DN_W, LOCK_RELEASED, of("freight_1")
+        heard, start, LEAVING_YARD_W_AND_DN_W, TRACK_OPENED, of("freight_1")
     )
     assert found == [{}] * len(found)
 
@@ -177,7 +177,7 @@ def test_a_removal_shows_stop_before_the_release() -> None:
     heard.deliver(PLACEMENT_WANTED, {"train": "freight_1", "block": None})
 
     found = not_stop_at(
-        heard, start, LEAVING_YARD_W_AND_DN_W, LOCK_RELEASED, of("freight_1")
+        heard, start, LEAVING_YARD_W_AND_DN_W, TRACK_OPENED, of("freight_1")
     )
     assert found == [{}] * len(found)
 
@@ -193,5 +193,5 @@ def test_a_release_that_changes_no_signal_sends_no_aspects_row() -> None:
 
     heard.deliver(CANCEL_WANTED, {"id": "freight_1-1"})
 
-    assert LOCK_RELEASED in heard.since(start)
+    assert TRACK_OPENED in heard.since(start)
     assert ASPECTS not in heard.since(start)

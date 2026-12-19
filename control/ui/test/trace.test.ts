@@ -51,8 +51,8 @@ describe("Live", () => {
   it("reads a message as the event its topic leaf names", () => {
     const live = new Live();
     expect(
-      live.read("tc49/dispatch/lock_granted", JSON.stringify({ train: "t1" })),
-    ).toEqual({ event: "lock_granted", train: "t1" });
+      live.read("tc49/dispatch/track_kept", JSON.stringify({ train: "t1" })),
+    ).toEqual({ event: "track_kept", train: "t1" });
   });
 
   /** No payload carries a timestamp and the tap's `time` is the harness's

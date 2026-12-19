@@ -27,7 +27,6 @@ from tc49.lib.invariants import (
     HISTORY_INVARIANTS,
     INVARIANTS,
     LEADING_END_WANTED,
-    LOCK_RELEASED,
     MOVE,
     MOVE_GRANTED,
     MOVING,
@@ -47,6 +46,7 @@ from tc49.lib.invariants import (
     SETTINGS,
     TAKEN,
     TIMETABLE,
+    TRACK_OPENED,
     TRAIN_JOINED,
     TRAIN_PLACED,
     TRAIN_REMOVED,
@@ -1025,8 +1025,8 @@ ONWARD: tuple[str, Payload] = (
     },
 )
 LEFT: tuple[str, Payload] = (
-    LOCK_RELEASED,
-    {"train": "t1", "resources": ["west_1", "west_throat.from_1"]},
+    TRACK_OPENED,
+    {"train": "t1", "pieces": ["west_1", "west_throat.from_1"]},
 )
 CHOSEN: tuple[str, Payload] = (ROUTE_CHOSEN, {"id": "r1", "route": ROUTE})
 FRONT_AT_OTHER_END: tuple[str, Payload] = (LEADING_END_WANTED, {"train": "t1"})
@@ -1177,8 +1177,8 @@ AHEAD: Rows = started({"west_1": "t1", "west_throat.from_1": "t1", "w_main": "t1
 the transit into it."""
 
 GIVEN_UP: tuple[str, Payload] = (
-    LOCK_RELEASED,
-    {"train": "t1", "resources": ["west_throat.from_1", "w_main"]},
+    TRACK_OPENED,
+    {"train": "t1", "pieces": ["west_throat.from_1", "w_main"]},
 )
 """t1's cancel releasing the track ahead of it."""
 
@@ -1376,7 +1376,7 @@ HISTORY_CASES: list[tuple[Breaches, str, Rows, Messages, Messages]] = [
         [
             GRANT,
             sensor("w_main.A"),
-            (LOCK_RELEASED, {"train": "t1", "resources": ["west_throat.from_1"]}),
+            (TRACK_OPENED, {"train": "t1", "pieces": ["west_throat.from_1"]}),
         ],
     ),
     (
@@ -2999,7 +2999,7 @@ def test_a_reading_crossing_a_grant_counts_for_its_move() -> None:
     (#1492)."""
     crossed = [sensor("w_main.A"), sensor("w_main.A", False), GRANT, LEFT]
     assert breaches_over(adr_0077_released_on_the_tail, MEET, PLACED, crossed) == []
-    released = (LOCK_RELEASED, ONLY_THE_BLOCK)
+    released = (TRACK_OPENED, ONLY_THE_BLOCK)
     out = [sensor("west_1.B", False), GRANT, sensor("w_main.A"), released]
     assert breaches_over(adr_0077_released_on_the_tail, MEET, PLACED, out) == []
     both = [sensor("west_1.B", False), sensor("w_main.A"), GRANT, released]
@@ -3008,8 +3008,8 @@ def test_a_reading_crossing_a_grant_counts_for_its_move() -> None:
     assert breaches_over(adr_0077_released_on_the_tail, MEET, PLACED, short)
 
 
-ONLY_THE_BLOCK: Payload = {"train": "t1", "resources": ["west_1"]}
-ONLY_THE_TRANSIT: Payload = {"train": "t1", "resources": ["west_throat.from_1"]}
+ONLY_THE_BLOCK: Payload = {"train": "t1", "pieces": ["west_1"]}
+ONLY_THE_TRANSIT: Payload = {"train": "t1", "pieces": ["west_throat.from_1"]}
 
 
 OUT = [sensor("west_1.B"), sensor("west_1.B", False)]
@@ -3033,7 +3033,7 @@ def test_a_block_is_released_once_its_exit_has_cleared_and_the_head_is_in(
     readings: Messages,
 ) -> None:
     """The order of a move's sensors (#1492): at whichever comes last."""
-    released = (LOCK_RELEASED, ONLY_THE_BLOCK)
+    released = (TRACK_OPENED, ONLY_THE_BLOCK)
     assert (
         breaches_over(
             adr_0077_released_on_the_tail, MEET, PLACED, [GRANT, *readings, released]
@@ -3060,7 +3060,7 @@ def test_a_block_is_released_once_its_exit_has_cleared_and_the_head_is_in(
 def test_a_block_released_before_that_is_a_breach(readings: Messages) -> None:
     """A dispatcher that releases the block at its exit sensor's clear alone
     releases it under a train whose head is still in it."""
-    released = (LOCK_RELEASED, ONLY_THE_BLOCK)
+    released = (TRACK_OPENED, ONLY_THE_BLOCK)
     assert breaches_over(
         adr_0077_released_on_the_tail, MEET, PLACED, [GRANT, *readings, released]
     ) == ["t1 gave up west_1 before west_1.B cleared with its head in w_main"]
@@ -3077,8 +3077,8 @@ def test_a_block_left_by_an_older_move_goes_at_a_later_moves_entry_clear() -> No
         sensor("loop_up.A"),
     ]
     released = (
-        LOCK_RELEASED,
-        {"train": "t1", "resources": ["west_1", "west_throat.from_1"]},
+        TRACK_OPENED,
+        {"train": "t1", "pieces": ["west_1", "west_throat.from_1"]},
     )
     assert (
         breaches_over(
@@ -3110,7 +3110,7 @@ def test_a_transit_is_not_released_at_a_later_moves_exit_clear() -> None:
             ONWARD,
             sensor("w_main.B"),
             sensor("w_main.B", False),
-            (LOCK_RELEASED, ONLY_THE_TRANSIT),
+            (TRACK_OPENED, ONLY_THE_TRANSIT),
         ],
     )
 
@@ -3163,7 +3163,7 @@ def test_a_placement_and_a_withdrawal_are_outside_the_release_rule() -> None:
                     "tc49/layout/move_withdrawn",
                     {"train": "t1", "transit": "west_throat.from_1", "into": "w_main"},
                 ),
-                (LOCK_RELEASED, ONLY_THE_TRANSIT),
+                (TRACK_OPENED, ONLY_THE_TRANSIT),
             ],
         )
         == []
@@ -3187,7 +3187,7 @@ def test_a_reading_between_a_placement_and_its_refusal_counts_for_the_move() -> 
         sensor("w_main.A"),
         refused,
         sensor("west_1.B", False),
-        (LOCK_RELEASED, ONLY_THE_BLOCK),
+        (TRACK_OPENED, ONLY_THE_BLOCK),
     ]
 
     assert breaches_over(adr_0077_released_on_the_tail, MEET, PLACED, trace) == []
@@ -3219,7 +3219,7 @@ def test_a_move_whose_head_is_in_is_not_taken_back() -> None:
 
 def test_a_reading_after_a_release_in_one_delivery_is_judged_after_it() -> None:
     """west_1.B clearing gives west_1 up, and the dispatcher hears west_1.A
-    after that, though its `lock_released` comes after both readings: no
+    after that, though its `track_opened` comes after both readings: no
     train occupies west_1 then, so west_1 is disputed."""
     ends = ("west_1.A", "west_1.B", "w_main.A", "w_main.B")
     clears = [sensor(end, False) for end in ends]
@@ -3242,7 +3242,7 @@ def test_a_reading_after_a_release_in_one_delivery_is_judged_after_it() -> None:
         AT_QUIET,
         sensor("west_1.B", False),
         sensor("west_1.A"),
-        (LOCK_RELEASED, ONLY_THE_BLOCK),
+        (TRACK_OPENED, ONLY_THE_BLOCK),
         (DISPUTED, {"blocks": ["west_1"]}),
         (ALLOCATION, after),
         AT_QUIET,
@@ -3670,7 +3670,7 @@ def test_a_release_behind_is_judged_at_the_visit_ahead() -> None:
     A1.B, whose aspect counts that visit, at `stop` breaches nothing; at
     `caution` it does (#2195)."""
     rows = looped(4, {"A1": "t1", "CW": "t1"})
-    behind = [(LOCK_RELEASED, {"train": "t1", "resources": ["CW"]})]
+    behind = [(TRACK_OPENED, {"train": "t1", "pieces": ["CW"]})]
     stopped = {ASPECTS: {"aspects": {"A1.B": "stop"}}}
     caution = {ASPECTS: {"aspects": {"A1.B": "caution"}}}
     released = adr_0093_stop_before_a_release
@@ -3703,7 +3703,7 @@ def test_each_history_function_is_named_for_its_adr() -> None:
 def test_an_unreadable_message_breaks_no_history_reader() -> None:
     junk: list[Payload] = [
         {"trains": 7, "locks": "x", "requests": [None, {"route": 3}]},
-        {"id": 3, "train": None, "resources": "x", "block": 4, "route": 5},
+        {"id": 3, "train": None, "pieces": "x", "block": 4, "route": 5},
     ]
     topics = {topic for invariant in HISTORY_INVARIANTS for topic in invariant.reads}
     for invariant in HISTORY_INVARIANTS:
@@ -4259,7 +4259,7 @@ def test_the_exit_sensor_of_a_block_the_train_has_left_is_a_dispute() -> None:
             ),
         ),
         sensor("west_1.B", False),
-        (LOCK_RELEASED, {"train": "t1", "resources": ["west_1"]}),
+        (TRACK_OPENED, {"train": "t1", "pieces": ["west_1"]}),
         sensor("w_main.B"),
         AT_QUIET,
         sensor("west_1.B"),
@@ -4566,7 +4566,7 @@ def test_a_reading_heard_before_a_grant_is_one_its_move_explains() -> None:
 def test_a_move_whose_tail_is_in_explains_nothing_before_its_release_is_heard() -> None:
     """The entry sensor reads occupied, clear and occupied again in one
     delivery. The dispatcher follows the move no more from the clear reading,
-    though its `lock_released` is heard only after the third."""
+    though its `track_opened` is heard only after the third."""
     again = [
         GRANT,
         AT_QUIET,

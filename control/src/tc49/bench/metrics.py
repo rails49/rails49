@@ -193,15 +193,15 @@ def _utilization(lines: list[Payload], seconds: float) -> dict[str, float]:
     held_since: dict[str, float] = {}
     locked: dict[str, float] = {}
     for line in lines:
-        if line["event"] == "lock_granted":
-            for resource in line["resources"]:
+        if line["event"] == "track_kept":
+            for resource in line["pieces"]:
                 held_since.setdefault(resource, line["time"])
-        elif line["event"] == "lock_released":
-            for resource in line["resources"]:
+        elif line["event"] == "track_opened":
+            for resource in line["pieces"]:
                 if resource not in held_since:
                     raise ValueError(
                         f"trace releases '{resource}' at {line['time']}"
-                        f" without a matching 'lock_granted': utilization"
+                        f" without a matching 'track_kept': utilization"
                         f" cannot be derived"
                     )
                 locked[resource] = locked.get(resource, 0.0) + (

@@ -1353,7 +1353,7 @@ Naming **`block: null`** takes the train off the layout
 that works in both directions, because putting a locomotive on the track and
 lifting it off are the same act with a different destination. The train leaves
 `block_of` and `train_removed` says so. What it held is released as one
-`lock_released`, except each block a detector last read occupied: that stays
+`track_opened`, except each block a detector last read occupied: that stays
 held by the train until it reads clear, and the transit it was crossing stays
 until both its blocks have opened. That clear reading is explained and releases
 the block. Any train may be put into a block a removed train still holds,
@@ -1383,7 +1383,7 @@ would stop every other train to let one go.
 
 What a cancelled request held is released, **all of it but the block the train
 stands in** — under `FullRoute` that is the whole route, every transit and
-every block beyond the origin — as one `lock_released`, and the sweep that
+every block beyond the origin — as one `track_opened`, and the sweep that
 follows hands it to whoever was waiting on it. The one thing a cancellation
 cannot do on its own word is take a move back: a turnout usually has no
 detector, and a train stopped halfway across the points reads like one that
@@ -1420,7 +1420,7 @@ hands it, once, on the bus loop's thread, and the bench hands it none. It names 
 end of each train that met the other, read off both trains' rows on
 `tc49/schedule/state/facing`, which it reads for nothing else. Where the store
 does not answer or refuses, nothing changes. On its answer the joining train
-releases what it holds in one `lock_released`, the request completes, the
+releases what it holds in one `track_opened`, the request completes, the
 train joined has its requests cancelled `removed` and goes by
 `train_removed`, `tc49/dispatch/train_joined` names the two trains and the
 block, and `train_placed` stands the joining train in that block. On
@@ -1438,7 +1438,7 @@ like any other gesture it cannot act on. `state/allocation` lists the marked
 trains in `split`. Wherever a marked train gives up the block it was marked
 in, the block passes to a new train with no cars, `<train> cars`, and the
 mark is cleared ([#2128](https://github.com/rails49/rails49/issues/2128),
-[DISPATCH.md](dispatcher/DISPATCH.md#the-split)). No `lock_released` names
+[DISPATCH.md](dispatcher/DISPATCH.md#the-split)). No `track_opened` names
 the block. `train_placed` names the new train and the block, and the
 scheduler and the layout interface read it as for a placement. The
 dispatcher asks the store to add the train with the call `python -m
@@ -1516,9 +1516,9 @@ level it already holds is an at-least-once repeat and a no-op. A change is taken
 against every move that expects that sensor, as the reading table in
 [GOALS.md](GOALS.md#dispatching) says
 ([#1171](https://github.com/rails49/control/issues/1171)). What it releases goes out
-as `lock_released`, a head in a block brings the aspects and the allocation up
+as `track_opened`, a head in a block brings the aspects and the allocation up
 to date before any grant that follows, and the aspects row goes out before a
-`lock_released`, so a signal shows `stop` before the track it leads onto is
+`track_opened`, so a signal shows `stop` before the track it leads onto is
 released ([#2194](https://github.com/rails49/rails49/issues/2194)). The reading that ends a request's last move ends
 the request. Every changed reading ends in a **sweep** over the whole waiting set, as does
 anything else that changes the lock table or the waiting set: a request admitted, the
@@ -1538,10 +1538,10 @@ change
 end nothing ever leaves carries no signal and does not appear.
 
 Each granted move is published as its own `move_granted` event, separate from
-the `lock_granted` record: the grant is what the `move` follows, and the record
+the `track_kept` record: the grant is what the `move` follows, and the record
 of locks feeds the utilization metric. A `FullRoute` launch locks a whole
 route in one grant while granting one move. At startup the dispatcher
-publishes a `lock_granted` for the standing lock of every train its lock table
+publishes a `track_kept` for the standing lock of every train its lock table
 came up seeded with, because the trace has to carry the initial occupancy or
 the utilization metric cannot see idle trains.
 
@@ -2138,7 +2138,7 @@ dispatcher drops
 `metrics(trace)` depends on nothing but the trace, and **every metric is
 derived from recorded events**. Makespan comes from the `request_admitted` and
 `request_completed` stamps and latency from the same pair, utilization from
-the span between `lock_granted` and `lock_released`, throughput from the
+the span between `track_kept` and `track_opened`, throughput from the
 `move` commands per simulated minute, and the stall report from the last
 `grant_refused` of each request that never completed. An event that stops
 being published therefore breaks a metric and fails a test rather than going

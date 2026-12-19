@@ -1695,7 +1695,7 @@ class Dispatcher:
         published: the request stays under way and the person says it again.
 
         On the store's answer, in one step: everything the joining train
-        holds is released in one `lock_released`, a block it is marked split
+        holds is released in one `track_opened`, a block it is marked split
         in passing to a new train (`table.splitting`), and the request
         completes. The train joined loses any store add for it not yet sent;
         its requests are cancelled `removed` and it is off the layout as at a
@@ -2058,12 +2058,12 @@ class Dispatcher:
                     )
                 case Granted(train, resources):
                     self._publish(
-                        "lock_granted", {"train": train, "resources": list(resources)}
+                        "track_kept", {"train": train, "pieces": list(resources)}
                     )
                     self._locked(train, resources)
                 case Released(train, resources) | Opened(train, resources):
                     self._publish(
-                        "lock_released", {"train": train, "resources": list(resources)}
+                        "track_opened", {"train": train, "pieces": list(resources)}
                     )
                     self._unheld(train, resources)
                 case HeadIn():
@@ -2519,7 +2519,7 @@ class Dispatcher:
     def _launch(
         self, req: Request, launched: Launched, depart: str
     ) -> tuple[Active, Move] | None:
-        """A route taken: its locks, `route_chosen` and `lock_granted`, and
+        """A route taken: its locks, `route_chosen` and `track_kept`, and
         the first move, at once where its transit is already on `state/set`
         and otherwise in the sweep that follows the row listing it (#1425).
         Returns that move where it is granted, as `_apply_move` does. Each transit

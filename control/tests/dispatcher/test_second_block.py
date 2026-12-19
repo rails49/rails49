@@ -144,8 +144,8 @@ class Railroad:
         return [p for t, p in self._said if t == f"tc49/dispatch/{leaf}"]
 
     def locked(self, name: str) -> list[list[str]]:
-        """What each `lock_granted` to `name` named."""
-        return [p["resources"] for p in self.said("lock_granted") if p["train"] == name]
+        """What each `track_kept` to `name` named."""
+        return [p["pieces"] for p in self.said("track_kept") if p["train"] == name]
 
     def granted(self, name: str) -> list[tuple[str, str]]:
         """Each `move_granted` to `name`: the block it enters and its aspect."""
@@ -391,7 +391,7 @@ def test_a_second_block_is_kept_from_a_train_of_higher_priority() -> None:
     railroad.head_in("q")
 
     assert railroad.refused("q")[-1]["obstacles"][0]["holder"] == "p"
-    assert all("CW" not in p["resources"] for p in railroad.said("lock_released"))
+    assert all("CW" not in p["pieces"] for p in railroad.said("track_opened"))
 
 
 def test_a_second_block_refused_publishes_nothing_and_no_third_is_taken() -> None:

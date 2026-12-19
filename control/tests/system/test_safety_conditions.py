@@ -142,9 +142,7 @@ def test_a_completed_train_obstructs_exactly_as_a_parked_one_does() -> None:
 
     # Completing released what was behind the train and nothing else: the
     # standing lock on the block it now occupies is never given up.
-    assert all(
-        "dn_e" not in line["resources"] for line in events(trace, "lock_released")
-    )
+    assert all("dn_e" not in line["pieces"] for line in events(trace, "track_opened"))
 
     # The refusal that matters is the last one, at the sweep the completion
     # itself triggers: an ordinary held block, named for the train standing
@@ -172,9 +170,9 @@ def test_a_train_may_re_enter_blocks_its_previous_request_released() -> None:
     [done] = events(trace, "request_completed", rid="shuttle-1")
     released = {
         resource
-        for line in events(trace, "lock_released")
+        for line in events(trace, "track_opened")
         if line["time"] <= done["time"]
-        for resource in line["resources"]
+        for resource in line["pieces"]
     }
     assert set(back["route"][1:]) <= released
 

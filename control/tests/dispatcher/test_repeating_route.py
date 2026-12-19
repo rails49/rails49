@@ -253,7 +253,7 @@ def test_a_transit_crossed_twice_is_aligned_each_time_it_is_locked() -> None:
     released = next(
         at
         for at, (topic, payload) in enumerate(said)
-        if topic.endswith("/lock_released") and BACK in payload["resources"]
+        if topic.endswith("/track_opened") and BACK in payload["pieces"]
     )
     assert said[released + 1][0] == ALIGN
     assert aligned(said[released + 1][1]) == OUT
@@ -311,7 +311,7 @@ def test_a_train_waits_for_its_own_tail_and_holds_nothing_twice() -> None:
 
     reads(bus, "C2.A", occupied=False)
 
-    assert named(said, "lock_released")[-1]["resources"] == ["A1", OUT, UP]
+    assert named(said, "track_opened")[-1]["pieces"] == ["A1", OUT, UP]
     assert moved(said)[-1] == ("A1", False)
     for picture in named(said, "state/allocation"):
         occupying = picture["occupied"]["t"]
@@ -331,11 +331,11 @@ def test_a_block_held_from_the_first_time_is_the_second_block_once_released() ->
 
     reads(bus, "A1.A", "CE1.B", "CE1.A", occupied=False)
 
-    assert all(BACK not in each["resources"] for each in named(said, "lock_granted"))
+    assert all(BACK not in each["pieces"] for each in named(said, "track_kept"))
 
     reads(bus, "C2.A", occupied=False)
 
-    assert named(said, "lock_released")[-1]["resources"] == ["A1", OUT, UP]
-    assert named(said, "lock_granted")[-1]["resources"] == [BACK, "A1"]
+    assert named(said, "track_opened")[-1]["pieces"] == ["A1", OUT, UP]
+    assert named(said, "track_kept")[-1]["pieces"] == [BACK, "A1"]
     assert moved(said)[-1] == ("CW", False)
     assert named(said, "grant_refused") == []

@@ -34,7 +34,7 @@ def test_meet_trace_carries_each_lifecycle_correlated_by_id() -> None:
         assert leaves[1] == "request_admitted"
         assert leaves.index("route_chosen") < leaves.index("move_granted")
         assert leaves[-1] == "request_completed"
-    startup = [line for line in events(trace, "lock_granted") if line["time"] == 0.0]
+    startup = [line for line in events(trace, "track_kept") if line["time"] == 0.0]
     assert {line["train"] for line in startup} >= {"freight_1", "express_2"}
 
 

@@ -162,7 +162,7 @@ def test_nothing_is_granted_while_power_is_not_on(state: str) -> None:
     assert leaves(assembly, "move_granted") == []
     assert leaves(assembly, "grant_refused") == []
     # The startup standing locks and nothing since.
-    assert {line["train"] for line in leaves(assembly, "lock_granted")} == {
+    assert {line["train"] for line in leaves(assembly, "track_kept")} == {
         "freight_1",
         "express_2",
     }
@@ -204,7 +204,7 @@ def test_a_granted_move_completes_under_off() -> None:
     ticks(assembly, 4)
 
     assert crossings(assembly.dispatcher) == {}
-    released = [line["resources"] for line in leaves(assembly, "lock_released")]
+    released = [line["pieces"] for line in leaves(assembly, "track_opened")]
     assert released == [["yard_w"], [granted["transit"]]]
     assert len(leaves(assembly, "move_granted")) == 1
 

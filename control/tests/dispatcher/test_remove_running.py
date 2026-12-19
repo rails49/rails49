@@ -55,7 +55,7 @@ def locks(assembly: Assembly) -> dict[str, str]:
 
 
 def released(assembly: Assembly) -> list[list[str]]:
-    return [line["resources"] for line in events(assembly.trace, "lock_released")]
+    return [line["pieces"] for line in events(assembly.trace, "track_opened")]
 
 
 def arrived() -> Assembly:
@@ -229,13 +229,13 @@ def test_another_train_takes_a_block_a_removed_train_still_holds() -> None:
     place(assembly, "express_2", "yard_w")
 
     lines = [
-        (line["event"], line["train"], line.get("block") or line.get("resources"))
+        (line["event"], line["train"], line.get("block") or line.get("pieces"))
         for line in events(assembly.trace)
-        if line["event"] in ("train_placed", "lock_released")
+        if line["event"] in ("train_placed", "track_opened")
     ]
     assert lines[-2:] == [
         ("train_placed", "express_2", "yard_w"),
-        ("lock_released", "freight_1", ["yard_w"]),
+        ("track_opened", "freight_1", ["yard_w"]),
     ]
     assert locks(assembly)["yard_w"] == "express_2"
     assert "yard_w" not in assembly.dispatcher.state.residue

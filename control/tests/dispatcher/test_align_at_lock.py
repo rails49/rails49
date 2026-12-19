@@ -60,7 +60,7 @@ def named(line: dict[str, Any]) -> str:
 
 def lines(trace: str) -> list[dict[str, Any]]:
     """The trace's `align`, lock and grant lines, in order."""
-    kept = ("align", "lock_granted", "lock_released", "move_granted")
+    kept = ("align", "track_kept", "track_opened", "move_granted")
     return [line for line in events(trace) if line["event"] in kept]
 
 
@@ -103,13 +103,13 @@ def test_a_grant_that_newly_locks_its_transit_aligns_it_before_the_grant() -> No
     found = [
         (line["event"], line.get("train"))
         for line in lines(trace)
-        if transit in line.get("resources", [])
+        if transit in line.get("pieces", [])
         or (line["event"] == "align" and named(line) == transit)
         or line.get("transit") == transit
     ]
 
     assert found[:3] == [
-        ("lock_granted", "mover"),
+        ("track_kept", "mover"),
         ("align", None),
         ("move_granted", "mover"),
     ]
@@ -121,12 +121,12 @@ def test_the_way_back_through_a_junction_waits_for_the_way_out_to_be_released(
     strategy: type[Incremental | FullRoute],
 ) -> None:
     """The way back through j1 conflicts with the way out. Its `align` is
-    sent at the `lock_released` that frees the way out, and not before."""
+    sent at the `track_opened` that frees the way out, and not before."""
     trace = lines(trace_of(strategy, "looper"))
     freed = next(
         at
         for at, line in enumerate(trace)
-        if line["event"] == "lock_released" and LOOP[0] in line["resources"]
+        if line["event"] == "track_opened" and LOOP[0] in line["pieces"]
     )
     back = [
         at
