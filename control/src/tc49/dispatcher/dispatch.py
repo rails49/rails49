@@ -99,14 +99,15 @@ from tc49.dispatcher.table import (
     granting_last,
     locked_ahead,
     locking,
+    marking,
     not_reporting,
     opening,
-    passing,
     placing,
     reading,
     removing,
     retiring,
     set_listed,
+    splitting,
     standing_index,
     transit_blocks,
     withdrawing,
@@ -418,9 +419,7 @@ def route_with_last(route: Route, last: tuple[str, str] | None) -> Route:
     return Route((*route.blocks, last[1]), (*route.transits, last[0]))
 
 
-def allocation(
-    state: State, requests: Sequence[Request], split: AbstractSet[str] = frozenset()
-) -> Payload:
+def allocation(state: State, requests: Sequence[Request]) -> Payload:
     """The run's picture: where every train stands and which of them are
     crossing a transit, the lock table with its holders, what each train
     occupies tail to head (a lock on no list being held ahead), and every request
@@ -498,36 +497,8 @@ def allocation(
             }
             for request in requests
         ],
-        "split": sorted(split),
+        "split": sorted(state.table.split),
     }
-
-
-def passed_on(
-    effects: list[Effect], train: str, block: str, placed: list[Effect]
-) -> list[Effect]:
-    """`effects` with `block` left out of `train`'s releases and `placed`
-    put where the release of it was, or last where there was none or where
-    `effects` place or remove `train` (`Dispatcher._take`)."""
-    out: list[Effect] = []
-    at: int | None = None
-    for effect in effects:
-        if (
-            isinstance(effect, Released | Opened)
-            and effect.train == train
-            and block in effect.resources
-        ):
-            rest = tuple(each for each in effect.resources if each != block)
-            if rest:
-                out.append(replace(effect, resources=rest))
-            at = len(out)
-        else:
-            out.append(effect)
-    if at is None or any(
-        isinstance(effect, Placed | Removed) and effect.train == train
-        for effect in effects
-    ):
-        at = len(out)
-    return [*out[:at], *placed, *out[at:]]
 
 
 def disputed(blocks: AbstractSet[str]) -> Payload:
@@ -854,11 +825,13 @@ class Dispatcher:
         bus.subscribe("tc49/layout/#", self._on_layout)
         bus.subscribe("tc49/dispatch/#", self._on_dispatch)
         bus.subscribe(FACING, self._on_facing)
-        # train -> the block it was marked split in (`_mark`).
-        self._split = {train: adopted.standing[train] for train in adopted.split}
         self._take(
             adopting(
-                self._state.table, adopted.standing, adopted.occupied, adopted.crossing
+                self._state.table,
+                adopted.standing,
+                adopted.occupied,
+                adopted.crossing,
+                adopted.split,
             )
         )
         # Every request still alive, waiting or started, in the order the
@@ -1269,24 +1242,10 @@ class Dispatcher:
             or joined not in self._state.roster
         ):
             return False
-        standing = self._block_at_rest(joined)
+        standing = self._state.table.at_rest(joined)
         return standing is not None and all(
             block_of(end) == standing for end in request.dest
         )
-
-    def _block_at_rest(self, train: str) -> str | None:
-        """The block `train` is placed in, where it is not crossing and has
-        no move outstanding; None otherwise."""
-        state = self._state
-        block = state.block_of.get(train)
-        active = state.active.get(train)
-        if (
-            block is None
-            or train in state.crossing
-            or (active is not None and active.outstanding is not None)
-        ):
-            return None
-        return block
 
     def _approach(self, ends: Sequence[str]) -> tuple[str, ...]:
         """The ends a route enters a block by to leave it over a transit into
@@ -1512,21 +1471,12 @@ class Dispatcher:
             self._sweep()
 
     def _mark(self, payload: Payload) -> None:
-        """A person setting or clearing a train's split mark. It is taken for
-        a placed train with no move granted out of its block, and anything
-        else is dropped with no answer. The mark holds the block the train
-        stands in until the train gives it up (`_take`)."""
+        """A person setting or clearing a train's split mark
+        (`table.marking`). A mark not taken is dropped with no answer."""
         wanted = split_wanted(payload)
         if wanted is None:
             return
-        train = wanted.train
-        block = self._block_at_rest(train)
-        if block is None:
-            return
-        if wanted.split:
-            self._split[train] = block
-        else:
-            self._split.pop(train, None)
+        self._take(marking(self._state.table, wanted.train, wanted.split))
         self._publish_allocation()
 
     def _learn(self) -> None:
@@ -1592,47 +1542,28 @@ class Dispatcher:
         A train that is already off the layout is left alone. The gesture
         asks for a state it is in, and there is no fact to announce.
         """
-        keep = self._state.table.kept(train)
-        if train in self._split:
-            # Passed after `train_removed`, not at the cancellation (`_take`).
-            keep.add(self._split[train])
-        self._cancel(train, Cancellation.REMOVED, keep=keep)
+        self._cancel(train, Cancellation.REMOVED, keep=self._state.table.kept(train))
         self._take(removing(self._state.table, train))
         self._unjoin(train)
         self._sweep()
 
     def _take(self, result: tuple[Table, list[Effect]]) -> None:
-        """The table a transition returned, held, and its effects published.
-
-        A marked train that no longer holds the block it was marked in, or
-        holds it only as residue of its removal, splits there: the block
-        passes to a new train with no cars (`_split_off`) and the mark goes.
-        No `lock_released` names the block. The new train's `train_placed`
-        comes where that release would have come, or after everything else
-        where the effects place or remove the marked train."""
-        table, effects = result
-        for train, block in list(self._split.items()):
-            if table.locks.get(block) == train and block not in table.residue:
-                continue
-            del self._split[train]
-            new = self._split_off(train)
-            table, placed = passing(table, block, new)
-            effects = passed_on(effects, train, block, placed)
+        """The table a transition returned, with the splits it makes
+        (`table.splitting`), held, and its effects published. A train the
+        effects place that the roster lacks is a split's new train, and is
+        added first (`_add_carless`)."""
+        table, effects = splitting(result, self._state.roster.keys())
+        for effect in effects:
+            if isinstance(effect, Placed) and effect.train not in self._state.roster:
+                self._add_carless(effect.train)
         self._state.table = table
         self._published(effects)
 
-    def _split_off(self, train: str) -> str:
-        """The name of a new train with no cars, for the cars `train` leaves:
-        `<train> cars`, then `<train> cars (2)` and on, the first that no
-        train the dispatcher knows has. It joins the dispatcher's roster
-        with length 0, and the store is asked to add it (`add_train`) for as
-        long as it is in `_adds`."""
-        roster = self._state.roster
-        name, n = f"{train} cars", 1
-        while name in roster:
-            n += 1
-            name = f"{train} cars ({n})"
-        roster[name] = 0
+    def _add_carless(self, name: str) -> None:
+        """A train with no cars added to the dispatcher's roster with length
+        0, and the store asked to add it (`add_train`) for as long as it is in
+        `_adds`."""
+        self._state.roster[name] = 0
         self._priority[name] = (1, 0)
         self._carless.add(name)
         if self._add_train is not None:
@@ -1643,7 +1574,6 @@ class Dispatcher:
                 name="add-train",
                 daemon=True,
             ).start()
-        return name
 
     def _revoke(self, payload: Payload) -> None:
         """A person ending one request without it arriving (ADR-0049,
@@ -1766,11 +1696,11 @@ class Dispatcher:
 
         On the store's answer, in one step: everything the joining train
         holds is released in one `lock_released`, a block it is marked split
-        in passing to a new train (`_take`), and the request completes. The
-        train joined loses its split mark and any store add for it not yet
-        sent; its requests are cancelled `removed` and it is off the layout
-        as at a removal (`_cancel`, `table.removing`), its block passing on
-        and no residue. `train_joined` follows, and then `train_placed` for
+        in passing to a new train (`table.splitting`), and the request
+        completes. The train joined loses any store add for it not yet sent;
+        its requests are cancelled `removed` and it is off the layout as at a
+        removal (`_cancel`, `table.removing`), its block passing on, no
+        residue and no split mark. `train_joined` follows, and then `train_placed` for
         the joining train in the held block, which it holds and stands in as
         placed (`table.placing`). The roster's copy of the joining train is
         replaced and the train joined forgotten (`_rejoined`). A request
@@ -1788,7 +1718,6 @@ class Dispatcher:
         ends = self._met(train, joined, leave[0], entered)
         if ends is None or self._join is None or not self._join(train, joined, *ends):
             return
-        self._split.pop(joined, None)
         self._adds.discard(joined)
         self._take(retiring(state.table, train, ()))
         self._requests.remove(req)
@@ -2913,7 +2842,7 @@ class Dispatcher:
         carries has moved. Published from the places that move it: a
         request joining the queue, the grant phase that runs it, and a
         cancel held for an outstanding move, which sweeps nothing (#1117)."""
-        picture = allocation(self._state, self._requests, self._split.keys())
+        picture = allocation(self._state, self._requests)
         if picture != self._allocation:
             self._allocation = picture
             self._bus.publish(ALLOCATION, picture)
