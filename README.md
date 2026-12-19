@@ -27,6 +27,42 @@ AGPL-3.0-only.
 
 `r49`, `CommandStation-EX` and `.github` are repositories of their own.
 
+## Dispatcher
+
+- A block has a sensor at each end.
+- Routing is deadlock-free, a long single-track section of many blocks
+  included ([why](control/docs/dispatcher/SAFETY.md#why-it-is-deadlock-free)).
+
+The rule list chosen in
+[#2158](https://github.com/rails49/rails49/issues/2158), not yet in the code:
+
+![The rule list in brief: twenty rules in four groups](images/README/dispatch-rules.png)
+
+## Automated driving
+
+control changes a train's speed gradually itself, so a decoder runs with no
+momentum of its own. A decoder with momentum runs on past where control stops
+it. To keep a decoder's momentum, do not press "Set up decoder".
+
+- "Set up decoder", in a car's Decoder section in the stock view, turns the
+  decoder's momentum off.
+- "Adjust top speed", in the same section, sets the decoder's top speed to
+  120% of the locomotive's maximum speed, from the passes timed as it ran.
+- "Speed graph", in the model and car editors, draws the momentum control
+  gives the locomotive.
+- A stop is placed by the block's length, set in the layout editor, so each
+  length has to be accurate.
+
+The steps in order: the
+[owner's guide](control/docs/OWNER.md#decoder-setup).
+
+## Command stations and sensors
+
+- The messages a command station's translator reads and writes: the
+  [device vocabulary](bus/docs/BUS.md#device-vocabulary).
+- The reference translator: [`dccex`](dccex/README.md), for DCC-EX.
+- Sensors of your own: [SENSORS.md](control/docs/SENSORS.md).
+
 ## Working here
 
 [`AGENTS.md`](AGENTS.md) holds the rules every folder shares, including the
