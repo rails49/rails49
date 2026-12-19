@@ -33,15 +33,13 @@ changes nothing, facing being a fact about the stock and not about the plan
 `move_granted` and kept, and taken up when `tc49/dispatch/state/allocation`
 names the train in the block entered — until then the nose is still at the
 signal the grant cleared, which is what a throttle shows (#1025). A restart
-reads what it would have kept off the retained allocation's `crossing`. On a
-railroad run without sensors no move is granted, so the scheduler also keeps
-the route each `route_chosen` names, by request id, until the request ends. At
-`request_completed`, where the train's facing does not yet name the route's
-last block, the train takes the facing the same rule gives along the whole
-route (#1317).
+reads what it would have kept off the retained allocation's `crossing`.
 That is what the layout read is for — `move_granted` names a transit
 and the block entered, not the end entered through — and why the scheduler
-subscribes `tc49/dispatch/#` (ADR-0028's growth, spent on facing). What it
+subscribes `tc49/dispatch/#` (ADR-0028's growth, spent on facing). The
+allocation never names a join's train in the block its last move enters:
+"joined" ends the request first, so at `request_completed` the train takes
+up what is kept for it (#2135). What it
 holds per train is `lib`'s facing: the run the train would make across its
 block, `<block>.A-to-B` or `<block>.B-to-A`, out of which a drag's departure
 end is read (#241). In a terminal block the nose may point at the end no
@@ -169,8 +167,8 @@ It **loads** a timetable and **releases** its entries on the fast clock
   facing held. A train with requests in flight, whoever submitted them, is
   named when the last of them ends, however it ended, in the block and
   facing held then: at `request_completed` the facing names the block the
-  request ended in, also where the allocation names it only later
-  (`_ran`). Nothing is cancelled, and nothing is written to the store.
+  request ended in, also after a join, where the allocation names it only
+  later. Nothing is cancelled, and nothing is written to the store.
 - While `stopped` no entry is released, a clock row changes nothing of the
   timetable, and an entry that ends by arrival has `stop.at` as its
   `ended`. A drag is a request with no entry and a turn-round adds none,
@@ -208,7 +206,6 @@ from tc49.lib.layout import (
     transit_ends,
 )
 from tc49.lib.payload import (
-    chosen,
     gesture,
     grant,
     kept_allocation,
@@ -298,7 +295,6 @@ class Scheduler:
             bus.last_values.get(ALLOCATION)
         )
         self._train_of: dict[str, str] = {}  # request id -> the train it moves
-        self._routes: dict[str, tuple[str, ...]] = {}  # request id -> its route
         self._counters: Counter[str] = Counter()  # one undivided minter
         # What makes a drag's id unique across a restart of this process
         # alone: the counter above starts empty in every process, so without
@@ -674,13 +670,12 @@ class Scheduler:
         allows, recording the departure would say the train had turned around
         while nothing touched it (#295).
 
-        The route `route_chosen` names is kept, by request id, and dropped
-        when the request ends, whichever way. On a railroad run without
-        sensors no move is granted and the request completes when a person
-        says the train has arrived, so `request_completed` is the one answer
-        to the run: where the facing does not yet name the route's last
-        block, `_ran` carries it along the route (#1317). After a run
-        followed by sensors it already names that block, and nothing changes.
+        At `request_completed` the train takes up every facing still kept
+        for it (`_granted`). The allocation names a join's train in the
+        block before, crossing, until "joined" ends the request, so the
+        facing of its last move is taken up here (#2135). After any other
+        run the allocation has named the train in the route's last block and
+        nothing is left kept.
 
         A request ends by arrival, by rejection, or by **cancellation**
         (ADR-0049), and the third leaves as little behind as the other two:
@@ -748,17 +743,12 @@ class Scheduler:
             if submitted is not None and mover is not None:
                 self._train_of[submitted] = mover
                 self._state = release.announced(self._state, submitted, mover)
-        elif leaf == "route_chosen":
-            picked = chosen(payload)
-            if picked is not None:
-                self._routes[picked.id] = picked.route
         elif leaf in ("request_completed", "request_rejected", "request_cancelled"):
             answered = readable_id(payload)
             if answered is not None:
-                route = self._routes.pop(answered, None)
                 train = self._train_of.pop(answered, None)
-                if leaf == "request_completed" and route and train is not None:
-                    self._ran(train, route)
+                if leaf == "request_completed" and train in self._kept:
+                    self._take_up(train, len(self._kept[train]))
                 sent = answered in self._to_start
                 self._to_start.discard(answered)
                 self._state = release.ended(
@@ -772,31 +762,6 @@ class Scheduler:
                     self._turn_to_recorded_leading(train)
         self._publish_facing()
         self._settle()
-
-    def _ran(self, train: str, route: tuple[str, ...]) -> None:
-        """Facing after a request completed whose moves no grant described:
-        `_across` applied to each transit of the route in turn, from the
-        facing held (#1317), and from the block of the route it names. A
-        join's moves are granted and taken up as far as the block before, so
-        its facing names that block, and only its last transit is carried.
-
-        Only where that facing does not already name the route's last block.
-        Where it does, the moves were granted and taken up one by one, and
-        nothing is left to carry. A train with no facing held gets none, and
-        a transit this layout does not hold leaves the facing as it was.
-        """
-        facing = self._facing.get(train)
-        if facing is None or block_of(facing) == route[-1]:
-            return
-        blocks = route[::2]
-        start = blocks.index(block_of(facing)) if block_of(facing) in blocks else 0
-        for transit, into in zip(route[1::2][start:], route[2::2][start:]):
-            ends = transit_ends(self._layout, into, transit)
-            if ends is None:
-                return
-            entered, left_by = ends
-            facing = self._across(facing, left_by, entered)
-        self._facing[train] = facing
 
     def _granted(self, payload: Payload) -> None:
         """Facing after a move the dispatcher authorised, **kept** rather than
@@ -905,18 +870,24 @@ class Scheduler:
             entered = [into for into, _, _ in kept]
             standing = stated.trains.get(train)
             if standing in entered:
-                arrived = entered.index(standing)
-                for _, facing, turned in kept[: arrived + 1]:
-                    self._facing[train] = facing
-                    self._leading.setdefault(train, HEAD)
-                    if turned:
-                        self._publish_facing()
-                        self._flip(train)
-                del kept[: arrived + 1]
+                self._take_up(train, entered.index(standing) + 1)
             elif train not in stated.crossing:
-                kept.clear()
-            if not kept:
                 del self._kept[train]
+
+    def _take_up(self, train: str, moves: int) -> None:
+        """The train's first `moves` kept facings taken up in turn. One marked
+        to be turned goes out in its own row and the turn follows in the
+        next (#1518). The train keeps nothing once none is left."""
+        kept = self._kept[train]
+        for _, facing, turned in kept[:moves]:
+            self._facing[train] = facing
+            self._leading.setdefault(train, HEAD)
+            if turned:
+                self._publish_facing()
+                self._flip(train)
+        del kept[:moves]
+        if not kept:
+            del self._kept[train]
 
     def _crossing(self, retained: object) -> dict[str, list[tuple[str, str, bool]]]:
         """The facing kept for each train a retained allocation says was
@@ -1062,8 +1033,7 @@ class Scheduler:
         """Where the facing held for `train` says it stands: its block, its
         run and its leading end. None where none is held. At
         `request_completed` this names the block the request ended in, also
-        on a railroad run without sensors, where the allocation names it
-        only later (`_ran`)."""
+        after a join, where the allocation names it only later."""
         facing = None if train is None else self._facing.get(train)
         if facing is None or train is None:
             return None

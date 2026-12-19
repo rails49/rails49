@@ -642,6 +642,27 @@ LOOP_ROUTE = ["CW", "j1.A1_A__CW_A", "A1", "j1.A1_B__CE1_B", "CE1"]
 ran nose-first and one that was propelled come to face opposite ways."""
 
 
+def test_a_join_completed_takes_up_the_facing_its_last_grant_kept() -> None:
+    """`shunter` faces B-to-A in `A1`, the block before, and its join's last
+    move into `CE1` is granted. The allocation keeps it in `A1`, crossing,
+    until "joined" completes the request (#2135). It left by `A1.B`,
+    propelled, so its nose points at `CE1.B`, the end it came in by."""
+    bus = InProcessBus(Clock())
+    seen = collect(bus, FACING)
+    Scheduler(
+        bus,
+        reversing_loops(),
+        seed({"shunter": TrainSpec("A1", "B-to-A")}),
+    )
+    announce(bus, "request_submitted", {"id": "shunter-1", "train": "shunter"})
+    granted(bus, "shunter", "j1.A1_B__CE1_B", "CE1")
+    recorded(bus, "shunter", "A1", "j1.A1_B__CE1_B")
+    assert facing(seen)["shunter"] == "A1.B-to-A"
+
+    announce(bus, "request_completed", {"id": "shunter-1"})
+    assert facing(seen)["shunter"] == "CE1.A-to-B"
+
+
 def test_a_route_chosen_alone_publishes_no_facing() -> None:
     """Committing to a route is a plan (ADR-0019): only the request's
     completion says the train ran it."""
