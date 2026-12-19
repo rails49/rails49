@@ -47,10 +47,12 @@ VARIABLES
   goal,             \* the last block each train was told it may enter
   reached,          \* the last sensor the readings showed each train's nose at
   turned,           \* told to reverse and not yet told a move since
-  under             \* the sensors taken as under the train at its last reversal
+  under,            \* the sensors taken as under the train at its last reversal
+  req,              \* each train's request: "none", "running", "arrived"
+  dest              \* the last block of each train's request
 
 world      == <<len, nose, dir, limit, dim, stray, puts, turnedAt>>
-dispatcher == <<read, kept, goal, reached, turned, under>>
+dispatcher == <<read, kept, goal, reached, turned, under, req, dest>>
 vars       == <<world, dispatcher>>
 
 ----------------------------------------------------------------------------
@@ -180,6 +182,14 @@ Opened(t, rd, at, d) ==
 ----------------------------------------------------------------------------
 (* The dispatcher: what it does. *)
 
+\* A request ends by arrival when the readings show the nose at the far sensor
+\* of its last block, or show the whole train beyond that block's entry sensor.
+Arrives(t, rd, at) ==
+  LET D == dest[t]  d == dir[t] IN
+  /\ req[t] = "running"
+  /\ \/ at = Far(D, d)
+     \/ at = Entry(D, d) /\ rd[Entry(D, d)] = "clear"
+
 \* A reading arrives. It may show a nose, and track opens at that reading.
 Deliver(s) ==
   /\ read[s] # Level(s)
@@ -191,21 +201,33 @@ Deliver(s) ==
         /\ reached' = at
         /\ under' = [t \in Trains |-> IF at[t] # reached[t] THEN {} ELSE under[t]]
         /\ kept' = [t \in Trains |-> kept[t] \ Opened(t, rd, at[t], dir[t])]
-  /\ UNCHANGED <<world, goal, turned>>
+        /\ req' = [t \in Trains |-> IF Arrives(t, rd, at[t]) THEN "arrived" ELSE req[t]]
+  /\ UNCHANGED <<world, goal, turned, dest>>
+
+\* A request is made: the train is to run on to a block ahead of the last
+\* block it was told it may enter.
+Ask(t) ==
+  /\ req[t] # "running"
+  /\ \E D \in Pieces :
+       /\ IsBlock(D)
+       /\ dir[t] * D > dir[t] * goal[t]
+       /\ dest' = [dest EXCEPT ![t] = D]
+  /\ req' = [req EXCEPT ![t] = "running"]
+  /\ UNCHANGED <<world, read, kept, goal, reached, turned, under>>
 
 \* A train is told it may run over the next transit T into the next block Y.
 \* Both are kept for it first, and Y only while both its sensors read clear.
 \* Rule 1: only while both are kept for no other train.
 Grant(t) ==
   LET d == dir[t]  T == goal[t] + dir[t]  Y == goal[t] + 2 * dir[t] IN
-  /\ Y \in Pieces
+  /\ req[t] = "running" /\ goal[t] # dest[t]
   /\ OnlyOpen => \A u \in Trains \ {t} : T \notin kept[u] /\ Y \notin kept[u]
   /\ read[Entry(Y, d)] = "clear" /\ read[Far(Y, d)] = "clear"
   /\ kept' = [kept EXCEPT ![t] = @ \cup {T, Y}]
   /\ goal' = [goal EXCEPT ![t] = Y]
   /\ turned' = [turned EXCEPT ![t] = FALSE]
   /\ limit' = [limit EXCEPT ![t] = Far(Y, d)]
-  /\ UNCHANGED <<len, nose, dir, dim, stray, puts, turnedAt, read, reached, under>>
+  /\ UNCHANGED <<len, nose, dir, dim, stray, puts, turnedAt, read, reached, under, req, dest>>
 
 \* Rule 14. A train is told to reverse only at rest, with its last request
 \* ended: its nose was shown at the far sensor of its last block, or its tail
@@ -217,11 +239,13 @@ Reverse(t) ==
   LET d == dir[t]  G == goal[t] IN
   /\ Reversals
   /\ Synced
-  /\ \/ reached[t] = Far(G, d)
-     \/ reached[t] = Entry(G, d) /\ read[Entry(G, d)] = "clear"
-     \/ turned[t]
+  /\ \/ /\ req[t] # "running"
+        /\ \/ reached[t] = Far(G, d)
+           \/ reached[t] = Entry(G, d) /\ read[Entry(G, d)] = "clear"
+           \/ turned[t]
      \/ ~RestOnly
   /\ turned' = [turned EXCEPT ![t] = TRUE]
+  /\ req' = [req EXCEPT ![t] = "none"]
   \* The train is next told from the first block of its kept track, the new way.
   /\ goal' = [goal EXCEPT ![t] = CHOOSE p \in kept[t] :
        IsBlock(p) /\ \A q \in kept[t] : IsBlock(q) => d * p <= d * q]
@@ -239,7 +263,7 @@ Reverse(t) ==
                    (Before(at, c, -d) /\ ~Before(s, c, -d)) =>
                      read[c] = "occupied"}]
        /\ kept' = [kept EXCEPT ![t] = @ \ Opened(t, read, at, -d)]
-  /\ UNCHANGED <<len, dim, stray, puts, read>>
+  /\ UNCHANGED <<len, dim, stray, puts, read, dest>>
 
 ----------------------------------------------------------------------------
 
@@ -266,9 +290,11 @@ Init ==
        ELSE CHOOSE s \in on : \A c \in on : c <= s]
   /\ under = [t \in Trains |-> {}]
   /\ turned = [t \in Trains |-> FALSE]
+  /\ req = [t \in Trains |-> "none"]
+  /\ dest = goal
 
 Next ==
-  \/ \E t \in Trains : Move(t) \/ Settle(t) \/ Wake(t) \/ Grant(t) \/ Reverse(t)
+  \/ \E t \in Trains : Move(t) \/ Settle(t) \/ Wake(t) \/ Ask(t) \/ Grant(t) \/ Reverse(t)
   \/ \E s \in Sensors : Deliver(s) \/ PutOn(s) \/ TakeOff(s)
 
 Spec == Init /\ [][Next]_vars
@@ -304,6 +330,17 @@ OpensInTime ==
 Property7 == \A t \in Trains, p \in Pieces :
   (\E c \in CellsOf(p) : ~Before(c, nose[t], dir[t]) /\ ~Before(limit[t], c, dir[t]))
     => p \in kept[t]
+
+\* 9. A request ends by arrival, not before the nose came into its last block.
+\*    With nothing but trains on a sensor and every reading received, it has
+\*    ended once the far sensor of that block reads occupied under the nose, or
+\*    its entry sensor reads clear with the nose in the block.
+Property9 == \A t \in Trains :
+  LET D == dest[t]  d == dir[t] IN
+  /\ req[t] = "arrived" => nose[t] \in CellsOf(D)
+  /\ (MaxStray = 0 /\ Synced /\ req[t] = "running") =>
+       /\ ~(nose[t] = Far(D, d) /\ Level(Far(D, d)) = "occupied")
+       /\ ~(nose[t] \in CellsOf(D) /\ Level(Entry(D, d)) = "clear")
 
 \* The requirement: no two trains cover the same piece.
 Requirement == \A t, u \in Trains, p \in Pieces :
