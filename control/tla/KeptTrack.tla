@@ -66,7 +66,8 @@ VARIABLES
   req,              \* each train's request: "none", "running", "arrived", "cancelled"
   dest,             \* the last block of each train's request
   origin,           \* the block each train's request started from
-  unk               \* the entry sensors ahead of each nose that read unknown
+  unk               \* the entry sensors of blocks each train was told into
+                    \* that read unknown since that telling
 
 world      == <<len, nose, dir, limit, dim, stray, puts, turnedAt, on, dead, fails, hole, holes>>
 dispatcher == <<read, kept, goal, reached, turned, under, req, dest, origin, unk>>
@@ -212,8 +213,9 @@ Adj(s) == IF s = Lo(PieceOf(s)) THEN PieceOf(s) - 1 ELSE PieceOf(s) + 1
 \* Rule 9. An occupied reading shows the nose at a sensor only if it is one
 \* the train can make next: the first sensor ahead of where its nose was last
 \* shown that did not already read occupied.
-\* Rule 10. Where the entry sensor read unknown since the nose was last shown
-\* behind it, the far sensor's occupied shows the nose.
+\* Rule 10. Where the entry sensor of a block the train was told into was
+\* unknown at some time since that telling, the far sensor's occupied shows
+\* the nose.
 Due(t, s, rd) ==
   /\ s \in ListSensors(t)
   /\ Before(reached[t], s, dir[t])
@@ -222,6 +224,7 @@ Due(t, s, rd) ==
             Before(reached[t], c, dir[t]) /\ Before(c, s, dir[t]) => (rd[c] = "occupied" \/ c \in under[t])
        \/ /\ DeadEntry
           /\ s = Far(PieceOf(s), dir[t])
+          /\ ~Before(Far(goal[t], dir[t]), s, dir[t])
           /\ Entry(PieceOf(s), dir[t]) \in unk[t]
 
 \* The whole train is shown beyond a sensor when that sensor reads clear and
@@ -267,6 +270,7 @@ Deliver(s) ==
                        /\ s \in ListSensors(t)
                        /\ IsEntry(s, dir[t])
                        /\ Before(reached[t], s, dir[t])
+                       /\ ~Before(Far(goal[t], dir[t]), s, dir[t])
                     THEN unk[t] \cup {s} ELSE unk[t]]
   /\ UNCHANGED <<world, goal, turned, dest, origin>>
 
