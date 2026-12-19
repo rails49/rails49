@@ -169,3 +169,14 @@ describe("the Automatic driving section's short_blocks checkbox (#1288)", () => 
     expect(dialog.renderRoot.querySelector("div.driving p.unheard")).not.toBeNull();
   });
 });
+
+describe("the Settings dialog (#2182)", () => {
+  it("renders no Run without sensors checkbox and no help text for it", async () => {
+    const { dialog } = await heard();
+    expect(dialog.renderRoot.textContent).not.toContain("Run without sensors");
+    const help = [...dialog.renderRoot.querySelectorAll("[help-text]")].map((box) =>
+      box.getAttribute("help-text"),
+    );
+    expect(help.join(" ")).not.toMatch(/sensor readings are ignored/i);
+  });
+});
