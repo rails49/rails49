@@ -143,12 +143,6 @@ export const settingsStyles = css`
     }
   }
 
-  /* Automatic driving's checkbox on a line of its own. */
-  .driving sl-checkbox {
-    display: block;
-    margin-top: 0.4rem;
-  }
-
   .shutdown {
     display: flex;
     flex-direction: column;
