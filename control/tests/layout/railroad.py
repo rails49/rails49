@@ -242,20 +242,17 @@ def settings_row(
     sensor_silence: float = SENSOR_SILENCE_S,
     arrival_allowance: float = ARRIVAL_ALLOWANCE_S,
     short_blocks: bool = False,
-    without_sensors: bool = False,
     confirm_time: float = CONFIRM_TIME_S,
     clear_hold: float = CLEAR_HOLD_S,
     scale: str = SCALE,
 ) -> Payload:
     """What `state/settings` says, less its stamp, for an app with this gap,
     these silences, this arrival allowance, this `short_blocks`, this
-    `without_sensors`, this confirm time, this clear hold and this scale
-    (#1125, #1130, #1149, #1188, #1286, #1316, rails49/.github#88,
-    rails49/.github#90)."""
+    confirm time, this clear hold and this scale (#1125, #1130, #1149, #1188,
+    #1286, rails49/.github#88, rails49/.github#90)."""
     return {
         "point_gap": point_gap,
         "short_blocks": short_blocks,
-        "without_sensors": without_sensors,
         "throttle_silence": throttle_silence,
         "sensor_silence": sensor_silence,
         "arrival_allowance": arrival_allowance,

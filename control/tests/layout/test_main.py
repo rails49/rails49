@@ -817,7 +817,6 @@ def test_the_settings_a_person_sets_are_said_and_kept_with_the_railroad(
     assert AssetStore(root).settings(NAME) == {
         "point_gap": 1.5,
         "short_blocks": False,
-        "without_sensors": False,
     }
     witness.close()
 
@@ -844,7 +843,6 @@ def test_short_blocks_a_person_sets_is_kept_and_a_layout_started_after_says_it(
         assert AssetStore(root).settings(NAME) == {
             "point_gap": POINT_GAP_S,
             "short_blocks": True,
-            "without_sensors": False,
         }
     finally:
         first.stop()
@@ -863,55 +861,6 @@ def test_short_blocks_a_person_sets_is_kept_and_a_layout_started_after_says_it(
                 row.get("short_blocks") is True for row in rows(heard, SETTINGS)
             ),
         ), "the next layout never said the kept short_blocks"
-    finally:
-        second.stop()
-        witness.close()
-
-
-def test_without_sensors_a_person_sets_is_kept_and_a_layout_started_after_says_it(
-    broker: Broker, store: Store, root: Path
-) -> None:
-    """Said at once, written to the railroad's `settings.yaml` beside the gap
-    and `short_blocks` as they stood, and read by the next app to start
-    (#1316)."""
-    store.start()
-    first = App(broker, store)
-    witness, heard = watching(broker)
-    path = root / "layouts" / f"{NAME}.settings.yaml"
-    try:
-        first.start()
-        assert drained(witness, lambda: rows(heard, SETTINGS) != []), "no settings"
-        assert rows(heard, SETTINGS)[0]["without_sensors"] is False
-        witness.publish(SETTINGS_WANTED, {"without_sensors": True})
-        assert drained(
-            witness,
-            lambda: any(
-                row["without_sensors"] is True for row in rows(heard, SETTINGS)
-            ),
-        ), "it was never said"
-        assert until(path.exists), "never kept"
-        assert AssetStore(root).settings(NAME) == {
-            "point_gap": POINT_GAP_S,
-            "short_blocks": False,
-            "without_sensors": True,
-        }
-    finally:
-        first.stop()
-        # The row the first one left would say true whatever the next one read.
-        witness.clear(SETTINGS)
-        settle(witness)
-        witness.close()
-
-    witness, heard = watching(broker)
-    second = App(broker, store)
-    try:
-        second.start()
-        assert drained(
-            witness,
-            lambda: any(
-                row.get("without_sensors") is True for row in rows(heard, SETTINGS)
-            ),
-        ), "the next layout never said the kept without_sensors"
     finally:
         second.stop()
         witness.close()

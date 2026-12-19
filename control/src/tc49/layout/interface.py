@@ -267,7 +267,6 @@ class LayoutInterface:
         sensor_silence_s: float = SENSOR_SILENCE_S,
         arrival_allowance_s: float = ARRIVAL_ALLOWANCE_S,
         short_blocks: bool = False,
-        without_sensors: bool = False,
         confirm_time_s: float = settings.CONFIRM_TIME_S,
         clear_hold_s: float = settings.CLEAR_HOLD_S,
         scale: str = settings.SCALE,
@@ -289,8 +288,8 @@ class LayoutInterface:
         `keep`: called with each settings document a person changed. The bus
         loop calls it, so it must not wait on the store.
 
-        `short_blocks`, `without_sensors`: said on `state/settings` for the
-        dispatcher, and not used here."""
+        `short_blocks`: said on `state/settings` for the dispatcher, and not
+        used here."""
         self._bus = bus
         self._layout = layout
         self._roster = roster
@@ -305,7 +304,7 @@ class LayoutInterface:
             scale,
             report_delay_s,
         )
-        self._settings = KeptSettings(point_gap, short_blocks, without_sensors)
+        self._settings = KeptSettings(point_gap, short_blocks)
         self._keep = keep
         # Train to block. A placement is an event, so after a restart the
         # dispatcher's retained allocation says where the trains stand.

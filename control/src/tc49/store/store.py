@@ -33,8 +33,8 @@ clock is loaded at, `layouts/<railroad>.clock.yaml`, written by the layout
 binding when a person sets the clock (ADR-0090, decision 3). Its shape is
 `tc49.lib.fast_clock`'s, which `layout` reads it with.
 
-The **settings** are the railroad's as well, its point gap,
-`short_blocks` and `without_sensors`, `layouts/<railroad>.settings.yaml`, written by the layout binding when a person
+The **settings** are the railroad's as well, its point gap and
+`short_blocks`, `layouts/<railroad>.settings.yaml`, written by the layout binding when a person
 sets them (#1126, #1132). Their shape is `tc49.lib.settings`'s, which
 `layout` reads them with.
 
