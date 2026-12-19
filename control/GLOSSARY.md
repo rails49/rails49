@@ -423,17 +423,17 @@ Also the name of the pane that draws it
 _Avoid_: closet, fleet, inventory
 
 **Placed**:
-Of a train: present in the dispatcher's `block_of`, standing in that block and
-holding its standing lock. A person drags the train from the roster into a
+Of a train: on the layout by a person's word, standing wholly in the block
+named, which is kept for it. A person drags the train from the roster into a
 free block, then puts its cars there. A train that is not placed is off the
 layout, an ordinary state rather than a fault. What puts a train on the layout
 and takes it off is in [SYSTEM.md](docs/SYSTEM.md#dispatcher).
 _Avoid_: closet, positioned, not on the layout (say off the layout)
 
 **Free block**:
-A block no train is placed in, with no placed train's lock on it, and on no
-active train's remaining route. A lock held as residue of a removal leaves the
-block free: a placement there takes it. Only a free block takes a placement
+A block kept for no train, and on no active train's remaining route. A train
+is placed only in a block kept for no other train and on no other train's
+remaining route
 ([ADR-0080](docs/adr/0080-the-waiting-requests-are-a-list-a-person-orders.md),
 [#2153](https://github.com/rails49/rails49/issues/2153)).
 _Avoid_: empty, clear (a sensor reading), vacant, unlocked
@@ -577,20 +577,25 @@ is gone ([GOALS.md](docs/GOALS.md#dispatching),
 [DISPATCH.md](docs/dispatcher/DISPATCH.md#requests)).
 _Avoid_: merge, couple, pick up
 
-**Lock**:
-An exclusive claim on a block or transit by one train. Every train always holds
-the lock on the block it stands in, its standing lock. A lock is on a block or
-transit its train occupies, or on one it holds ahead
-([DISPATCH.md](docs/dispatcher/DISPATCH.md#locking)).
-_Avoid_: reservation, allocation
+**Kept for**:
+Of a piece and a train: no other train is told it may run onto the piece. A
+piece kept for no train is **open**. A train **covers** a piece when some part
+of it is on it, the fact on the rails, which nobody knows directly. Every
+piece a train covers is kept for it, and what keeps a piece and what opens it
+is [RULES.md](docs/dispatcher/RULES.md).
+_Avoid_: lock, locked, held, reservation, allocation, released (say open)
+
+**Piece**:
+A block or a transit. The track is a chain of pieces cut at the sensors
+([RULES.md](docs/dispatcher/RULES.md#words)).
+_Avoid_: resource, section, segment
 
 **Occupied**:
-Of a block or transit: a train is on it, by the lock table. It stays occupied
-until that train's tail has been seen to leave. Of a sensor: what it reads
-while something is at the point it watches. A block or a transit does not read
-anything ([GOALS.md](docs/GOALS.md#dispatching)).
-_Avoid_: a block reads occupied, a block reads clear, vacated (a block or
-transit is released)
+Of a sensor: what it reads while something is at the point it watches. Said
+of nothing else: a train covers a piece, and a piece is kept for a train. A
+block or a transit does not read anything ([RULES.md](docs/dispatcher/RULES.md#words)).
+_Avoid_: a block reads occupied, a block reads clear, a train occupies a block
+(say covers, or kept for), vacated (say open)
 
 **Committed**:
 Of a resource: on the part of a chosen route still ahead of its train, with no
@@ -652,10 +657,11 @@ _Avoid_: abort, kill, delete, revoke (one of the three reasons), rejection
 
 **Disputed**:
 Of a block: it has an **unexplained reading**, at every power value. It can
-be a block a train occupies. The set points a person at each block and
-resolves nothing. No train is sent into a block on it, and a train that
-occupies one is granted no move out of it
-([GOALS.md](docs/GOALS.md#what-the-app-is-assumed-to-be-told)).
+be a block kept for a train. The set points a person at each block and
+resolves nothing. A train is told into a block only while both its sensors
+read `clear`. A train is told no move that leaves by a sensor that is
+`unknown` or has an unexplained reading ([RULES.md](docs/dispatcher/RULES.md),
+[GOALS.md](docs/GOALS.md#what-the-app-is-assumed-to-be-told)).
 _Avoid_: mismatch, discrepancy, error, conflict (two transits that may not be
 in use at once)
 
@@ -675,7 +681,7 @@ _Avoid_: unexpected sensor, stray reading, phantom occupancy, false positive
 (one cause of such a reading)
 
 **Out of use**:
-The [org glossary](../GLOSSARY.md)'s word. Here: a block the dispatcher grants nothing into while a failure holds on it. A sensor `unknown` stops grants into, out of and through its block (#1152). A dispute stops grants into its block (ADR-0077), and out of it for a train that occupies it (#1492). What resumes use is the org's [OPERATING.md](../docs/OPERATING.md).
+The [org glossary](../GLOSSARY.md)'s word. Here: a block the dispatcher tells no train into while a failure holds on it. A train is told into a block only while both its sensors read `clear`. A train is told no move that leaves by a sensor that is `unknown` or has an unexplained reading ([RULES.md](docs/dispatcher/RULES.md)). What resumes use is the org's [OPERATING.md](../docs/OPERATING.md).
 _Avoid_: blocked, disabled, failed
 
 **Active / idle train**:
