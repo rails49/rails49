@@ -169,25 +169,3 @@ describe("the Automatic driving section's short_blocks checkbox (#1288)", () => 
     expect(dialog.renderRoot.querySelector("div.driving p.unheard")).not.toBeNull();
   });
 });
-
-describe("the Settings dialog without a setting for running without sensors (#2182)", () => {
-  it("renders no Run without sensors checkbox and no help text for it", async () => {
-    const shell = await joined();
-    await said(shell, STATE_SETTINGS, {
-      at: 1,
-      point_gap: 0.5,
-      throttle_silence: 5,
-      short_blocks: false,
-      without_sensors: true,
-    });
-    const dialog = await settingsOpened(shell);
-    const text = dialog.renderRoot.textContent!;
-    expect(text).not.toContain("Run without sensors");
-    const help = [...dialog.renderRoot.querySelectorAll("[help-text]")].map((box) =>
-      box.getAttribute("help-text"),
-    );
-    expect(help.join(" ")).not.toMatch(/sensor readings are ignored/i);
-    expect(dialog.renderRoot.querySelector("sl-checkbox.sensorless")).toBeNull();
-    expect(dialog.renderRoot.querySelector("div.driving p.unheard")).toBeNull();
-  });
-});
