@@ -50,6 +50,7 @@ cases=(
   "del-7-told|Property1|Cancels = TRUE;TakeBackOnly = FALSE"
   "place|no error|Placements = TRUE"
   "del-8|Property12|Placements = TRUE;GivesBack = FALSE"
+  "clear-under-long|Property1|MaxHoles = 1;Lengths = {5}"
 )
 
 base="Blocks = 5
@@ -78,7 +79,8 @@ TakeBackOnly = TRUE
 Cancels = FALSE
 GivesBack = TRUE
 Placements = FALSE
-MaxUnknown = 0"
+MaxUnknown = 0
+MaxHoles = 0"
 
 wrong=""
 for entry in "${cases[@]}"; do
