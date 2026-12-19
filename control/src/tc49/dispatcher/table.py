@@ -4,11 +4,12 @@ it (#1315).
 `Table` holds where each train is recorded, what it occupies and holds, the
 route it runs, the moves whose readings are still expected, each sensor's
 latest reading, the sensors not reporting, the transits whose points are
-set, the readings no train explained when they came and the blocks a move
-brought each train into. The questions read it and write nothing. A
-transition takes a table and an event and returns a new table and the effects
-to publish, in order. A table is a value: it is frozen, none of its maps or
-lists changes in place, and equal tables compare and hash equal.
+set, the readings no train explained when they came, the blocks a move
+brought each train into and the trains marked split. The questions read it
+and write nothing. A transition takes a table and an event and returns a new
+table and the effects to publish, in order. A table is a value: it is frozen,
+none of its maps or lists changes in place, and equal tables compare and hash
+equal.
 The dispatcher holds the current table and replaces it with each one a
 transition returns, so this module is the only code that changes it (#761);
 the locking strategies read it through `locking.ReadOnlyState`.
@@ -173,6 +174,7 @@ _MAPS = (
     "crossing",
     "readings",
     "joining",
+    "split",
 )
 _LISTS = ("occupied", "following", "by_move")
 
@@ -252,6 +254,10 @@ class Table:
     # stays recorded in the block before and crossing the last transit, and
     # nothing it holds is released.
     joining: Mapping[str, str] = field(default_factory=dict[str, str])
+    # train -> the block it was marked split in (`marking`), until it gives the
+    # block up and the block passes to a new train (`splitting`), or it is the
+    # train joined at "joined" (`removing`).
+    split: Mapping[str, str] = field(default_factory=dict[str, str])
 
     def __post_init__(self) -> None:
         freeze = object.__setattr__
@@ -446,10 +452,24 @@ class Table:
             if train not in overdue and train not in self.joining
         )
 
+    def at_rest(self, train: str) -> str | None:
+        """The block `train` is placed in, where it is not crossing and has
+        no move outstanding; None otherwise."""
+        block = self.block_of.get(train)
+        active = self.active.get(train)
+        if (
+            block is None
+            or train in self.crossing
+            or (active is not None and active.outstanding is not None)
+        ):
+            return None
+        return block
+
     def kept(self, train: str) -> set[str]:
         """What a removal of `train` leaves held: each block it holds with a
         sensor last read occupied, and each transit on its `occupied` list with
-        either of its blocks among them (ADR-0069, #1171)."""
+        either of its blocks among them (ADR-0069, #1171); and the block it is
+        marked split in, which passes on after the removal (`splitting`)."""
         kept = {
             resource
             for resource, holder in self.locks.items()
@@ -462,6 +482,8 @@ class Table:
                 if kept & transit_blocks(self.layout, entry)
             ]
         )
+        if train in self.split:
+            kept.add(self.split[train])
         return kept
 
     def newest(self, train: str) -> Following | None:
@@ -1105,7 +1127,7 @@ def removing(
     `given` is the block of a train joined at "joined", which passes
     to the joining train: it stays locked to `train`, neither released nor
     residue, for the placement that follows, and a transit kept for it alone
-    is released."""
+    is released. `train` loses its split mark."""
     if train not in table.block_of and train not in table.crossing:
         return table, []
     kept = table.kept(train)
@@ -1128,6 +1150,8 @@ def removing(
     new.crossing.pop(train, None)
     new.by_move.pop(train, None)
     new.joining.pop(train, None)
+    if given is not None:
+        new.split.pop(train, None)
     return new.table(), [*effects, Removed(train)]
 
 
@@ -1150,6 +1174,81 @@ def passing(table: Table, block: str, train: str) -> tuple[Table, list[Effect]]:
     if marked is not None:
         effects += _open(new, marked, _spent(new, marked))
     return new.table(), effects
+
+
+def marking(table: Table, train: str, wanted: bool) -> tuple[Table, list[Effect]]:
+    """A person setting or clearing a train's split mark
+    (`tc49/dispatch/split_wanted`). For a train at rest (`Table.at_rest`) the
+    mark is set to the block it stands in where `wanted` is true, and cleared
+    where it is false. Any other train's comes back as the table given. There
+    are no effects. The table given is left unchanged."""
+    block = table.at_rest(train)
+    if block is None:
+        return table, []
+    split = {other: at for other, at in table.split.items() if other != train}
+    if wanted:
+        split[train] = block
+    return replace(table, split=split), []
+
+
+def splitting(
+    result: tuple[Table, list[Effect]], names: Collection[str]
+) -> tuple[Table, list[Effect]]:
+    """A transition's result, with each split it makes: a marked train that
+    no longer holds the block it was marked in, or holds it only as residue
+    of its removal, loses its mark, and the block passes to a new train
+    (`passing`). No `Released` or `Opened` names the block. The new train's
+    `Placed` comes where that release would have come, or after everything
+    else where the effects place or remove the marked train.
+
+    The new train is named `<train> cars`, then `<train> cars (2)` and on, the
+    first that is not in `names`, the train names in use, and that this call
+    has not already given."""
+    table, effects = result
+    given: set[str] = set()
+    for train, block in sorted(table.split.items()):
+        if table.locks.get(block) == train and block not in table.residue:
+            continue
+        name, n = f"{train} cars", 1
+        while name in names or name in given:
+            n += 1
+            name = f"{train} cars ({n})"
+        given.add(name)
+        unmarked = replace(
+            table,
+            split={other: at for other, at in table.split.items() if other != train},
+        )
+        table, placed = passing(unmarked, block, name)
+        effects = _passed_on(effects, train, block, placed)
+    return table, effects
+
+
+def _passed_on(
+    effects: list[Effect], train: str, block: str, placed: list[Effect]
+) -> list[Effect]:
+    """`effects` with `block` left out of `train`'s releases and `placed`
+    put where the release of it was, or last where there was none or where
+    `effects` place or remove `train`."""
+    out: list[Effect] = []
+    at: int | None = None
+    for effect in effects:
+        if (
+            isinstance(effect, Released | Opened)
+            and effect.train == train
+            and block in effect.resources
+        ):
+            rest = tuple(each for each in effect.resources if each != block)
+            if rest:
+                out.append(replace(effect, resources=rest))
+            at = len(out)
+        else:
+            out.append(effect)
+    if at is None or any(
+        isinstance(effect, Placed | Removed) and effect.train == train
+        for effect in effects
+    ):
+        at = len(out)
+    return [*out[:at], *placed, *out[at:]]
 
 
 def opening(table: Table) -> tuple[Table, list[Effect]]:
@@ -1340,16 +1439,19 @@ def adopting(
     standing: Mapping[str, str],
     occupied: Mapping[str, Sequence[str]],
     crossing: Mapping[str, str],
+    split: AbstractSet[str],
 ) -> tuple[Table, list[Effect]]:
     """A restart's picture adopted (`dispatch.restored`): each train standing
     in its block and occupying what it occupied, tail to head, all of it
-    locked to it, in one `Granted` per train in the order given; and the
+    locked to it, in one `Granted` per train in the order given; the
     transit each train was crossing, as a placement hint with no move behind
-    it (#123, #1171). Each train counts as placed in what it occupies: no
+    it (#123, #1171); and each train of `split` marked split in the block it
+    stands in. Each train counts as placed in what it occupies: no
     move is recorded as having brought it in (`Table.by_move`). The table
     given is left unchanged."""
     new = _copied(table)
     new.crossing.update(crossing)
+    new.split.update({train: standing[train] for train in split})
     effects: list[Effect] = []
     for train, block in standing.items():
         occupying = list(occupied[train])
@@ -1382,6 +1484,7 @@ class _Draft:
     unexplained: frozenset[str]
     by_move: dict[str, list[ByMove]]
     joining: dict[str, str]
+    split: dict[str, str]
 
     def table(self) -> Table:
         return Table(**vars(self))

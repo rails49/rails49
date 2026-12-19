@@ -67,7 +67,8 @@ both. It holds:
 - `by_move`: for each train, the blocks it occupies that a move brought it
   into, each with that move's entry and far sensors, whether the tail has been
   seen in, and whether the far sensor has read `occupied` since the head came
-  in. A block a train occupies with no entry is one it was placed in.
+  in. A block a train occupies with no entry is one it was placed in;
+- `split`: each train marked split and the block it was marked in.
 
 ### Following a move
 
@@ -108,10 +109,25 @@ nothing returns that table as given.
 | `cancelling` | a person's cancel, taking effect at once |
 | `retiring` | a run ended without arriving: everything held given up but what the train is on, or what the caller keeps |
 | `completing` | a run ended at its route's last block |
-| `adopting` | a restart's kept allocation adopted |
+| `adopting` | a restart's kept allocation adopted, with the split marks it restored |
+| `marking` | a person setting or clearing a train's split mark, taken only for a train at rest |
+| `splitting` | any transition's result, with the train names in use: a block a marked train gave up passes to a new train |
 
 `releasing` gives up everything a train holds but what is kept; `retiring`,
 `placing` and `removing` use it.
+
+`splitting` takes the result of any transition and the train names in use.
+For each marked train that no longer holds its marked block, or holds it only
+as residue of its removal, it drops the mark and passes the block to a new
+train with no cars (`passing`). The new train is named `<train> cars`, then
+`<train> cars (2)` and on, the first name not in use. No `Released` or
+`Opened` names the block. The new train's `Placed` comes where that release
+would have come, or after everything else where the effects place or remove
+the marked train. A removal keeps the marked block (`Table.kept`), so it
+passes after `Removed`. `removing` at "joined" clears the mark of the train
+joined. The dispatcher calls `splitting` on every result, and adds a train the
+effects place that its roster lacks, with length 0 and no cars, and asks the
+store to add it.
 
 ### Effects
 
@@ -149,7 +165,10 @@ The questions read the table and write nothing:
   and the refusals and hands them in. `aspect_of` gives the aspect for a
   depth, which the bus code also uses for a `move_granted`;
 - `Table.moving`: whether a power cut now would strand a train;
-- `Table.kept`: what a removal of a train leaves held;
+- `Table.kept`: what a removal of a train leaves held, its marked block
+  among it;
+- `Table.at_rest`: the block a train is placed in, where it is not crossing
+  and has no move outstanding, for a split mark and the admission of a join;
 - `Table.newest`: a train's newest move whose readings are still expected;
 - `broken`: which of the table's own rules are broken (ADR-0076).
 

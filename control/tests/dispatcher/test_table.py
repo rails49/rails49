@@ -1243,6 +1243,7 @@ def test_adopting_a_kept_allocation_locks_what_each_train_occupies() -> None:
         {"t": "dn_w", "u": "up_e"},
         {"t": [T1, "dn_w"], "u": ["up_e"]},
         {"t": T1},
+        frozenset(),
     )
 
     assert effects == [Granted("t", (T1, "dn_w")), Granted("u", ("up_e",))]
@@ -1263,7 +1264,7 @@ def test_commit_grant_and_cancel_leave_the_table_unchanged() -> None:
     granting(tables[1], "t", Move("yard_w", T1, "dn_w", []))
     withdrawing(tables[2], "t")
     completing(tables[3], "t")
-    adopting(tables[0], {"u": "up_e"}, {"u": ["up_e"]}, {})
+    adopting(tables[0], {"u": "up_e"}, {"u": ["up_e"]}, {}, frozenset())
     for table in tables[1:]:
         cancelling(table, "t")
 
