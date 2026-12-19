@@ -27,7 +27,6 @@ from tc49.lib.invariants import (
     HISTORY_INVARIANTS,
     INVARIANTS,
     LEADING_END_WANTED,
-    LOCK_GRANTED,
     LOCK_RELEASED,
     MOVE,
     MOVE_GRANTED,
@@ -479,9 +478,7 @@ CASES: list[tuple[Callable[[View], list[str]], str, Rows, Rows]] = [
 
 
 def view(layout_id: str, rows: Rows) -> View:
-    """`rows` with `without_sensors` as a `Record` started from them holds it."""
-    layout, roster = RAILROADS[layout_id], STOCK[layout_id]
-    return View(rows, layout, roster, Record(layout, rows, roster).without_sensors)
+    return View(rows, RAILROADS[layout_id], STOCK[layout_id])
 
 
 @pytest.mark.parametrize(
@@ -1519,7 +1516,7 @@ def breaches_over(
     record = Record(RAILROADS[layout_id], rows, STOCK[layout_id])
     found: list[str] = []
     for topic, payload in [*messages, (QUIET, {})]:
-        seen = View(record.rows, record.layout, record.roster, record.without_sensors)
+        seen = View(record.rows, record.layout, record.roster)
         found += breaches(record, seen, topic, payload)
         record.observe(topic, payload)
     return found
@@ -3861,7 +3858,7 @@ def single_on_the_meet(
     record = Record(RAILROADS[MEET], on_the_meet(driving), STOCK[BENCH])
     found: list[str] = []
     for topic, payload in [*messages, (QUIET, {})]:
-        seen = View(record.rows, record.layout, record.roster, record.without_sensors)
+        seen = View(record.rows, record.layout, record.roster)
         found += breaches(record, seen, topic, payload)
         record.observe(topic, payload)
     return found
@@ -4548,327 +4545,33 @@ def test_a_clear_reading_is_no_dispute() -> None:
     )
 
 
-# -- a railroad run without sensors (#1314) -----------------------------------
-
-WITHOUT: Rows = {SETTINGS: {"short_blocks": False, "without_sensors": True}}
-WITH: Rows = {SETTINGS: {"short_blocks": False, "without_sensors": False}}
-
-
-def test_a_crossing_train_reads_not_moving_without_sensors() -> None:
-    """The dispatcher follows no move, so `moving` reads false whatever the
-    allocation says is crossing; true is a breach (#1318)."""
-    crossing = {
-        ALLOCATION: allocation({"t1": "west_1"}, crossing={"t1": "west_throat.from_1"})
-    }
-    still = crossing | {MOVING: {"moving": False}}
-    going = crossing | {MOVING: {"moving": True}}
-
-    assert adr_0062_moving_while_crossing(view(MEET, still | WITHOUT)) == []
-    assert adr_0062_moving_while_crossing(view(MEET, still | WITH))
-    assert adr_0062_moving_while_crossing(view(MEET, still))
-    assert adr_0062_moving_while_crossing(view(MEET, going | WITHOUT))
-    assert adr_0062_moving_while_crossing(view(MEET, crossing | WITHOUT)) == []
-
-
-def test_a_crossing_train_reads_not_moving_after_a_setting_that_does_not_read() -> None:
-    """A `without_sensors` that does not read leaves the `true` the record
-    holds, and the view carries that value (#1314)."""
-    still = {
-        ALLOCATION: allocation({"t1": "west_1"}, crossing={"t1": "west_throat.from_1"}),
-        MOVING: {"moving": False},
-    }
-    record = Record(RAILROADS[MEET], still | WITHOUT, STOCK[MEET])
-    record.observe(*UNREADABLE)
-    seen = View(record.rows, record.layout, record.roster, record.without_sensors)
-
-    assert record.rows[SETTINGS] == UNREADABLE[1]
-    assert adr_0062_moving_while_crossing(seen) == []
-
-
-def test_a_reading_no_train_explains_is_no_dispute_without_sensors() -> None:
-    """Readings are ignored, so `disputed` lists nothing whatever the sensors
-    read (#1318)."""
-    stray = [read("west_1", False), read("loop_up")]
-    named = [*stray, (DISPUTED, {"blocks": ["loop_up"]})]
-    over = ON | DISPUTES
-
-    assert (
-        breaches_over(
-            adr_0048_disputed_lists_contradictions, MEET, over | WITHOUT, stray
-        )
-        == []
-    )
-    assert breaches_over(
-        adr_0048_disputed_lists_contradictions, MEET, over | WITH, stray
-    )
-    assert breaches_over(adr_0048_disputed_lists_contradictions, MEET, over, stray)
-    assert breaches_over(
-        adr_0048_disputed_lists_contradictions, MEET, over | WITHOUT, named
-    )
-
-
-def test_the_setting_heard_on_the_bus_ends_the_disputes() -> None:
-    stray = [read("west_1", False), read("loop_up")]
-    turned = [(SETTINGS, WITHOUT[SETTINGS]), *stray]
-
-    assert (
-        breaches_over(adr_0048_disputed_lists_contradictions, MEET, DISPUTES, turned)
-        == []
-    )
-
-
-UNREADABLE: tuple[str, Payload] = (SETTINGS, {"without_sensors": "yes"})
-"""A `state/settings` whose `without_sensors` does not read."""
-
-
-@pytest.mark.parametrize(
-    ("rows", "change"),
-    [
-        pytest.param(WITH, WITHOUT, id="turned on"),
-        pytest.param(WITHOUT, WITH, id="turned off"),
-    ],
-)
-def test_a_change_of_the_setting_ends_every_move_followed(
-    rows: Rows, change: Rows
-) -> None:
-    """The dispatcher follows no move after it, so none is owed `moving` and
-    none is released on its readings (#1318)."""
-    turned = (SETTINGS, change[SETTINGS])
-    falls = (MOVING, {"moving": False})
-    dropped = (LOCK_RELEASED, ONLY_THE_TRANSIT)
-    over = PLACED | {MOVING: {"moving": True}} | rows
-
-    for breaches, ended in (
-        (adr_0062_moving_to_the_tail, falls),
-        (adr_0077_released_on_the_tail, dropped),
-    ):
-        assert breaches_over(breaches, MEET, over, [GRANT, turned, ended]) == []
-        assert breaches_over(breaches, MEET, over, [GRANT, ended])
-        assert breaches_over(breaches, MEET, over, [GRANT, UNREADABLE, ended])
-        assert breaches_over(
-            breaches, MEET, over, [GRANT, (SETTINGS, rows[SETTINGS]), ended]
-        )
-
-
-def test_a_lock_into_a_block_reading_occupied_holds_without_sensors() -> None:
-    """A block reading occupied is no obstacle when readings are ignored
-    (#1318)."""
-    locked: tuple[str, Payload] = (
-        LOCK_GRANTED,
-        {"train": "t1", "resources": ["west_throat.from_1", "w_main"]},
-    )
-    heard: Messages = [read("w_main"), (QUIET, {}), locked]
-
-    assert (
-        breaches_over(adr_0077_not_into_occupied, MEET, PLACED | WITHOUT, heard) == []
-    )
-    assert breaches_over(adr_0077_not_into_occupied, MEET, PLACED | WITH, heard)
-    assert breaches_over(adr_0077_not_into_occupied, MEET, PLACED, heard)
-
-
-WHOLE: Rows = {
-    ALLOCATION: {
-        **allocation(
-            {"t1": "west_1"},
-            locks=dict.fromkeys(ROUTE, "t1"),
-            requests=[request(route=ROUTE)],
-        ),
-        "occupied": {"t1": ROUTE},
-    }
-} | ROUTE_SET
-"""t1 in west_1 holding the whole of ROUTE, every block and transit of it on
-its `occupied` list and set: a run under way on a railroad run without
-sensors."""
-
-LIT: Rows = {
-    ASPECTS: {
-        "aspects": {
-            "west_1.B": "clear",
-            "w_main.B": "clear",
-            "loop_up.B": "clear",
-            "e_main.B": "caution",
-        }
-    }
-}
-"""The signals along WHOLE: four blocks ahead of west_1, one of e_main."""
-
-
-def test_no_block_is_out_of_use_in_the_aspects_without_sensors() -> None:
-    """A sensor of w_main listed not reporting puts no block out of use when
-    readings are ignored (#1318)."""
-    listed = {UNKNOWN_SENSORS: {"sensors": [{"sensor": "w_main.A"}]}}
-    rows = WHOLE | ON | LIT | listed
-
-    assert (
-        breaches_over(adr_0093_aspects_along_the_locks, MEET, rows | WITHOUT, []) == []
-    )
-    assert breaches_over(adr_0093_aspects_along_the_locks, MEET, rows | WITH, [])
-    assert breaches_over(adr_0093_aspects_along_the_locks, MEET, rows, [])
-
-
-def arrival_rows(chained: dict[str, Any]) -> Rows:
-    """t1 in west_1 on WHOLE, r1 under way on ROUTE and `chained` listed
-    after it."""
-    return {
-        ALLOCATION: {
-            **WHOLE[ALLOCATION],
-            "requests": [request(route=ROUTE), chained],
-        }
-    }
-
-
-CHAINED = request("r2", after="r1", dest=["w_main.B"])
-"""r2 of t1, chained after r1 and not started."""
-
-COMPLETED: tuple[str, Payload] = (REQUEST_COMPLETED, {"id": "r1"})
-
-
-def test_a_train_placed_at_its_arrival_keeps_its_chained_request() -> None:
-    """ "Arrived" completes r1 and places t1 in the route's last block while r2
-    is still listed, with no route; only that placement is excepted (#1318)."""
-    rows = arrival_rows(CHAINED)
-    arrived = [COMPLETED, placed("t1", "east_1")]
-
-    assert (
-        breaches_over(adr_0049_placed_has_no_request, MEET, rows | WITHOUT, arrived)
-        == []
-    )
-    assert breaches_over(
-        adr_0049_placed_has_no_request,
-        MEET,
-        rows | WITHOUT,
-        [COMPLETED, placed("t1", "e_main")],
-    )
-    assert breaches_over(
-        adr_0049_placed_has_no_request,
-        MEET,
-        arrival_rows(
-            CHAINED | {"route": ["east_1", "east_throat.to_1", "e_main"], "standing": 0}
-        )
-        | WITHOUT,
-        arrived,
-    )
-    assert breaches_over(
-        adr_0049_placed_has_no_request,
-        MEET,
-        rows | WITHOUT,
-        [COMPLETED, (ALLOCATION, arrival_rows(CHAINED)[ALLOCATION]), arrived[1]],
-    )
-    assert breaches_over(
-        adr_0049_placed_has_no_request, MEET, rows | WITHOUT, arrived[1:]
-    )
-    assert breaches_over(adr_0049_placed_has_no_request, MEET, rows | WITH, arrived)
-    assert breaches_over(adr_0049_placed_has_no_request, MEET, rows, arrived)
-
-
-QUIETLY: Rows = {
-    MOVING: {"moving": False},
-    DISPUTED: NONE_DISPUTED,
-    UNKNOWN_SENSORS: {"sensors": [{"sensor": "w_main.A"}, {"sensor": "e_main.B"}]},
-}
-"""What the dispatcher says of the sensors on a railroad run without them,
-whatever `state/unknown_sensors` lists."""
-
-
-def test_a_run_holding_its_whole_route_breaches_no_invariant() -> None:
-    """The picture of a run under way without sensors, `Incremental`'s two
-    blocks ahead and the transit with each block included (#1318)."""
-    rows = WHOLE | ON | LIT | QUIETLY | WITHOUT
-
-    assert {
-        invariant.breaches.__name__: invariant.breaches(view(MEET, rows))
-        for invariant in INVARIANTS
-    } == {invariant.breaches.__name__: [] for invariant in INVARIANTS}
-
-
-def test_a_launch_and_its_arrival_breach_no_history_invariant() -> None:
-    """r1 is launched over the whole of ROUTE with no move and ended by
-    "arrived", r2 chained after it still listed (#1318)."""
-    standing: Rows = {
-        ALLOCATION: {
-            **allocation(
-                {"t1": "west_1"},
-                locks={"west_1": "t1"},
-                requests=[request(), CHAINED],
-            ),
-            "occupied": {"t1": ["west_1"]},
-        },
-        ASPECTS: {"aspects": {}},
-    }
-    rows = standing | ON | QUIETLY | WITHOUT | ROUTE_SET
-    launch: Messages = [
-        CHOSEN,
-        (LOCK_GRANTED, {"train": "t1", "resources": ROUTE[1:]}),
-        (ALIGN, {"connection": None, "transit": None, "points": []}),
-        *LIT.items(),
-        (ALLOCATION, arrival_rows(CHAINED)[ALLOCATION]),
-        (QUIET, {}),
-    ]
-    arrived: Messages = [
-        (LOCK_RELEASED, {"train": "t1", "resources": ROUTE[:-1]}),
-        COMPLETED,
-        placed("t1", "east_1"),
-        (ASPECTS, {"aspects": {}}),
-        (
-            ALLOCATION,
-            {
-                **allocation(
-                    {"t1": "east_1"}, locks={"east_1": "t1"}, requests=[CHAINED]
-                ),
-                "occupied": {"t1": ["east_1"]},
-            },
-        ),
-    ]
-
-    assert {
-        invariant.breaches.__name__: breaches_over(
-            invariant.breaches, MEET, rows, [*launch, *arrived]
-        )
-        for invariant in HISTORY_INVARIANTS
-    } == {invariant.breaches.__name__: [] for invariant in HISTORY_INVARIANTS}
-
-
-def test_the_invariants_a_run_without_sensors_changes_read_the_setting() -> None:
-    """Each names `state/settings` among its reads, and so each is checked
-    only where every subscriber sees one order (#1318)."""
-    by_name = {
-        invariant.breaches.__name__: invariant
-        for invariant in (*INVARIANTS, *HISTORY_INVARIANTS)
-    }
-    for name in (
-        "adr_0062_moving_while_crossing",
-        "adr_0048_disputed_lists_contradictions",
-        "adr_0077_not_into_occupied",
-        "adr_0093_aspects_along_the_locks",
-        "adr_0049_placed_has_no_request",
-        "adr_0062_moving_to_the_tail",
-        "adr_0077_released_on_the_tail",
-    ):
-        assert SETTINGS in by_name[name].reads, name
-        assert "without sensors" in by_name[name].states, name
-        assert cross_app(by_name[name]), name
-
-
-def test_a_setting_that_does_not_read_leaves_the_one_held() -> None:
-    stray = [read("west_1", False), read("loop_up")]
-
-    assert (
-        breaches_over(
-            adr_0048_disputed_lists_contradictions,
-            MEET,
-            DISPUTES | WITHOUT,
-            [UNREADABLE, *stray],
-        )
-        == []
-    )
-
-
 # -- the last move of a join (#2130) ------------------------------------------
 
 JOINS: tuple[str, Payload] = (MOVE, {**moved()[1], "join": True})
 """The `move` of `TO_DN` as the last move of a join: a person drives it."""
 JOIN_DRIVEN: Messages = [TO_DN, ALIGNED, JOINS, wrote("3", 0.3), sensor("dn_e.A")]
 """From `HELD`: a throttle drives `single` into dn_e on a join's last move."""
+
+
+def test_a_train_placed_at_joined_keeps_its_chained_request() -> None:
+    """ "Joined" completes r1 and places t1 in the route's last block while r2,
+    chained after it, is still listed with no route. A request that is no join
+    has no such placement."""
+    chained = request("r2", after="r1", dest=["w_main.B"])
+    plain = request(route=ROUTE, standing=6)
+    join = {**plain, "join": "t2", "join_granted": True}
+    joined = [(REQUEST_COMPLETED, {"id": "r1"}), placed("t1", "east_1")]
+
+    def listing(first: dict[str, Any]) -> Rows:
+        trains = {"t1": "e_main", "t2": "east_1"}
+        return {ALLOCATION: allocation(trains, requests=[first, chained])}
+
+    assert (
+        breaches_over(adr_0049_placed_has_no_request, MEET, listing(join), joined) == []
+    )
+    assert breaches_over(
+        adr_0049_placed_has_no_request, MEET, listing(plain), joined
+    ) == ["t1 is placed with r2 left"]
 
 
 def test_a_train_on_a_joins_move_owes_no_0_at_its_far_sensor() -> None:
