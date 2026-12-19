@@ -1,7 +1,7 @@
 """The settings a person sets from the Settings dialog on
 `tc49/layout/settings_wanted`: the railroad's point gap (#1126, #1132),
-`short_blocks` (#1286), and the installation's throttle silence (#1132) and sensor silence
-(#1149).
+`short_blocks` (#1286), and the installation's throttle silence (#1132) and
+sensor silence (#1149).
 
 `layout` takes the gesture whatever track power and the run are doing, says
 the settings at once on `state/settings`, and hands each to be kept in its

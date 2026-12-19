@@ -1874,11 +1874,11 @@ payload is read defensively, and one that fails the read is dropped.
   `tc49.lib.rejection`. An entry that came from a via also carries `via`: the
   via's index in the request's `via`, from 0.
 - `tc49/dispatch/request_rejected` — `id`; `reason`: enum `malformed`,
-  `unknown_train`, `no_cars`, `no_join`, `unknown_block`, `no_origin`, `crossing`, `wrong_origin`,
-  `no_fit`, `no_entry`, `unreachable` — the set is `tc49.lib.rejection`, and
-  the UI's copy of it is generated. `no_join` names a request whose `join`
-  names no other train standing in its destination block with no move
-  outstanding and not crossing. `crossing` names a train listed in
+  `unknown_train`, `no_cars`, `no_join`, `unknown_block`, `no_origin`,
+  `crossing`, `wrong_origin`, `no_fit`, `no_entry`, `unreachable` — the set is
+  `tc49.lib.rejection`, and the UI's copy of it is generated. `no_join` names a
+  request whose `join` names no other train standing in its destination block
+  with no move outstanding and not crossing. `crossing` names a train listed in
   `crossing` on `state/allocation` with no request of its own, as a restart
   leaves it, until a placement or a removal ends the entry
   ([#1326](https://github.com/rails49/control/issues/1326)). `no_cars` names
