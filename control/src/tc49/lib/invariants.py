@@ -45,15 +45,6 @@ false`, power does not come on" is not an invariant over the bus: the page
 refuses ON, and `layout` answers it so a person can power an unfinished track
 plan to test part of it (#889, #1049).
 
-The invariants that assume a reading or a move read `without_sensors` off
-`tc49/layout/state/settings` and state their rule for both values (#1314).
-On a railroad run without sensors the dispatcher ignores readings, locks a
-request's whole route at its launch, grants no move, and ends the run on a
-person's word, so `moving` reads false, no block is disputed or out of use,
-and a block reading occupied is no obstacle. The `Record` holds the value it
-last heard that read, `false` until one does, and a change of it ends every
-move it follows. A `View` carries the value the `Record` holds.
-
 Two state what a signal waits for (#1425), named for ADR-0093.
 `adr_0093_points_asked_for_a_proceed`: every end shown as anything but `stop`
 has the points of the transit past it wanted at the position that transit
@@ -141,7 +132,6 @@ from tc49.lib.payload import (
     recorded_starts,
     reported_sensor,
     said_point_gap,
-    said_without_sensors,
     set_transits,
     shown_aspects,
     stamp,
@@ -221,13 +211,11 @@ scheduler's and `layout`'s (BUS.md, rule 1)."""
 @dataclass(frozen=True)
 class View:
     """What an invariant reads: the retained values — `bus.last_values` — and
-    the drawing and roster the run was built on, which no row carries, and
-    `without_sensors` as the `Record` of the same messages holds it."""
+    the drawing and roster the run was built on, which no row carries."""
 
     rows: Mapping[str, Payload]
     layout: Layout
     roster: Roster
-    without_sensors: bool = False
 
 
 @dataclass(frozen=True)
@@ -716,15 +704,7 @@ def adr_0062_moving_while_crossing(view: View) -> list[str]:
     holds runs on between two unknown sensors, so it counts. A train whose
     request's row carries `join_granted` does not: a person drives a join's
     last move. The other direction needs the readings:
-    `adr_0062_moving_to_the_tail`.
-
-    On a railroad run without sensors the dispatcher follows no move, so
-    `moving` reads false whoever is crossing, and a row that reads true is the
-    breach (#1314)."""
-    if view.without_sensors:
-        if MOVING in view.rows and moving(view.rows[MOVING]):
-            return ["moving reads true on a railroad run without sensors"]
-        return []
+    `adr_0062_moving_to_the_tail`."""
     if moving(view.rows.get(MOVING)):
         return []
     listed = _listed(view)
@@ -978,9 +958,8 @@ INVARIANTS: tuple[Invariant, ...] = (
         "0062",
         "`moving` is true whenever a train is crossing, unless both sensors of"
         " the block it is crossing into are listed and `state/taken` does not"
-        " name the train, or `state/overdue` lists the train; on a railroad"
-        " run without sensors it is false.",
-        (MOVING, ALLOCATION, UNKNOWN_SENSORS, OVERDUE, TAKEN, SETTINGS),
+        " name the train, or `state/overdue` lists the train.",
+        (MOVING, ALLOCATION, UNKNOWN_SENSORS, OVERDUE, TAKEN),
         adr_0062_moving_while_crossing,
     ),
     Invariant(
@@ -1289,8 +1268,8 @@ class Record:
     reading no train explained is kept on `unexplained` until it reads
     `clear` or a train is placed in its block. For that rule the record
     follows which blocks a move brought each train into (`came`): from the
-    move's head coming in until the block is released, the train is placed or
-    removed, or `without_sensors` changes. A train counts as placed in every
+    move's head coming in until the block is released or the train is placed
+    or removed. A train counts as placed in every
     other block it occupies. A reading heard before a `move_granted` and
     since the last quiet is one the dispatcher took after that grant, so the
     move explains it where it expects the sensor and its order allows the
@@ -1431,23 +1410,23 @@ class Record:
         self.halted: set[str] = set()  # trains a wrong report stopped
         # train -> the speed the throttle that holds it last asked of it
         self.levers: dict[str, float] = {}
-        self.without_sensors = False  # what `state/settings` last said that read
-        self.point_gap = 0.0  # likewise; none asked until the row says one
+        # what `state/settings` last said that read; none asked until the row
+        # says one
+        self.point_gap = 0.0
         # block -> its length as `state/block_lengths` last said it that read
         self.lengths: dict[str, int] = {}
         self.moved: dict[str, float] = {}  # addr -> stamp of its last move
         # end -> the stamp of the `aspects` it left `stop` at, since the last
         # quiet
         self.left_stop: dict[str, float] = {}
-        # train -> the last block of the route it completed without sensors,
-        # until its placement, its removal or the next allocation (#1314)
+        # train -> the last block of the route of the join it completed at
+        # "joined", until its placement, its removal or the next allocation
         self.arrivals: dict[str, str] = {}
         for topic, payload in (rows or {}).items():
             self.rows[topic] = payload
             if topic == ALLOCATION:
                 self._allocation(payload)
             elif topic == SETTINGS:
-                self.without_sensors = said_without_sensors(payload) is True
                 self.point_gap = said_point_gap(payload) or 0.0
             elif topic == BLOCK_LENGTHS:
                 lengths = published_lengths(payload)
@@ -1465,10 +1444,7 @@ class Record:
         explained when it was heard (`explains`), each until the sensor reads
         `clear` or a train is placed in the block (#1492); and the blocks that
         read occupied where nothing explains a reading by the wider rule
-        (`_accounts`): whatever explained the reading has ended. None on a
-        railroad run without sensors, whose readings are ignored (#1314)."""
-        if self.without_sensors:
-            return frozenset()
+        (`_accounts`): whatever explained the reading has ended."""
         return frozenset(block_of(sensor) for sensor in self.unexplained) | {
             block for block in self._reading_occupied() if not self._accounts(block)
         }
@@ -1679,9 +1655,7 @@ class Record:
                 self.joins[rid] = wanted.join
         elif topic in ENDED:
             rid = readable_id(payload)
-            if topic == REQUEST_COMPLETED and (
-                self.without_sensors or rid in self.joins
-            ):
+            if topic == REQUEST_COMPLETED and rid in self.joins:
                 self._arrived(rid)
             self._ended(readable_id(payload))
         elif topic == WITHDRAW_WANTED:
@@ -1888,22 +1862,11 @@ class Record:
             self.moved[addr] = at
 
     def _settings(self, payload: object) -> None:
-        """A `state/settings`: a `point_gap` or `without_sensors` that reads
-        is the value held, and one that does not leaves it. A change of
-        `without_sensors` ends every request, so the dispatcher follows no
-        move any more, and every train counts as placed in what it occupies;
-        what `layout` drives is kept (#1314)."""
+        """A `state/settings`: a `point_gap` that reads is the value held, and
+        one that does not leaves it."""
         gap = said_point_gap(payload)
         if gap is not None:
             self.point_gap = gap
-        said = said_without_sensors(payload)
-        if said is None or said == self.without_sensors:
-            return
-        self.without_sensors = said
-        self.moves.clear()
-        self.came.clear()
-        self.placing.clear()
-        self.cancelled.clear()
 
     def _read(self, sensor: str, occupied: bool) -> None:
         """A reading, which changes something only where it changes the level
@@ -2261,9 +2224,8 @@ class Record:
         self.turns[train] += 1
 
     def _arrived(self, rid: str | None) -> None:
-        """A request completed without sensors, or a join ended by "joined":
-        a person said its train is in its route's last block, where
-        `train_placed` stands it next (#1314)."""
+        """A join ended by "joined": a person said its train is in its
+        route's last block, where `train_placed` stands it next."""
         train = None if rid is None else self.requests.get(rid)
         route = None if rid is None else self.routes.get(rid)
         if train is not None and route:
@@ -2912,9 +2874,7 @@ def adr_0048_disputed_lists_contradictions(
     power value, and the row has no `trains` (#1154, #1164, #1492, amending
     [ADR-0048](../../../docs/adr/0048-an-unexplained-reading-holds-the-run.md)).
     A move `layout` took back explains no reading heard after its
-    `move_withdrawn` (#1499).
-    On a railroad run without sensors that is none: readings are ignored
-    (#1314)."""
+    `move_withdrawn` (#1499)."""
     if topic != QUIET or DISPUTED not in record.rows:
         return []
     listed = _disputed(record.rows[DISPUTED])
@@ -2933,12 +2893,11 @@ def adr_0049_placed_has_no_request(
     request left in the allocation
     ([ADR-0049](../../../docs/adr/0049-a-request-ends-by-cancellation-as-well-as-by-arrival.md)).
 
-    On a railroad run without sensors, "arrived" completes a request and then
-    places its train in the route's last block, while a request chained after
-    it is still listed and not started, and so does "joined" on any railroad.
-    So a `train_placed` naming the train and block of a `request_completed`
-    since the last allocation leaves out that train's requests with no route
-    (#1314)."""
+    "Joined" completes a join and then places its train in the route's last
+    block, while a request chained after it is still listed and not started.
+    So a `train_placed` naming the train and block of a join's
+    `request_completed` since the last allocation leaves out that train's
+    requests with no route."""
     if topic not in (TRAIN_PLACED, TRAIN_REMOVED):
         return []
     train = named_train(payload)
@@ -3072,12 +3031,11 @@ def adr_0062_moving_to_the_tail(
     sensors: once the head is in, or with `entry` listed (#1492). A train a
     throttle holds runs on between two unknown
     sensors, so its move is owed `moving`. Once the bus is quiet: the row
-    follows the sweep a reading runs. A change of `without_sensors` ends every
-    move followed, and on a railroad run without sensors none is granted
-    (#1314). A move taken back ends at its `move_withdrawn`, whether its train
-    stands or runs on to the far sensor of the block it is in, and whether
-    its request was cancelled or the dispatcher asked the move back for an
-    unexplained reading ahead of the train (#1068, #1495, #1499)."""
+    follows the sweep a reading runs. A move taken back ends at its
+    `move_withdrawn`, whether its train stands or runs on to the far sensor
+    of the block it is in, and whether its request was cancelled or the
+    dispatcher asked the move back for an unexplained reading ahead of the
+    train (#1068, #1495, #1499)."""
     if topic != QUIET or moving(view.rows.get(MOVING)):
         return []
     listed = _listed(view)
@@ -3145,12 +3103,7 @@ def adr_0077_not_into_occupied(
     heard it: a grant can cross one still in flight, and with no drain to stop
     the sweeps that is an ordinary order of delivery (#1154). A stuck detector
     is what this catches, and it stays stuck.
-
-    On a railroad run without sensors it asks nothing: readings are ignored,
-    and a block reading occupied is no obstacle (#1314).
     """
-    if record.without_sensors:
-        return []
     if topic == MOVE_GRANTED:
         granted = grant(payload)
         if (
@@ -3186,12 +3139,10 @@ def adr_0077_released_on_the_tail(
     [ADR-0077](../../../docs/adr/0077-a-train-is-not-sent-into-a-block-that-reads-occupied-and-a-move-ends-on-both-readings.md)).
     The head is in at `entry` occupied, bar a reading that comes while the
     head is known to be short of `exit` (`Record._short`).
-    A placement, a removal and a cancel are outside it, and so is a move
-    granted before a change of `without_sensors`, which ends every move
-    followed; on a railroad run without sensors none is granted (#1314). A
-    move taken back leaves the train's earlier moves to their own readings,
-    its train running on to the far sensor of the block it is in or not, and
-    its request cancelled or not (#1495, #1499)."""
+    A placement, a removal and a cancel are outside it. A move taken back
+    leaves the train's earlier moves to their own readings, its train running
+    on to the far sensor of the block it is in or not, and its request
+    cancelled or not (#1495, #1499)."""
     lines: list[str] = []
     if topic == LOCK_RELEASED:
         held = _held(payload)
@@ -3572,9 +3523,7 @@ def adr_0093_aspects_along_the_locks(
     every other end shows `stop`
     ([ADR-0093](../../../docs/adr/0093-every-signal-along-a-trains-locked-blocks-shows-its-aspect-and-a-passed-signal-shows-stop.md)).
     A history invariant because the record says which blocks are disputed, and
-    `adr_0048` holds the row to it. On a railroad run without sensors no block
-    is out of use, whatever `state/unknown_sensors` lists, and none is
-    disputed (#1314).
+    `adr_0048` holds the row to it.
     """
     if topic != QUIET or power(view.rows.get(POWER)) != ON:
         return []
@@ -3583,11 +3532,7 @@ def adr_0093_aspects_along_the_locks(
         return ["no aspects are shown"]
     expected = {end: str(Aspect.STOP) for end in view.layout.end_connection}
     locks = _locks(view)
-    out = (
-        frozenset[str]()
-        if record.without_sensors
-        else frozenset(block_of(sensor) for sensor in _listed(view))
-    )
+    out = frozenset(block_of(sensor) for sensor in _listed(view))
     disputed = record.disputed_blocks()
     listed = set_transits(view.rows.get(SET)) or frozenset()
 
@@ -3731,9 +3676,8 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
         " reading no train explained when it came, a move explaining a reading"
         " only in the order its train reaches its sensors, until that sensor"
         " reads `clear` or a train is placed in the block, at every power"
-        " value, and has no `trains`; on a railroad run without sensors it"
-        " lists none.",
-        (DISPUTED, ALLOCATION, POWER, EVERY_SETTLED, SETTINGS)
+        " value, and has no `trains`.",
+        (DISPUTED, ALLOCATION, POWER, EVERY_SETTLED)
         + (LOCK_GRANTED, LOCK_RELEASED, MOVE_GRANTED, TRAIN_PLACED, TRAIN_REMOVED)
         + (TAKEN, UNKNOWN_SENSORS, CANCEL_WANTED, WITHDRAW_WANTED, MOVE_WITHDRAWN),
         adr_0048_disputed_lists_contradictions,
@@ -3741,10 +3685,10 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
     HistoryInvariant(
         "0049",
         "When `train_placed` or `train_removed` is published, the train has no"
-        " request left in the allocation; on a railroad run without sensors, or"
-        ' at "joined", a `train_placed` into the last block of the route it has'
-        " just completed leaves out its requests with no route.",
-        (TRAIN_PLACED, TRAIN_REMOVED, ALLOCATION, ROUTE_CHOSEN, *ENDED, SETTINGS),
+        ' request left in the allocation; at "joined", a `train_placed` into'
+        " the last block of the route it has just completed leaves out its"
+        " requests with no route.",
+        (TRAIN_PLACED, TRAIN_REMOVED, ALLOCATION, ROUTE_CHOSEN, *ENDED),
         adr_0049_placed_has_no_request,
     ),
     HistoryInvariant(
@@ -3788,10 +3732,9 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
         "`moving` reads false only where no granted move lies between its grant"
         " and its `entry` clear or `far` occupied, both those sensors listed"
         " aside for a train `state/taken` does not name, and every move of a"
-        " train `state/overdue` lists aside, and every move granted before the"
-        " railroad was last set to run with or without sensors.",
+        " train `state/overdue` lists aside.",
         (MOVING, MOVE_GRANTED, EVERY_SETTLED, UNKNOWN_SENSORS, OVERDUE, TAKEN)
-        + (LOCK_RELEASED, SETTINGS, WITHDRAW_WANTED)
+        + (LOCK_RELEASED, WITHDRAW_WANTED)
         + (MOVE_WITHDRAWN, PLACEMENT_WANTED, TRAIN_PLACED, TRAIN_REMOVED),
         adr_0062_moving_to_the_tail,
     ),
@@ -3820,8 +3763,8 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
         "0077",
         "No move is granted into, and no lock taken on, a block with a sensor"
         " heard reading occupied, whoever holds it, unless the train occupies"
-        " it; on a railroad run without sensors, nothing is asked.",
-        (MOVE_GRANTED, LOCK_GRANTED, EVERY_SETTLED, ALLOCATION, SETTINGS),
+        " it.",
+        (MOVE_GRANTED, LOCK_GRANTED, EVERY_SETTLED, ALLOCATION),
         adr_0077_not_into_occupied,
     ),
     HistoryInvariant(
@@ -3830,11 +3773,9 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
         " clear and the head is in the block entered, at whichever comes last,"
         " or at a later `entry` clear; a transit only at its own `entry` clear"
         " or a later one; a request completes only at `entry` clear, or at"
-        " `far` occupied once the head is in or with `entry` not reporting; a"
-        " move granted before the railroad was last set to run with or without"
-        " sensors is outside it.",
+        " `far` occupied once the head is in or with `entry` not reporting.",
         (EVERY_SETTLED, MOVE_GRANTED, LOCK_RELEASED, REQUEST_COMPLETED)
-        + (PLACEMENT_WANTED, PLACEMENT_REFUSED, MOVE_WITHDRAWN, SETTINGS)
+        + (PLACEMENT_WANTED, PLACEMENT_REFUSED, MOVE_WITHDRAWN)
         + (UNKNOWN_SENSORS, TRAIN_PLACED, TRAIN_REMOVED, WITHDRAW_WANTED),
         adr_0077_released_on_the_tail,
     ),
@@ -3938,10 +3879,9 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
         " is recorded in to its last locked block shows `clear` with two or"
         " more blocks beyond locked, `caution` with one, `stop` with none,"
         " depth counting only through transits whose points are set and only"
-        " up to a block out of use or disputed, and none out of such a block,"
-        " of which there is none on a railroad run without sensors; every"
-        " other end shows `stop`.",
-        (ASPECTS, ALLOCATION, POWER, UNKNOWN_SENSORS, SETTINGS, SET)
+        " up to a block out of use or disputed, and none out of such a block;"
+        " every other end shows `stop`.",
+        (ASPECTS, ALLOCATION, POWER, UNKNOWN_SENSORS, SET)
         + (EVERY_SETTLED, MOVE_GRANTED, TRAIN_PLACED, TRAIN_REMOVED),
         adr_0093_aspects_along_the_locks,
     ),
