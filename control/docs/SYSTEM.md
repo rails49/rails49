@@ -1517,7 +1517,9 @@ against every move that expects that sensor, as the reading table in
 [GOALS.md](GOALS.md#dispatching) says
 ([#1171](https://github.com/rails49/control/issues/1171)). What it releases goes out
 as `lock_released`, a head in a block brings the aspects and the allocation up
-to date before any grant that follows, and the reading that ends a request's last move ends
+to date before any grant that follows, and the aspects row goes out before a
+`lock_released`, so a signal shows `stop` before the track it leads onto is
+released ([#2194](https://github.com/rails49/rails49/issues/2194)). The reading that ends a request's last move ends
 the request. Every changed reading ends in a **sweep** over the whole waiting set, as does
 anything else that changes the lock table or the waiting set: a request admitted, the
 power reading `on` again, the list of unknown sensors changing. Every grant is `safe()`-checked
