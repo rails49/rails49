@@ -1,10 +1,10 @@
 """The settings a person sets from the Settings dialog: the railroad's, its
-**point gap** (#1125, #1126, #1132),
-`short_blocks`, whether a route may use a block shorter than the train
-(#1286), and the installation's, its **throttle silence** (#1132), **sensor silence**
-(#1149), **arrival allowance** (#1188), **confirm time**, **clear hold**
-(rails49/.github#88) and **scale** (rails49/.github#90) — and the shape of
-`tc49/layout/state/settings`, which says them all (#1130).
+**point gap** (#1125, #1126, #1132), `short_blocks`, whether a route may use a
+block shorter than the train (#1286), and the installation's, its **throttle
+silence** (#1132), **sensor silence** (#1149), **arrival allowance** (#1188),
+**confirm time**, **clear hold** (rails49/.github#88) and **scale**
+(rails49/.github#90) — and the shape of `tc49/layout/state/settings`, which
+says them all (#1130).
 
 Both bindings of the layout interface say them on `tc49/layout/state/settings`,
 take a person's change on `tc49/layout/settings_wanted` by one rule, `taken`,

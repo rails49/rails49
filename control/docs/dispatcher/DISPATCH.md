@@ -174,10 +174,11 @@ need different information:
   it), a departure or arrival
   block the layout does not have `unknown_block`, and a payload carrying a
   readable id that is otherwise not a request `malformed`. A via counts as an
-  arrival end does: a `via` that is not a list of non-empty lists of block
-  ends is `malformed`, and one naming a block the layout does not have
-  `unknown_block`. One with no readable id is dropped — every rejection is addressed by id, and the frame
-  is a line in the trace by virtue of having been published
+  arrival end does: a `via` that is not a list of non-empty lists of block ends
+  is `malformed`, and one naming a block the layout does not have
+  `unknown_block`. One with no readable id is dropped — every rejection is
+  addressed by id, and the frame is a line in the trace by virtue of having
+  been published
   ([ADR-0034](../adr/0034-the-bridge-enforces-the-topic-the-dispatcher-the-payload.md)).
 - Via ends and arrival ends not reachable from the origin are pruned
   wherever the origin is known: a via end is reachable where a whole route
@@ -554,8 +555,8 @@ its lock passes to a new train with no cars, and the mark is cleared
 ([#2128](https://github.com/rails49/rails49/issues/2128)). The cars left
 behind keep their block, and no other train is sent into them. It happens at
 a release behind the train on a move, at a placement of the train in another
-block, at a removal of the train, and at any other release of that block from that train. At a removal
-the block passes at once and is no residue.
+block, at a removal of the train, and at any other release of that block from
+that train. At a removal the block passes at once and is no residue.
 
 The new train is `<train> cars`, or `<train> cars (2)`, `<train> cars (3)` and
 so on: the first name no train the dispatcher knows has. The dispatcher adds

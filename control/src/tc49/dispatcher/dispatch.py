@@ -1747,10 +1747,10 @@ class Dispatcher:
         Where the head is not yet in, the deferral asks `layout` to take the
         move back, and ends at once where it does (`_withdrawn`, #1068). A
         train running through its block with its head short of that block's
-        far sensor gives it back, and `layout` stops it at that sensor
-        (#1495). With the head in there is nothing left to take back, so it
-        asks nothing. An id the dispatcher does not hold is dropped in silence and to the trace, as
-        every gesture it cannot act on is (ADR-0034).
+        far sensor gives it back, and `layout` stops it at that sensor (#1495).
+        With the head in there is nothing left to take back, so it asks
+        nothing. An id the dispatcher does not hold is dropped in silence and
+        to the trace, as every gesture it cannot act on is (ADR-0034).
 
         It is accepted **at any power**. Cancelling is how a person ends work
         the railroad cannot finish — a train that broke down, a route chosen

@@ -41,9 +41,9 @@
  * showing the row, not the press (ADR-0035), except that a refused commit
  * stays in it beside the reason until a commit is not refused or the row
  * says a different value for it (#1137). **Automatic driving**, after Points,
- * holds one checkbox letting the dispatcher send a train into
- * a block shorter than itself, showing `short_blocks` and sending it alone
- * when ticked or unticked (#1288). Installation's **Throttles** does the same for the throttle
+ * holds one checkbox letting the dispatcher send a train into a block shorter
+ * than itself, showing `short_blocks` and sending it alone when ticked or
+ * unticked (#1288). Installation's **Throttles** does the same for the throttle
  * silence (#1142), and **Sensors**, after it, for the sensor silence, the
  * confirm time, the clear hold and the arrival allowance (#1149, #1455,
  * #1192). Each field of these sections is drawn
