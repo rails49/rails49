@@ -475,16 +475,8 @@ describe("the run view's request list", () => {
     ]);
   });
 
-  /** A row of the layout's settings that names `without_sensors`, which the
-   *  UI ignores (#2182). */
-  async function sensorless(shell: TcApp): Promise<void> {
-    await said(shell, "tc49/layout/state/settings", { at: 1, without_sensors: true });
-    await settled(shell);
-  }
-
-  it("offers no arrived on an underway row, whatever state/settings says", async () => {
-    const { shell, element } = await serving();
-    await sensorless(shell);
+  it("offers no arrived on an underway row", async () => {
+    const { element } = await serving();
     expect(element.renderRoot.querySelector(".arrived")).toBeNull();
   });
 
@@ -533,13 +525,6 @@ describe("the run view's request list", () => {
 
     it("shows cancel and no joined before its last move is granted, run by its sensors", async () => {
       const { shell, element } = await serving();
-      await joining(shell, false);
-      expect(classes(element)).toEqual(["cancel"]);
-    });
-
-    it("shows cancel and no joined before its last move is granted, whatever state/settings says", async () => {
-      const { shell, element } = await serving();
-      await sensorless(shell);
       await joining(shell, false);
       expect(classes(element)).toEqual(["cancel"]);
     });

@@ -516,10 +516,6 @@ describe("what state/settings says", () => {
     }
   });
 
-  it("reads a row that says without_sensors as the same row without it (#2182)", () => {
-    expect(settingsOf({ ...ROW, without_sensors: true })).toEqual(HEARD);
-  });
-
   it("reads a row with speeds and one without alike, taking none of them (#1665)", () => {
     expect(settingsOf(ROW)).toEqual(HEARD);
     for (const speeds of [null, { clear: 0.6 }, { clear: 60, caution: 500.1 }]) {

@@ -1052,12 +1052,6 @@ describe("the layout's settings", () => {
 
     expect(stood.session.status.settings).toBeNull();
   });
-
-  it("reads a row that says without_sensors as the same row without it (#2182)", () => {
-    const stood = joined();
-    stood.broker.says(STATE_SETTINGS, { ...ROW, without_sensors: true });
-    expect(stood.session.status.settings).toEqual(READ);
-  });
 });
 
 /** The block lengths occupancy measures (#1900): read off

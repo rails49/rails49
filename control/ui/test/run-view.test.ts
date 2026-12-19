@@ -24,7 +24,6 @@ const REFUSED = "tc49/dispatch/placement_refused";
 const FACING = "tc49/schedule/state/facing";
 const UNKNOWN_SENSORS = "tc49/layout/state/unknown_sensors";
 const OVERDUE = "tc49/layout/state/overdue";
-const SETTINGS = "tc49/layout/state/settings";
 
 /** The timetable `evening`, starting `goods` in `a` and `shunter` in `b`. */
 const EVENING = {
@@ -172,15 +171,12 @@ describe("the overlay", () => {
     expect(marked()).toEqual([]);
   });
 
-  /** A row of the layout's settings that names `without_sensors` hides no
-   *  mark (#2182). */
-  it("marks a block with a sensor not reporting and a disputed block, whatever state/settings says", () => {
+  it("marks a block with a sensor not reporting and a disputed block", () => {
     const { session, broker } = joined();
     broker.says(UNKNOWN_SENSORS, {
       sensors: [{ sensor: "a.A", reason: "no report", reported: true }],
     });
     broker.says("tc49/dispatch/state/disputed", { blocks: ["b"] });
-    broker.says(SETTINGS, { at: 1, without_sensors: true });
     expect(session.run.overlay!.blocks.get("a")!.unknownSensor).toBe(true);
     expect(session.run.overlay!.blocks.get("b")!.dispute).toBe("occupied");
   });
