@@ -30,7 +30,9 @@ Each app's implementation details live beside it:
 
 - [Dispatcher](docs/dispatcher) — [dispatch](docs/dispatcher/DISPATCH.md)
   (finding, locking, and releasing routes),
-  [safety](docs/dispatcher/SAFETY.md) (why it is deadlock-free), and
+  [rules](docs/dispatcher/RULES.md) (the 20 rules on what is kept for a train,
+  and their checks), [safety](docs/dispatcher/SAFETY.md) (why it is
+  deadlock-free), and
   [internals](docs/dispatcher/INTERNALS.md).
 - [Store](docs/store) — the [drawing format and
   derivation](docs/store/DRAWING.md), the only committed topology, and the
