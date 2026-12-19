@@ -40,7 +40,8 @@ CONSTANTS
   GivesBack,        \* rule 8, FALSE deletes it but for the keeping of the named block
   Placements,       \* TRUE: a train may be removed and placed
   MaxPuts,          \* how many times a stray is put on in a run
-  MaxUnknown        \* how many times a sensor goes unknown in a run
+  MaxUnknown,       \* how many times a sensor goes unknown in a run
+  MaxHoles          \* how many times a sensor reads clear under a train in a run
 
 VARIABLES
   \* the world
@@ -53,6 +54,8 @@ VARIABLES
   on,               \* each train is on the railroad: placed and not removed since
   dead,             \* the sensors that report nothing: they read unknown
   fails,            \* how many times a sensor went unknown
+  hole,             \* a sensor that reads clear under a train, or 0
+  holes,            \* how many times a sensor read clear under a train
   \* the dispatcher
   read,             \* each sensor's reading as last received
   kept,             \* the pieces kept for each train
@@ -65,7 +68,7 @@ VARIABLES
   origin,           \* the block each train's request started from
   unk               \* the entry sensors ahead of each nose that read unknown
 
-world      == <<len, nose, dir, limit, dim, stray, puts, turnedAt, on, dead, fails>>
+world      == <<len, nose, dir, limit, dim, stray, puts, turnedAt, on, dead, fails, hole, holes>>
 dispatcher == <<read, kept, goal, reached, turned, under, req, dest, origin, unk>>
 vars       == <<world, dispatcher>>
 
@@ -104,9 +107,10 @@ Covers(t, p) == CellsOf(p) \cap Body(t) # {}
 
 \* A sensor reads occupied from the moment a nose reaches it until the tail
 \* has left it, or while a stray stands on it. A sensor that reports nothing
-\* reads unknown.
+\* reads unknown. The third assumption fails where a sensor reads clear under
+\* a train.
 Level(s) == IF s \in dead THEN "unknown"
-            ELSE IF s \in stray \/ \E t \in Trains : s \in Body(t) /\ s # dim[t]
+            ELSE IF s \in stray \/ \E t \in Trains : s \in Body(t) /\ s # dim[t] /\ s # hole
             THEN "occupied" ELSE "clear"
 
 \* The dispatcher has received every change.
@@ -121,7 +125,7 @@ Move(t) ==
   /\ dim[t] # nose[t]
   /\ nose' = [nose EXCEPT ![t] = @ + dir[t]]
   /\ dim' = [dim EXCEPT ![t] = 0]
-  /\ UNCHANGED <<len, dir, limit, stray, puts, turnedAt, on, dead, fails, dispatcher>>
+  /\ UNCHANGED <<len, dir, limit, stray, puts, turnedAt, on, dead, fails, hole, holes, dispatcher>>
 
 \* A train is stopped at a far sensor on purpose, so that sensor can read
 \* clear again with the train still behind it.
@@ -133,14 +137,14 @@ Settle(t) ==
   /\ IsBlock(PieceOf(nose[t]))
   /\ nose[t] = Far(PieceOf(nose[t]), dir[t])
   /\ dim' = [dim EXCEPT ![t] = nose[t]]
-  /\ UNCHANGED <<len, nose, dir, limit, stray, puts, turnedAt, on, dead, fails, dispatcher>>
+  /\ UNCHANGED <<len, nose, dir, limit, stray, puts, turnedAt, on, dead, fails, hole, holes, dispatcher>>
 
 \* The sensor reads occupied again. A train that goes on passes over it.
 Wake(t) ==
   /\ Synced
   /\ dim[t] # 0
   /\ dim' = [dim EXCEPT ![t] = 0]
-  /\ UNCHANGED <<len, nose, dir, limit, stray, puts, turnedAt, on, dead, fails, dispatcher>>
+  /\ UNCHANGED <<len, nose, dir, limit, stray, puts, turnedAt, on, dead, fails, hole, holes, dispatcher>>
 
 \* The sensor a nose is due at next. A stray on the entry sensor there is the
 \* known hole of property 1.
@@ -159,13 +163,13 @@ PutOn(s) ==
   /\ puts < MaxPuts
   /\ puts' = puts + 1
   /\ stray' = stray \cup {s}
-  /\ UNCHANGED <<len, nose, dir, limit, dim, turnedAt, on, dead, fails, dispatcher>>
+  /\ UNCHANGED <<len, nose, dir, limit, dim, turnedAt, on, dead, fails, hole, holes, dispatcher>>
 
 TakeOff(s) ==
   /\ Synced
   /\ s \in stray
   /\ stray' = stray \ {s}
-  /\ UNCHANGED <<len, nose, dir, limit, dim, puts, turnedAt, on, dead, fails, dispatcher>>
+  /\ UNCHANGED <<len, nose, dir, limit, dim, puts, turnedAt, on, dead, fails, hole, holes, dispatcher>>
 
 \* A sensor stops reporting, and reports again.
 Fail(s) ==
@@ -174,13 +178,29 @@ Fail(s) ==
   /\ fails < MaxUnknown
   /\ dead' = dead \cup {s}
   /\ fails' = fails + 1
-  /\ UNCHANGED <<len, nose, dir, limit, dim, stray, puts, turnedAt, on, dispatcher>>
+  /\ UNCHANGED <<len, nose, dir, limit, dim, stray, puts, turnedAt, on, hole, holes, dispatcher>>
 
 Report(s) ==
   /\ Synced
   /\ s \in dead
   /\ dead' = dead \ {s}
-  /\ UNCHANGED <<len, nose, dir, limit, dim, stray, puts, turnedAt, on, fails, dispatcher>>
+  /\ UNCHANGED <<len, nose, dir, limit, dim, stray, puts, turnedAt, on, fails, hole, holes, dispatcher>>
+
+\* A sensor under a train reads clear, and occupied again.
+Gap(s) ==
+  /\ Synced
+  /\ hole = 0
+  /\ holes < MaxHoles
+  /\ \E t \in Trains : s \in Body(t)
+  /\ hole' = s
+  /\ holes' = holes + 1
+  /\ UNCHANGED <<len, nose, dir, limit, dim, stray, puts, turnedAt, on, dead, fails, dispatcher>>
+
+Close ==
+  /\ Synced
+  /\ hole # 0
+  /\ hole' = 0
+  /\ UNCHANGED <<len, nose, dir, limit, dim, stray, puts, turnedAt, on, dead, fails, holes, dispatcher>>
 
 ----------------------------------------------------------------------------
 (* The dispatcher: what the readings show. *)
@@ -288,7 +308,7 @@ Tell(t) ==
   /\ goal' = [goal EXCEPT ![t] = Y]
   /\ turned' = [turned EXCEPT ![t] = FALSE]
   /\ limit' = [limit EXCEPT ![t] = Far(Y, d)]
-  /\ UNCHANGED <<len, nose, dir, dim, stray, puts, turnedAt, on, dead, fails, read, kept, reached, under, req, dest, origin, unk>>
+  /\ UNCHANGED <<len, nose, dir, dim, stray, puts, turnedAt, on, dead, fails, hole, holes, read, kept, reached, under, req, dest, origin, unk>>
 
 \* Rule 7. A request is cancelled. A piece the train was not yet told onto
 \* opens at once. The dispatcher asks the move back. layout takes it back only
@@ -314,7 +334,7 @@ Cancel(t) ==
      THEN /\ limit' = [limit EXCEPT ![t] = nose[t]]
           /\ goal' = [goal EXCEPT ![t] = B]
      ELSE UNCHANGED <<limit, goal>>
-  /\ UNCHANGED <<len, nose, dir, dim, stray, puts, turnedAt, on, dead, fails, read, reached, turned, under, dest, origin, unk>>
+  /\ UNCHANGED <<len, nose, dir, dim, stray, puts, turnedAt, on, dead, fails, hole, holes, read, reached, turned, under, dest, origin, unk>>
 
 \* Rule 14. A train is told to reverse only at rest, with its last request
 \* ended: its nose was shown at the far sensor of its last block, or its tail
@@ -352,7 +372,7 @@ Reverse(t) ==
                    (Before(at, c, -d) /\ ~Before(s, c, -d)) =>
                      read[c] = "occupied"}]
        /\ kept' = [kept EXCEPT ![t] = @ \ Opened(t, read, at, -d)]
-  /\ UNCHANGED <<len, dim, stray, puts, on, dead, fails, read, dest, origin>>
+  /\ UNCHANGED <<len, dim, stray, puts, on, dead, fails, hole, holes, read, dest, origin>>
 
 \* Rule 8. A person removes a train: everything kept for it opens.
 Remove(t) ==
@@ -364,7 +384,7 @@ Remove(t) ==
   /\ dim' = [dim EXCEPT ![t] = 0]
   /\ kept' = [kept EXCEPT ![t] = IF GivesBack THEN {} ELSE @]
   /\ req' = [req EXCEPT ![t] = "none"]
-  /\ UNCHANGED <<len, nose, dir, limit, stray, puts, turnedAt, dead, fails,
+  /\ UNCHANGED <<len, nose, dir, limit, stray, puts, turnedAt, dead, fails, hole, holes,
                  read, goal, reached, turned, under, dest, origin, unk>>
 
 \* Rule 8. A person places a train wholly in block b, which is kept for no
@@ -393,7 +413,7 @@ Place(t, b) ==
   /\ turned' = [turned EXCEPT ![t] = FALSE]
   /\ req' = [req EXCEPT ![t] = "none"]
   /\ unk' = [unk EXCEPT ![t] = {}]
-  /\ UNCHANGED <<len, stray, puts, dead, fails, read, dest, origin>>
+  /\ UNCHANGED <<len, stray, puts, dead, fails, hole, holes, read, dest, origin>>
 
 ----------------------------------------------------------------------------
 
@@ -414,6 +434,8 @@ Init ==
   /\ on = [t \in Trains |-> TRUE]
   /\ dead = {}
   /\ fails = 0
+  /\ hole = 0
+  /\ holes = 0
   /\ read = [s \in Sensors |-> Level(s)]
   /\ kept = [t \in Trains |-> {p \in Pieces : Covers(t, p)}]
   /\ goal = [t \in Trains |-> PieceOf(nose[t])]
@@ -432,7 +454,8 @@ Next ==
   \/ \E t \in Trains :
        \/ Move(t) \/ Settle(t) \/ Wake(t) \/ Ask(t) \/ Keep(t) \/ Tell(t) \/ Cancel(t)
        \/ Reverse(t) \/ Remove(t) \/ \E b \in Pieces : Place(t, b)
-  \/ \E s \in Sensors : Deliver(s) \/ PutOn(s) \/ TakeOff(s) \/ Fail(s) \/ Report(s)
+  \/ \E s \in Sensors : Deliver(s) \/ PutOn(s) \/ TakeOff(s) \/ Fail(s) \/ Report(s) \/ Gap(s)
+  \/ Close
 
 Spec == Init /\ [][Next]_vars
 
