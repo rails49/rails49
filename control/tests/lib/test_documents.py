@@ -588,7 +588,7 @@ def test_the_short_blocks_a_railroad_keeps_is_what_was_put(url: str) -> None:
 def test_a_settings_document_that_names_without_sensors_is_raised(
     url: str, root: Path
 ) -> None:
-    """A document kept before the setting went has a field no railroad has."""
+    """A field the kept settings do not have raises an error that names it."""
     (root / "layouts" / f"{RAILROAD}.settings.yaml").write_text(
         "point_gap: 1\nwithout_sensors: false\n"
     )
