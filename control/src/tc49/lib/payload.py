@@ -770,13 +770,6 @@ def said_short_blocks(payload: object) -> bool | None:
     return _said_on_or_off(payload, "short_blocks")
 
 
-def said_without_sensors(payload: object) -> bool | None:
-    """The `without_sensors` `tc49/layout/state/settings` says, whether the
-    railroad runs without sensors, or None where the row says none: the
-    field missing or not a bool (#1316)."""
-    return _said_on_or_off(payload, "without_sensors")
-
-
 def said_point_gap(payload: object) -> float | None:
     """The `point_gap` `tc49/layout/state/settings` says, in seconds, or None
     where the row says none: the field missing or not a `point_gap` (#1427)."""
