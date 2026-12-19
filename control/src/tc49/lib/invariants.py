@@ -3614,6 +3614,8 @@ def adr_0093_stop_before_a_release(
     train, resources = held
     released = frozenset(resources)
     shown = shown_aspects(view.rows.get(ASPECTS)) or {}
+    caution_reach = 2  # the transit past the end and the block it enters
+    clear_reach = 2 * caution_reach  # and the next transit and block
     lines: list[str] = []
     for request in _requests(view):
         route, standing = request.route, request.standing
@@ -3626,7 +3628,8 @@ def adr_0093_stop_before_a_release(
             aspect = shown.get(ends[0], Aspect.STOP)
             if aspect == Aspect.STOP:
                 continue
-            counted = route[i + 1 : i + (5 if aspect == Aspect.CLEAR else 3)]
+            reach = clear_reach if aspect == Aspect.CLEAR else caution_reach
+            counted = route[i + 1 : i + 1 + reach]
             hit = [each for each in counted if each in released]
             if hit:
                 lines.append(f"{ends[0]} shows {aspect} as {train} releases {hit}")

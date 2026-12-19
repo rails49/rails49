@@ -77,7 +77,7 @@ def not_stop_at(
     found: list[dict[str, str]] = []
     for at, (each, payload) in enumerate(heard.messages):
         if at >= start and each == topic and match(payload):
-            found.append({end: shown[end] for end in ends if shown[end] != "stop"})
+            found.append(proceeding({end: shown[end] for end in ends}))
         if each == ASPECTS:
             shown = payload["aspects"]
     assert found, f"no {topic} came out"

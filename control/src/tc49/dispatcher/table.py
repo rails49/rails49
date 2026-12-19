@@ -556,54 +556,18 @@ def aspect_of(depth: int) -> str:
 
 
 def aspects(table: Table, power: str, refused: AbstractSet[str]) -> dict[str, str]:
-    """Every signalled block end's aspect. An end nothing ever leaves carries
-    no signal and does not appear; an end no train is authorised to leave by
-    shows `stop`, which falls out of there being nothing locked beyond it
-    rather than being a rule of its own. `power` is what the layout last said
-    of the power (`on`, `draining` or `off`), and `refused` names the trains
-    whose request was last refused.
+    """Every signalled block end's aspect: whether a train that reaches the
+    end may leave by it (ADR-0093). An end nothing ever leaves does not
+    appear, and an end no train lights shows `stop`.
 
-    **An aspect answers "may a train that reaches this end leave by it"**
-    (ADR-0093). For each train, the exit of every block on its route from the
-    one the dispatcher records it in (`block_of`) through its last locked
-    block shows the depth counted from that block, so a train holding two
-    ahead shows `clear`, then `caution`, then `stop`. The block it is recorded
-    in is the origin of an outstanding move until the head is in the entered
-    block (#1492), and the entered block from then on: the signal it has
-    passed shows `stop` from that moment, not once the move ends. The ends of
-    blocks behind it show `stop`, and a block has one holder, so no end is
-    set by two trains.
-
-    **Power not `on` puts every signal to stop.** While `draining` or `off`
-    the answer is no at every end: nothing is granted, so a train standing at
-    a signal goes nowhere, and a drain stops each moving train in the block
-    it is entering (ADR-0078). Reading the locks instead would show `clear`
-    over a railroad that is going nowhere, and on the physical layout would
-    leave a lineside signal green over a train that will not be let past it,
-    or over dead track. It qualifies ADR-0025 rather than superseding it: the
-    depth still decides which of the other two shows.
-
-    **Nor is a train let into or out of a block out of use**, so a signal over
-    such a move shows `stop` and depth counts only up to that block
-    (`locked_ahead`, #1152). Nor out of a disputed block (#1496).
-
-    **A reading that refuses the next move shows the same** (#1160). A train
-    refused its next move has just been told so, so every end along its route
-    shows `stop`, and it keeps its locks. Its signals return in the sweep that
-    grants it. A disputed block is not entered (ADR-0077), so depth counts only
-    up to it (#1164).
-
-    **A join's last move shows `caution`** at the exit of the block before
-    while it is granted (`Table.joining`), whatever holds the block
-    it enters, and while `state/set` lists its transit.
-
-    **Nor is a train sent over points that are not set**, so depth counts
-    only through the transits `tc49/layout/state/set` lists
-    (`Table.set_transits`), and the exit of a block whose transit ahead is
-    locked and not yet set shows `stop` (#1425). The ends lit are still those
-    of the blocks the train holds, so an exit past a transit not yet set shows
-    its own depth.
-    """
+    Every end shows `stop` unless `power`, what the layout last said of the
+    power (`on`, `draining` or `off`), is `on`. A train not in `refused`, the
+    trains whose request was last refused, lights the exit of each block from
+    the one it is recorded in (`standing_index`) through its last locked
+    block, with the depth `locked_ahead` counts from that block through
+    `Table.set_transits`. A join's last move (`Table.joining`) shows `caution`
+    at the exit of the block before, whatever holds the block it enters,
+    while `Table.set_transits` holds its transit."""
     shown: dict[str, str] = {
         end: Aspect.STOP for end in sorted(table.layout.end_connection)
     }
@@ -1127,7 +1091,7 @@ def removing(
     `given` is the block of a train joined at "joined", which passes
     to the joining train: it stays locked to `train`, neither released nor
     residue, for the placement that follows, and a transit kept for it alone
-    is released. `train` loses its split mark."""
+    is released. With `given`, `train` loses its split mark."""
     if train not in table.block_of and train not in table.crossing:
         return table, []
     kept = table.kept(train)
@@ -1185,7 +1149,7 @@ def marking(table: Table, train: str, wanted: bool) -> tuple[Table, list[Effect]
     block = table.at_rest(train)
     if block is None:
         return table, []
-    split = {other: at for other, at in table.split.items() if other != train}
+    split = _unmarked(table.split, train)
     if wanted:
         split[train] = block
     return replace(table, split=split), []
@@ -1214,13 +1178,15 @@ def splitting(
             n += 1
             name = f"{train} cars ({n})"
         given.add(name)
-        unmarked = replace(
-            table,
-            split={other: at for other, at in table.split.items() if other != train},
-        )
+        unmarked = replace(table, split=_unmarked(table.split, train))
         table, placed = passing(unmarked, block, name)
         effects = _passed_on(effects, train, block, placed)
     return table, effects
+
+
+def _unmarked(split: Mapping[str, str], train: str) -> dict[str, str]:
+    """`split` without `train`'s mark."""
+    return {other: at for other, at in split.items() if other != train}
 
 
 def _passed_on(
