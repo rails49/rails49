@@ -46,7 +46,6 @@ from tests.invariants import check
 REQUESTS = "tc49/dispatch/request_submitted"
 ALLOCATION = "tc49/dispatch/state/allocation"
 PLACEMENT_WANTED = "tc49/dispatch/placement_wanted"
-SETTINGS_WANTED = "tc49/layout/settings_wanted"
 CANCEL_WANTED = "tc49/dispatch/cancel_wanted"
 ARRIVAL_WANTED = "tc49/dispatch/arrival_wanted"
 ASPECTS = "tc49/dispatch/state/aspects"
@@ -513,28 +512,6 @@ def test_a_cancel_before_the_grant_ends_the_join_as_any_request() -> None:
     assert granted(assembly) == ["dn_w"]
 
 
-@pytest.mark.parametrize("strategy", [Incremental, FullRoute])
-def test_without_sensors_the_launch_locks_all_but_the_held_block(
-    strategy: type[Incremental | FullRoute],
-) -> None:
-    """Every block of the route but `yard_w`, and every transit, are locked
-    to `goods`, and each transit is aligned. No move is granted."""
-    assembly = railroad(strategy)
-    press(assembly, SETTINGS_WANTED, {"without_sensors": True})
-    submit(assembly, JOIN)
-
-    [chosen] = events(assembly.trace, "route_chosen", rid="goods-1")
-    assert chosen["route"] == ROUTE
-    locks = picture(assembly)["locks"]
-    assert locks == {**dict.fromkeys(ROUTE[:-1], "goods"), "yard_w": "ore"}
-    aligned = [
-        f"{line['connection']}.{line['transit']}"
-        for line in events(assembly.trace, "align")
-    ]
-    assert aligned == ["crossover.dn_to_up", "west_ladder.to_dn"]
-    assert not events(assembly.trace, "move_granted")
-
-
 # -- "joined" ------------------------------------------------------------
 
 STOCK = stock(ore=600, goods=600)
@@ -759,28 +736,6 @@ def test_joined_before_the_last_move_is_granted_is_dropped() -> None:
     assert store.asked == []
     assert [line["event"] for line in said] == ["arrival_wanted"]
     assert picture(assembly) == before
-
-
-def test_without_sensors_joined_ends_a_join_under_way() -> None:
-    """Every block of the route but `yard_w`, and the last transit, are
-    released, and `goods` stands in `yard_w`."""
-    store = Store()
-    assembly = stored(store)
-    press(assembly, SETTINGS_WANTED, {"without_sensors": True})
-    submit(assembly, JOIN)
-
-    said = ending(say_joined(assembly))
-
-    assert store.asked == [("goods", "ore", "head", "rear")]
-    released = said[0]
-    assert sorted(released["resources"]) == sorted(ROUTE[:-1])
-    assert [line["event"] for line in said][1:] == [
-        "request_completed",
-        "train_removed",
-        "train_joined",
-        "train_placed",
-    ]
-    assert picture(assembly)["locks"] == {"yard_w": "goods"}
 
 
 def test_a_request_of_the_train_joined_is_cancelled_removed_before_it_goes() -> None:

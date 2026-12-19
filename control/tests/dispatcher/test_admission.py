@@ -137,18 +137,11 @@ def test_a_via_block_the_layout_does_not_have_is_answered(
     assert reason(assembly, "freight_1-1") == "unknown_block"
 
 
-def test_a_via_without_sensors_is_answered_and_none_is_admitted(
-    assembly: Assembly,
-) -> None:
-    """The railroad runs without sensors: a request with a via is rejected
-    `via_without_sensors`, and the same request with none is admitted."""
-    press(assembly, SETTINGS_WANTED, {"without_sensors": True})
-
+def test_a_request_with_a_via_is_admitted(assembly: Assembly) -> None:
     submit(assembly, {**GOOD, "via": [["up_w.A"]]})
-    submit(assembly, {**GOOD, "id": "freight_1-2"})
 
-    assert reason(assembly, "freight_1-1") == "via_without_sensors"
-    assert events(assembly.trace, "request_admitted", rid="freight_1-2")
+    assert events(assembly.trace, "request_admitted", rid="freight_1-1")
+    assert not events(assembly.trace, "request_rejected", rid="freight_1-1")
 
 
 def test_request_admitted_and_the_allocation_carry_the_via(
@@ -496,16 +489,6 @@ def test_a_request_for_a_train_with_no_cars_is_answered() -> None:
     """A train that lists no cars holds a block and cannot move, so its
     request is rejected `no_cars` and the list holds none for it (#2126)."""
     assembly = carless(ore=TrainSpec("yard_w", "A-to-B"))
-
-    submit(assembly, ORE)
-
-    assert reason(assembly, "ore-1") == "no_cars"
-    assert listed(assembly) == []
-
-
-def test_no_cars_is_answered_while_the_railroad_runs_without_sensors() -> None:
-    assembly = carless(ore=TrainSpec("yard_w", "A-to-B"))
-    press(assembly, SETTINGS_WANTED, {"without_sensors": True})
 
     submit(assembly, ORE)
 

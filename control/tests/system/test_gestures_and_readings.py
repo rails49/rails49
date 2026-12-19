@@ -116,65 +116,6 @@ def assembled(
     return assembly, minted
 
 
-def test_a_run_without_sensors_ended_by_arrived() -> None:
-    """The setting on, `t1` dragged from west_1 to e_main and said to have
-    arrived, and the setting off: the rules below in that order (#1324)."""
-    layout_id = "single-track-meet"
-    assembly, minted = assembled(
-        LAYOUTS[layout_id], ROSTERS[layout_id], {"t1": TrainSpec("west_1", "A-to-B")}
-    )
-    press(assembly, "tc49/layout/power_wanted", {"power": "on"})
-    press(assembly, "tc49/layout/settings_wanted", {"without_sensors": True})
-    press(
-        assembly, "tc49/schedule/request_wanted", {"train": "t1", "dest": ["e_main.A"]}
-    )
-    press(assembly, "tc49/dispatch/arrival_wanted", {"id": minted[-1]})
-    press(assembly, "tc49/layout/settings_wanted", {"without_sensors": False})
-
-    assert assembly.dispatcher.state.block_of == {"t1": "e_main"}
-
-
-def test_on_a_run_without_sensors_launched_for_a_train_left_crossing() -> None:
-    """`t1` is granted its move out of west by sensors, the setting goes on,
-    which ends the request and leaves the train crossing, and `t1` is dragged
-    again. The launch kept the crossing, so the train was active with no move
-    and crossing, which the lock table forbids (#1324). Found by the state
-    machine below.
-    """
-    layout_id = "facing-pair"
-    assembly, _minted = assembled(
-        LAYOUTS[layout_id], ROSTERS[layout_id], {"t1": TrainSpec("west", "A-to-B")}
-    )
-    press(assembly, "tc49/schedule/request_wanted", {"train": "t1", "dest": ["east.A"]})
-    press(assembly, "tc49/layout/settings_wanted", {"without_sensors": True})
-    press(assembly, "tc49/schedule/request_wanted", {"train": "t1", "dest": ["east.A"]})
-
-    picture = assembly.bus.last_values[ALLOCATION]
-    assert picture["crossing"] == {}
-    assert picture["occupied"] == {"t1": ["west", "gap.east_A__west_B", "east"]}
-
-
-def test_on_a_drag_by_sensors_for_a_train_left_crossing() -> None:
-    """`t1` is granted its move out of west by sensors, the setting goes on and
-    off again, which ends the request and leaves the train crossing, and `t1`
-    is dragged again. Nothing ends a crossing with no move behind it but a
-    placement or a removal, so the drag is rejected `crossing` and no move is
-    granted over the transit the train is listed crossing (ADR-0047, #1326).
-    Found by the state machine below."""
-    layout_id = "facing-pair"
-    assembly, minted = assembled(
-        LAYOUTS[layout_id], ROSTERS[layout_id], {"t1": TrainSpec("west", "A-to-B")}
-    )
-    press(assembly, "tc49/schedule/request_wanted", {"train": "t1", "dest": ["east.A"]})
-    press(assembly, "tc49/layout/settings_wanted", {"without_sensors": True})
-    press(assembly, "tc49/layout/settings_wanted", {"without_sensors": False})
-    press(assembly, "tc49/schedule/request_wanted", {"train": "t1", "dest": ["east.A"]})
-
-    [rejected] = events(assembly.trace, "request_rejected")
-    assert (rejected["id"], rejected["reason"]) == (minted[-1], "crossing")
-    assert events(assembly.trace, "move_granted", rid=minted[-1]) == []
-
-
 def facing_pair() -> tuple[Assembly, list[str]]:
     """`t1` in east and `t2` in west on `facing-pair`, with a store."""
     layout_id = "facing-pair"
@@ -223,33 +164,6 @@ def test_on_a_join_granted_its_last_move_before_it_was_listed() -> None:
 
     [row] = assembly.bus.last_values[ALLOCATION]["requests"]
     assert (row["id"], row["join_granted"]) == (minted[-1], True)
-
-
-def test_on_a_join_launched_without_sensors_onto_another_trains_transit() -> None:
-    """`t2` is dropped on east to join `t1` and granted its last move. The
-    setting goes on, which ends that join and leaves `t2` on the transit, and
-    `t2` is dropped on east again, which the setting going off and on again
-    ends. `t1` is then dropped on west to join `t2`. The launch locked the
-    last transit without asking whether it was free, and took it from `t2`,
-    which is on it (#2140). Found by the state machine below. The join now
-    waits."""
-    assembly, minted = facing_pair()
-    setting = "tc49/layout/settings_wanted"
-    press(assembly, "tc49/schedule/request_wanted", JOIN_T1)
-    press(assembly, setting, {"without_sensors": True})
-    press(assembly, "tc49/schedule/request_wanted", JOIN_T1)
-    press(assembly, setting, {"without_sensors": False})
-    press(assembly, setting, {"without_sensors": True})
-
-    press(
-        assembly,
-        "tc49/schedule/request_wanted",
-        {"train": "t1", "dest": ["west"], "join": "t2"},
-    )
-
-    [refused] = events(assembly.trace, "grant_refused", rid=minted[-1])
-    assert refused["obstacles"] == [{"resource": "gap.east_A__west_B", "holder": "t2"}]
-    assert assembly.bus.last_values[ALLOCATION]["locks"]["gap.east_A__west_B"] == "t2"
 
 
 def test_on_removing_a_marked_train_a_join_names() -> None:
@@ -359,15 +273,9 @@ class GesturesAndReadings(RuleBasedStateMachine):
 
     def joins(self) -> list[str]:
         """The ids of the joins "joined" can end: those granted their last
-        move, and while the railroad runs without sensors those under way,
-        which `state/allocation` lists with a route."""
+        move."""
         requests = self.assembly.bus.last_values[ALLOCATION]["requests"]
-        without = self.assembly.dispatcher.state.without_sensors
-        return [
-            str(row["id"])
-            for row in requests
-            if row.get("join_granted") or (without and "join" in row and "route" in row)
-        ]
+        return [str(row["id"]) for row in requests if row.get("join_granted")]
 
     def trains(self) -> st.SearchStrategy[str]:
         """A train of the roster, the ones standing on the layout first: the
@@ -467,10 +375,6 @@ class GesturesAndReadings(RuleBasedStateMachine):
         note(f"the store {'answers' if answers else 'does not answer'}")
         self.store.answers = answers
         self.store.landed()
-
-    @rule(without_sensors=st.booleans())
-    def setting(self, without_sensors: bool) -> None:
-        self.press("tc49/layout/settings_wanted", {"without_sensors": without_sensors})
 
     @rule(power=st.sampled_from(["on", "draining", "off"]))
     def power(self, power: str) -> None:

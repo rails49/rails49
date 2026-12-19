@@ -231,11 +231,6 @@ class Table:
     # none, and a binding with no sensors lists none. Written only by that row,
     # so a sensor returning takes its block straight back into use, with no press.
     unknown_sensors: frozenset[str] = frozenset()
-    # Whether `layout` last said the railroad runs without sensors
-    # (`state/settings`, #1314). While it does, readings are ignored: no block
-    # is out of use or disputed and none reads occupied, a launch locks its
-    # whole route and no move is granted. `False` until a row says otherwise.
-    without_sensors: bool = False
     # The sensors, `<block>.<end>`, whose reading no train explained when it
     # changed to `occupied` (`reading`). A sensor leaves when it reads
     # `clear`, and when a train is placed in its block. Not kept across a
@@ -243,8 +238,7 @@ class Table:
     unexplained: frozenset[str] = frozenset()
     # train -> the blocks it occupies that a move brought it into, oldest
     # first. A block it occupies with no entry here is one it was placed in:
-    # by a placement, by a restart's adoption, or left there by a change of
-    # `without_sensors`. Not kept across a restart.
+    # by a placement or by a restart's adoption. Not kept across a restart.
     by_move: Mapping[str, Sequence[ByMove]] = field(
         default_factory=dict[str, Sequence[ByMove]]
     )
@@ -269,16 +263,12 @@ class Table:
         route through one waits at its signal, keeping its route (ADR-0002).
         Placing does not ask: `free` and `_judged` answer as they did, and a
         placement on a block out of use is accepted. This covers the sensor
-        cause; GLOSSARY.md, **Out of use**, lists every cause. None while the
-        railroad runs without sensors."""
-        if self.without_sensors:
-            return frozenset()
+        cause; GLOSSARY.md, **Out of use**, lists every cause."""
         return frozenset(block_of(sensor) for sensor in self.unknown_sensors)
 
     def reads_occupied(self, block: str) -> bool:
-        """Whether either of the block's sensors last read occupied; never
-        while the railroad runs without sensors."""
-        return not self.without_sensors and (
+        """Whether either of the block's sensors last read occupied."""
+        return (
             self.readings.get(f"{block}.A") is True
             or self.readings.get(f"{block}.B") is True
         )
@@ -289,11 +279,8 @@ class Table:
         block a train occupies can be one. So is a block that reads occupied
         where no train occupies it, no move enters it, and no removal or
         restored crossing holds it (`_accounted`): whatever explained the
-        reading has ended, the train having left the block, been placed
-        elsewhere or run without sensors. None while the railroad runs
-        without sensors."""
-        if self.without_sensors:
-            return frozenset()
+        reading has ended, the train having left the block or been placed
+        elsewhere."""
         return frozenset(block_of(sensor) for sensor in self.unexplained) | {
             block_of(sensor)
             for sensor, occupied in self.readings.items()
@@ -351,9 +338,7 @@ class Table:
         the train stands in, with a transit T on that list that is not
         `transit` and conflicts with it, and the sensor at T's end in B
         reading occupied. The first found is given, the list read tail to
-        head. None while the railroad runs without sensors."""
-        if self.without_sensors:
-            return None
+        head."""
         occupying = self.occupied.get(train, ())
         standing = self.block_of.get(train)
         for entry in occupying:
@@ -409,10 +394,7 @@ class Table:
         """The blocks that read occupied and that nobody holds or that are
         residue, since nothing is granted into them until they read clear
         (ADR-0077), and the blocks out of use, until their sensors return (#1152):
-        obstacles as permanent as an idle train's block. None while the railroad
-        runs without sensors, whose readings are ignored (#1314)."""
-        if self.without_sensors:
-            return []
+        obstacles as permanent as an idle train's block."""
         occupied = {block_of(s) for s, reading in self.readings.items() if reading}
         return sorted(
             self.out_of_use
@@ -436,21 +418,16 @@ class Table:
         nothing when the supply goes, whether or not it is active: one a drain
         stopped at a signal partway along its route keeps that route and its
         locks, and carries on once power reads `on` again (ADR-0078). A
-        **crossing** train counts with no request behind it: a restored hint,
-        or one a change of `without_sensors` left (#1321), is a train the
-        dispatcher believes is between two blocks, and a drain
+        **crossing** train counts with no request behind it: a restored hint
+        is a train the dispatcher believes is between two blocks, and a drain
         that ended over one would have `layout` cut the supply under it.
         A train on `state/overdue` (`overdue`) does not count, by any move or
         hint: `layout` has stopped it for not arriving within its allowance,
         and it stands until it arrives, a throttle takes it, or it is placed or
         removed (#1191, GLOSSARY.md, **Moving**).
 
-        Nothing is moving while the railroad runs without sensors: no move is
-        followed, so a drain ends at once (#1314). Nor is a train on a join's
-        last move (`joining`): a person drives it.
+        Nor is a train on a join's last move (`joining`): a person drives it.
         """
-        if self.without_sensors:
-            return False
         listed = self.unknown_sensors
         return any(
             not each.at_far
@@ -467,8 +444,7 @@ class Table:
     def kept(self, train: str) -> set[str]:
         """What a removal of `train` leaves held: each block it holds with a
         sensor last read occupied, and each transit on its `occupied` list with
-        either of its blocks among them (ADR-0069, #1171). Nothing while the
-        railroad runs without sensors, since no block reads occupied."""
+        either of its blocks among them (ADR-0069, #1171)."""
         kept = {
             resource
             for resource, holder in self.locks.items()
@@ -707,12 +683,6 @@ class Opened:
 
 
 @dataclass(frozen=True)
-class RunsEnded:
-    """Every train's run has ended with a change of `without_sensors`
-    (#1321). What each request does is the dispatcher's to decide."""
-
-
-@dataclass(frozen=True)
 class WithdrawWanted:
     """`layout` is to be asked to take back the move `train` has outstanding,
     over `transit` into `into`, for `withdraw_wanted`: a reading on the entry
@@ -734,7 +704,6 @@ Effect = (
     | Placed
     | Removed
     | Opened
-    | RunsEnded
 )
 
 
@@ -1141,27 +1110,6 @@ def committing(
     return new.table(), [Granted(train, tuple(locked))] if locked else []
 
 
-def committing_whole(
-    table: Table, train: str, request_id: str, route: Route, locked: Sequence[str]
-) -> tuple[Table, list[Effect]]:
-    """A route committed while the railroad runs without sensors (#1314), with
-    every resource of it locked by the `FullRoute` rule whatever the strategy
-    (`committing`). A person drives the train, which may then be anywhere on
-    its route, so it occupies all of it, after whatever else it is on. A
-    crossing a change of the setting left ends here: what it held stays on
-    the list until the run ends (#1324). The table given is left
-    unchanged."""
-    committed, effects = committing(table, train, request_id, route, locked)
-    new = _copied(committed)
-    new.crossing.pop(train, None)
-    whole = route.interleaved()
-    new.occupied[train] = [
-        *(entry for entry in new.occupied[train] if entry not in whole),
-        *whole,
-    ]
-    return new.table(), effects
-
-
 def locking(
     table: Table, train: str, resources: Sequence[str]
 ) -> tuple[Table, list[Effect]]:
@@ -1241,14 +1189,7 @@ def granting_last(
 def cancelling(table: Table, train: str) -> tuple[Table, list[Effect]]:
     """A person's cancel of the train's run, taking effect at once: what it
     holds ahead given up and nothing it is on, and the train no longer active
-    (`retiring`, ADR-0049). While the railroad runs without sensors there is
-    no move, and the train has not left its block: it occupies that alone,
-    and the rest of its route is released (#1314). The table given is left
-    unchanged."""
-    if table.without_sensors:
-        table = replace(
-            table, occupied={**table.occupied, train: [table.block_of[train]]}
-        )
+    (`retiring`, ADR-0049). The table given is left unchanged."""
     return retiring(table, train)
 
 
@@ -1286,26 +1227,6 @@ def completing(table: Table, train: str) -> tuple[Table, list[Effect]]:
     return replace(table, active=active), []
 
 
-def arriving(table: Table, train: str) -> tuple[Table, list[Effect]]:
-    """A person saying the train is in its route's last block, on a railroad
-    run without sensors, where nothing else says so (#1314). It stands there
-    and occupies that block alone, everything else it holds is released in
-    one `Released`, and its run has ended. The dispatcher announces it as a
-    placement (`train_placed`), so what the block's sensors read is
-    explained: they leave `unexplained` (#1492). The table given is left
-    unchanged."""
-    block = table.active[train].route.arrival_block
-    table = replace(table, occupied={**table.occupied, train: [block]})
-    released, effects = releasing(table, train, (block,))
-    new = _copied(released)
-    new.block_of[train] = block
-    del new.active[train]
-    new.unexplained = frozenset(
-        sensor for sensor in new.unexplained if block_of(sensor) != block
-    )
-    return new.table(), effects
-
-
 def adopting(
     table: Table,
     standing: Mapping[str, str],
@@ -1332,43 +1253,6 @@ def adopting(
     return new.table(), effects
 
 
-def setting_without_sensors(
-    table: Table, without_sensors: bool
-) -> tuple[Table, list[Effect]]:
-    """`layout` saying whether the railroad runs without sensors (#1314). A
-    value equal to the one held changes nothing, and the table comes back as
-    given.
-
-    A change either way ends every train's run (#1321): each gives up what
-    it held ahead, one `Released` per train in train order, and keeps what is
-    on its `occupied` list, its standing block and its place in `crossing`,
-    as after a restart; no move is followed any more, no route fixes where
-    a train leaves by, and every train counts as placed in what it occupies
-    (`Table.by_move`). `RunsEnded` follows. Turning `true`, every train's
-    residue then opens, one `Opened` per train in train order: no block reads
-    occupied any more, so none waits for a clear reading. The table given is
-    left unchanged."""
-    if without_sensors == table.without_sensors:
-        return table, []
-    new = replace(table, without_sensors=without_sensors)
-    effects: list[Effect] = []
-    for train in sorted(new.active):
-        new, released = releasing(new, train, _on(new, train))
-        effects += released
-    new = replace(new, active={}, following={}, departure={}, by_move={}, joining={})
-    effects.append(RunsEnded())
-    if not without_sensors or not new.residue:
-        return new, effects
-    draft = _copied(new)
-    for train in sorted({draft.locks[kept] for kept in draft.residue}):
-        effects += _open(
-            draft,
-            train,
-            [kept for kept in draft.residue if draft.locks[kept] == train],
-        )
-    return draft.table(), effects
-
-
 @dataclass
 class _Draft:
     """A table one transition is changing: `Table`'s fields under the same
@@ -1386,7 +1270,6 @@ class _Draft:
     following: dict[str, list[Following]]
     residue: set[str]
     unknown_sensors: frozenset[str]
-    without_sensors: bool
     unexplained: frozenset[str]
     by_move: dict[str, list[ByMove]]
     joining: dict[str, str]

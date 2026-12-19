@@ -19,11 +19,12 @@ from tc49.bench.runner import DEFAULT_K
 from tc49.dispatcher import Dispatcher, Incremental
 from tc49.dispatcher.dispatch import SETTINGS
 from tc49.dispatcher.table import broken
-from tests.dispatcher.test_lock_rules import SET, every_transit
+from tests.dispatcher.test_lock_rules import SET, a_bus_dispatcher, every_transit
 from tests.dispatcher.test_power import Reordering
 from tests.harness import POWER, load, retaining, settled
 
 REQUEST_SUBMITTED = "tc49/dispatch/request_submitted"
+ALLOCATION = "tc49/dispatch/state/allocation"
 T1 = "west_ladder.to_dn"
 
 
@@ -87,6 +88,29 @@ def test_a_row_older_than_the_one_held_changes_nothing() -> None:
     bus.drain()  # `false` first, then the `true` published before it
 
     assert not dispatcher.state.short_blocks
+
+
+def test_a_change_of_the_row_leaves_every_listed_request_listed() -> None:
+    """`r-1` underway and `r-2` chained after it: neither ends as the row
+    turns `true` and back."""
+    bus, _, heard = a_bus_dispatcher()
+    deliver(
+        bus,
+        REQUEST_SUBMITTED,
+        {"id": "r-1", "train": "freight_1", "depart": "yard_w.B", "dest": ["dn_w.A"]},
+    )
+    deliver(
+        bus,
+        REQUEST_SUBMITTED,
+        {"id": "r-2", "train": "freight_1", "after": "r-1", "dest": ["yard_w.B"]},
+    )
+
+    deliver(bus, SETTINGS, said(True))
+    deliver(bus, SETTINGS, said(False))
+
+    listed = [request["id"] for request in bus.last_values[ALLOCATION]["requests"]]
+    assert listed == ["r-1", "r-2"]
+    assert not [topic for topic, _ in heard if topic.endswith("/request_cancelled")]
 
 
 def test_a_tail_that_never_clears_the_entry_sensor_keeps_its_transit() -> None:
