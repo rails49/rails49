@@ -30,13 +30,14 @@ AGPL-3.0-only.
 ## Dispatcher
 
 - A block has a sensor at each end.
-- Routing is deadlock-free, a long single-track section of many blocks
-  included ([why](control/docs/dispatcher/SAFETY.md#why-it-is-deadlock-free)).
+- Routing is deadlock-free
+  ([why](control/docs/dispatcher/SAFETY.md#why-it-is-deadlock-free)). Opposing
+  trains do not lock up a long single-track section of many blocks.
 
 The rule list chosen in
 [#2158](https://github.com/rails49/rails49/issues/2158), not yet in the code:
 
-![The rule list in brief: twenty rules in four groups](images/README/dispatch-rules.png)
+![The rule list in brief: twenty rules in four groups](docs/images/dispatch-rules.png)
 
 ## Automated driving
 
@@ -46,12 +47,13 @@ it. To keep a decoder's momentum, do not press "Set up decoder".
 
 - "Set up decoder", in a car's Decoder section in the stock view, turns the
   decoder's momentum off.
-- "Adjust top speed", in the same section, sets the decoder's top speed to
-  120% of the locomotive's maximum speed, from the passes timed as it ran.
-- "Speed graph", in the model and car editors, draws the momentum control
-  gives the locomotive.
-- A stop is placed by the block's length, set in the layout editor, so each
-  length has to be accurate.
+- "Adjust top speed", in the same section, brings the decoder's top speed to
+  120% of the locomotive's maximum speed, rounded up to a multiple of 5 km/h,
+  from the speed curve measured as it ran.
+- "Speed graph", in the model and car editors, draws the locomotive's speed
+  against the speed asked.
+- A stop is placed by the block's length, the distance between its two
+  sensors, so the length entered in the layout editor has to be right.
 
 The steps in order: the
 [owner's guide](control/docs/OWNER.md#decoder-setup).
