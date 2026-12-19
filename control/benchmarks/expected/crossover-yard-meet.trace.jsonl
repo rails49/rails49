@@ -1,6 +1,6 @@
 {"time":0.0,"event":"railroad","at":0.0,"name":"crossover-yard","built":true}
 {"time":0.0,"event":"power","at":0.0,"power":"off"}
-{"time":0.0,"event":"settings","at":0.0,"point_gap":0.5,"short_blocks":false,"without_sensors":false,"throttle_silence":5.0,"sensor_silence":3.0,"arrival_allowance":60.0,"confirm_time":0.3,"clear_hold":1.0,"scale":"N"}
+{"time":0.0,"event":"settings","at":0.0,"point_gap":0.5,"short_blocks":false,"throttle_silence":5.0,"sensor_silence":3.0,"arrival_allowance":60.0,"confirm_time":0.3,"clear_hold":1.0,"scale":"N"}
 {"time":0.0,"event":"unknown_sensors","at":0.0,"sensors":[]}
 {"time":0.0,"event":"overdue","at":0.0,"trains":[]}
 {"time":0.0,"event":"forced_stops","at":0.0,"trains":[]}
