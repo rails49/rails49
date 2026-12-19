@@ -1,7 +1,8 @@
 # dccex
 
-The dcc-ex project: the UI for the command station, and the two processes that
-talk to it.
+The dcc-ex project: the UI for the
+[EX-CSB1](https://dcc-ex.com/ex-csb1/) command station, and the two processes
+that talk to it.
 
 `CommandStation-EX` is the firmware, a fork of upstream DCC-EX's. This is ours.
 
