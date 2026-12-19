@@ -366,7 +366,7 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 | `tc49/layout/state/taken` | state | layout | which throttle holds each train ([control's control's ADR-0079](../../control/docs/adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)) |
 | `tc49/layout/function_wanted` | event | any (browser) | a throttle switches one of its train's functions ([#849](https://github.com/rails49/control/issues/849)) |
 | `tc49/layout/state/functions` | state | layout | which of each train's functions are on ([#849](https://github.com/rails49/control/issues/849)) |
-| `tc49/layout/state/settings` | state | layout, simulator | the railroad's settings, the point gap, `short_blocks`, whether a route may use a block shorter than the train, and `without_sensors`, whether the railroad runs without sensors, and the installation's throttle silence, sensor silence, arrival allowance, confirm time, clear hold and scale; the dispatcher reads `short_blocks` ([#1287](https://github.com/rails49/control/issues/1287), [#1286](https://github.com/rails49/control/issues/1286), [#1125](https://github.com/rails49/control/issues/1125), [#1130](https://github.com/rails49/control/issues/1130), [#1133](https://github.com/rails49/control/issues/1133), [#1149](https://github.com/rails49/control/issues/1149), [#1188](https://github.com/rails49/control/issues/1188), [#1316](https://github.com/rails49/control/issues/1316), [rails49/.github#88](https://github.com/rails49/.github/issues/88), [rails49/.github#90](https://github.com/rails49/.github/issues/90)) |
+| `tc49/layout/state/settings` | state | layout, simulator | the railroad's settings, the point gap, `short_blocks`, whether a route may use a block shorter than the train, and `without_sensors`, and the installation's throttle silence, sensor silence, arrival allowance, confirm time, clear hold and scale; the dispatcher reads `short_blocks` ([#1287](https://github.com/rails49/control/issues/1287), [#1286](https://github.com/rails49/control/issues/1286), [#1125](https://github.com/rails49/control/issues/1125), [#1130](https://github.com/rails49/control/issues/1130), [#1133](https://github.com/rails49/control/issues/1133), [#1149](https://github.com/rails49/control/issues/1149), [#1188](https://github.com/rails49/control/issues/1188), [#1316](https://github.com/rails49/control/issues/1316), [rails49/.github#88](https://github.com/rails49/.github/issues/88), [rails49/.github#90](https://github.com/rails49/.github/issues/90)) |
 | `tc49/layout/settings_wanted` | event | any (browser) | set the point gap, `short_blocks`, `without_sensors`, the throttle silence, the sensor silence, the arrival allowance, the confirm time, the clear hold or the scale, each optional; taken by `layout` or the simulator in its place ([#1126](https://github.com/rails49/control/issues/1126), [#1131](https://github.com/rails49/control/issues/1131), [#1140](https://github.com/rails49/control/issues/1140), [#1149](https://github.com/rails49/control/issues/1149), [#1188](https://github.com/rails49/control/issues/1188), [#1286](https://github.com/rails49/control/issues/1286), [#1316](https://github.com/rails49/control/issues/1316), [rails49/.github#88](https://github.com/rails49/.github/issues/88), [rails49/.github#90](https://github.com/rails49/.github/issues/90)) |
 | `tc49/layout/cv_wanted` | event | any (browser) | read or write one CV of a decoder, on the main or on the programming track ([rails49/.github#116](https://github.com/rails49/.github/issues/116)) |
 | `tc49/layout/cv_asked` | event | layout | a CV request `layout` passed on to the hardware ([rails49/.github#116](https://github.com/rails49/.github/issues/116)) |
@@ -388,7 +388,7 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 | `tc49/dispatch/request_submitted` | event | any | a request, composed and released |
 | `tc49/dispatch/placement_wanted` | event | any (browser) | where a train actually is ([control's control's ADR-0039](../../control/docs/adr/0039-a-train-may-be-off-the-layout.md)) |
 | `tc49/dispatch/cancel_wanted` | event | any (browser) | end one request without arriving ([control's control's ADR-0049](../../control/docs/adr/0049-a-request-ends-by-cancellation-as-well-as-by-arrival.md), [control's control's ADR-0080](../../control/docs/adr/0080-the-waiting-requests-are-a-list-a-person-orders.md)) |
-| `tc49/dispatch/arrival_wanted` | event | any (browser) | the train of an underway request is in its destination block, on a railroad run without sensors ([#1320](https://github.com/rails49/control/issues/1320)); "joined" for a join ([#2135](https://github.com/rails49/rails49/issues/2135)) |
+| `tc49/dispatch/arrival_wanted` | event | any (browser) | "joined" for a join whose last move is granted ([#2135](https://github.com/rails49/rails49/issues/2135)) |
 | `tc49/dispatch/split_wanted` | event | any (browser) | set or clear a standing train's split mark ([#2127](https://github.com/rails49/rails49/issues/2127)) |
 | `tc49/dispatch/reorder_wanted` | event | any (browser) | move one request in the list the dispatcher serves ([control's control's ADR-0080](../../control/docs/adr/0080-the-waiting-requests-are-a-list-a-person-orders.md)) |
 | `tc49/dispatch/point_wanted` | event | any (browser) | a person asks for a point's position ([control's control's ADR-0068](../../control/docs/adr/0068-a-person-throws-a-point-and-the-dispatcher-drops-it-on-a-lit-road.md)) |
@@ -861,9 +861,7 @@ what a drop would cost:
   took that move back (`move_withdrawn`). The train kept the lock, and the
   first grant's `move` used up the first `align`. `layout` waits again for
   every reported point to lie as asked before the train moves
-  ([#1499](https://github.com/rails49/control/issues/1499)). A route launched
-  while the railroad runs without sensors locks every transit at once, so it
-  gets one per transit, in route order. `connection` and `transit`
+  ([#1499](https://github.com/rails49/control/issues/1499)). `connection` and `transit`
   may both be `null`, for a throw by hand: the frame names no transit and
   `points` carries the points to set, any number of them. A frame with only
   one of the two `null` is unreadable and dropped whole
@@ -1259,16 +1257,10 @@ what a drop would cost:
     and admits on it, and a row whose `short_blocks` does not read leaves the
     value it held
     ([#1287](https://github.com/rails49/control/issues/1287)).
-  - `without_sensors`: boolean, the railroad's: whether the railroad runs
-    without sensors. While `true` the dispatcher ignores sensor readings,
-    locks a request's whole route and sets its points when the request
-    starts, and grants no move. A person drives each train with a throttle
-    and says where it is. Kept in `layouts/<layout>.settings.yaml`, or
-    `false` where it keeps none
-    ([#1316](https://github.com/rails49/control/issues/1316)). A change of
-    the value the dispatcher holds, either way, ends every request
-    `revoked`; each train keeps what it occupies
-    ([#1321](https://github.com/rails49/control/issues/1321)).
+  - `without_sensors`: boolean, the railroad's. Kept in
+    `layouts/<layout>.settings.yaml`, or `false` where it keeps none
+    ([#1316](https://github.com/rails49/control/issues/1316)). The
+    dispatcher does not read it.
   - `throttle_silence`: number, seconds, `2` to `60`, how long a throttle
     holding a train may go unheard before `layout` lets go of its trains.
     The installation's, kept in `installation.yaml` at the store root, or 5
@@ -1339,8 +1331,6 @@ what a drop would cost:
     ([#1286](https://github.com/rails49/control/issues/1286)).
   - `without_sensors`: boolean, `true` or `false` and nothing like them, as
     `short_blocks` ([#1316](https://github.com/rails49/control/issues/1316)).
-    A change ends every request `revoked`
-    ([#1321](https://github.com/rails49/control/issues/1321)).
   - `throttle_silence`: number, seconds, `2` to `60`.
   - `sensor_silence`: number, seconds, `2` to `60`.
   - `arrival_allowance`: number, seconds, `5` to `600`.
@@ -1715,8 +1705,7 @@ payload is read defensively, and one that fails the read is dropped.
   absent or empty for none. The route passes one end of each via, in order,
   entering its block by that end, and nothing is published as the train
   passes it. A `via` that is not such a list is rejected `malformed`, one
-  naming a block the layout does not have `unknown_block`, and any while the
-  railroad runs without sensors `via_without_sensors`; `after` *optional*: the
+  naming a block the layout does not have `unknown_block`; `after` *optional*: the
   id of the train's request this one follows, so that it starts where that
   one ends. A request with `after` is admitted and goes in the list, and is
   not routed until the request it follows has arrived. Its departure end is
@@ -1773,10 +1762,7 @@ payload is read defensively, and one that fails the read is dropped.
   `revoked` as any request, and the train comes up in the block before,
   crossing the last transit
   ([#2134](https://github.com/rails49/rails49/issues/2134)).
-  While the railroad runs without sensors the launch locks the whole route
-  but the held block, the last transit included, once no other train holds
-  that transit or one that conflicts with it, and `arrival_wanted` for
-  the join ends it as "joined". From the join's admission to its end the train named is
+  From the join's admission to its end the train named is
   granted no move, and its own requests wait with nothing published for
   them. A placement of that train in another block, or its removal, cancels
   the join `no_join` as `cancel_wanted` cancels a request; a placement in its
@@ -1833,17 +1819,10 @@ payload is read defensively, and one that fails the read is dropped.
   ([control's control's ADR-0080](../../control/docs/adr/0080-the-waiting-requests-are-a-list-a-person-orders.md)),
   and so is a join whose last move is granted
   ([#2134](https://github.com/rails49/rails49/issues/2134)).
-- `tc49/dispatch/arrival_wanted` — browser-writable — `id`: the request whose
-  train is in its destination block, said by a person on a railroad run
-  without sensors. The dispatcher accepts it for a request that is underway
-  while `without_sensors` reads `true`, at any power, and drops anything else
-  with no reply. It publishes `lock_released` for everything the train holds
-  but the route's last block, then `request_completed`, then `train_placed`
-  naming the train and that block, and a request chained after it starts
-  from there
-  ([#1320](https://github.com/rails49/control/issues/1320)).
-  For a join it is "joined", accepted once the join's last move is granted
-  on any railroad, and for a join under way on a railroad without sensors.
+- `tc49/dispatch/arrival_wanted` — browser-writable — `id`: a join whose
+  last move is granted. It is "joined", accepted at any power. The
+  dispatcher drops anything else with no reply: an id it does not hold, a
+  request that is not a join, and a join whose last move is not granted.
   The dispatcher first asks the store to join the two trains, once, with
   `POST /rosters/<name>/join`. It names the end of each train that met the
   other, read off both trains' rows on `tc49/schedule/state/facing`: the
@@ -1901,14 +1880,13 @@ payload is read defensively, and one that fails the read is dropped.
   `tc49.lib.rejection`. An entry that came from a via also carries `via`: the
   via's index in the request's `via`, from 0.
 - `tc49/dispatch/request_rejected` — `id`; `reason`: enum `malformed`,
-  `unknown_train`, `no_cars`, `no_join`, `unknown_block`, `via_without_sensors`, `no_origin`, `crossing`, `wrong_origin`,
+  `unknown_train`, `no_cars`, `no_join`, `unknown_block`, `no_origin`, `crossing`, `wrong_origin`,
   `no_fit`, `no_entry`, `unreachable` — the set is `tc49.lib.rejection`, and
   the UI's copy of it is generated. `no_join` names a request whose `join`
   names no other train standing in its destination block with no move
   outstanding and not crossing. `crossing` names a train listed in
-  `crossing` on `state/allocation` with no request of its own, as a restart or
-  a change of `without_sensors` leaves it. It is sent only while the railroad
-  runs by its sensors, until a placement or a removal ends the entry
+  `crossing` on `state/allocation` with no request of its own, as a restart
+  leaves it, until a placement or a removal ends the entry
   ([#1326](https://github.com/rails49/control/issues/1326)). `no_cars` names
   a train on the roster that lists no cars: it holds a block and gets no
   request. It is checked right after `unknown_train`, on any railroad.
@@ -1917,9 +1895,7 @@ payload is read defensively, and one that fails the read is dropped.
 - `tc49/dispatch/request_cancelled` — `id`; `reason`: enum `revoked`,
   `removed`, `displaced`, `no_join` — the set is `tc49.lib.cancellation`. `revoked` is
   the gesture that names the request's own end, or the end of the request
-  it follows, or a change of `without_sensors` on `tc49/layout/state/settings`,
-  which ends every request
-  ([#1321](https://github.com/rails49/control/issues/1321)), or a restart of
+  it follows, or a restart of
   the dispatcher, which ends each request its kept `state/allocation` row
   lists, in the row's order, after the standing locks and before the first
   `state/allocation` row it publishes
@@ -2007,9 +1983,7 @@ payload is read defensively, and one that fails the read is dropped.
   ([#1187](https://github.com/rails49/control/issues/1187)). A train on
   `tc49/layout/state/overdue` does not count, by any move or restored hint:
   it stands until it arrives, a throttle takes it, or it is placed or removed
-  ([#1191](https://github.com/rails49/control/issues/1191)). While
-  `without_sensors` is `true` it reads `false`: no move is granted or followed
-  ([#1319](https://github.com/rails49/control/issues/1319)). A train on a
+  ([#1191](https://github.com/rails49/control/issues/1191)). A train on a
   join's last move does not count: a person drives it
   ([#2134](https://github.com/rails49/rails49/issues/2134)).
   Republished when it changes. A
@@ -2036,9 +2010,7 @@ payload is read defensively, and one that fails the read is dropped.
   ([#1496](https://github.com/rails49/control/issues/1496)). A reading that
   disputes the block an outstanding move enters can ask that move back
   (`withdraw_wanted`). The page shows each block on the band and on the
-  drawing. While `without_sensors`
-  is `true` it reads `{"blocks": []}`: readings are ignored
-  ([#1319](https://github.com/rails49/control/issues/1319)).
+  drawing.
 - `tc49/dispatch/state/unfit` — `trains`: list of `{train, block, why}`, in
   train order: each train the last rebuild under the same railroad name took
   off the layout, the block it stood in, and `why` — `gone` where the new
@@ -2064,10 +2036,7 @@ payload is read defensively, and one that fails the read is dropped.
   block; `crossing`: map of crossing train to its transit, from the grant until
   the nose is in; `locks`: map of resource to holding train; `occupied`: map of
   train to the blocks and transits it occupies, tail to nose; a lock on no
-  train's list is held ahead. While `without_sensors` is `true`, a train
-  running a route occupies all of it, origin first, after what it held before
-  off the route, and is recorded in its origin and not crossing
-  ([#1319](https://github.com/rails49/control/issues/1319)); `requests`: list of
+  train's list is held ahead; `requests`: list of
   `{id, train, depart, dest, via, after, join, join_granted, route, standing, refused, cancelling}` in **list order**, the order the
   dispatcher serves them
   ([control's control's ADR-0080](../../control/docs/adr/0080-the-waiting-requests-are-a-list-a-person-orders.md)),
