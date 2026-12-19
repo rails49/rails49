@@ -841,18 +841,13 @@ comes to a block twice, or loops back into the block it began in, leaves the
 train with the facing of its last move, not the one it started with. A restart reads
 the kept facing off the retained allocation's `crossing` instead.
 
-On a railroad run without sensors no `move_granted` is published: the whole
-route is locked at once, a person drives the train, and the request completes
-when the person says it has arrived
-([#1314](https://github.com/rails49/control/issues/1314)). So the scheduler
-also keeps the route each `route_chosen` names, until the request completes,
-is rejected or is cancelled. At `request_completed`, where the train's facing
-does not yet name the route's last block, the train takes the facing that
-running the whole route gives: the first three rules applied to each transit
-in turn. Where the facing already names that block, as after a run followed by
-sensors, nothing changes. The `train_placed` the dispatcher publishes next
-names the same block and so changes nothing either
-([#1317](https://github.com/rails49/control/issues/1317)).
+A join's last move is granted, but the allocation keeps the train in the
+block before, crossing, until "joined" completes the request
+([#2135](https://github.com/rails49/rails49/issues/2135)). So at
+`request_completed` the train takes up every facing still kept for it. After
+any other run the allocation has named the train in the route's last block
+and nothing is left kept. The `train_placed` the dispatcher publishes after
+"joined" names the block the facing names, and so changes nothing.
 
 The scheduler publishes facing on a state topic that every view reads to draw the train's
 direction arrow
@@ -1133,8 +1128,8 @@ It **loads** a timetable and **releases** its entries on the fast clock
   flight, whoever submitted them, is named when the last of them ends,
   however it ended, in the block and facing it then has. A request
   submitted after the stop does not hold it back. At `request_completed`
-  the facing names the block the request ended in, also on a railroad run
-  without sensors, where the allocation row names that block only later.
+  the facing names the block the request ended in, also after a join,
+  where the allocation row names that block only later.
   A train off the layout is left out. Nothing is cancelled and nothing is
   written to the store: an entry that is `out` follows its request
   ([#1670](https://github.com/rails49/control/issues/1670)).
