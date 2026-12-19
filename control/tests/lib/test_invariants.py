@@ -108,6 +108,7 @@ from tc49.lib.invariants import (
     adr_0093_aspects_along_the_locks,
     adr_0093_points_asked_for_a_proceed,
     adr_0093_points_had_their_gap,
+    adr_0093_stop_before_a_release,
     adr_0093_stop_without_power,
     adr_0097_no_departure_before_the_report,
     adr_0098_a_far_report_that_has_not_stood_stops_nothing,
@@ -1169,6 +1170,21 @@ def proceed(at: float) -> tuple[str, Payload]:
     return (ASPECTS, {"at": at, "aspects": {"up_w.B": "caution"}})
 
 
+AHEAD: Rows = started({"west_1": "t1", "west_throat.from_1": "t1", "w_main": "t1"}) | {
+    ASPECTS: {"aspects": {"west_1.B": "caution"}}
+}
+"""t1 in west_1 with w_main locked ahead, and west_1.B at `caution` over
+the transit into it."""
+
+GIVEN_UP: tuple[str, Payload] = (
+    LOCK_RELEASED,
+    {"train": "t1", "resources": ["west_throat.from_1", "w_main"]},
+)
+"""t1's cancel releasing the track ahead of it."""
+
+STOPPED: tuple[str, Payload] = (ASPECTS, {"aspects": {}})
+
+
 HISTORY_CASES: list[tuple[Breaches, str, Rows, Messages, Messages]] = [
     (
         adr_0002_route_is_fixed,
@@ -1496,6 +1512,13 @@ HISTORY_CASES: list[tuple[Breaches, str, Rows, Messages, Messages]] = [
         # 13 was written last, at 1.5, so up_w.B may leave `stop` from 2.0.
         [thrown("12", 1.0), thrown("13", 1.5), proceed(2.0)],
         [thrown("12", 1.0), thrown("13", 1.5), proceed(1.8)],
+    ),
+    (
+        adr_0093_stop_before_a_release,
+        MEET,
+        AHEAD,
+        [STOPPED, GIVEN_UP],
+        [GIVEN_UP, STOPPED],
     ),
     (
         adr_0098_a_far_report_that_has_not_stood_stops_nothing,
@@ -3624,6 +3647,46 @@ def test_a_write_of_the_position_a_point_has_starts_no_gap() -> None:
         GAPPED,
         [*moved, thrown("12", 1.95), proceed(2.0)],
     )
+
+
+def test_a_release_under_a_proceed_names_the_end() -> None:
+    """The old order: the track ahead of t1 released while west_1.B still
+    shows `caution` onto it (#2195)."""
+    assert breaches_over(adr_0093_stop_before_a_release, MEET, AHEAD, [GIVEN_UP]) == [
+        "west_1.B shows caution as t1 releases ['west_throat.from_1', 'w_main']"
+    ]
+
+
+def test_a_release_after_the_aspects_row_breaches_nothing() -> None:
+    """The aspects row first, west_1.B at `stop`, then the release (#2195)."""
+    assert (
+        breaches_over(adr_0093_stop_before_a_release, MEET, AHEAD, [STOPPED, GIVEN_UP])
+        == []
+    )
+
+
+def test_a_release_behind_is_judged_at_the_visit_ahead() -> None:
+    """t1 in A1 releases CW behind it, which its route comes to again next.
+    A1.B, whose aspect counts that visit, at `stop` breaches nothing; at
+    `caution` it does (#2195)."""
+    rows = looped(4, {"A1": "t1", "CW": "t1"})
+    behind = [(LOCK_RELEASED, {"train": "t1", "resources": ["CW"]})]
+    stopped = {ASPECTS: {"aspects": {"A1.B": "stop"}}}
+    caution = {ASPECTS: {"aspects": {"A1.B": "caution"}}}
+    released = adr_0093_stop_before_a_release
+
+    assert breaches_over(released, LOOPS, rows | stopped, behind) == []
+    assert breaches_over(released, LOOPS, rows | caution, behind) == [
+        "A1.B shows caution as t1 releases ['CW']"
+    ]
+
+
+def test_a_release_by_a_train_with_no_request_breaches_nothing() -> None:
+    """A train with no request has no route whose aspects count a release
+    (#2195)."""
+    idle = AHEAD | {ALLOCATION: allocation({"t1": "west_1"}, locks=AHEAD_TWO)}
+
+    assert breaches_over(adr_0093_stop_before_a_release, MEET, idle, [GIVEN_UP]) == []
 
 
 def test_every_history_invariant_has_its_cases() -> None:
