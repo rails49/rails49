@@ -23,11 +23,11 @@ from bus.inventory import DRAINING, ON, Aspect, Refusal
 
 from tc49.bench.runner import Assembly, assemble_live
 from tc49.dispatcher import Dispatcher, FullRoute, Incremental
-from tc49.dispatcher.dispatch import Request, State, aspects
+from tc49.dispatcher.dispatch import Request, State
 from tc49.dispatcher.locking import Move, Refused, safety_view
 from tc49.dispatcher.routing import Route, candidates
 from tc49.dispatcher.safety import finishable
-from tc49.dispatcher.table import Active, Table
+from tc49.dispatcher.table import Active, Table, aspects
 from tc49.lib.layout import Layout, transit_ends
 from tc49.lib.scenario import TrainSpec
 from tc49.store import AssetStore
@@ -434,7 +434,7 @@ def test_a_person_can_cancel_the_request_of_a_train_waiting_for_the_block(
 
 def shown_along(route: Route, state: State) -> list[str]:
     """The aspect at the exit of each block of `route` but its last."""
-    shown = aspects(state, frozenset())
+    shown = aspects(state.table, state.power, frozenset())
     ends = [
         transit_ends(state.layout, block, transit)
         for block, transit in zip(route.blocks, route.transits)

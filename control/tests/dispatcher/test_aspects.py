@@ -14,11 +14,10 @@ from tc49.dispatcher import FullRoute, Incremental
 from tc49.dispatcher.dispatch import (
     Request,
     State,
-    aspects,
 )
 from tc49.dispatcher.locking import Move
 from tc49.dispatcher.routing import Route, candidates
-from tc49.dispatcher.table import Active, Table, broken
+from tc49.dispatcher.table import Active, Table, aspects, broken
 from tc49.lib.layout import Layout, block_of, opposite_end, transit_ends
 from tc49.lib.scenario import TrainSpec
 from tests.dispatcher.test_lock_rules import a_bus_dispatcher, deliver
@@ -85,7 +84,7 @@ def test_only_ends_something_can_leave_by_carry_a_signal() -> None:
     never clear is furniture. Such an end is in no connection, so it simply
     does not appear."""
     layout, _roster, _ = load("crossover-yard/meet")
-    shown = aspects(a_state(layout, a_route(layout), 0), frozenset())
+    shown = aspects(a_state(layout, a_route(layout), 0).table, ON, frozenset())
 
     assert "yard_e.A" in shown  # the end trains enter and leave by
     assert "yard_e.B" not in shown  # the buffer stop
@@ -100,7 +99,7 @@ def test_the_aspect_is_how_far_ahead_the_dispatcher_has_locked() -> None:
     end = ends[0]
 
     for ahead, expected in ((0, "stop"), (1, "caution"), (2, "clear"), (3, "clear")):
-        shown = aspects(a_state(layout, route, ahead), frozenset())
+        shown = aspects(a_state(layout, route, ahead).table, ON, frozenset())
         assert shown[end] == expected, f"{ahead} ahead should show {expected}"
 
 
@@ -117,7 +116,7 @@ def test_an_end_no_train_is_leaving_by_shows_stop() -> None:
     (ADR-0093), and not the other end of the very block it stands in."""
     layout, _roster, _ = load("crossover-yard/meet")
     route = a_route(layout)
-    shown = aspects(a_state(layout, route, 2), frozenset())
+    shown = aspects(a_state(layout, route, 2).table, ON, frozenset())
 
     assert {e for e, a in shown.items() if a != "stop"} == {
         exit_of(layout, route, 0),
@@ -133,7 +132,7 @@ def test_every_signal_along_the_locked_blocks_shows_its_aspect() -> None:
     counted from its own block (ADR-0093)."""
     layout, _roster, _ = load("crossover-yard/meet")
     route = a_route(layout)
-    shown = aspects(a_state(layout, route, 2), frozenset())
+    shown = aspects(a_state(layout, route, 2).table, ON, frozenset())
 
     assert shown[exit_of(layout, route, 0)] == "clear"
     assert shown[exit_of(layout, route, 1)] == "caution"
@@ -146,7 +145,7 @@ def test_a_committed_block_that_is_not_locked_shows_stop() -> None:
     to another train."""
     layout, _roster, _ = load("crossover-yard/meet")
     route = a_route(layout)
-    shown = aspects(a_state(layout, route, 1), frozenset())
+    shown = aspects(a_state(layout, route, 1).table, ON, frozenset())
 
     assert shown[exit_of(layout, route, 0)] == "caution"
     for i in range(1, len(route.transits)):
@@ -167,7 +166,7 @@ def test_a_passed_signal_shows_stop_once_the_next_block_reads_occupied() -> None
 
     # the entered block not yet occupied
     state.table = replace(state.table, block_of={"t": route.blocks[0]})
-    before = aspects(state, frozenset())
+    before = aspects(state.table, state.power, frozenset())
     assert before[exit_of(layout, route, 0)] == "clear"
 
     # it now reads occupied: the head is in, and the move no longer outstanding
@@ -176,7 +175,7 @@ def test_a_passed_signal_shows_stop_once_the_next_block_reads_occupied() -> None
         block_of={"t": route.blocks[1]},
         active={"t": replace(active, outstanding=None)},
     )
-    after = aspects(state, frozenset())
+    after = aspects(state.table, state.power, frozenset())
     assert after[exit_of(layout, route, 0)] == "stop"
     assert after[exit_of(layout, route, 1)] == "clear"
     assert after[exit_of(layout, route, 2)] == "caution"
@@ -191,10 +190,10 @@ def test_a_train_in_a_disputed_block_shows_stop_along_its_locks() -> None:
     state = a_state(layout, route, 2)
 
     state.table = replace(state.table, unexplained=frozenset({f"{route.blocks[0]}.A"}))
-    assert set(aspects(state, frozenset()).values()) == {"stop"}
+    assert set(aspects(state.table, state.power, frozenset()).values()) == {"stop"}
 
     state.table = replace(state.table, unexplained=frozenset({f"{route.blocks[2]}.A"}))
-    shown = aspects(state, frozenset())
+    shown = aspects(state.table, state.power, frozenset())
     assert shown[exit_of(layout, route, 0)] == "caution"
     assert shown[exit_of(layout, route, 1)] == "stop"
 
@@ -207,17 +206,17 @@ def test_power_not_on_puts_every_signal_to_stop() -> None:
     has to be undone and put back."""
     layout, _roster, _ = load("crossover-yard/meet")
     state = a_state(layout, a_route(layout), 2)
-    routing = aspects(state, frozenset())
+    routing = aspects(state.table, state.power, frozenset())
     assert "clear" in routing.values()
 
     for value in (DRAINING, OFF):
         state.power = value
-        stopped = aspects(state, frozenset())
+        stopped = aspects(state.table, state.power, frozenset())
         assert set(stopped.values()) == {"stop"}, value
         assert set(stopped) == set(routing)  # the same ends (ADR-0032)
 
     state.power = ON
-    assert aspects(state, frozenset()) == routing
+    assert aspects(state.table, state.power, frozenset()) == routing
 
 
 def test_power_going_off_and_on_both_republish_the_aspects() -> None:
