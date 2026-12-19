@@ -74,7 +74,7 @@ for entry in "${cases[@]}"; do
   cp "$here/KeptTrack.tla" "$dir/"
   {
     echo "SPECIFICATION Spec"
-    echo "INVARIANTS Property1 Property2 Property3 OpensInTime Property7 Requirement"
+    echo "INVARIANTS Property1 Property2 Property3 OpensInTime Property7 Requirement Property9"
     echo "CONSTANTS"
     while IFS= read -r line; do
       key=${line%% =*}
