@@ -15,7 +15,8 @@ collaborators: it reads its layout and stock snapshot at startup and
 thereafter only consumes and publishes events. Its state is the list of
 waiting and started requests, and `State`: the roster, the lock table, which
 holds the active routes too, and what it last read on `layout`'s state topics
-(ADR-0047).
+(ADR-0047). `State.set`, the transits `state/set` lists, is read from the
+table, as the locking strategies and the grant pass read it.
 
 `Request`, `Route`, `Move` and friends are internal dataclasses, the in-memory
 forms of what travels the bus as JSON. The wire vocabulary is the event
@@ -55,6 +56,9 @@ both. It holds:
 - `readings`: each sensor's latest settled level, for the sensors a row has
   spoken for;
 - `unknown_sensors`: the sensors `layout` lists as not reporting;
+- `set_transits`: the transits `layout` lists on `state/set` as having their
+  points set. An aspect's depth counts only through them, and a move is
+  granted only over one;
 - `residue`: what a train taken off the layout still holds until it reads
   clear (ADR-0069);
 - `unexplained`: the sensors whose `occupied` reading no train explained when
@@ -94,6 +98,7 @@ nothing returns that table as given.
 | --- | --- |
 | `reading` | a sensor's settled reading, with the trains a throttle holds (`state/taken`): one that changes to `occupied` is judged and goes on `unexplained` where no train explains it (#1492) |
 | `not_reporting` | the list of sensors not reporting |
+| `set_listed` | the list of transits `state/set` names |
 | `opening` | asked after each reading and each change of that list: residue whose sensors read clear and report is released |
 | `placing` | a train placed in a block, its requests already ended |
 | `removing` | a train taken off the layout |

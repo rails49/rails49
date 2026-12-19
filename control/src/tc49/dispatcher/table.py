@@ -3,12 +3,12 @@ it (#1315).
 
 `Table` holds where each train is recorded, what it occupies and holds, the
 route it runs, the moves whose readings are still expected, each sensor's
-latest reading, the sensors not reporting, the readings no train explained
-when they came and the blocks a move brought each train into. The questions
-read it and write nothing. A transition takes a table and an event and
-returns a new table and the effects to publish, in order. A table is a value:
-it is frozen, none of its maps or lists changes in place, and equal tables
-compare and hash equal.
+latest reading, the sensors not reporting, the transits whose points are
+set, the readings no train explained when they came and the blocks a move
+brought each train into. The questions read it and write nothing. A
+transition takes a table and an event and returns a new table and the effects
+to publish, in order. A table is a value: it is frozen, none of its maps or
+lists changes in place, and equal tables compare and hash equal.
 The dispatcher holds the current table and replaces it with each one a
 transition returns, so this module is the only code that changes it (#761);
 the locking strategies read it through `locking.ReadOnlyState`.
@@ -231,6 +231,11 @@ class Table:
     # none, and a binding with no sensors lists none. Written only by that row,
     # so a sensor returning takes its block straight back into use, with no press.
     unknown_sensors: frozenset[str] = frozenset()
+    # The transits `layout` last listed on `state/set`: those whose points
+    # are set (#1425). Empty until a row says otherwise: no row means none.
+    # An aspect's depth counts only through them (`locked_ahead`), and a move
+    # is granted only over one.
+    set_transits: frozenset[str] = frozenset()
     # The sensors, `<block>.<end>`, whose reading no train explained when it
     # changed to `occupied` (`reading`). A sensor leaves when it reads
     # `clear`, and when a train is placed in its block. Not kept across a
@@ -871,6 +876,15 @@ def not_reporting(table: Table, sensors: frozenset[str]) -> tuple[Table, list[Ef
     return replace(table, unknown_sensors=sensors), []
 
 
+def set_listed(table: Table, transits: frozenset[str]) -> tuple[Table, list[Effect]]:
+    """The transits `layout` lists as set (`state/set`, #1425). A list equal
+    to the one held changes nothing, and the table comes back as given. The
+    table given is left unchanged."""
+    if transits == table.set_transits:
+        return table, []
+    return replace(table, set_transits=transits), []
+
+
 def releasing(
     table: Table, train: str, keep: Collection[str]
 ) -> tuple[Table, list[Effect]]:
@@ -1270,6 +1284,7 @@ class _Draft:
     following: dict[str, list[Following]]
     residue: set[str]
     unknown_sensors: frozenset[str]
+    set_transits: frozenset[str]
     unexplained: frozenset[str]
     by_move: dict[str, list[ByMove]]
     joining: dict[str, str]

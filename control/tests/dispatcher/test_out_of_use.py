@@ -265,9 +265,11 @@ def under_way(
                 for train, route in routes_of.items()
             },
             unknown_sensors=frozenset(listed),
+            set_transits=frozenset(
+                t for route in routes_of.values() for t in route.transits
+            ),
         ),
         power=ON,
-        set=frozenset(t for route in routes_of.values() for t in route.transits),
     )
 
 

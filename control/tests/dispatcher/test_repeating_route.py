@@ -67,9 +67,9 @@ def standing(at: int, occupying: Sequence[str], ahead: Sequence[str] = ()) -> St
             {"t": LOOP.blocks[at]},
             {"t": Active("t-1", LOOP, at, None)},
             occupied={"t": list(occupying)},
+            set_transits=frozenset(LOOP.transits),
         ),
         power=ON,
-        set=frozenset(LOOP.transits),
     )
 
 

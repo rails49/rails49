@@ -104,6 +104,7 @@ from tc49.dispatcher.table import (
     reading,
     removing,
     retiring,
+    set_listed,
     transit_blocks,
     withdrawing,
 )
@@ -303,10 +304,6 @@ class State:
     # would be unprotected. `False` until a row says otherwise, so a railroad
     # just loaded routes on fit until its own row is heard.
     short_blocks: bool = False
-    # The transits `layout` last listed on `state/set`: those whose points
-    # are set (#1425). No row means none. An aspect's depth counts only
-    # through them (`locked_ahead`), and a move is granted only over one.
-    set: frozenset[str] = frozenset()
     # The trains with a request, waiting or running: written by the launch
     # pass before it offers the first. Route selection steers around a train
     # with none, which moves only when a person gives it one (#1684).
@@ -355,6 +352,10 @@ class State:
     @property
     def unknown_sensors(self) -> frozenset[str]:
         return self.table.unknown_sensors
+
+    @property
+    def set(self) -> frozenset[str]:
+        return self.table.set_transits
 
     @property
     def out_of_use(self) -> frozenset[str]:
@@ -995,7 +996,9 @@ class Dispatcher:
         # over them and shows their aspects.
         stated = bus.last_values.get(SET)
         if stated is not None and self._ordering.accepts(SET, stated):
-            self._state.set = set_transits(stated) or frozenset()
+            self._take(
+                set_listed(self._state.table, set_transits(stated) or frozenset())
+            )
         # And the trains a throttle holds, so the first `moving` counts them.
         stated = bus.last_values.get(TAKEN)
         if stated is not None and self._ordering.accepts(TAKEN, stated):
@@ -2386,9 +2389,12 @@ class Dispatcher:
         changes nothing sweeps nothing.
         """
         listed = set_transits(payload)
-        if listed is None or listed == self._state.set:
+        if listed is None:
             return
-        self._state.set = listed
+        result = set_listed(self._state.table, listed)
+        if result[0] is self._state.table:
+            return
+        self._take(result)
         self._sweep()
 
     def _on_settings(self, payload: Payload) -> None:
