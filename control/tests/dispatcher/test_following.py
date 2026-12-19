@@ -799,8 +799,9 @@ def test_the_lock_table_breaks_no_rule_along_a_move() -> None:
 def test_an_entry_on_a_list_that_is_not_locked_is_a_broken_rule() -> None:
     railroad = Railroad()
     table = railroad.state.table
+    occupying = occupied_by(railroad.dispatcher, TRAIN)
     railroad.state.table = replace(
-        table, occupied={**table.occupied, TRAIN: [*table.occupied[TRAIN], "dn_e"]}
+        table, occupied={**table.occupied, TRAIN: [*occupying, "dn_e"]}
     )
 
     assert broken(railroad.state.table) == [
