@@ -31,7 +31,11 @@ CONSTANTS
   Opens,            \* rule 13, FALSE deletes it
   RestOnly,         \* rule 14, FALSE deletes it
   OnlyOpen,         \* rule 1, FALSE deletes it
-  MaxPuts           \* how many times a stray is put on in a run
+  BothClear,        \* rule 4, FALSE deletes it
+  LeaveKnown,       \* rule 5 for a sensor that is unknown, FALSE deletes it
+  DeadEntry,        \* rule 10, FALSE deletes it
+  MaxPuts,          \* how many times a stray is put on in a run
+  MaxUnknown        \* how many times a sensor goes unknown in a run
 
 VARIABLES
   \* the world
@@ -41,6 +45,8 @@ VARIABLES
   stray,            \* the sensors something that is no train stands on
   puts,             \* how many times a stray was put on
   turnedAt,         \* the cell of the nose just after its last reversal, or 0
+  dead,             \* the sensors that report nothing: they read unknown
+  fails,            \* how many times a sensor went unknown
   \* the dispatcher
   read,             \* each sensor's reading as last received
   kept,             \* the pieces kept for each train
@@ -49,10 +55,11 @@ VARIABLES
   turned,           \* told to reverse and not yet told a move since
   under,            \* the sensors taken as under the train at its last reversal
   req,              \* each train's request: "none", "running", "arrived"
-  dest              \* the last block of each train's request
+  dest,             \* the last block of each train's request
+  unk               \* the entry sensors ahead of each nose that read unknown
 
-world      == <<len, nose, dir, limit, dim, stray, puts, turnedAt>>
-dispatcher == <<read, kept, goal, reached, turned, under, req, dest>>
+world      == <<len, nose, dir, limit, dim, stray, puts, turnedAt, dead, fails>>
+dispatcher == <<read, kept, goal, reached, turned, under, req, dest, unk>>
 vars       == <<world, dispatcher>>
 
 ----------------------------------------------------------------------------
@@ -88,8 +95,10 @@ Body(t)      == IF nose[t] <= Rear(t) THEN nose[t]..Rear(t) ELSE Rear(t)..nose[t
 Covers(t, p) == CellsOf(p) \cap Body(t) # {}
 
 \* A sensor reads occupied from the moment a nose reaches it until the tail
-\* has left it, or while a stray stands on it.
-Level(s) == IF s \in stray \/ \E t \in Trains : s \in Body(t) /\ s # dim[t]
+\* has left it, or while a stray stands on it. A sensor that reports nothing
+\* reads unknown.
+Level(s) == IF s \in dead THEN "unknown"
+            ELSE IF s \in stray \/ \E t \in Trains : s \in Body(t) /\ s # dim[t]
             THEN "occupied" ELSE "clear"
 
 \* The dispatcher has received every change.
@@ -103,7 +112,7 @@ Move(t) ==
   /\ dim[t] # nose[t]
   /\ nose' = [nose EXCEPT ![t] = @ + dir[t]]
   /\ dim' = [dim EXCEPT ![t] = 0]
-  /\ UNCHANGED <<len, dir, limit, stray, puts, turnedAt, dispatcher>>
+  /\ UNCHANGED <<len, dir, limit, stray, puts, turnedAt, dead, fails, dispatcher>>
 
 \* A train is stopped at a far sensor on purpose, so that sensor can read
 \* clear again with the train still behind it.
@@ -114,14 +123,14 @@ Settle(t) ==
   /\ IsBlock(PieceOf(nose[t]))
   /\ nose[t] = Far(PieceOf(nose[t]), dir[t])
   /\ dim' = [dim EXCEPT ![t] = nose[t]]
-  /\ UNCHANGED <<len, nose, dir, limit, stray, puts, turnedAt, dispatcher>>
+  /\ UNCHANGED <<len, nose, dir, limit, stray, puts, turnedAt, dead, fails, dispatcher>>
 
 \* The sensor reads occupied again. A train that goes on passes over it.
 Wake(t) ==
   /\ Synced
   /\ dim[t] # 0
   /\ dim' = [dim EXCEPT ![t] = 0]
-  /\ UNCHANGED <<len, nose, dir, limit, stray, puts, turnedAt, dispatcher>>
+  /\ UNCHANGED <<len, nose, dir, limit, stray, puts, turnedAt, dead, fails, dispatcher>>
 
 \* The sensor a nose is due at next. A stray on the entry sensor there is the
 \* known hole of property 1.
@@ -140,13 +149,28 @@ PutOn(s) ==
   /\ puts < MaxPuts
   /\ puts' = puts + 1
   /\ stray' = stray \cup {s}
-  /\ UNCHANGED <<len, nose, dir, limit, dim, turnedAt, dispatcher>>
+  /\ UNCHANGED <<len, nose, dir, limit, dim, turnedAt, dead, fails, dispatcher>>
 
 TakeOff(s) ==
   /\ Synced
   /\ s \in stray
   /\ stray' = stray \ {s}
-  /\ UNCHANGED <<len, nose, dir, limit, dim, puts, turnedAt, dispatcher>>
+  /\ UNCHANGED <<len, nose, dir, limit, dim, puts, turnedAt, dead, fails, dispatcher>>
+
+\* A sensor stops reporting, and reports again.
+Fail(s) ==
+  /\ Synced
+  /\ s \notin dead
+  /\ fails < MaxUnknown
+  /\ dead' = dead \cup {s}
+  /\ fails' = fails + 1
+  /\ UNCHANGED <<len, nose, dir, limit, dim, stray, puts, turnedAt, dispatcher>>
+
+Report(s) ==
+  /\ Synced
+  /\ s \in dead
+  /\ dead' = dead \ {s}
+  /\ UNCHANGED <<len, nose, dir, limit, dim, stray, puts, turnedAt, fails, dispatcher>>
 
 ----------------------------------------------------------------------------
 (* The dispatcher: what the readings show. *)
@@ -158,11 +182,17 @@ Adj(s) == IF s = Lo(PieceOf(s)) THEN PieceOf(s) - 1 ELSE PieceOf(s) + 1
 \* Rule 9. An occupied reading shows the nose at a sensor only if it is one
 \* the train can make next: the first sensor ahead of where its nose was last
 \* shown that did not already read occupied.
+\* Rule 10. Where the entry sensor read unknown since the nose was last shown
+\* behind it, the far sensor's occupied shows the nose.
 Due(t, s, rd) ==
   /\ s \in ListSensors(t)
   /\ Before(reached[t], s, dir[t])
-  /\ InOrder => \A c \in ListSensors(t) :
-       Before(reached[t], c, dir[t]) /\ Before(c, s, dir[t]) => (rd[c] = "occupied" \/ c \in under[t])
+  /\ InOrder =>
+       \/ \A c \in ListSensors(t) :
+            Before(reached[t], c, dir[t]) /\ Before(c, s, dir[t]) => (rd[c] = "occupied" \/ c \in under[t])
+       \/ /\ DeadEntry
+          /\ s = Far(PieceOf(s), dir[t])
+          /\ Entry(PieceOf(s), dir[t]) \in unk[t]
 
 \* The whole train is shown beyond a sensor when that sensor reads clear and
 \* the nose was shown at a sensor further on, or at this one where it is an
@@ -202,6 +232,12 @@ Deliver(s) ==
         /\ under' = [t \in Trains |-> IF at[t] # reached[t] THEN {} ELSE under[t]]
         /\ kept' = [t \in Trains |-> kept[t] \ Opened(t, rd, at[t], dir[t])]
         /\ req' = [t \in Trains |-> IF Arrives(t, rd, at[t]) THEN "arrived" ELSE req[t]]
+        /\ unk' = [t \in Trains |->
+                    IF /\ Level(s) = "unknown"
+                       /\ s \in ListSensors(t)
+                       /\ IsEntry(s, dir[t])
+                       /\ Before(reached[t], s, dir[t])
+                    THEN unk[t] \cup {s} ELSE unk[t]]
   /\ UNCHANGED <<world, goal, turned, dest>>
 
 \* A request is made: the train is to run on to a block ahead of the last
@@ -213,21 +249,23 @@ Ask(t) ==
        /\ dir[t] * D > dir[t] * goal[t]
        /\ dest' = [dest EXCEPT ![t] = D]
   /\ req' = [req EXCEPT ![t] = "running"]
-  /\ UNCHANGED <<world, read, kept, goal, reached, turned, under>>
+  /\ UNCHANGED <<world, read, kept, goal, reached, turned, under, unk>>
 
 \* A train is told it may run over the next transit T into the next block Y.
-\* Both are kept for it first, and Y only while both its sensors read clear.
-\* Rule 1: only while both are kept for no other train.
+\* Both are kept for it first. Rule 1: only while both are kept for no other
+\* train. Rule 4: only while both sensors of Y read clear. Rule 5: not by a
+\* sensor that reads unknown.
 Grant(t) ==
   LET d == dir[t]  T == goal[t] + dir[t]  Y == goal[t] + 2 * dir[t] IN
   /\ req[t] = "running" /\ goal[t] # dest[t]
   /\ OnlyOpen => \A u \in Trains \ {t} : T \notin kept[u] /\ Y \notin kept[u]
-  /\ read[Entry(Y, d)] = "clear" /\ read[Far(Y, d)] = "clear"
+  /\ BothClear => read[Entry(Y, d)] = "clear" /\ read[Far(Y, d)] = "clear"
+  /\ LeaveKnown => read[Far(goal[t], d)] # "unknown"
   /\ kept' = [kept EXCEPT ![t] = @ \cup {T, Y}]
   /\ goal' = [goal EXCEPT ![t] = Y]
   /\ turned' = [turned EXCEPT ![t] = FALSE]
   /\ limit' = [limit EXCEPT ![t] = Far(Y, d)]
-  /\ UNCHANGED <<len, nose, dir, dim, stray, puts, turnedAt, read, reached, under, req, dest>>
+  /\ UNCHANGED <<len, nose, dir, dim, stray, puts, turnedAt, dead, fails, read, reached, under, req, dest, unk>>
 
 \* Rule 14. A train is told to reverse only at rest, with its last request
 \* ended: its nose was shown at the far sensor of its last block, or its tail
@@ -246,6 +284,7 @@ Reverse(t) ==
      \/ ~RestOnly
   /\ turned' = [turned EXCEPT ![t] = TRUE]
   /\ req' = [req EXCEPT ![t] = "none"]
+  /\ unk' = [unk EXCEPT ![t] = {}]
   \* The train is next told from the first block of its kept track, the new way.
   /\ goal' = [goal EXCEPT ![t] = CHOOSE p \in kept[t] :
        IsBlock(p) /\ \A q \in kept[t] : IsBlock(q) => d * p <= d * q]
@@ -263,7 +302,7 @@ Reverse(t) ==
                    (Before(at, c, -d) /\ ~Before(s, c, -d)) =>
                      read[c] = "occupied"}]
        /\ kept' = [kept EXCEPT ![t] = @ \ Opened(t, read, at, -d)]
-  /\ UNCHANGED <<len, dim, stray, puts, read, dest>>
+  /\ UNCHANGED <<len, dim, stray, puts, dead, fails, read, dest>>
 
 ----------------------------------------------------------------------------
 
@@ -281,6 +320,8 @@ Init ==
   /\ stray = {}
   /\ puts = 0
   /\ turnedAt = [t \in Trains |-> 0]
+  /\ dead = {}
+  /\ fails = 0
   /\ read = [s \in Sensors |-> Level(s)]
   /\ kept = [t \in Trains |-> {p \in Pieces : Covers(t, p)}]
   /\ goal = [t \in Trains |-> PieceOf(nose[t])]
@@ -292,10 +333,11 @@ Init ==
   /\ turned = [t \in Trains |-> FALSE]
   /\ req = [t \in Trains |-> "none"]
   /\ dest = goal
+  /\ unk = [t \in Trains |-> {}]
 
 Next ==
   \/ \E t \in Trains : Move(t) \/ Settle(t) \/ Wake(t) \/ Ask(t) \/ Grant(t) \/ Reverse(t)
-  \/ \E s \in Sensors : Deliver(s) \/ PutOn(s) \/ TakeOff(s)
+  \/ \E s \in Sensors : Deliver(s) \/ PutOn(s) \/ TakeOff(s) \/ Fail(s) \/ Report(s)
 
 Spec == Init /\ [][Next]_vars
 
@@ -312,19 +354,27 @@ Property2 == \A t, u \in Trains : t # u => kept[t] \cap kept[u] = {}
 \*    behind that sensor that is kept for the train opens at that reading.
 Property3 == \A t \in Trains : Opened(t, read, reached[t], dir[t]) = {}
 
-\* 3, against the world and not against what the readings show. With no stray
-\* and every reading received: once the whole train is beyond a sensor, and
+\* 3, against the world and not against what the readings show. With no stray,
+\* no sensor that went unknown, and every reading received: once the whole train is beyond a sensor, and
 \* that is an entry sensor the nose has reached or the nose has reached a
 \* sensor further on, in both cases since the train was last told to reverse,
 \* no piece behind it is still kept.
 OpensInTime ==
-  (MaxStray = 0 /\ Synced) => \A t \in Trains, s \in Sensors :
+  (MaxStray = 0 /\ MaxUnknown = 0 /\ Synced) => \A t \in Trains, s \in Sensors :
     ( /\ Before(s, Rear(t), dir[t])
       /\ \E c \in Sensors :
            /\ ~Before(nose[t], c, dir[t])
            /\ (c = s /\ IsEntry(s, dir[t])) \/ Before(s, c, dir[t])
            /\ turnedAt[t] = 0 \/ Before(turnedAt[t], c, dir[t]) )
     => \A p \in kept[t] : ~Behind(p, s, dir[t])
+
+\* 5. No train is told into a block while one of its sensors reads occupied
+\*    or unknown, nor told a move that leaves by a sensor that reads unknown.
+Property5 == [][\A t \in Trains :
+  (goal'[t] = goal[t] + 2 * dir[t] /\ dir'[t] = dir[t] /\ nose'[t] = nose[t]) =>
+    LET d == dir[t]  Y == goal'[t] IN
+    /\ read[Entry(Y, d)] = "clear" /\ read[Far(Y, d)] = "clear"
+    /\ read[Far(goal[t], d)] # "unknown"]_vars
 
 \* 7, in part. A train is told it may run only onto track kept for it.
 Property7 == \A t \in Trains, p \in Pieces :
@@ -333,14 +383,15 @@ Property7 == \A t \in Trains, p \in Pieces :
 
 \* 9. A request ends by arrival, not before the nose came into its last block.
 \*    With nothing but trains on a sensor and every reading received, it has
-\*    ended once the far sensor of that block reads occupied under the nose, or
-\*    its entry sensor reads clear with the nose in the block.
+\*    ended once the far sensor of that block reads occupied under the nose,
+\*    and, with no sensor that went unknown, once its entry sensor reads clear
+\*    with the nose in the block.
 Property9 == \A t \in Trains :
   LET D == dest[t]  d == dir[t] IN
   /\ req[t] = "arrived" => nose[t] \in CellsOf(D)
   /\ (MaxStray = 0 /\ Synced /\ req[t] = "running") =>
        /\ ~(nose[t] = Far(D, d) /\ Level(Far(D, d)) = "occupied")
-       /\ ~(nose[t] \in CellsOf(D) /\ Level(Entry(D, d)) = "clear")
+       /\ MaxUnknown = 0 => ~(nose[t] \in CellsOf(D) /\ Level(Entry(D, d)) = "clear")
 
 \* The requirement: no two trains cover the same piece.
 Requirement == \A t, u \in Trains, p \in Pieces :
