@@ -53,7 +53,12 @@ needs, and reported there where the drawing says the point reports.
 the last move of each of those points. The `Record` keeps, per address, the
 stamp of the last `wanted/point` that changed the position, and the
 `point_gap` `state/settings` last said. Both read `wanted/point` and
-`device/point`, not `layout`'s word on which transits are set.
+`device/point`, not `layout`'s word on which transits are set. A third,
+`adr_0093_stop_before_a_release` (#2195), states when a signal goes back to
+`stop`: at a `lock_released`, no end of the releasing train's route whose
+aspect counts a released block or transit shows better than `stop`. It reads
+`lock_released`, `state/aspects` and `state/allocation`, the dispatcher's own
+topics, so it is checked after every message.
 
 Two state how a train's leading end is kept beside its facing (#1509), named
 for ADR-0019 as the facing rule is.
@@ -3589,6 +3594,45 @@ def adr_0093_points_had_their_gap(
     return lines
 
 
+def adr_0093_stop_before_a_release(
+    record: Record, view: View, topic: str, payload: Payload
+) -> list[str]:
+    """At a `lock_released`, the aspects row then standing shows nothing
+    better than `stop` at an end of the releasing train's route whose aspect
+    counts a released block or transit
+    ([ADR-0093](../../../docs/adr/0093-every-signal-along-a-trains-locked-blocks-shows-its-aspect-and-a-passed-signal-shows-stop.md),
+    #2195).
+
+    The route and the standing index are the allocation row's then standing.
+    An end's aspect counts the transit past it and the block that transit
+    enters, and at `clear` the next transit and block too. The ends are taken
+    by position along the route from the standing index on, so a block the
+    route comes to twice is judged at the visit ahead."""
+    held = _held(payload) if topic == LOCK_RELEASED else None
+    if held is None:
+        return []
+    train, resources = held
+    released = frozenset(resources)
+    shown = shown_aspects(view.rows.get(ASPECTS)) or {}
+    lines: list[str] = []
+    for request in _requests(view):
+        route, standing = request.route, request.standing
+        if request.train != train or route is None or standing is None:
+            continue
+        for i in range(standing, len(route) - 2, 2):
+            ends = transit_ends(view.layout, route[i], route[i + 1])
+            if ends is None:
+                continue
+            aspect = shown.get(ends[0], Aspect.STOP)
+            if aspect == Aspect.STOP:
+                continue
+            counted = route[i + 1 : i + (5 if aspect == Aspect.CLEAR else 3)]
+            hit = [each for each in counted if each in released]
+            if hit:
+                lines.append(f"{ends[0]} shows {aspect} as {train} releases {hit}")
+    return lines
+
+
 HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
     HistoryInvariant(
         "0002",
@@ -3891,6 +3935,14 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
         " train runs through it last moved at least one point gap earlier.",
         (ASPECTS, ALLOCATION, EVERY_POINT, SETTINGS),
         adr_0093_points_had_their_gap,
+    ),
+    HistoryInvariant(
+        "0093",
+        "At a `lock_released`, the aspects row shows nothing better than"
+        " `stop` at an end of the releasing train's route whose aspect counts"
+        " a released block or transit.",
+        (LOCK_RELEASED, ASPECTS, ALLOCATION),
+        adr_0093_stop_before_a_release,
     ),
     HistoryInvariant(
         "0098",
