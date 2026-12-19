@@ -422,6 +422,7 @@ Place(t, b) ==
 \* sensor that reads occupied.
 Init ==
   /\ len \in [Trains -> Lengths]
+  /\ on = [t \in Trains |-> TRUE]
   /\ dir = [t \in Trains |-> 1]
   /\ nose \in [Trains -> {c \in Cells : IsBlock(PieceOf(c))}]
   /\ \A t \in Trains : Rear(t) \in Cells
@@ -431,7 +432,6 @@ Init ==
   /\ stray = {}
   /\ puts = 0
   /\ turnedAt = [t \in Trains |-> 0]
-  /\ on = [t \in Trains |-> TRUE]
   /\ dead = {}
   /\ fails = 0
   /\ hole = 0
