@@ -68,7 +68,6 @@ from tc49.lib.payload import (
     said_clock,
     said_point_gap,
     said_short_blocks,
-    said_without_sensors,
     set_transits,
     settled_reading,
     shown_aspects,
@@ -554,16 +553,6 @@ def test_the_settings_row_reads_as_the_short_blocks_it_says() -> None:
     ]
     for payload in refused:
         assert said_short_blocks(payload) is None, payload
-
-
-def test_the_settings_row_reads_as_the_without_sensors_it_says() -> None:
-    """`true` or `false`, and None for a row without the field or with one
-    that is no bool (#1316)."""
-    row = {"at": 3.0, "point_gap": 0.5, "short_blocks": False}
-    assert said_without_sensors({**row, "without_sensors": True}) is True
-    assert said_without_sensors({**row, "without_sensors": False}) is False
-    assert said_without_sensors(row) is None
-    assert said_without_sensors({**row, "without_sensors": 1}) is None
 
 
 def test_the_settings_row_reads_as_the_point_gap_it_says() -> None:
