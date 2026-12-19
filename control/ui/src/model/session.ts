@@ -681,7 +681,7 @@ export class Session {
       return;
     }
     if (event.event === "settings") {
-      // The Settings dialog's.
+      // The panel model has nothing to draw of it.
       this.settings = settingsOf(event);
       this.changed();
       return;
