@@ -48,6 +48,8 @@ cases=(
   "cancel|no error|Cancels = TRUE"
   "del-7-not-told|Property12|Cancels = TRUE;CancelOpens = FALSE"
   "del-7-told|Property1|Cancels = TRUE;TakeBackOnly = FALSE"
+  "place|no error|Placements = TRUE"
+  "del-8|Property12|Placements = TRUE;GivesBack = FALSE"
 )
 
 base="Blocks = 5
@@ -74,6 +76,8 @@ DeadEntry = TRUE
 CancelOpens = TRUE
 TakeBackOnly = TRUE
 Cancels = FALSE
+GivesBack = TRUE
+Placements = FALSE
 MaxUnknown = 0"
 
 wrong=""

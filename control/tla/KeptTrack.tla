@@ -37,6 +37,8 @@ CONSTANTS
   CancelOpens,      \* rule 7, first sentence, FALSE deletes it
   TakeBackOnly,     \* rule 7, second sentence, FALSE deletes it
   Cancels,          \* TRUE: a request may be cancelled
+  GivesBack,        \* rule 8, FALSE deletes it but for the keeping of the named block
+  Placements,       \* TRUE: a train may be removed and placed
   MaxPuts,          \* how many times a stray is put on in a run
   MaxUnknown        \* how many times a sensor goes unknown in a run
 
@@ -47,7 +49,8 @@ VARIABLES
   dim,              \* a far sensor that reads clear under a stopped nose, or 0
   stray,            \* the sensors something that is no train stands on
   puts,             \* how many times a stray was put on
-  turnedAt,         \* the cell of the nose just after its last reversal, or 0
+  turnedAt,         \* the cell of the nose just after its last reversal or placement, or 0
+  on,               \* each train is on the railroad: placed and not removed since
   dead,             \* the sensors that report nothing: they read unknown
   fails,            \* how many times a sensor went unknown
   \* the dispatcher
@@ -62,7 +65,7 @@ VARIABLES
   origin,           \* the block each train's request started from
   unk               \* the entry sensors ahead of each nose that read unknown
 
-world      == <<len, nose, dir, limit, dim, stray, puts, turnedAt, dead, fails>>
+world      == <<len, nose, dir, limit, dim, stray, puts, turnedAt, on, dead, fails>>
 dispatcher == <<read, kept, goal, reached, turned, under, req, dest, origin, unk>>
 vars       == <<world, dispatcher>>
 
@@ -95,7 +98,8 @@ Behind(p, s, d) == \A c \in CellsOf(p) : d * c <= d * s
 (* The world. *)
 
 Rear(t)      == nose[t] - dir[t] * (len[t] - 1)
-Body(t)      == IF nose[t] <= Rear(t) THEN nose[t]..Rear(t) ELSE Rear(t)..nose[t]
+Body(t)      == IF ~on[t] THEN {}
+                ELSE IF nose[t] <= Rear(t) THEN nose[t]..Rear(t) ELSE Rear(t)..nose[t]
 Covers(t, p) == CellsOf(p) \cap Body(t) # {}
 
 \* A sensor reads occupied from the moment a nose reaches it until the tail
@@ -111,30 +115,32 @@ Synced == \A s \in Sensors : read[s] = Level(s)
 \* A train moves one cell, only the way it was told, and stops in the block
 \* it was told it may enter.
 Move(t) ==
+  /\ on[t]
   /\ Synced
   /\ nose[t] # limit[t]
   /\ dim[t] # nose[t]
   /\ nose' = [nose EXCEPT ![t] = @ + dir[t]]
   /\ dim' = [dim EXCEPT ![t] = 0]
-  /\ UNCHANGED <<len, dir, limit, stray, puts, turnedAt, dead, fails, dispatcher>>
+  /\ UNCHANGED <<len, dir, limit, stray, puts, turnedAt, on, dead, fails, dispatcher>>
 
 \* A train is stopped at a far sensor on purpose, so that sensor can read
 \* clear again with the train still behind it.
 Settle(t) ==
+  /\ on[t]
   /\ Synced
   /\ nose[t] = limit[t]
   /\ dim[t] = 0
   /\ IsBlock(PieceOf(nose[t]))
   /\ nose[t] = Far(PieceOf(nose[t]), dir[t])
   /\ dim' = [dim EXCEPT ![t] = nose[t]]
-  /\ UNCHANGED <<len, nose, dir, limit, stray, puts, turnedAt, dead, fails, dispatcher>>
+  /\ UNCHANGED <<len, nose, dir, limit, stray, puts, turnedAt, on, dead, fails, dispatcher>>
 
 \* The sensor reads occupied again. A train that goes on passes over it.
 Wake(t) ==
   /\ Synced
   /\ dim[t] # 0
   /\ dim' = [dim EXCEPT ![t] = 0]
-  /\ UNCHANGED <<len, nose, dir, limit, stray, puts, turnedAt, dead, fails, dispatcher>>
+  /\ UNCHANGED <<len, nose, dir, limit, stray, puts, turnedAt, on, dead, fails, dispatcher>>
 
 \* The sensor a nose is due at next. A stray on the entry sensor there is the
 \* known hole of property 1.
@@ -153,13 +159,13 @@ PutOn(s) ==
   /\ puts < MaxPuts
   /\ puts' = puts + 1
   /\ stray' = stray \cup {s}
-  /\ UNCHANGED <<len, nose, dir, limit, dim, turnedAt, dead, fails, dispatcher>>
+  /\ UNCHANGED <<len, nose, dir, limit, dim, turnedAt, on, dead, fails, dispatcher>>
 
 TakeOff(s) ==
   /\ Synced
   /\ s \in stray
   /\ stray' = stray \ {s}
-  /\ UNCHANGED <<len, nose, dir, limit, dim, puts, turnedAt, dead, fails, dispatcher>>
+  /\ UNCHANGED <<len, nose, dir, limit, dim, puts, turnedAt, on, dead, fails, dispatcher>>
 
 \* A sensor stops reporting, and reports again.
 Fail(s) ==
@@ -168,13 +174,13 @@ Fail(s) ==
   /\ fails < MaxUnknown
   /\ dead' = dead \cup {s}
   /\ fails' = fails + 1
-  /\ UNCHANGED <<len, nose, dir, limit, dim, stray, puts, turnedAt, dispatcher>>
+  /\ UNCHANGED <<len, nose, dir, limit, dim, stray, puts, turnedAt, on, dispatcher>>
 
 Report(s) ==
   /\ Synced
   /\ s \in dead
   /\ dead' = dead \ {s}
-  /\ UNCHANGED <<len, nose, dir, limit, dim, stray, puts, turnedAt, fails, dispatcher>>
+  /\ UNCHANGED <<len, nose, dir, limit, dim, stray, puts, turnedAt, on, fails, dispatcher>>
 
 ----------------------------------------------------------------------------
 (* The dispatcher: what the readings show. *)
@@ -247,6 +253,7 @@ Deliver(s) ==
 \* A request is made: the train is to run on to a block ahead of the last
 \* block it was told it may enter.
 Ask(t) ==
+  /\ on[t]
   /\ req[t] # "running"
   /\ \E D \in Pieces :
        /\ IsBlock(D)
@@ -281,7 +288,7 @@ Tell(t) ==
   /\ goal' = [goal EXCEPT ![t] = Y]
   /\ turned' = [turned EXCEPT ![t] = FALSE]
   /\ limit' = [limit EXCEPT ![t] = Far(Y, d)]
-  /\ UNCHANGED <<len, nose, dir, dim, stray, puts, turnedAt, dead, fails, read, kept, reached, under, req, dest, origin, unk>>
+  /\ UNCHANGED <<len, nose, dir, dim, stray, puts, turnedAt, on, dead, fails, read, kept, reached, under, req, dest, origin, unk>>
 
 \* Rule 7. A request is cancelled. A piece the train was not yet told onto
 \* opens at once. The dispatcher asks the move back. layout takes it back only
@@ -307,7 +314,7 @@ Cancel(t) ==
      THEN /\ limit' = [limit EXCEPT ![t] = nose[t]]
           /\ goal' = [goal EXCEPT ![t] = B]
      ELSE UNCHANGED <<limit, goal>>
-  /\ UNCHANGED <<len, nose, dir, dim, stray, puts, turnedAt, dead, fails, read, reached, turned, under, dest, origin, unk>>
+  /\ UNCHANGED <<len, nose, dir, dim, stray, puts, turnedAt, on, dead, fails, read, reached, turned, under, dest, origin, unk>>
 
 \* Rule 14. A train is told to reverse only at rest, with its last request
 \* ended: its nose was shown at the far sensor of its last block, or its tail
@@ -318,6 +325,7 @@ Cancel(t) ==
 Reverse(t) ==
   LET d == dir[t]  G == goal[t] IN
   /\ Reversals
+  /\ on[t]
   /\ Synced
   /\ \/ /\ req[t] # "running"
         /\ \/ reached[t] = Far(G, d)
@@ -344,7 +352,48 @@ Reverse(t) ==
                    (Before(at, c, -d) /\ ~Before(s, c, -d)) =>
                      read[c] = "occupied"}]
        /\ kept' = [kept EXCEPT ![t] = @ \ Opened(t, read, at, -d)]
-  /\ UNCHANGED <<len, dim, stray, puts, dead, fails, read, dest, origin>>
+  /\ UNCHANGED <<len, dim, stray, puts, on, dead, fails, read, dest, origin>>
+
+\* Rule 8. A person removes a train: everything kept for it opens.
+Remove(t) ==
+  /\ Placements
+  /\ Synced
+  /\ on[t]
+  /\ req[t] # "running"
+  /\ on' = [on EXCEPT ![t] = FALSE]
+  /\ dim' = [dim EXCEPT ![t] = 0]
+  /\ kept' = [kept EXCEPT ![t] = IF GivesBack THEN {} ELSE @]
+  /\ req' = [req EXCEPT ![t] = "none"]
+  /\ UNCHANGED <<len, nose, dir, limit, stray, puts, turnedAt, dead, fails,
+                 read, goal, reached, turned, under, dest, origin, unk>>
+
+\* Rule 8. A person places a train wholly in block b, which is kept for no
+\* other train, facing either way. The placement keeps b for it and opens the
+\* rest. Rule 15: what was shown of the nose no longer counts, and the sensor
+\* behind the train counts as passed. Rule 16: the sensor it leaves by counts
+\* as under the train if it reads occupied.
+Place(t, b) ==
+  /\ Placements
+  /\ Synced
+  /\ IsBlock(b)
+  /\ req[t] # "running"
+  /\ \A u \in Trains \ {t} : b \notin kept[u]
+  /\ \E d \in {-1, 1}, n \in CellsOf(b) :
+       /\ n - d * (len[t] - 1) \in CellsOf(b)
+       /\ nose' = [nose EXCEPT ![t] = n]
+       /\ dir' = [dir EXCEPT ![t] = d]
+       /\ limit' = [limit EXCEPT ![t] = n]
+       /\ turnedAt' = [turnedAt EXCEPT ![t] = n]
+       /\ reached' = [reached EXCEPT ![t] = Entry(b, d)]
+       /\ under' = [under EXCEPT ![t] = {s \in {Far(b, d)} : read[s] = "occupied"}]
+  /\ on' = [on EXCEPT ![t] = TRUE]
+  /\ dim' = [dim EXCEPT ![t] = 0]
+  /\ kept' = [kept EXCEPT ![t] = IF GivesBack THEN {b} ELSE @ \cup {b}]
+  /\ goal' = [goal EXCEPT ![t] = b]
+  /\ turned' = [turned EXCEPT ![t] = FALSE]
+  /\ req' = [req EXCEPT ![t] = "none"]
+  /\ unk' = [unk EXCEPT ![t] = {}]
+  /\ UNCHANGED <<len, stray, puts, dead, fails, read, dest, origin>>
 
 ----------------------------------------------------------------------------
 
@@ -362,15 +411,16 @@ Init ==
   /\ stray = {}
   /\ puts = 0
   /\ turnedAt = [t \in Trains |-> 0]
+  /\ on = [t \in Trains |-> TRUE]
   /\ dead = {}
   /\ fails = 0
   /\ read = [s \in Sensors |-> Level(s)]
   /\ kept = [t \in Trains |-> {p \in Pieces : Covers(t, p)}]
   /\ goal = [t \in Trains |-> PieceOf(nose[t])]
   /\ reached = [t \in Trains |->
-       LET on == {s \in ListSensors(t) : read[s] = "occupied"} IN
-       IF on = {} THEN Entry(PieceOf(nose[t]), 1)
-       ELSE CHOOSE s \in on : \A c \in on : c <= s]
+       LET occ == {s \in ListSensors(t) : read[s] = "occupied"} IN
+       IF occ = {} THEN Entry(PieceOf(nose[t]), 1)
+       ELSE CHOOSE s \in occ : \A c \in occ : c <= s]
   /\ under = [t \in Trains |-> {}]
   /\ turned = [t \in Trains |-> FALSE]
   /\ req = [t \in Trains |-> "none"]
@@ -380,7 +430,8 @@ Init ==
 
 Next ==
   \/ \E t \in Trains :
-       Move(t) \/ Settle(t) \/ Wake(t) \/ Ask(t) \/ Keep(t) \/ Tell(t) \/ Cancel(t) \/ Reverse(t)
+       \/ Move(t) \/ Settle(t) \/ Wake(t) \/ Ask(t) \/ Keep(t) \/ Tell(t) \/ Cancel(t)
+       \/ Reverse(t) \/ Remove(t) \/ \E b \in Pieces : Place(t, b)
   \/ \E s \in Sensors : Deliver(s) \/ PutOn(s) \/ TakeOff(s) \/ Fail(s) \/ Report(s)
 
 Spec == Init /\ [][Next]_vars
@@ -422,7 +473,7 @@ Property5 == [][\A t \in Trains :
 
 \* 7, in part. A train is told it may run only onto track kept for it.
 Property7 == \A t \in Trains, p \in Pieces :
-  (\E c \in CellsOf(p) : ~Before(c, nose[t], dir[t]) /\ ~Before(limit[t], c, dir[t]))
+  (on[t] /\ \E c \in CellsOf(p) : ~Before(c, nose[t], dir[t]) /\ ~Before(limit[t], c, dir[t]))
     => p \in kept[t]
 
 \* 9. A request ends by arrival, not before the nose came into its last block.
@@ -438,11 +489,14 @@ Property9 == \A t \in Trains :
        /\ MaxUnknown = 0 => ~(nose[t] \in CellsOf(D) /\ Level(Entry(D, d)) = "clear")
 
 \* 12. A piece is kept for a train only while the train may be on it or has
-\*     been told, or is about to be told, it may run onto it. A piece beyond
+\*     been told, or is about to be told, it may run onto it. Nothing is kept
+\*     for a train that was removed. A piece beyond
 \*     the last block the train was told it may enter is kept only up to the
 \*     last block of a request under way, or is the transit next to that block
 \*     with no block kept beyond it: after a reversal the train may be on it.
-Property12 == \A t \in Trains : \A p \in kept[t] :
+Property12 == \A t \in Trains :
+ /\ ~on[t] => kept[t] = {}
+ /\ \A p \in kept[t] :
   (\A c \in CellsOf(p) : Before(Far(goal[t], dir[t]), c, dir[t])) =>
     \/ /\ req[t] = "running"
        /\ \A c \in CellsOf(p) : ~Before(Far(dest[t], dir[t]), c, dir[t])
