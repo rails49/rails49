@@ -4,9 +4,8 @@
  * The Settings dialog's Throttles section sets the throttle silence (#1134):
  * its field shows `throttle_silence` off `tc49/layout/state/settings`
  * (#1130), and a commit publishes `tc49/layout/settings_wanted` carrying that
- * field alone (#1131). The Automatic driving section's checkboxes do the same
- * for `short_blocks` (#1288) and `without_sensors` (#1322); it has no speeds
- * (#1665).
+ * field alone (#1131). The Automatic driving section's checkbox does the same
+ * for `short_blocks` (#1288); it has no speeds (#1665).
  * What a commit sends and refuses is `settingChange`'s (`settings.test.ts`);
  * this is the dialog through the app.
  */
@@ -53,7 +52,6 @@ async function heard(): Promise<{ shell: TcApp; dialog: TcSettings }> {
     point_gap: 0.5,
     throttle_silence: 5,
     short_blocks: false,
-    without_sensors: false,
   });
   return { shell, dialog: await settingsOpened(shell) };
 }
@@ -61,11 +59,6 @@ async function heard(): Promise<{ shell: TcApp; dialog: TcSettings }> {
 /** The Automatic driving section's checkbox for `short_blocks`. */
 function shortBlocks(dialog: TcSettings): HTMLInputElement {
   return dialog.renderRoot.querySelector<HTMLInputElement>("div.driving sl-checkbox.short")!;
-}
-
-/** The Automatic driving section's checkbox for `without_sensors`. */
-function withoutSensors(dialog: TcSettings): HTMLInputElement {
-  return dialog.renderRoot.querySelector<HTMLInputElement>("div.driving sl-checkbox.sensorless")!;
 }
 
 describe("the Automatic driving and Throttles sections", () => {
@@ -94,13 +87,13 @@ describe("the Automatic driving and Throttles sections", () => {
 });
 
 describe("the Automatic driving section without speeds (#1665)", () => {
-  it("has the two checkboxes and no number field", async () => {
+  it("has the one checkbox and no number field", async () => {
     const { dialog } = await heard();
     const section = dialog.renderRoot.querySelector("div.driving")!;
     expect(section.querySelectorAll("sl-input")).toHaveLength(0);
     expect(
       [...section.querySelectorAll("sl-checkbox")].map((box) => box.className),
-    ).toEqual(["short", "sensorless"]);
+    ).toEqual(["short"]);
     expect(section.textContent).not.toContain("In scale km/h.");
   });
 
@@ -124,28 +117,22 @@ describe("the Automatic driving section without speeds (#1665)", () => {
       ...speeds,
       throttle_silence: 5,
       short_blocks: true,
-      without_sensors: false,
     });
     const dialog = await settingsOpened(shell);
     expect(field(dialog, "points", "gap").value).toBe("0.5");
     expect(field(dialog, "throttles", "silence").value).toBe("5");
     expect(shortBlocks(dialog).checked).toBe(true);
     expect(shortBlocks(dialog).disabled).toBe(false);
-    expect(withoutSensors(dialog).disabled).toBe(false);
     expect(dialog.renderRoot.querySelector("div.driving p.unheard")).toBeNull();
   });
 
   it("sends no speeds on any press in the section", async () => {
     const { shell, dialog } = await heard();
-    for (const box of [shortBlocks(dialog), withoutSensors(dialog)]) {
-      box.checked = true;
-      box.dispatchEvent(new Event("sl-change"));
-    }
+    const box = shortBlocks(dialog);
+    box.checked = true;
+    box.dispatchEvent(new Event("sl-change"));
     await settled(shell);
-    expect(written()).toEqual([
-      { topic: SETTINGS_WANTED, payload: { short_blocks: true } },
-      { topic: SETTINGS_WANTED, payload: { without_sensors: true } },
-    ]);
+    expect(written()).toEqual([{ topic: SETTINGS_WANTED, payload: { short_blocks: true } }]);
   });
 });
 
@@ -183,38 +170,24 @@ describe("the Automatic driving section's short_blocks checkbox (#1288)", () => 
   });
 });
 
-describe("the Automatic driving section's without_sensors checkbox (#1322)", () => {
-  it("shows without_sensors off state/settings, and can be ticked", async () => {
-    const { dialog } = await heard();
-    expect(withoutSensors(dialog).checked).toBe(false);
-    expect(withoutSensors(dialog).disabled).toBe(false);
-    expect(withoutSensors(dialog).textContent).toContain("Run without sensors");
-  });
-
-  it("publishes a tick as without_sensors alone", async () => {
-    const { shell, dialog } = await heard();
-    const wanted: unknown[] = [];
-    dialog.addEventListener("settings-wanted", (event) =>
-      wanted.push((event as CustomEvent).detail),
-    );
-    const box = withoutSensors(dialog);
-    box.checked = true;
-    box.dispatchEvent(new Event("sl-change"));
-    await settled(shell);
-    expect(wanted).toEqual([{ without_sensors: true }]);
-    expect(written()).toEqual([{ topic: SETTINGS_WANTED, payload: { without_sensors: true } }]);
-  });
-
-  it("is dead while state/settings does not say it", async () => {
+describe("the Settings dialog without a setting for running without sensors (#2182)", () => {
+  it("renders no Run without sensors checkbox and no help text for it", async () => {
     const shell = await joined();
     await said(shell, STATE_SETTINGS, {
       at: 1,
       point_gap: 0.5,
       throttle_silence: 5,
       short_blocks: false,
+      without_sensors: true,
     });
     const dialog = await settingsOpened(shell);
-    expect(withoutSensors(dialog).disabled).toBe(true);
-    expect(shortBlocks(dialog).disabled).toBe(false);
+    const text = dialog.renderRoot.textContent!;
+    expect(text).not.toContain("Run without sensors");
+    const help = [...dialog.renderRoot.querySelectorAll("[help-text]")].map((box) =>
+      box.getAttribute("help-text"),
+    );
+    expect(help.join(" ")).not.toMatch(/sensor readings are ignored/i);
+    expect(dialog.renderRoot.querySelector("sl-checkbox.sensorless")).toBeNull();
+    expect(dialog.renderRoot.querySelector("div.driving p.unheard")).toBeNull();
   });
 });

@@ -41,10 +41,9 @@
  * showing the row, not the press (ADR-0035), except that a refused commit
  * stays in it beside the reason until a commit is not refused or the row
  * says a different value for it (#1137). **Automatic driving**, after Points,
- * holds two checkboxes: one letting the dispatcher send a train into
+ * holds one checkbox letting the dispatcher send a train into
  * a block shorter than itself, showing `short_blocks` and sending it alone
- * when ticked or unticked (#1288), then one running the railroad without
- * sensors, which does the same for `without_sensors` (#1322). Installation's **Throttles** does the same for the throttle
+ * when ticked or unticked (#1288). Installation's **Throttles** does the same for the throttle
  * silence (#1142), and **Sensors**, after it, for the sensor silence, the
  * confirm time, the clear hold and the arrival allowance (#1149, #1455,
  * #1192). Each field of these sections is drawn
@@ -415,12 +414,10 @@ export class TcSettings extends LitElement {
     return this.setting(["gap"]);
   }
 
-  /** The Automatic driving section (#1250): the checkboxes for `short_blocks`
-   *  (#1288) and `without_sensors` (#1322), each dead while the row does not
-   *  say it. */
+  /** The Automatic driving section (#1250): the checkbox for `short_blocks`
+   *  (#1288), dead while the row does not say it. */
   private driving() {
     const shortBlocks = this.settings?.shortBlocks ?? null;
-    const withoutSensors = this.settings?.withoutSensors ?? null;
     return html`
       <sl-checkbox
         class="short"
@@ -431,18 +428,7 @@ export class TcSettings extends LitElement {
           this.settingsWanted({ short_blocks: (event.target as HTMLInputElement).checked })}
         >Send trains into blocks shorter than themselves</sl-checkbox
       >
-      <sl-checkbox
-        class="sensorless"
-        help-text="Sensor readings are ignored and each train is driven with a throttle. Changing this ends every request."
-        ?checked=${live(withoutSensors === true)}
-        ?disabled=${withoutSensors === null}
-        @sl-change=${(event: Event) =>
-          this.settingsWanted({ without_sensors: (event.target as HTMLInputElement).checked })}
-        >Run without sensors</sl-checkbox
-      >
-      ${shortBlocks === null || withoutSensors === null
-        ? html`<p class="hint unheard">${SETTINGS_UNHEARD}</p>`
-        : nothing}
+      ${shortBlocks === null ? html`<p class="hint unheard">${SETTINGS_UNHEARD}</p>` : nothing}
     `;
   }
 
