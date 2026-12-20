@@ -1506,7 +1506,11 @@ class Dispatcher:
         self._take(cancelling(self._state.table, req.train))
         self._requests.remove(req)
         self._publish("request_cancelled", {"id": req.id, "reason": reason})
-        self._ending(req, self._stopped(active.route, active.at), followers)
+        route, join = active.route, active.join
+        if join is not None:
+            # A join's route is the whole one, its last move included.
+            route = Route((*route.blocks, join.held), (*route.transits, join.transit))
+        self._ending(req, self._stopped(route, active.at), followers)
 
     def _unjoin(self, train: str) -> None:
         """Each listed join naming `train`, which a person has just placed in
