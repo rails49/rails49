@@ -4476,6 +4476,43 @@ def test_the_sensor_behind_a_placed_train_is_passed_once_a_reading_finds_it_clea
     )
 
 
+@pytest.mark.parametrize(
+    ("between", "disputed"),
+    [
+        pytest.param([], [], id="no reading between"),
+        pytest.param([sensor("w_main.B", False)], ["west_1"], id="a reading between"),
+    ],
+)
+def test_the_sensor_behind_a_placed_train_s_first_move_is_passed_once_a_reading_finds_it_clear(
+    between: Messages, disputed: list[str]
+) -> None:
+    """t1, placed in west_1, is told out by west_1.B. west_1.A, behind the new
+    tail, counts as passed, and a reading after the telling that finds it
+    clear shows the whole train beyond it (rules 12 and 15). It then reads
+    occupied, explained while the nose is void (rule 20), and the nose is
+    shown at west_1.B: the reading on west_1.A is judged again as it stands
+    (difference 17). With no reading between the telling and west_1.A's, the
+    train is not shown beyond it and the reading stays explained. Found by
+    the gestures state machine."""
+    shown: Messages = [
+        sensor("west_1.A", False),
+        sensor("west_1.B", False),
+        placed("t1", "west_1"),
+        (ALLOCATION, PLACED[ALLOCATION]),
+        GRANT,
+        AT_QUIET,
+        *between,
+        sensor("west_1.A"),
+        sensor("west_1.B"),
+        (DISPUTED, {"blocks": disputed}),
+    ]
+
+    assert (
+        breaches_over(adr_0048_disputed_lists_contradictions, MEET, DISPUTES, shown)
+        == []
+    )
+
+
 def test_the_exit_sensor_of_a_block_the_train_has_left_is_a_dispute() -> None:
     """Line 1 holds for a move's exit sensor only while its train occupies the
     block it leaves. t1 is a long train: its head is at w_main.B and its tail
