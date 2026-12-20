@@ -452,7 +452,8 @@ def crossing_into_up_e(
 ) -> MqttBus:
     """A train `layout` drives, running from `up_w` into `up_e`, whose far
     sensor is `up_e.B`: the railroad's stock given an addressed car before the
-    app reads it, every sensor of `up_e` reading `clear`, the power on, the
+    app reads it, the three sensors the move reads, `up_w.B` and those of
+    `up_e`, reading `clear` (#2218), the power on, the
     railroad in `automatic` and the move acted on. The train runs at its
     maximum speed of 0.5 km/h (`with_a_railcar`). What comes back is the client that
     said all of it, for the far sensor's report."""
@@ -462,9 +463,11 @@ def crossing_into_up_e(
     def reported() -> bool:
         """A report is not retained, so one sent before `layout` subscribes is
         lost. A sensor reports again, and so does this (#1147)."""
-        for end in ("up_e.A", FAR):
+        for end in (f"{BLOCK}.B", "up_e.A", FAR):
             hand.publish(SENSOR, {"addr": end, "occupancy": "clear"})
-        return rows(heard, f"{SETTLED_SENSOR}/{FAR}") != []
+        return all(
+            rows(heard, f"{SETTLED_SENSOR}/{end}") != [] for end in (f"{BLOCK}.B", FAR)
+        )
 
     assert drained(witness, reported), "the sensors never read clear"
     hand.publish(DEVICE_TRACK, {"power": "on"})

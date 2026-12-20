@@ -1,11 +1,13 @@
-"""A sensor not reporting reads unknown, and a train this app drives does not
-run into a block with both its sensors reading so (#1151, #1169).
+"""A sensor not reporting reads unknown, and a train this app drives stops at
+once when a sensor its move reads goes so (#1151, #2218).
 
 The bench railroad's `straight` runs `up_w.B` to `up_e.A`, so a train crossing
-into `up_e` comes in at `up_e.A`, the entry sensor, and is fully in at `up_e.B`,
-the far one.
+into `up_e` leaves `up_w` by `up_w.B`, the exit sensor, comes in at `up_e.A`,
+the entry sensor, and is fully in at `up_e.B`, the far one. Those are the three
+sensors its move reads.
 """
 
+import pytest
 from bus.bus import InProcessBus, Payload
 from bus.clock import Clock
 from bus.inventory import AUTOMATIC, MANUAL
@@ -44,8 +46,11 @@ from tests.layout.railroad import (
     wired,
 )
 
+EXIT = "up_w.B"
 ENTRY = "up_e.A"
 FAR = "up_e.B"
+READ = (EXIT, ENTRY, FAR)
+"""The sensors the move into `up_e` reads."""
 GRANTED = 0.12
 """What a train these moves run writes once its speed is reached: no block
 of the bench gives a speed and every end reads `stop`, so its limit is 30
@@ -120,7 +125,7 @@ def goes_unknown(
 
 
 def blinded(bus: InProcessBus, app: LayoutInterface, clock: Clock) -> None:
-    """Both sensors of `up_e` listed: nothing there could end a move."""
+    """Both sensors of `up_e` listed."""
     goes_unknown(bus, app, clock, ENTRY)
     goes_unknown(bus, app, clock, FAR)
 
@@ -331,6 +336,15 @@ def test_occupied_from_a_sensor_publishes_with_the_other_unknown() -> None:
 # -- the train stops ----------------------------------------------------------
 
 
+@pytest.mark.parametrize("end", READ)
+def test_a_sensor_the_move_reads_going_unknown_stops_the_train_at_once(
+    end: str,
+) -> None:
+    bus, app, clock, written = crossing()
+    goes_unknown(bus, app, clock, end)
+    assert speeds(written) == [("3", GRANTED), ("3", 0.0)]
+
+
 def test_both_sensors_going_unknown_stops_the_train() -> None:
     bus, app, clock, written = crossing()
     assert speeds(written) == [("3", GRANTED)]
@@ -345,11 +359,9 @@ def test_the_other_order_stops_the_train_too() -> None:
     assert speeds(written) == [("3", GRANTED), ("3", 0.0)]
 
 
-def test_the_sensors_going_silent_stop_the_train() -> None:
+def test_a_sensor_going_silent_stops_the_train() -> None:
     bus, app, clock, written = crossing(sensor_silence_s=SENSOR_SILENCE_S)
     went_silent(bus, app, clock, ENTRY)
-    assert speeds(written) == [("3", GRANTED)]
-    goes_unknown(bus, app, clock, FAR)
     assert speeds(written) == [("3", GRANTED), ("3", 0.0)]
 
 
@@ -360,12 +372,15 @@ def test_a_reason_changing_while_listed_writes_nothing_more() -> None:
     assert speeds(written) == [("3", GRANTED), ("3", 0.0)]
 
 
-def test_a_move_acted_on_with_both_sensors_unknown_writes_no_speed() -> None:
+@pytest.mark.parametrize("end", READ)
+def test_a_move_acted_on_with_a_sensor_it_reads_unknown_writes_no_speed(
+    end: str,
+) -> None:
     bus, app, clock = wired()
     energised(bus)
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
-    blinded(bus, app, clock)
+    goes_unknown(bus, app, clock, end)
     align(bus, "crossover", "straight")
     written = commanded(bus)
     move(bus, "single", "crossover", "straight", "up_e", last=True)
@@ -413,9 +428,32 @@ def test_a_release_in_automatic_gives_a_standing_train_no_speed() -> None:
 # -- it carries on ------------------------------------------------------------
 
 
+@pytest.mark.parametrize("end", READ)
+def test_the_sensor_reporting_again_gives_the_speed_back(end: str) -> None:
+    bus, app, clock, written = crossing()
+    goes_unknown(bus, app, clock, end)
+    written.clear()
+    comes_back(bus, app, clock, end, "clear")
+    runs(bus, app, clock, TO_GRANTED_S)
+    assert speeds(written)[-1] == ("3", GRANTED)
+
+
+def test_the_speed_waits_for_every_sensor_the_move_reads() -> None:
+    bus, app, clock, written = crossing()
+    goes_unknown(bus, app, clock, EXIT)
+    goes_unknown(bus, app, clock, FAR)
+    written.clear()
+    comes_back(bus, app, clock, EXIT, "clear")
+    runs(bus, app, clock, TO_GRANTED_S)
+    assert written == []
+    comes_back(bus, app, clock, FAR, "clear")
+    runs(bus, app, clock, TO_GRANTED_S)
+    assert speeds(written)[-1] == ("3", GRANTED)
+
+
 def test_a_repeat_after_the_return_writes_nothing_more() -> None:
     bus, app, clock, written = crossing()
-    blinded(bus, app, clock)
+    goes_unknown(bus, app, clock, ENTRY)
     comes_back(bus, app, clock, ENTRY, "clear")
     runs(bus, app, clock, TO_GRANTED_S)
     written.clear()
@@ -423,23 +461,26 @@ def test_a_repeat_after_the_return_writes_nothing_more() -> None:
     assert written == []
 
 
-def test_a_move_acted_on_while_unknown_is_given_its_speed_on_the_return() -> None:
+@pytest.mark.parametrize("end", READ)
+def test_a_move_acted_on_while_unknown_is_given_its_speed_on_the_return(
+    end: str,
+) -> None:
     bus, app, clock = wired(sensor_silence_s=NEVER_SILENT_S)
     energised(bus)
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
-    blinded(bus, app, clock)
+    goes_unknown(bus, app, clock, end)
     align(bus, "crossover", "straight")
     written = commanded(bus)
     move(bus, "single", "crossover", "straight", "up_e", last=True)
-    comes_back(bus, app, clock, ENTRY, "clear")
+    comes_back(bus, app, clock, end, "clear")
     runs(bus, app, clock, TO_GRANTED_S)
     assert speeds(written)[-1] == ("3", GRANTED)
 
 
 def test_the_return_carries_on_through_a_drain() -> None:
     bus, app, clock, written = crossing()
-    blinded(bus, app, clock)
+    goes_unknown(bus, app, clock, ENTRY)
     drains(bus)
     moves(bus, True)
     written.clear()
@@ -450,7 +491,7 @@ def test_the_return_carries_on_through_a_drain() -> None:
 
 def test_under_off_the_return_writes_nothing_and_on_resumes() -> None:
     bus, app, clock, written = crossing()
-    blinded(bus, app, clock)
+    goes_unknown(bus, app, clock, ENTRY)
     bus.publish(POWER_WANTED, {"power": "off"})
     bus.drain()
     written.clear()
@@ -464,14 +505,14 @@ def test_under_off_the_return_writes_nothing_and_on_resumes() -> None:
 
 def test_in_manual_a_returning_sensor_writes_nothing() -> None:
     bus, app, clock, written = crossing(driving=MANUAL)
-    blinded(bus, app, clock)
+    goes_unknown(bus, app, clock, ENTRY)
     comes_back(bus, app, clock, ENTRY, "clear")
     assert written == []
 
 
 def test_a_train_stopped_then_switched_to_manual_stays_until_automatic() -> None:
     bus, app, clock, written = crossing()
-    blinded(bus, app, clock)
+    goes_unknown(bus, app, clock, ENTRY)
     switches(bus, MANUAL)
     written.clear()
     comes_back(bus, app, clock, ENTRY, "clear")
@@ -482,6 +523,22 @@ def test_a_train_stopped_then_switched_to_manual_stays_until_automatic() -> None
 
 
 # -- a train a throttle holds --------------------------------------------------
+
+
+@pytest.mark.parametrize("end", READ)
+def test_a_train_a_throttle_holds_is_not_stopped(end: str) -> None:
+    bus, app, clock, written = crossing()
+    takes(bus, "single")
+    turns(bus, "single", 50)
+    # Down to the lever's 50 km/h, the throttle heard on the way.
+    for _second in range(5):
+        runs(bus, app, clock, 1.0)
+        alive(bus)
+    assert speeds(written)[-1] == ("3", 0.2)
+    written.clear()
+    goes_unknown(bus, app, clock, end)
+    runs(bus, app, clock, 1.0)
+    assert written == []
 
 
 def test_a_train_a_throttle_holds_keeps_its_speed_through_all_of_it() -> None:

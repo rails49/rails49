@@ -618,17 +618,19 @@ def test_a_clear_that_does_not_stand_measures_nothing() -> None:
 
 
 def test_a_clear_after_unknown_measures_nothing() -> None:
-    """`b.A`'s `occupied` stands, `b.A` goes `unknown` and the tail passes
-    it then, and it comes back reading `clear` at 400 mm. That `clear` is
-    not the tail passing: the move is over with the whole train in, and the
-    train runs on at the stopping speed and creeps from the creep point,
-    920 mm in, as in a far stop."""
+    """`b.A`'s `occupied` stands, and at 400 mm `b.A` reports `unknown` and
+    then `clear`. That `clear` is not the tail passing: the move is over with
+    the whole train in, and the train runs on at the stopping speed and creeps
+    from the creep point, 920 mm in, as in a far stop. The `unknown` does not
+    stand, so it is not listed and stops nothing (#2218)."""
     rig = Rig(stopping_speed=30)
     rig.at_maximum()
     rig.enters()
     rig.runs(0.5)
+    while covered(rig.written, rig.clock.now) < 400.0:
+        rig.runs(0.1)
     reads(rig.bus, "b.A", "unknown")
-    rig.clears(400.0)
+    reads(rig.bus, "b.A", "clear")
     rig.stands()
     rig.runs(30.0)
 
