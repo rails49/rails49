@@ -3258,10 +3258,8 @@ def test_a_placement_and_a_withdrawal_are_outside_the_release_rule() -> None:
             [
                 GRANT,
                 (CANCEL_WANTED, {"id": "r1"}),
-                (
-                    "tc49/layout/move_withdrawn",
-                    {"train": "t1", "transit": "west_throat.from_1", "into": "w_main"},
-                ),
+                ASKED_BACK,
+                TAKEN_BACK,
                 (TRACK_OPENED, ONLY_THE_TRANSIT),
             ],
         )
@@ -3897,16 +3895,15 @@ def test_a_retained_railroad_handed_again_is_no_start() -> None:
         assert breaches_over(breaches, BENCH, rows, [*replayed, moved()]) == []
 
 
+TO_DN_BACK: Payload = {"train": "single", "transit": "crossover.to_dn", "into": "dn_e"}
 WITHDRAWN: Messages = [
     TO_DN,
     (CANCEL_WANTED, {"id": "r1"}),
-    (
-        "tc49/layout/move_withdrawn",
-        {"train": "single", "transit": "crossover.to_dn", "into": "dn_e"},
-    ),
+    (WITHDRAW_WANTED, TO_DN_BACK),
+    ("tc49/layout/move_withdrawn", TO_DN_BACK),
 ]
-"""`single`'s move granted, cancelled, and taken back before its `move`
-came (#1080)."""
+"""`single`'s move granted, cancelled and asked back, and taken back before
+its `move` came (#1080)."""
 
 
 def test_a_move_withdrawn_before_it_came_is_dropped_when_it_does() -> None:
@@ -4003,6 +4000,63 @@ def test_a_move_withdrawn_that_nobody_asked_for_leaves_the_move_standing() -> No
             rows,
             [GRANT, *asked, TAKEN_BACK, falls],
         )
+
+
+NEXT_GRANT: tuple[str, Payload] = (MOVE_GRANTED, {**GRANT[1], "id": "r2"})
+"""The move of `GRANT` told again, for t1's next request."""
+
+
+def test_a_move_withdrawn_after_a_cancel_is_taken_as_asked() -> None:
+    """The cancel ends r1 at once and asks its move back (difference 19).
+    `layout`'s answer comes for a train with no request, and t1 is no longer
+    crossing."""
+    cancelled = [
+        GRANT,
+        (CANCEL_WANTED, {"id": "r1"}),
+        (REQUEST_CANCELLED, {"id": "r1"}),
+    ]
+
+    assert (
+        breaches_over(
+            adr_0047_no_grant_while_crossing,
+            MEET,
+            PLACED,
+            [*cancelled, ASKED_BACK, TAKEN_BACK, NEXT_GRANT],
+        )
+        == []
+    )
+    assert breaches_over(
+        adr_0047_no_grant_while_crossing,
+        MEET,
+        PLACED,
+        [*cancelled, TAKEN_BACK, NEXT_GRANT],
+    ) == ["t1 granted west_throat.from_1 while crossing west_throat.from_1"]
+
+
+def test_a_move_withdrawn_after_a_restart_is_taken_as_asked() -> None:
+    """The dispatcher comes up with t1 told onto west_throat.from_1 and asks
+    that move back (rule 19). The record follows no move of t1, and takes
+    `layout`'s answer to the ask."""
+    restarted = {
+        ALLOCATION: allocation(
+            {"t1": "west_1"},
+            {"t1": "west_throat.from_1"},
+            kept={"t1": (["west_1", "west_throat.from_1", "w_main"], 3)},
+        )
+    }
+
+    assert (
+        breaches_over(
+            adr_0047_no_grant_while_crossing,
+            MEET,
+            restarted,
+            [ASKED_BACK, TAKEN_BACK, NEXT_GRANT],
+        )
+        == []
+    )
+    assert breaches_over(
+        adr_0047_no_grant_while_crossing, MEET, restarted, [TAKEN_BACK, NEXT_GRANT]
+    ) == ["t1 granted west_throat.from_1 while crossing west_throat.from_1"]
 
 
 def test_the_invariants_a_move_taken_back_changes_read_both_topics() -> None:

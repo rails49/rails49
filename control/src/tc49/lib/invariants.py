@@ -1151,7 +1151,6 @@ class _Move:
     head_in: bool = False  # `entry` has read occupied, or `far` in its order
     tail_in: bool = False  # `entry` has then read clear
     at_far: bool = False  # `far` has read occupied in its order
-    asked_back: bool = False  # a `withdraw_wanted` has named it
 
     def out_of_order(
         self, sensor: str, short_of_exit: bool, entry_unknown: bool
@@ -1350,6 +1349,10 @@ class Record:
         self.going: dict[str, _Going] = {}  # train -> its last grant, until there
         self.placing: dict[str, list[_Move]] = {}  # train -> its moves, while placed
         self.cancelled: set[str] = set()  # ids cancelled while a move ran
+        # train -> the transit and block of the move a `withdraw_wanted` asked
+        # back, until `layout` answers, the train is told again, placed or
+        # removed
+        self.asked: dict[str, tuple[str, str]] = {}
         self.turns: Counter[str] = Counter()  # facing changes a train is owed
         # `leading_end_wanted` heard for a train, less its leading end
         # changes that are no turn at rest
@@ -1734,6 +1737,7 @@ class Record:
                 self.placing.pop(train, None)
                 self.commanded.pop(train, None)
                 self.withdrawn.pop(train, None)
+                self.asked.pop(train, None)
                 self.started.pop(train, None)
                 self.going.pop(train, None)
                 self.keeps.discard(train)
@@ -1769,27 +1773,20 @@ class Record:
                 self._join_completed(rid)
             self._ended(readable_id(payload))
         elif topic == WITHDRAW_WANTED:
-            # The dispatcher asks `layout` to take back the train's newest
-            # move: for a cancel, or for an unexplained reading ahead of a
-            # train whose head is short of its exit sensor (#1499).
+            # The dispatcher asks `layout` to take back the train's last
+            # telling: at a cancel, at a restart, or for an unexplained
+            # reading ahead of a train whose head is short of its exit sensor
+            # (#1499, rules 7 and 19).
             withdrawn = withdrawal(payload)
-            moves = None if withdrawn is None else self.moves.get(withdrawn.train)
-            if (
-                withdrawn is not None
-                and moves
-                and moves[-1].transit == withdrawn.transit
-                and moves[-1].into == withdrawn.into
-            ):
-                self.moves[withdrawn.train] = [
-                    *moves[:-1],
-                    replace(moves[-1], asked_back=True),
-                ]
+            if withdrawn is not None:
+                self.asked[withdrawn.train] = (withdrawn.transit, withdrawn.into)
         elif topic == MOVE_WITHDRAWN:
-            # `layout` took back a move of a cancelled request, or one the
-            # dispatcher asked back, so it ends on that answer and not on its
-            # readings, and its train is no longer crossing (#1068, #1499).
-            # One whose head is in is outstanding no more, and the dispatcher
-            # drops the answer. One taken back before its `move` came drops
+            # `layout` took back the move a `withdraw_wanted` asked back, so
+            # it ends on that answer and not on its readings, and its train
+            # is no longer crossing (#1068, #1499). It may come for a train
+            # with no request and with no move followed: after a cancel and
+            # after a restart. One whose head is in is outstanding no more,
+            # and is dropped. One taken back before its `move` came drops
             # that `move` when it does, as `layout` drops it (#1080). One
             # `layout` had begun was taken back from a running train short of
             # its block's far sensor: the train runs on to that sensor, its
@@ -1799,13 +1796,17 @@ class Record:
             move = moves[-1] if moves else None
             if (
                 withdrawn is not None
-                and move is not None
-                and move.transit == withdrawn.transit
-                and move.into == withdrawn.into
-                and not move.head_in
-                and (move.id in self.cancelled or move.asked_back)
+                and self.asked.get(withdrawn.train)
+                == (withdrawn.transit, withdrawn.into)
+                and not (
+                    move is not None
+                    and move.transit == withdrawn.transit
+                    and move.into == withdrawn.into
+                    and move.head_in
+                )
             ):
                 train = withdrawn.train
+                del self.asked[train]
                 # The dispatcher takes the train as at rest after a move
                 # taken back (difference 18), so no earlier move is under
                 # way either.
@@ -2271,6 +2272,7 @@ class Record:
         granted, rid = grant(payload), readable_id(payload)
         if granted is None or rid is None:
             return
+        self.asked.pop(granted.train, None)
         ends = transit_ends(self.layout, granted.into, granted.transit)
         # None is sent into a block with a sensor reading occupied, so a reading
         # that says so now was in flight when the grant was made, and the
@@ -2397,6 +2399,7 @@ class Record:
         placed = placement(payload)
         if placed is not None:
             self.withdrawn.pop(placed.train, None)
+            self.asked.pop(placed.train, None)
             self.joins_completed.pop(placed.train, None)
         if placed is not None:
             self.placed_heard.discard(placed.train)
