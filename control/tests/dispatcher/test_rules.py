@@ -910,6 +910,19 @@ def test_a_join_tells_the_train_into_the_block_kept_for_the_standing_train() -> 
     assert table.chains["t"].pieces == ("Y",)
 
 
+def test_the_move_into_the_block_before_a_join_s_held_block_is_not_the_last() -> None:
+    """The request goes on into the held block, so the telling into the
+    block before does not end it (BUS.md, `move`)."""
+    table, _ = placing(u_ran_into_y(), "t", "U")
+    table, _ = set_listed(table, frozenset({UX, XY}))
+    route = Route(("U", "X"), (UX,))
+    table, _ = launching(table, "t", "r1", route, Join(XY, "Y", "u"))
+
+    _, results = granting(table, "t")
+
+    assert Told("t", "r1", UX, "X", "caution", False) in results
+
+
 @pytest.mark.parametrize(
     "unknown, occupied, block",
     [

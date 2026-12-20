@@ -287,7 +287,8 @@ class Align:
 class Told:
     """`train` told it may run over `transit` into `into` on request
     `request_id`, for `move_granted` with `aspect` and for `move` with
-    `last`: whether `into` is the last block of the request's route."""
+    `last`: whether the request ends with this move, `into` the last block
+    of its route, a join's held block included."""
 
     train: str
     request_id: str
@@ -775,6 +776,19 @@ def _last_block(chain: Chain) -> int:
     return max((i for i in range(chain.told) if is_block(chain.pieces[i])), default=0)
 
 
+def told_into(chain: Chain) -> str:
+    """The last block the train was placed in or told into: the block its
+    next move leaves from."""
+    return chain.pieces[_last_block(chain)]
+
+
+def nose_in(chain: Chain) -> bool:
+    """Whether the readings showed the train's nose at the entry sensor of
+    the last block it was told into, or further on, or its last telling has
+    ended."""
+    return chain.ended or (not chain.void and chain.reached >= _last_block(chain))
+
+
 def _move_ended(chain: Chain) -> bool:
     """Whether the readings show the nose at the far sensor of the last block
     the train was told into, or the whole train beyond its entry sensor."""
@@ -1091,7 +1105,7 @@ def granting(table: Table, train: str) -> tuple[Table, list[Result]]:
     moved = replace(told.chains[train], active=replace(active, at=active.at + 1))
     depth = _depth(told, moved, standing)
     aspect = Aspect.CLEAR if depth >= 2 else Aspect.CAUTION
-    last = active.at + 2 == len(active.route.blocks)
+    last = active.at + 2 == len(active.route.blocks) and active.join is None
     out.append(Told(train, active.request_id, transit, into, aspect, last))
     return _judged(table, _with(told, train, moved), out)
 
