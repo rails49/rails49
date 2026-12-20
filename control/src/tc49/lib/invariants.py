@@ -1540,7 +1540,9 @@ class Record:
            The exit sensor counts only while the train occupies the block it
            leaves;
         2. `state/taken` names a train that occupies B, and the sensor is not
-           the entry sensor its tail has been seen past;
+           one the whole train has been shown beyond: the entry sensor its
+           tail has been seen past, or the one behind it as it was placed
+           (`_behind_placed`, difference 16);
         3. a train occupies B, a move brought it in, and the sensor is that
            move's far sensor;
         4. a train occupies B, a move brought it in, the sensor is that
@@ -1583,9 +1585,12 @@ class Record:
         throttled = taken(self.rows.get(TAKEN))
         for train in occupying:
             came = self.came.get(train, {}).get(block)
-            # A throttle does not explain the entry sensor the whole train
-            # has been seen past (difference 16).
-            beyond = came is not None and sensor == came.entry and came.tail_in
+            # A throttle does not explain a sensor the whole train has been
+            # shown beyond: the entry sensor its tail has been seen past, or
+            # the one behind it where it was placed (rule 20, difference 16).
+            beyond = (came is not None and sensor == came.entry and came.tail_in) or (
+                came is None and self._behind_placed(train, sensor)
+            )
             if (
                 (train in throttled and not beyond)
                 or (came is None and not self._behind_placed(train, sensor))
