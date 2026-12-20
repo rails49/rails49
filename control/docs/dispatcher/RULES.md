@@ -317,7 +317,7 @@ by hand has its last result and date in its row.
 | A train placed beyond the sensor it leaves by | loop | difference 12: the next block is disputed and the train's block stays kept | yes | | |
 | One train longer than one block; one train longer than two | line | each train length on the map, property 3 | yes | | |
 | A short train, and a train longer than the long transit | line | a transit shorter than the train and one longer | yes | | |
-| A train longer than the loop meets its own tail on the turnout | loop, with a long `stub` | property 2 for one train; a past fault: today's property 6 fault at `src/tc49/dispatcher/table.py:369` | yes | | |
+| A train longer than the loop meets its own tail on the turnout | loop, with a long `stub` | property 2 for one train; a past fault: today's property 6 fault at `src/tc49/dispatcher/table.py:369`. Rule 4 refuses that move first: the train's own tail is on `stub.B`, so rule 1 deleted for the train's own piece finds nothing here | yes | | |
 | A train longer than one block and a short train | line | property 2 at a long train's tail | by hand | no fault, 732,005 states, 76 s | 2026-12-20 |
 | One switch on, a train that fits between two sensors: the false reading, an `unknown` sensor, a cancel and a move taken back, a removal and a placement, a restart | loop | each step against every position and move of one train | yes | | |
 | A cancel and a move taken back, a removal and a placement, a restart, a train longer than its block | line | the same, with track kept behind the train | yes | | |
@@ -330,9 +330,11 @@ by hand has its last result and date in its row.
 | Deletion tests, one short train with an unknown sensor: rule 5 | loop | the same | yes | | |
 | Deletion tests, one short train with a cancel: rule 1 for the train's own piece and a conflict, rule 7 for each sentence, rule 14 | loop | the same | yes | | |
 | Deletion tests, one train longer than one block: rule 11; rule 16, which crosses the long transit | line | the same, and past faults put back: #2155, the long transit | yes | | |
-| Deletion tests, one train longer than one block with a restart: rule 19 | line | one for each rule's deletion | yes | | |
+| Deletion tests, one train longer than one block with a removal: rule 8 | line | one for each rule's deletion | yes | | |
+| Deletion tests, one train longer than one block with a restart: rule 19 | line | the same | yes | | |
 | Deletion tests, one train longer than two blocks with an unknown sensor: rule 10 | line | the same | yes | | |
-| Rules 2, 8, 17 and 18, and rule 14's clause on an `unknown` sensor | | no deletion test: in the search none fails the property this doc names ([#2210](https://github.com/rails49/rails49/issues/2210)) | | | |
+| Deletion tests, a long train with a split: rule 18 | loop | the same | yes | | |
+| Rules 2 and 17, and rule 14's clause on an `unknown` sensor | | no deletion test: in the search none fails the property this doc names ([#2210](https://github.com/rails49/rails49/issues/2210)) | | | |
 | Two trains with one switch on | loop | a step against a second train's kept track. Two short trains with the false reading are 2.7 million states, 250 s and 7 GB today | by hand | not run | |
 
 The loop is today's railroad of the search, seven cells to a block. The line
