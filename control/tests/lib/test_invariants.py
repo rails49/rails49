@@ -4426,6 +4426,56 @@ def test_the_sensor_behind_a_placed_train_a_throttle_holds_is_a_dispute() -> Non
     )
 
 
+@pytest.mark.parametrize(
+    ("between", "disputed"),
+    [
+        pytest.param([], [], id="no reading between"),
+        pytest.param([sensor("w_main.A", False)], ["west_1"], id="a reading between"),
+        pytest.param(
+            [listing("west_1.A"), sensor("w_main.A", False)],
+            [],
+            id="west_1.A unknown at the reading between",
+        ),
+        pytest.param(
+            [listing("west_1.A"), listing()],
+            ["west_1"],
+            id="west_1.A reporting again",
+        ),
+    ],
+)
+def test_the_sensor_behind_a_placed_train_is_passed_once_a_reading_finds_it_clear(
+    between: Messages, disputed: list[str]
+) -> None:
+    """t1 is placed in west_1 facing A to B. west_1.A, behind it, counts as
+    passed, and a reading anywhere that finds it clear shows the whole train
+    beyond it (rules 12 and 15). It then reads occupied, explained while the
+    nose is void (rule 20), and the nose is shown at west_1.B: the reading on
+    west_1.A is judged again as it stands and is unexplained (difference 17).
+    With no reading between the placement and west_1.A's, or one while
+    west_1.A is `unknown`, the train is not shown beyond it. A change of the
+    unknown sensors is taken as a reading is. Found by the layout state
+    machine."""
+    rows: Rows = {
+        DISPUTED: NONE_DISPUTED,
+        ALLOCATION: allocation({"t1": "west_1"}, kept={"t1": (["west_1"], 1)}),
+        FACING: {"facing": {"t1": "west_1.A-to-B"}, "leading": {"t1": "head"}},
+    }
+    shown: Messages = [
+        sensor("west_1.A", False),
+        sensor("west_1.B", False),
+        placed("t1", "west_1"),
+        (ALLOCATION, rows[ALLOCATION]),
+        *between,
+        sensor("west_1.A"),
+        sensor("west_1.B"),
+        (DISPUTED, {"blocks": disputed}),
+    ]
+
+    assert (
+        breaches_over(adr_0048_disputed_lists_contradictions, MEET, rows, shown) == []
+    )
+
+
 def test_the_exit_sensor_of_a_block_the_train_has_left_is_a_dispute() -> None:
     """Line 1 holds for a move's exit sensor only while its train occupies the
     block it leaves. t1 is a long train: its head is at w_main.B and its tail
