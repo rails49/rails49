@@ -299,6 +299,22 @@ def test_a_restart_asks_back_each_told_move_and_keeps_the_told_pieces() -> None:
     }
 
 
+def test_a_restart_takes_the_sensors_the_bus_holds_as_under_the_train() -> None:
+    """`freight_1`'s move into dn_w ended with its nose at dn_w.B and its
+    tail over yard_w.B. The bus holds those readings when the dispatcher
+    comes up, so rule 16 takes them as under the train and no block is
+    disputed, before or after the rows the bus held are delivered."""
+    picture = told_into_dn_w()
+    picture["trains"]["freight_1"] = "dn_w"
+    picture["crossing"] = {}
+    held = dict(settled(sensor) for sensor in ("dn_w.B", "yard_w.B", "dn_w.A"))
+
+    railroad = OnABus({ALLOCATION: picture, **held})
+
+    assert [row["blocks"] for _, row in railroad.since(0, DISPUTED)] == [[]]
+    assert railroad.picture["trains"]["freight_1"] == "dn_w"
+
+
 def test_a_move_withdrawn_after_a_restart_is_taken() -> None:
     railroad = OnABus({ALLOCATION: told_into_dn_w()})
     start = len(railroad.messages)

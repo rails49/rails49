@@ -1173,11 +1173,65 @@ def test_a_restart_of_a_join_s_last_move_leaves_the_train_crossing_and_moving() 
     nobody = frozenset[str]()
 
     table, _ = placing(clear(empty()), "u", "Y")
-    table, _ = restarting(table, {"t": Pictured("X", ("X", XY), 2)})
+    table, results = restarting(table, {"t": Pictured("X", ("X", XY), 2)})
     table, _ = read(table, "X.A clear", "X.B clear")
 
+    assert results == [Kept("t", ("X", XY))]
     assert picture(table)["crossing"] == {"t": XY}
     assert moving(table, nobody, nobody)
+
+
+def test_a_restart_takes_the_sensors_under_a_train_whose_move_ended() -> None:
+    """Rule 19 with rules 15 and 16: `t`'s move into Y ended with its nose
+    at Y.B and its tail over X.B. Restarted with those levels known, X.B,
+    Y.A and Y.B are under the train and nothing is disputed: the readings
+    no train explained before the restart are explained now. The told move
+    is asked back as at a cancel, and its later readings dispute nothing."""
+    table, _ = read(clear(empty()), "Y.B occupied", "X.B occupied", "Y.A occupied")
+
+    table, results = restarting(table, {"t": Pictured("Y", ("X", XY, "Y"), 3)})
+    chain = table.chains["t"]
+    _, each = read(table, "Y.B clear", "Y.B occupied")
+
+    assert results == [
+        WithdrawWanted("t", XY, "Y"),
+        Kept("t", ("X", XY, "Y")),
+        Disputed(frozenset()),
+    ]
+    assert chain.under == {"X.B", "Y.A", "Y.B"}
+    assert (chain.ended, chain.asked_back) == (False, True)
+    assert disputed(table) == frozenset()
+    assert each == [[], []]
+
+
+def test_a_restart_asks_back_a_move_whose_block_behind_has_opened() -> None:
+    """Rule 19: `t` was told into Y and is still running, its tail on the
+    transit, so X has opened. Restarted, the told move is asked back as at
+    a cancel, the train is moving, and its nose at Y.B ends the move."""
+    nobody = frozenset[str]()
+    table, _ = read(clear(empty()), "Y.A occupied")
+
+    table, results = restarting(table, {"t": Pictured("Y", (XY, "Y"), 2)})
+    still = moving(table, nobody, nobody)
+    _, each = read(table, "Y.B occupied")
+
+    assert results == [
+        WithdrawWanted("t", XY, "Y"),
+        Kept("t", (XY, "Y")),
+        Disputed(frozenset()),
+    ]
+    assert still
+    assert each == [[MoveEnded("t")]]
+
+
+def test_a_move_withdrawn_is_not_taken_where_the_block_it_left_has_opened() -> None:
+    """Rule 7, second sentence: `layout` takes a move back only with the
+    train still in the block it left. That block is no longer kept for `t`,
+    so the train has left it."""
+    table, _ = read(clear(empty()), "Y.A occupied")
+    table, _ = restarting(table, {"t": Pictured("Y", (XY, "Y"), 2)})
+
+    assert withdrawing(table, "t", XY, "Y") == (table, [])
 
 
 def test_a_restart_records_the_train_in_the_picture_s_block() -> None:

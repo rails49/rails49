@@ -622,10 +622,39 @@ class Dispatcher:
         self._carless = {
             name for name, train in roster.trains.items() if not train.cars
         }
+        # The stamps held against the state topics this app consumes, which
+        # are `state/power`, `state/unknown_sensors`, `state/overdue`,
+        # `state/set` and `state/taken` (#240). Two power
+        # values delivered backwards would otherwise leave the dispatcher
+        # believing the track is dead while it is live, or the other way about,
+        # with nothing to notice.
+        self._ordering = Ordering()
+        # The settled levels and the sensors not reporting the bus holds, for
+        # the restart below: rule 19 voids what was shown of each nose by
+        # rules 15 and 16, which read them. Through the ordering, so the
+        # replay of the same value is no change.
+        readings: dict[str, bool] = {}
+        for topic, payload in list(bus.last_values.items()):
+            device = split_device(topic)
+            if device is None or device[0] != SETTLED_SENSOR:
+                continue
+            level = settled_reading(payload)
+            if level is not None and self._ordering.accepts(topic, payload):
+                readings[level[0]] = level[1]
+        listed = frozenset[str]()
+        stated = bus.last_values.get(UNKNOWN_SENSORS)
+        if stated is not None and self._ordering.accepts(UNKNOWN_SENSORS, stated):
+            listed = unknown_sensors(stated) or frozenset()
         self._state = State(
             layout,
             roster.lengths(),
-            Table(layout, split=adopted.split, names=frozenset(roster.trains)),
+            Table(
+                layout,
+                readings=readings,
+                unknown_sensors=listed,
+                split=adopted.split,
+                names=frozenset(roster.trains),
+            ),
             # The railroad comes up `off` (`State.power`), restored or cold,
             # so nothing is routed until a person turns the power on
             # (ADR-0078): a restored picture is wherever the last session
@@ -671,13 +700,6 @@ class Dispatcher:
             )
             self._finished[rid] = (train, None)
         self._take(restarting(self._state.table, adopted.pictured))
-        # The stamps held against the state topics this app consumes, which
-        # are `state/power`, `state/unknown_sensors`, `state/overdue`,
-        # `state/set` and `state/taken` (#240). Two power
-        # values delivered backwards would otherwise leave the dispatcher
-        # believing the track is dead while it is live, or the other way about,
-        # with nothing to notice.
-        self._ordering = Ordering()
         # The power, where the bus already holds a value of it: read here for
         # the reason the picture is, so a railroad that is already on routes
         # what is admitted from the first event rather than from the drain
@@ -687,13 +709,6 @@ class Dispatcher:
         stated = bus.last_values.get(POWER)
         if stated is not None and self._ordering.accepts(POWER, stated):
             self._state.power = power(stated)
-        # And the sensors not reporting, for the same reason: a request admitted
-        # before that drain is not to be sent into a block out of use.
-        stated = bus.last_values.get(UNKNOWN_SENSORS)
-        if stated is not None and self._ordering.accepts(UNKNOWN_SENSORS, stated):
-            self._take(
-                not_reporting(self._state.table, unknown_sensors(stated) or frozenset())
-            )
         # And the trains stopped for not arriving, so the first `moving` leaves
         # them out.
         stated = bus.last_values.get(OVERDUE)

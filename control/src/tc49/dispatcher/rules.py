@@ -689,32 +689,32 @@ def _without(results: list[Result], train: str, block: str) -> list[Result]:
 
 def rule_19_restart(table: Table, pictured: Pictured) -> Chain | None:
     """Rule 19: a restart cancels every request by rule 7 and voids what was
-    shown of every nose, as rule 15 does at a placement. Gives the track
-    kept for the train: the pieces it was told onto, the rest opened, at
-    rest unless it was told into a block beyond its first or onto a transit
-    at the head, a join's last move: a restored crossing (GLOSSARY.md,
-    **Moving**). None where its
-    pictured kept track has a piece the railroad lacks, or a told piece
-    kept for another train in `table`: the train comes up in its block
-    alone, as a placement by rule 8."""
+    shown of every nose, as rule 15 does at a placement, by the levels in
+    `table`. Gives the track kept for the train: the pieces it was told
+    onto, the rest opened. A train told onto more than its block has a told
+    move that has not ended, which `restarting` asks back as a cancel does;
+    told track that ends on a transit is a join's last move, a restored
+    crossing (GLOSSARY.md, **Moving**). None where its pictured kept track
+    has a piece the railroad lacks, or a told piece kept for another train
+    in `table`: the train comes up in its block alone, as a placement by
+    rule 8."""
     sensors = _sensors_of(table.layout, pictured.pieces)
     taken = {piece for chain in table.chains.values() for piece in chain.pieces}
     if sensors is None or taken & set(pictured.pieces[: pictured.told]):
         return None
     chain, _ = rule_7_cancel(Chain(pictured.pieces, sensors, told=pictured.told))
     chain = rule_15_void(chain, levels(table))
-    told_into = sum(is_block(piece) for piece in chain.pieces) > 1
-    crossing = not is_block(chain.pieces[-1])
     at = (
         pictured.pieces.index(pictured.block)
         if pictured.block in chain.pieces
         else None
     )
+    told = len(chain.pieces) > 1
     return replace(
         chain,
         pictured_at=at,
-        placed=len(chain.pieces) == 1,
-        ended=not (told_into or crossing),
+        placed=not told,
+        ended=not told,
         unknown=table.unknown_sensors,
     )
 
@@ -951,12 +951,17 @@ def withdrawing(
 ) -> tuple[Table, list[Result]]:
     """`layout` took back the move of `train` over `transit` into `into`, with
     the train still in the block it left (`move_withdrawn`). Taken only for
-    the last telling of the train, asked back, whether or not the train has
-    a request; anything else comes back as the table given, with no result.
-    A request under way is told that move again at its next grant."""
+    the last telling of the train, asked back, from a block still kept for
+    it, whether or not the train has a request; anything else comes back as
+    the table given, with no result. A request under way is told that move
+    again at its next grant."""
     chain = table.chains[train]
     at = _last_block(chain)
-    if not chain.asked_back or chain.pieces[at - 1 : at + 1] != (transit, into):
+    if (
+        not chain.asked_back
+        or at < 2
+        or chain.pieces[at - 1 : at + 1] != (transit, into)
+    ):
         return table, []
     back, opened = rule_7_taken_back(chain)
     if back.active is not None:
@@ -967,11 +972,12 @@ def withdrawing(
 @_returns_in_order
 def asking_back(table: Table, train: str) -> tuple[Table, list[Result]]:
     """`layout` asked to take back the last telling of `train`, where it has
-    not ended and was not asked back already."""
+    not ended, was not asked back already, and told the train into a block
+    beyond its first piece. A restored crossing is not asked back."""
     chain = table.chains[train]
-    if chain.ended or chain.asked_back:
-        return table, []
     into = _last_block(chain)
+    if chain.ended or chain.asked_back or into == 0:
+        return table, []
     wanted = WithdrawWanted(train, chain.pieces[into - 1], chain.pieces[into])
     return _with(table, train, replace(chain, asked_back=True)), [wanted]
 
