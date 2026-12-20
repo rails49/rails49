@@ -807,8 +807,10 @@ def placing(table: Table, train: str, block: str) -> tuple[Table, list[Result]]:
 @_returns_in_order
 def removing(table: Table, train: str) -> tuple[Table, list[Result]]:
     """`train` taken off the layout by a person."""
-    _, opened = rule_8_placement(table.layout, table.chains[train], None)
+    kept, opened = rule_8_placement(table.layout, table.chains[train], None)
     chains = {t: chain for t, chain in table.chains.items() if t != train}
+    if kept is not None:
+        chains[train] = kept
     new = replace(table, chains=chains)
     return _judged(table, new, [Opened(train, opened), Removed(train)])
 
@@ -1195,11 +1197,13 @@ def joined(table: Table, train: str) -> tuple[Table, list[Result]]:
     if chain.joining is None or active is None or active.join is None:
         raise ValueError(f"{train} is on no join's last move")
     standing, held = active.join.standing, active.join.held
-    _, gone = rule_8_placement(table.layout, table.chains[standing], None)
+    left, gone = rule_8_placement(table.layout, table.chains[standing], None)
     placed, opened = rule_8_placement(table.layout, chain, held)
     assert placed is not None
     placed = replace(placed, unknown=table.unknown_sensors, departure=chain.departure)
     chains = {t: each for t, each in table.chains.items() if t != standing}
+    if left is not None:
+        chains[standing] = left
     rest = tuple(piece for piece in gone if piece != held)
     results: list[Result] = [Opened(standing, rest)] if rest else []
     results.append(Removed(standing))
