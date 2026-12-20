@@ -186,10 +186,15 @@ def test_1490_an_obstruction_on_the_entry_sensor_ahead_stops_the_train_short() -
     started = replay.written(since=again, until=100.0)
     assert started and all(speed > 0.0 for _t, speed in started)
 
-    # Nothing of `b` or the transit goes before the train's own readings, and
-    # the request completes with the train in `c`.
+    # The move taken back opens the transit and `c`, told, at
+    # `move_withdrawn`, and the grant again keeps them again (difference 18).
+    # Nothing of `b` goes before the train's own readings, and the request
+    # completes with the train in `c`.
+    [(withdrawn, _)] = replay.heard(MOVE_WITHDRAWN)
     for t, payload in replay.heard(TRACK_OPENED):
         resources = set(payload["pieces"])
+        if resources == {"bc.t", "c"} and t == withdrawn:
+            continue
         if resources & {"b", "bc.t"}:
             assert t >= 92.0, (t, resources)
     [(completed, _)] = replay.heard(REQUEST_COMPLETED)
@@ -264,11 +269,11 @@ def test_two_readings_ahead_in_one_turn_ask_the_move_back_once() -> None:
 # -- #1441 --------------------------------------------------------------------
 
 
-def test_1441_a_reading_at_the_end_away_from_a_standing_train_holds_it() -> None:
+def test_1441_a_reading_at_the_end_away_from_a_standing_train_lets_it_out() -> None:
     """`freight` comes into `b` by a move and stops at `b.B`. Something comes
-    in over `b.A`, the end away from it. `b` is disputed and the train is
-    granted nothing while it is; when `b.A` reads `clear` it is granted its
-    move."""
+    in over `b.A`, the end away from it, and `b` is disputed. The reading is
+    behind the train, so the train is told out by `b.B`, the other end, with
+    nothing asked back, while `b` stays disputed (difference 5)."""
     replay = Replay()
     replay.requests("b.A")
     replay.replay([*INTO_B, (10.0, "b.B", "occupied")])
@@ -282,24 +287,11 @@ def test_1441_a_reading_at_the_end_away_from_a_standing_train_holds_it() -> None
 
     replay.requests("c.A")
     replay.to(40.0)
-    assert replay.heard(MOVE_GRANTED, since=20.0) == []
-    refusals = [p["obstacles"] for _t, p in replay.heard(GRANT_REFUSED, since=20.0)]
-    assert refusals and all(
-        obstacles == [{"resource": "b", "holder": ""}] for obstacles in refusals
-    )
-    assert replay.row(ASPECTS)["aspects"]["b.B"] == "stop"
+    assert [p["into"] for _t, p in replay.heard(MOVE_GRANTED, since=20.0)] == ["c"]
+    assert replay.heard(GRANT_REFUSED, since=20.0) == []
+    assert replay.row(DISPUTED) == {"blocks": ["b"]}
     assert replay.heard(WITHDRAW_WANTED) == []
     assert replay.heard(MOVE_WITHDRAWN) == []
-    assert replay.stops(since=20.0) == []
-    assert replay.row(ALLOCATION)["trains"] == {TRAIN: "b"}
-
-    replay.replay([(40.0, "b.A", "clear")])
-    replay.to(45.0)
-    assert replay.row(DISPUTED) == {"blocks": []}
-    [(granted, payload)] = replay.heard(MOVE_GRANTED, since=20.0)
-    assert payload["into"] == "c"
-    assert 40.0 + CLEAR_HOLD_S <= granted < 45.0
-    assert replay.written(since=granted)[-1][1] > 0.0
 
 
 # -- a hand -------------------------------------------------------------------

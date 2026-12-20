@@ -151,14 +151,16 @@ def test_the_limit_is_asked_at_the_entry_sensors_first_report_and_kept() -> None
     assert settled == []
 
     # No level stood on the entry sensor, so the head is not in when the far
-    # sensor's `occupied` stands: no arrival for `layout` or the dispatcher,
-    # which disputes `b` (#1492). The entry report put the train in order,
-    # so `layout` stops it in that turn and it stands, its move outstanding.
+    # sensor's `occupied` stands: no arrival for `layout` or the dispatcher
+    # (#1492). The train stood in `a` from the start, so the dispatcher takes
+    # the reading as one its first move may make and disputes nothing
+    # (difference 12). The entry report put the train in order, so `layout`
+    # stops it in that turn and it stands, its move outstanding.
     railroad.read("b.B")
     assert speeds(railroad.written)[-1] == ("3", 0.0)
     assert railroad.completed == []
     assert railroad.moving() is True
-    assert railroad.bus.last_values[DISPUTED]["blocks"] == ["b"]
+    assert railroad.bus.last_values[DISPUTED]["blocks"] == []
 
 
 def test_a_far_occupied_with_no_entry_reading_is_the_arrival_and_is_logged(
