@@ -9,214 +9,167 @@ terminology follows [GLOSSARY.md](../../GLOSSARY.md). The seam decisions are
 
 ## State
 
-Routing, queueing, locking and the safety check all sit behind the bus
+Routing, queueing, keeping track and the safety check all sit behind the bus
 footprint of [SYSTEM.md](../SYSTEM.md#dispatcher), and the dispatcher holds no
 collaborators: it reads its layout and stock snapshot at startup and
 thereafter only consumes and publishes events. Its state is the list of
-waiting and started requests, and `State`: the roster, the lock table, which
-holds the active routes too, and what it last read on `layout`'s state topics
-(ADR-0047). `State.set`, the transits `state/set` lists, is read from the
-table, as the locking strategies and the grant pass read it.
+waiting and started requests, and `State`: the roster, the rules' table, what
+it last read on `layout`'s state topics that the table does not hold (power,
+`overdue`, `taken`, `short_blocks`, ADR-0047), and two sets the launch and
+grant passes write for the strategies. Every other read goes to
+`State.table` and the rules' module.
 
 `Request`, `Route`, `Move` and friends are internal dataclasses, the in-memory
 forms of what travels the bus as JSON. The wire vocabulary is the event
 inventory; these types are private to the implementation and the tests, which
 is why field-level schemas could be deferred.
 
-## The lock table
+## The rules' module
 
-`table.py` holds the lock table and every rule that changes it or answers a
-question about it
-([#1315](https://github.com/rails49/control/issues/1315)). It does no bus work,
-holds no request, and imports `tc49.lib` and nothing else of the dispatcher.
-The dispatcher holds the current table in `State.table`, turns each payload
-into a call to one of the module's transitions, keeps the table it returns and
-publishes the effects. It is the only caller of the transitions, so the module
-is the only code that changes the table (#761).
+`rules.py` holds the track kept for each train and every rule of
+[RULES.md](RULES.md), one function each, `rule_<n>_...`
+([#2197](https://github.com/rails49/rails49/issues/2197)). It does no bus
+work, holds no request, and imports `tc49.lib` and nothing else of the
+dispatcher. The dispatcher holds the current table in `State.table`, turns
+each payload into a call to one of the module's transitions, keeps the table
+it returns and publishes the results. It is the only caller of the
+transitions, so the module is the only code that changes the table.
 
 ### The table
 
-`Table` is a frozen value. Its maps, lists and set cannot be changed in place,
-and equal tables compare and hash equal; the layout it reads is left out of
-both. It holds:
+`Table` is a frozen value; equal tables compare and hash equal, and the layout
+it reads is left out of both. It holds:
 
-- `locks`: each locked block or transit, and the train that holds it;
-- `block_of`: the block each placed train is recorded in;
-- `occupied`: what each placed train occupies, tail to head. A lock on no
-  list is held ahead;
-- `crossing`: the transit each train is crossing, from its grant until its
-  head is in;
-- `active`: each train's committed route, how far along it the train is, its
-  outstanding move, and the id of the request it runs, which the dispatcher
-  keeps;
-- `departure`: the end each train leaves by once the last route committed for
-  it is done;
-- `following`: each train's moves whose readings are still expected, oldest
-  first;
-- `readings`: each sensor's latest settled level, for the sensors a row has
-  spoken for;
-- `unknown_sensors`: the sensors `layout` lists as not reporting;
-- `set_transits`: the transits `layout` lists on `state/set` as having their
-  points set. An aspect's depth counts only through them, and a move is
-  granted only over one;
-- `residue`: what a train taken off the layout still holds until it reads
-  clear (ADR-0069);
-- `unexplained`: the sensors whose `occupied` reading no train explained when
-  it came, until the sensor reads `clear` or a train is placed in its block
-  (#1492);
-- `by_move`: for each train, the blocks it occupies that a move brought it
-  into, each with that move's entry and far sensors, whether the tail has been
-  seen in, and whether the far sensor has read `occupied` since the head came
-  in. A block a train occupies with no entry is one it was placed in;
-- `split`: each train marked split and the block it was marked in.
+- `chains`: for each placed train its `Chain`, the track kept for it in the
+  order it runs, with the sensor behind and ahead of each piece, how many
+  pieces from the tail it was placed on or told onto (`told`), the sensor its
+  nose was last shown at, the request it runs (`active`) and the end it
+  leaves by after its last route;
+- `readings`: each sensor's last settled level;
+- `unknown_sensors`: the sensors `state/unknown_sensors` lists;
+- `set_transits`: the transits `state/set` lists;
+- `split`: each train marked split and the block it was marked in;
+- `names`: the roster's train names, which a split's new train does not take.
 
-### Following a move
-
-A grant adds a `Following` record for its move. For a move out of `X` through
-`e`, over `T`, into `Y` through `f`, it names `X.e`, `Y.f` and the end of `Y`
-opposite `f`, and notes whether `X.e` has read occupied, at the grant or
-since, whether the head is in, and whether the head has reached the far
-sensor. Where the train's list holds a move that entered `X` by `e`, only a
-reading after the grant counts. A changed reading is taken against every
-record that expects that sensor, oldest first, as the reading table in
-[GOALS.md](../GOALS.md#dispatching) says: `tc49.lib.following.follow` gives
-what the reading makes true, and `table.py` acts on each fact. `follow` is
-told whether the head is known to be short of the exit sensor, which
-`table.py` reads off `by_move`, and whether the entry sensor is on
-`unknown_sensors`, so a reading out of the order the train reaches the
-sensors gives no fact (#1492). A record is
-dropped once the whole train is in `Y`, or once a later move is granted after
-the head reached the far sensor. The tail leaving `X` drops an older move into `X`, and a placement, a
-removal and a withdrawn move drop records too.
+Which blocks are disputed is worked out from the table (`disputed`) and stored
+nowhere, so a reading is judged for as long as it stands.
 
 ### Transitions
 
-Each transition takes a table and an event and returns a new table and a list
-of effects. It leaves the table it was given unchanged, and one that changes
-nothing returns that table as given.
+Each transition takes a table and returns a new table and its results, in the
+order they go on the bus (`in_order`). One a rule refuses returns the table as
+given and one `Refused`.
 
 | Transition | Event |
 | --- | --- |
-| `reading` | a sensor's settled reading, with the trains a throttle holds (`state/taken`): one that changes to `occupied` is judged and goes on `unexplained` where no train explains it (#1492) |
-| `not_reporting` | the list of sensors not reporting |
-| `set_listed` | the list of transits `state/set` names |
-| `opening` | asked after each reading and each change of that list: residue whose sensors read clear and report is released |
-| `placing` | a train placed in a block, its requests already ended |
-| `removing` | a train taken off the layout |
-| `committing` | a route committed, with the locks the strategy said to take |
-| `granting` | a move granted, with what it newly locks and what it locks ahead |
-| `withdrawing` | `layout` took back the train's outstanding move, the train still in its block (#1068, #1495) |
-| `cancelling` | a person's cancel, taking effect at once |
-| `retiring` | a run ended without arriving: everything held given up but what the train is on, or what the caller keeps |
-| `completing` | a run ended at its route's last block |
-| `adopting` | a restart's kept allocation adopted, with the split marks it restored |
-| `marking` | a person setting or clearing a train's split mark, taken only for a train at rest |
-| `splitting` | any transition's result, with the train names in use: a block a marked train gave up passes to a new train |
+| `reading` | a sensor's settled level |
+| `not_reporting` | the sensors `state/unknown_sensors` lists |
+| `set_listed` | the transits `state/set` lists |
+| `placing`, `removing` | a train placed in a block, or taken off the layout |
+| `launching` | a route the strategy chose, with the first move's transit and block |
+| `keeping` | one more piece kept for a train |
+| `granting` | the train's next move told, and what that keeps |
+| `reaching` | the second block kept while a move runs |
+| `withdrawing` | `layout` took back the move; the train is at rest and the track told past its block opens |
+| `cancelling` | a person's cancel: the kept track not told opens, and a move outstanding is asked back |
+| `asking_back` | a move asked back for a reading (#1499) |
+| `turning` | a train turned in its block (rule 12) |
+| `completing` | a request ended at its route's last block |
+| `joining`, `joined` | a join's last move told, and the join's end |
+| `marking` | a split mark set or cleared |
+| `restarting` | the picture of before a restart taken up |
 
-`releasing` gives up everything a train holds but what is kept; `retiring`,
-`placing` and `removing` use it.
+Rule 18's split runs inside the transitions that open a marked block.
 
-`splitting` takes the result of any transition and the train names in use.
-For each marked train that no longer holds its marked block, or holds it only
-as residue of its removal, it drops the mark and passes the block to a new
-train with no cars (`passing`). The new train is named `<train> cars`, then
-`<train> cars (2)` and on, the first name not in use. No `Released` or
-`Opened` names the block. The new train's `Placed` comes where that release
-would have come, or after everything else where the effects place or remove
-the marked train. A removal keeps the marked block (`Table.kept`), so it
-passes after `Removed`. `removing` at "joined" clears the mark of the train
-joined. The dispatcher calls `splitting` on every result, and adds a train the
-effects place that its roster lacks, with length 0 and no cars, and asks the
-store to add it.
+### Results
 
-### Effects
+Each result is a fact, and `Dispatcher._take` publishes them in the order
+returned:
 
-Each effect is a fact, and the dispatcher acts on them in the order returned:
-
-| Effect | The dispatcher |
+| Result | The dispatcher |
 | --- | --- |
-| `Disputed` | publishes `state/disputed`; the first effect of a changed reading |
-| `WithdrawWanted` | publishes `withdraw_wanted` for a move whose entered block a reading disputes while the train's head is known to be short of its exit sensor, and notes the move as asked back (#1499) |
-| `Granted` | publishes one `track_kept` |
-| `Released` | publishes one `track_opened` |
-| `Opened` | publishes one `track_opened` for residue given up |
-| `HeadIn` | publishes `state/aspects` and then `state/allocation`, before any grant that follows (#1025) |
-| `MoveEnded` | decides what the train's request does: it completes, retires or goes on |
+| `Disputed` | publishes `state/disputed` |
+| `Kept` | publishes one `track_kept` |
+| `Align` | publishes `align` for the transit |
+| `Told` | publishes `move_granted` and, unless at `stop`, `move` |
+| `WithdrawWanted` | publishes `withdraw_wanted` |
+| `Opened` | publishes one `track_opened` |
+| `MoveEnded` | decides what the train's request does: it completes, ends or goes on |
 | `Placed` | publishes `train_placed`, and `state/unfit` again where it named the train |
 | `Removed` | publishes `train_removed` |
 
-Where the effects hold a `Released` or an `Opened`, the dispatcher first
-publishes the `state/aspects` row of the table the transition returned, unless
-it equals the last row, so a signal shows `stop` before the track it leads onto
-is released (#2194).
+Before the first `Opened` of a result, `_take` publishes the `state/aspects`
+row of the table returned, unless it equals the last row, so a signal shows
+`stop` before the track it leads onto opens (#2194).
 
 ### Questions
 
-The questions read the table and write nothing:
+The questions read the table and write nothing: `disputed`, `levels`,
+`reads_occupied`, `free` (a block free of every claim, for a placement),
+`moving` (whether a power cut now would strand a train), `aspects` (what
+every signalled end shows, from the table, the power and the trains whose
+request was last refused), `lit`, `picture` (the parts of
+`state/allocation` the table owns), `told_into`, `nose_in` and `broken`
+(ADR-0076).
 
-- `Table.obstacle`: why a train cannot lock a block or transit, with its
-  holder, or that it can;
-- `Table.free`: whether a block is free of every claim, for a placement;
-- `Table.out_of_use` and `Table.disputed_blocks`: the blocks out of use, and
-  the blocks of the sensors on `unexplained`, which can be blocks a train
-  occupies;
-- `Table.reads_occupied`: whether either of a block's sensors last read
-  occupied;
-- `Table.standing_still`: the blocks no train is sent into until something
-  changes, which the strategies hand `safe()` with the idle trains' blocks;
-- `locked_ahead`: how many blocks a train holds ahead that it may enter;
-- `aspects`: what every signalled end shows, from the table, the power and
-  the trains whose request was last refused. The dispatcher keeps the power
-  and the refusals and hands them in. `aspect_of` gives the aspect for a
-  depth, which the bus code also uses for a `move_granted`;
-- `Table.moving`: whether a power cut now would strand a train;
-- `Table.kept`: what a removal of a train leaves held, its marked block
-  among it;
-- `Table.at_rest`: the block a train is placed in, where it is not crossing
-  and has no move outstanding, for a split mark and the admission of a join;
-- `Table.newest`: a train's newest move whose readings are still expected;
-- `broken`: which of the table's own rules are broken (ADR-0076).
+### What left the bus code
 
-`State` passes each read on to its table and so satisfies
-`locking.ReadOnlyState`: the strategies read the table through it, and the
-views they build for `safe()` come from these questions.
+The rules decide what the bus code used to decide for itself, and its own
+state went with it (#2212):
 
-## The locking seam
+- a cancel that waits for its move: a request is cancelled at once, and rule
+  7 keeps the track told until it is passed or taken back. `Request`
+  carries no `cancelling`, `taken_back`, `last`, `cancel_reason`,
+  `asked_back` or `cancelled`, and there is no `Waiting`;
+- an `align` held back while its transit conflicts with one the train still
+  keeps, and the `align` sent again after a withdrawal: rule 1 keeps no such
+  transit until the other opens, and a move taken back opens what it told,
+  so the next telling keeps the transit again and its `Kept` brings the
+  `align`;
+- a route carrying a join's last move (`route_with_last`, `_announce_last`):
+  the join's last transit and held block are on `Active.join`;
+- a restart's occupied lists (`Adopted`, `adopted_occupied`): the picture's
+  `kept` holds the track and how far it was told;
+- `State`'s properties that passed reads on to the table.
+
+## The strategies
+
+`strategy.py` holds the seam of
+[ADR-0005](../adr/0005-seam-at-locking-strategy.md):
 
 ```python
-class LockingStrategy(Protocol):
-    def launch(self, req: Request, origin: str, depart: str, state: State) -> Launched | Refused | None: ...
-    def grant(self, train: str, state: State) -> Move | Refused: ...
-    def reach_ahead(self, train: str, state: State) -> list[str]: ...
+class Strategy(Protocol):
+    def launch(self, req: Request, origin: str, depart: str, state: ReadOnlyState) -> Launched | Refused | None: ...
+    def grant(self, train: str, state: ReadOnlyState) -> Move | Refused: ...
+    def reach_ahead(self, train: str, state: ReadOnlyState) -> list[str]: ...
 ```
 
 `launch` is handed the origin and the departure end to route from rather than
 reading either off the request: which end a train leaves by is the
 dispatcher's answer, not the strategy's (DISPATCH.md, requests).
-`Launched` carries the committed route, `k_tried`, and the resources newly
-locked; `Refused` carries the reason and one `{resource, holder}` obstacle
-per blocked candidate, the payload of `grant_refused`. `None` from `launch`
-means no candidate route exists (the request is rejected `unreachable`).
-`reach_ahead` answers, for a train with a move outstanding, the transit and
-block to lock past the block that move enters, or `[]`; the dispatcher locks
-them with `locking`. Strategies write nothing: they are handed a
-`ReadOnlyState`, which `State` satisfies and through which `state.locks`
-cannot be written, and return what to lock. The dispatcher hands that to
-`committing` or `granting` and publishes the lock ledger from the effects, so `table.py` is the only code
-that changes the table, and `broken` checks the table after every event
-([ADR-0076](../adr/0076-a-broken-lock-table-holds-the-run.md)).
+`Launched` carries the route, `k_tried`, and the pieces to keep first, in
+the order the train crosses them; `Refused` carries the reason and one
+`{resource, holder}` obstacle per blocked candidate, the payload of
+`grant_refused`. `None` from `launch` means no candidate route exists (the
+request is rejected `unreachable`). `reach_ahead` answers, for a train with a
+move outstanding, the transit and block to keep past the block that move
+enters, or `[]`. A strategy asks rules 1 and 4 for each piece it asks for and
+rule 5 for the sensor a train leaves by, and tells the deadlock check what
+rule 6 says. It writes nothing: it is handed a `ReadOnlyState` and returns
+what to ask the rules' module for, which the dispatcher hands to
+`launching`, `keeping`, `granting` or `reaching`.
 
 Two adapters, both real from day one:
 
-- **`FullRoute`** — the baseline. `launch` locks every block and transit of the
-  route or returns `None`; `grant` walks the already-locked route with no check;
-  `reach_ahead` returns `[]`.
+- **`FullRoute`** — the baseline. `launch` keeps every block and transit of
+  the route or refuses; `grant` walks the route kept, asking only that the
+  block it moves into reads `clear` (rule 4); `reach_ahead` returns `[]`.
   Trivially deadlock-free, low throughput, and the yardstick for makespan.
 - **`Incremental`** — `launch` tries up to `k` candidate routes and takes the
   first whose post-launch state is safe; `grant` gates the next
   transit-plus-block on the same check, and `reach_ahead` the one after it.
 
-`LockingStrategy`, `FullRoute` and `Incremental` are the dispatcher's public
+`Strategy`, `FullRoute` and `Incremental` are the dispatcher's public
 names alongside `Dispatcher` itself, because the strategy is chosen by
 whoever assembles the run.
 
