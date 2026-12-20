@@ -700,7 +700,7 @@ them apart keeps a page reload from being treated like a power cut
   was lost: the dispatcher holds the truth, and the client catches up from the
   retained state the broker holds ([BUS.md](../../bus/docs/BUS.md#the-bus)).
 - A **restart** is the apps coming back up while the rails stayed as they
-  were. What is lost is the dispatcher's lock table, which no sensor can give
+  were. What is lost is the dispatcher's table of kept track, which no sensor can give
   back because sensors are anonymous. So placement is seeded before the first
   sensor event, from the retained `state/allocation`, or from the saved copy
   of it when the broker has none, or by a person placing every train again
@@ -1178,23 +1178,26 @@ A run is built from a railroad, and nothing in a railroad places its trains
 train arrives on a person's `placement_wanted`; the harness's batch loop,
 built from a scenario file, stands its trains from the document instead. The
 roster cannot come off the bus.
-Sensors are anonymous, so the lock table the dispatcher recovers identity from
+Sensors are anonymous, so the table of kept track the dispatcher recovers identity from
 has to be seeded before the first sensor event, and `request_submitted`
 carries no length.
 
 Where a **`state/allocation` value survived a restart** the placement comes
-from it instead. Its `trains`, `crossing` and `occupied` are adopted before the
-standing locks are published: `occupied` per train and per entry, only for a train
-that kept its restored position and only an entry this railroad has and no other
-train has taken, with the train's own block appended if absent. Each entry is locked
-and published with the standing locks, a value with no `occupied` is a cold
-start, as one with no `trains` is, and what is on a list stays occupied until the train's next move or a placement
-([#1171](https://github.com/rails49/control/issues/1171)). Lengths still come from
+from it instead. Each train comes up in the block `trains` names, and keeps
+the track `kept` says it was told onto; the rest of its kept track opens. A
+train whose kept track has a piece this railroad lacks, or a told piece another
+train already keeps, comes up in its block alone, as a placement would stand
+it. What was shown of every nose is void, as after a placement, and a train
+told into a block beyond its first is taken as moving, so the dispatcher asks
+`layout` to take back each move told (`withdraw_wanted`). A value with no
+`kept` or no `trains` is a cold start
+([RULES.md](dispatcher/RULES.md) rule 19,
+[#1171](https://github.com/rails49/control/issues/1171),
+[#2197](https://github.com/rails49/rails49/issues/2197)). Lengths still come from
 the roster and are not judged: a train the value stands in a block shorter
 than it comes up there, as a placement would stand it
-([#1597](https://github.com/rails49/control/issues/1597)). `locks` and
-`requests` are not adopted at all, so what a train holds
-ahead is not rebuilt, no move is followed, and the queue comes back empty.
+([#1597](https://github.com/rails49/control/issues/1597)). `requests` are not
+adopted, and the queue comes back empty.
 Each request the value lists is cancelled `revoked`, in the list's order,
 so whoever submitted it stops waiting on it; one submitted while the
 dispatcher was down was never listed and is not
@@ -1237,15 +1240,16 @@ admission prunes nothing as `no_fit`
 it is `false`, and a railroad load starts it so again.
 *Publishes* the eleven `tc49/dispatch/*` events, plus `state/moving`,
 `state/aspects`, `state/disputed`, `state/unfit`, `state/broken` and `state/allocation`. The last of those is
-its picture of the run, written out from the lock table whenever it changes,
+its picture of the run: where each train stands, the track kept for it and
+how far it was told, and every request, written out whenever it changes,
 so a client that joins an idle railroad has something to draw
 ([ADR-0032](adr/0032-a-joining-client-is-served-the-runs-retained-state.md)).
 On the layout filter it publishes `tc49/layout/align`, one for each transit
-it locks to a train, at the lock. A transit that conflicts with an earlier
-transit of the same route that the train still holds gets its `align` when
-the train releases the last such transit
-([#1430](https://github.com/rails49/control/issues/1430)). A move granted
-again after `layout` took it back gets an `align` of its own
+it keeps for a train, when it keeps it. A transit that conflicts with one the
+train still keeps is kept, and aligned, once that one opens
+([#1430](https://github.com/rails49/control/issues/1430)). A move `layout`
+took back opens what it told, so telling it again keeps its transit again,
+with an `align` of its own
 ([BUS.md](../../bus/docs/BUS.md#layout), `tc49/layout/align`). Right after each
 `move_granted` at `caution` or `clear` it publishes `tc49/layout/move`,
 the grant's train and block with its transit split into `connection` and
@@ -1325,9 +1329,9 @@ railroad, so a placement that is refused changes nothing: the requests stand,
 and so does a move in progress
 ([#1062](https://github.com/rails49/control/issues/1062)).
 
-A placement **does not defer** where a move is outstanding, as a
-`cancel_wanted` does: the person is answering the move the sensors may never
-answer, so the request retires at the gesture. A sensor that arrives for it
+A placement ends the request at the gesture, as a `cancel_wanted` does,
+and asks back no move: the person is answering the move the sensors may never
+answer. A sensor that arrives for it
 afterwards explains nothing and is named on `state/disputed`
 ([#1154](https://github.com/rails49/control/issues/1154)), which is what a detector firing under a train somebody has moved by
 hand should do.
@@ -1336,11 +1340,7 @@ Naming a **block** puts the train there. The block has to exist, fit the
 train, and be free of every claim: no placed train's lock on it, and not on
 a committed route, which under `Incremental` are not the same set. That is
 what makes a placement safe while the dispatcher routes: no grant is about to
-send a train into a free block. A block held only as residue of another
-train's removal is free too: it reads occupied, so no grant goes into it, and
-the person placing a train there is saying what stands in it. The placed
-train takes its lock, and the old holder gives it up
-([#2153](https://github.com/rails49/rails49/issues/2153)). Where the train stands
+send a train into a free block. Where the train stands
 now is not a precondition at all. A train adopted with no placement is exactly
 the one a person has to say something about, and it has no standing lock to
 move, only one to take. Having accepted, the dispatcher moves the train's
@@ -1352,13 +1352,11 @@ Naming **`block: null`** takes the train off the layout
 ([ADR-0039](adr/0039-a-train-may-be-off-the-layout.md)). It is one gesture
 that works in both directions, because putting a locomotive on the track and
 lifting it off are the same act with a different destination. The train leaves
-`block_of` and `train_removed` says so. What it held is released as one
-`track_opened`, except each block a detector last read occupied: that stays
-held by the train until it reads clear, and the transit it was crossing stays
-until both its blocks have opened. That clear reading is explained and releases
-the block. Any train may be put into a block a removed train still holds,
-and takes its lock
-([#2153](https://github.com/rails49/rails49/issues/2153)). The scheduler drops its facing on it and the layout
+its block and `train_removed` says so. Everything kept for it opens as one
+`track_opened`. A block whose sensor still reads occupied is then disputed,
+so no train is sent into it until it reads clear or a train is placed there
+([RULES.md](dispatcher/RULES.md),
+[#2197](https://github.com/rails49/rails49/issues/2197)). The scheduler drops its facing on it and the layout
 interface forgets it.
 
 This is not deletion: the train stays on the roster and can be placed again. A
@@ -1381,16 +1379,15 @@ like any other gesture it cannot act on. It is accepted **at any power**:
 cancelling ends one request, and turning the whole railroad off to do it
 would stop every other train to let one go.
 
-What a cancelled request held is released, **all of it but the block the train
-stands in** — under `FullRoute` that is the whole route, every transit and
-every block beyond the origin — as one `track_opened`, and the sweep that
-follows hands it to whoever was waiting on it. The one thing a cancellation
-cannot do on its own word is take a move back: a turnout usually has no
-detector, and a train stopped halfway across the points reads like one that
-never left. So where one is outstanding the request is marked, granted
-nothing further, and `layout` is asked for the move back on
-`tc49/layout/withdraw_wanted`, naming the train, the transit and the block
-the move enters. `layout`, which writes every speed a train is
+A cancel ends the request at once. The track kept for it that the train was
+not told onto opens at once, as one `track_opened` — under `FullRoute` that
+is most of the route — and the sweep that follows hands it to whoever was
+waiting on it. A signal that led onto it shows `stop` first. The track the
+train was told onto stays kept until the train has passed it or the move is
+taken back: a turnout usually has no detector, and a train stopped halfway
+across the points reads like one that never left. So where a move is
+outstanding `layout` is asked for it back on `tc49/layout/withdraw_wanted`,
+naming the train, the transit and the block the move enters. `layout`, which writes every speed a train is
 given, takes it back where the train is still in its block: where nothing has
 driven the train since the move was acted on, and where the train runs through
 a block `layout` brought it into with its head short of that block's far
@@ -1399,12 +1396,12 @@ sensor, at which it then stops
 its train's arrival and asked back while the train runs is answered at the
 far sensor, where the train stops and the move never starts (#1176).
 [BUS.md](../../bus/docs/BUS.md#layout), `withdraw_wanted`, has each case. It says so on
-`tc49/layout/move_withdrawn`; the request then retires as `request_cancelled`
-at once, keeping the block the train is still in. A cancel with the head in asks nothing, and with its newest move ended it
-retires at once. Otherwise it retires when that move's entry sensor clears or its
-far sensor reads occupied, keeping what the train is on and giving up what it holds
-ahead
-([#1068](https://github.com/rails49/control/issues/1068),
+`tc49/layout/move_withdrawn`, and what the move told past the train's block
+opens. A cancel with the head in asks nothing. Otherwise the told track opens
+as the train passes it, by the same rules as on any move
+([RULES.md](dispatcher/RULES.md) rule 7,
+[#2197](https://github.com/rails49/rails49/issues/2197),
+[#1068](https://github.com/rails49/control/issues/1068),
 [#1076](https://github.com/rails49/control/issues/1076),
 [#1080](https://github.com/rails49/control/issues/1080)). A cancelled id
 stays used for the session; no id ever resumes
@@ -1541,7 +1538,7 @@ Each granted move is published as its own `move_granted` event, separate from
 the `track_kept` record: the grant is what the `move` follows, and the record
 of locks feeds the utilization metric. A `FullRoute` launch locks a whole
 route in one grant while granting one move. At startup the dispatcher
-publishes a `track_kept` for the standing lock of every train its lock table
+publishes a `track_kept` for the track kept for every train its table
 came up seeded with, because the trace has to carry the initial occupancy or
 the utilization metric cannot see idle trains.
 

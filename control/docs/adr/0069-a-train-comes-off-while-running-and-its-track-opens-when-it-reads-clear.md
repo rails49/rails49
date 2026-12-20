@@ -1,5 +1,7 @@
 # A train comes off while running, and its track opens when it reads clear
 
+*Decisions 3 to 5 superseded by [#2197](https://github.com/rails49/rails49/issues/2197): a removal opens everything kept for the train, and a block whose sensor reads occupied is disputed ([RULES.md](../dispatcher/RULES.md)).*
+
 The contract is [#668](https://github.com/rails49/control/issues/668); the
 work is [#669](https://github.com/rails49/control/issues/669),
 [#670](https://github.com/rails49/control/issues/670),
