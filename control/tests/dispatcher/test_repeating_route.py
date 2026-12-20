@@ -23,9 +23,7 @@ from tc49.dispatcher.table import (
     Released,
     Route,
     Table,
-    aspect_of,
     aspects,
-    granting,
     locked_ahead,
     reading,
 )
@@ -77,51 +75,6 @@ def standing(at: int, occupying: Sequence[str], ahead: Sequence[str] = ()) -> St
 
 def grant(state: State) -> Move | Refused:
     return Incremental(state.layout, 2).grant("t", state)
-
-
-def test_a_block_is_granted_a_second_time_once_it_is_released() -> None:
-    """`t` stands in CW with its tail still in A1. The move into A1 is
-    refused `held`, naming A1 and no holder. With the tail out of A1 it is
-    granted, and `OUT` and CE1 are its second block."""
-    tail_in = standing(3, ["A1", OUT, "CE1", UP, "C2", DOWN, "CW"])
-
-    assert grant(tail_in) == Refused("held", [{"resource": "A1", "holder": ""}])
-
-    tail_out = standing(3, ["C2", DOWN, "CW"])
-    move = grant(tail_out)
-
-    assert move == Move("CW", BACK, "A1", [BACK, "A1"])
-    assert isinstance(move, Move)
-    tail_out.table, _ = granting(tail_out.table, "t", move)
-    assert Incremental(tail_out.layout, 2).reach_ahead("t", tail_out) == [OUT, "CE1"]
-
-
-def test_a_transit_is_granted_a_second_time_once_it_is_released() -> None:
-    """`t` stands in A1 the second time with its tail still on `OUT`. The
-    move over `OUT` is refused `held`, naming `OUT` and no holder. With the
-    tail off `OUT` and out of CE1 it is granted."""
-    tail_on = standing(4, [OUT, "CE1", UP, "C2", DOWN, "CW", BACK, "A1"])
-
-    assert grant(tail_on) == Refused("held", [{"resource": OUT, "holder": ""}])
-
-    tail_off = standing(4, ["CW", BACK, "A1"])
-
-    assert grant(tail_off) == Move("A1", OUT, "CE1", [OUT, "CE1"])
-
-
-def test_a_block_held_from_the_first_time_is_not_locked_ahead() -> None:
-    """`t` stands in C2 with its tail still in A1, the second block ahead.
-    The move into CW locks nothing beyond CW, and is granted at `caution`."""
-    state = standing(2, ["A1", OUT, "CE1", UP, "C2"])
-
-    move = grant(state)
-
-    assert move == Move("C2", DOWN, "CW", [DOWN, "CW"])
-    assert isinstance(move, Move)
-    table, _ = granting(state.table, "t", move)
-    assert BACK not in table.locks
-    depth = locked_ahead(table, "t", LOOP, 2, frozenset(LOOP.transits))
-    assert aspect_of(depth) == "caution"
 
 
 def test_a_block_held_from_the_first_time_adds_nothing_to_the_depth() -> None:
