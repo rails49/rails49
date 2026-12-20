@@ -1323,9 +1323,17 @@ HISTORY_CASES: list[tuple[Breaches, str, Rows, Messages, Messages]] = [
         adr_0077_released_on_the_tail,
         MEET,
         PLACED,
-        # The transit with the block never seen to clear: a train placed beyond
-        # its exit sensor.
-        [GRANT, sensor("w_main.A"), sensor("w_main.A", False), LEFT],
+        # The block and the transit, the nose shown at the exit sensor and
+        # then in the block entered, each sensor clear after (rule 9,
+        # differences 12 and 13).
+        [
+            GRANT,
+            sensor("west_1.B"),
+            sensor("w_main.A"),
+            sensor("west_1.B", False),
+            sensor("w_main.A", False),
+            LEFT,
+        ],
         # The transit at the head in, which is what this replaced.
         [
             GRANT,
@@ -2946,6 +2954,22 @@ def test_a_train_the_facing_row_did_not_name_gains_a_leading_end_unjudged(
     assert found == []
 
 
+def test_a_block_is_released_at_its_exit_clear_whatever_it_read_before() -> None:
+    """Difference 1: west_1.B was under t1 at its telling (rule 16) and
+    reads clear before the head is in, with no `occupied` since the grant.
+    The nose shown at w_main.A releases west_1. With west_1.B clear at the
+    grant, w_main.A is not the next sensor ahead and shows no nose (rule 9,
+    difference 13): the release is a breach."""
+    released = (TRACK_OPENED, ONLY_THE_BLOCK)
+    under = [sensor("west_1.B"), GRANT, sensor("west_1.B", False), sensor("w_main.A")]
+    assert (
+        breaches_over(adr_0077_released_on_the_tail, MEET, PLACED, [*under, released])
+        == []
+    )
+    skipped = [GRANT, sensor("west_1.B", False), sensor("w_main.A"), released]
+    assert breaches_over(adr_0077_released_on_the_tail, MEET, PLACED, skipped)
+
+
 def test_a_reading_crossing_a_grant_counts_for_its_move() -> None:
     """The readings on the bus when the grant was made: the dispatcher hears
     them after it, so they are the ones the move ends on (#1154). The exit
@@ -2954,7 +2978,15 @@ def test_a_reading_crossing_a_grant_counts_for_its_move() -> None:
     crossed = [sensor("w_main.A"), sensor("w_main.A", False), GRANT, LEFT]
     assert breaches_over(adr_0077_released_on_the_tail, MEET, PLACED, crossed) == []
     released = (TRACK_OPENED, ONLY_THE_BLOCK)
-    out = [sensor("west_1.B", False), GRANT, sensor("w_main.A"), released]
+    # The exit sensor's reading crossed the grant: under the train at its
+    # telling, so w_main.A is the next sensor (rules 9 and 16, difference 13).
+    out = [
+        sensor("west_1.B"),
+        GRANT,
+        sensor("w_main.A"),
+        sensor("west_1.B", False),
+        released,
+    ]
     assert breaches_over(adr_0077_released_on_the_tail, MEET, PLACED, out) == []
     both = [sensor("west_1.B", False), sensor("w_main.A"), GRANT, released]
     assert breaches_over(adr_0077_released_on_the_tail, MEET, PLACED, both) == []
@@ -2976,13 +3008,11 @@ OUT = [sensor("west_1.B"), sensor("west_1.B", False)]
         [*OUT, sensor("w_main.A")],
         [sensor("west_1.B"), sensor("w_main.A"), sensor("west_1.B", False)],
         [*OUT, sensor("west_1.B"), sensor("w_main.A"), sensor("west_1.B", False)],
-        [sensor("west_1.B", False), sensor("w_main.A")],
     ],
     ids=[
         "the head in comes last",
         "the exit sensor's clear comes last",
         "the exit sensor reads occupied again as the head comes in, then clear",
-        "the exit sensor never occupied: difference 1",
     ],
 )
 def test_a_block_is_released_once_its_exit_has_cleared_and_the_head_is_in(
@@ -3076,9 +3106,10 @@ def test_a_request_completes_at_its_entry_clear_or_its_far_sensor() -> None:
     count once the head is in under it."""
     completed = (REQUEST_COMPLETED, {"id": "r1"})
     listed = PLACED | {UNKNOWN_SENSORS: {"sensors": [{"sensor": "w_main.A"}]}}
+    # The nose shown at the exit sensor first (rule 9, differences 12 and 13).
     for rows, end in (
-        (PLACED, [sensor("w_main.A"), sensor("w_main.A", False)]),
-        (PLACED, [sensor("w_main.A"), sensor("w_main.B")]),
+        (PLACED, [sensor("west_1.B"), sensor("w_main.A"), sensor("w_main.A", False)]),
+        (PLACED, [sensor("west_1.B"), sensor("w_main.A"), sensor("w_main.B")]),
         (listed, [sensor("w_main.B")]),
     ):
         assert (
@@ -3214,9 +3245,10 @@ def test_moving_is_owed_until_the_end_of_the_move_and_not_past_it() -> None:
     known, is not the train, and the move is still under way."""
     falls = (MOVING, {"moving": False})
     rows = PLACED | {MOVING: {"moving": True}}
+    # The nose shown at the exit sensor first (rule 9, differences 12 and 13).
     for end in (
-        [sensor("w_main.A"), sensor("w_main.A", False)],
-        [sensor("w_main.A"), sensor("w_main.B")],
+        [sensor("west_1.B"), sensor("w_main.A"), sensor("w_main.A", False)],
+        [sensor("west_1.B"), sensor("w_main.A"), sensor("w_main.B")],
         [listing("w_main.A"), sensor("w_main.B")],
         [listing("w_main.A", "w_main.B")],
     ):
@@ -4004,13 +4036,16 @@ AT_QUIET: tuple[str, Payload] = (QUIET, {})
 heard before it."""
 RUN_IN: Messages = [
     GRANT,
+    sensor("west_1.B"),
     sensor("w_main.A"),
+    sensor("west_1.B", False),
     sensor("w_main.A", False),
     LEFT,
     AT_QUIET,
 ]
-"""From `DISPUTES`: t1 run from west_1 into w_main on its move, by w_main.A
-with w_main.B the far sensor, its tail seen in and what it left released."""
+"""From `DISPUTES`: t1 run from west_1 into w_main on its move, its nose
+shown at west_1.B and then at w_main.A (rule 9, differences 12 and 13) with
+w_main.B the far sensor, its tail seen in and what it left released."""
 
 
 def test_a_row_with_a_trains_key_is_a_breach_of_disputed() -> None:
@@ -4260,23 +4295,29 @@ def test_the_entry_sensor_ahead_of_a_train_short_of_its_exit_is_a_dispute() -> N
 
 
 def test_the_entry_sensor_ahead_of_a_train_that_came_in_under_a_reading() -> None:
-    """Line 1, the order (#1492): w_main.B already read occupied as t1's
-    head came into w_main, its first reading, which the move into w_main
-    explained. It has read occupied ever since, so t1 reaching it gives no
-    new reading and t1 is not known to be short of it: loop_up.A reading
-    occupied is the train. An empty row holds, and a dispatcher that lists
-    loop_up is breached."""
-    under = [
+    """Line 1, the order (#1492): w_main.B reads occupied with t1's nose
+    shown at west_1.B, before its head is in w_main. w_main.A, between,
+    reads clear, so the reading stands ahead of the nose and w_main is
+    disputed (rule 9, differences 13 and 17). It reads occupied ever since,
+    so loop_up.A reading occupied shows the nose, passing over it, and the
+    dispute ends: loop_up.A is the train. A dispatcher that lists loop_up is
+    breached."""
+    under: Messages = [
         sensor("loop_up.A", False),
         GRANT,
         AT_QUIET,
+        sensor("west_1.B"),
         sensor("w_main.B"),
+        (DISPUTED, {"blocks": ["w_main"]}),
+        AT_QUIET,
         sensor("w_main.A"),
+        sensor("west_1.B", False),
         sensor("w_main.A", False),
         LEFT,
         ONWARD,
         AT_QUIET,
         sensor("loop_up.A"),
+        (DISPUTED, {"blocks": []}),
     ]
 
     assert (
@@ -4300,21 +4341,22 @@ def test_the_far_sensor_ahead_of_a_train_whose_head_is_not_in_is_a_dispute() -> 
     sensor reads clear."""
     ahead = [sensor("w_main.B", False), GRANT, AT_QUIET, sensor("w_main.B")]
     named = (DISPUTED, {"blocks": ["w_main"]})
-    head_in = sensor("w_main.A")
+    # The nose shown at west_1.B, then at w_main.A (rule 9, difference 13).
+    head_in = [sensor("west_1.B"), sensor("w_main.A")]
 
     assert (
         breaches_over(adr_0048_disputed_lists_contradictions, MEET, DISPUTES, ahead)
         == []
     )
     assert breaches_over(
-        adr_0048_disputed_lists_contradictions, MEET, DISPUTES, [*ahead, head_in]
+        adr_0048_disputed_lists_contradictions, MEET, DISPUTES, [*ahead, *head_in]
     ) == ["disputed lists [], not ['w_main']"]
     assert (
         breaches_over(
             adr_0048_disputed_lists_contradictions,
             MEET,
             DISPUTES,
-            [*ahead, head_in, named],
+            [*ahead, *head_in, named],
         )
         == []
     )
@@ -4325,7 +4367,7 @@ def test_the_far_sensor_ahead_of_a_train_whose_head_is_not_in_is_a_dispute() -> 
             DISPUTES,
             [
                 *ahead,
-                head_in,
+                *head_in,
                 named,
                 sensor("w_main.B", False),
                 (DISPUTED, {"blocks": []}),
