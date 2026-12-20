@@ -39,7 +39,7 @@ from bus.bus import InProcessBus, Payload
 from bus.clock import Clock
 from bus.inventory import leaf
 
-from tc49.bench.runner import DEFAULT_K, NONCE, facing, placement
+from tc49.bench.runner import DEFAULT_K, NONCE, facing, placement, reported
 from tc49.dispatcher import Dispatcher, Incremental
 from tc49.lib.clock_row import FastClockRow
 from tc49.lib.fast_clock import FastClock, KeptClock
@@ -118,7 +118,7 @@ class Railroad:
         layout, roster, _scenario = load("crossover-yard/meet")
         self.store = Store(*held)
         self.clock = Clock()
-        self.bus = InProcessBus(self.clock)
+        self.bus = reported(InProcessBus(self.clock), layout)
         self.reads = ""
         self.heard: list[tuple[str, str, Payload]] = []
         self.bus.subscribe("#", self._hear)

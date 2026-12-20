@@ -15,7 +15,7 @@ from bus.bus import InProcessBus, Payload
 from bus.clock import Clock
 from bus.inventory import ON
 
-from tc49.bench.runner import DEFAULT_K
+from tc49.bench.runner import DEFAULT_K, reported
 from tc49.dispatcher import Dispatcher, Incremental
 from tc49.dispatcher.dispatch import SETTINGS
 from tc49.dispatcher.rules import broken
@@ -35,7 +35,9 @@ def short_dn_w(bus: InProcessBus) -> Dispatcher:
     layout, roster, _ = load("crossover-yard/meet")
     layout = replace(layout, blocks={**layout.blocks, "dn_w": 1000})
     stood = {"freight_1": "yard_w", "express_2": "up_w"}
-    return Dispatcher(bus, layout, roster, stood, Incremental(layout, DEFAULT_K))
+    return Dispatcher(
+        reported(bus, layout), layout, roster, stood, Incremental(layout, DEFAULT_K)
+    )
 
 
 def deliver(bus: InProcessBus, topic: str, payload: Payload) -> None:

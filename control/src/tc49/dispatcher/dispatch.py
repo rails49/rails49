@@ -656,16 +656,30 @@ class Dispatcher:
         self._aspects: dict[str, str] = {}  # last published, so only changes go
         self._allocation: Payload = {}  # likewise: the picture, when it moves
         self._disputed: Payload = {}  # and what the detectors dispute
+        # The tellings of the grant pass under way, held until its end, or
+        # None outside it (`_grant`).
+        self._tellings: list[Told] | None = None
         # The trains the rebuild left off, until a person places each one.
         self._unfit = dict(adopted.unfit)
         self._take(restarting(self._state.table, adopted.pictured))
         # The stamps held against the state topics this app consumes, which
         # are `state/power`, `state/unknown_sensors`, `state/overdue`,
-        # `state/set` and `state/taken` (#240). Two power
+        # `state/set`, `state/taken` and each `state/settled/sensor` (#240). Two power
         # values delivered backwards would otherwise leave the dispatcher
         # believing the track is dead while it is live, or the other way about,
         # with nothing to notice.
         self._ordering = Ordering()
+        # Each sensor's settled level, where the bus already holds one: read
+        # here as the power is below, so no train is told into a
+        # block whose sensors do not both read `clear` (rule 4). Through the
+        # ordering, so the replay is no change.
+        for topic, stated in bus.last_values.items():
+            device = split_device(topic)
+            if device is None or device[0] != SETTLED_SENSOR:
+                continue
+            settled = settled_reading(stated)
+            if settled is not None and self._ordering.accepts(topic, stated):
+                self._take(reading(self._state.table, *settled))
         # The power, where the bus already holds a value of it: read here for
         # the reason the picture is, so a railroad that is already on routes
         # what is admitted from the first event rather than from the drain

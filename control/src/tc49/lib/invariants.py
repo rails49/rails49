@@ -1594,20 +1594,26 @@ class Record:
 
     def _behind_placed(self, train: str, sensor: str) -> bool:
         """Whether `sensor` is the one behind `train` as its facing places it
-        in the sensor's block, and has read clear since the train was placed
-        there: the whole train counts as past it (difference 12)."""
+        in the sensor's block, has read clear since the train was placed
+        there or as its nose was shown, and the train's nose has been shown:
+        the whole train counts as past it (differences 1 and 12). While nothing of the nose was shown, every
+        sensor under the train is explained (rule 20)."""
         facing = (kept_facing(self.rows.get(FACING)) or {}).get(train)
         return (
-            facing is not None
+            train in self.nosed
+            and facing is not None
             and block_of(facing) == block_of(sensor)
             and facing_ends(facing)[0] == sensor
             and sensor in self.cleared.get(train, set())
         )
 
     def _kept_void(self) -> set[str]:
-        """The blocks kept for a train a `train_placed` placed that has no
-        move yet and whose nose no reading has shown since: the sensor its
-        facing points at reading occupied (difference 12)."""
+        """The blocks kept for a train a `train_placed` placed whose nose no
+        reading has shown since: the sensor its facing points at reading
+        occupied, or a reading at the exit sensor or in the block entered on
+        a move (`_void`). While what was shown of its nose is void, every
+        `occupied` sensor on the track kept for it is explained, a block
+        kept ahead of its move included (rule 20, difference 12)."""
         return {
             block
             for block, train in self.locks.items()

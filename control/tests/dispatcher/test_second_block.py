@@ -19,7 +19,7 @@ from bus.bus import InProcessBus, Payload
 from bus.clock import Clock
 from bus.inventory import OFF, ON
 
-from tc49.bench.runner import DEFAULT_K
+from tc49.bench.runner import DEFAULT_K, reported
 from tc49.dispatcher import Dispatcher, Incremental
 from tc49.lib.layout import Layout
 from tc49.lib.roster import Roster
@@ -73,7 +73,7 @@ class Railroad:
         assert isinstance(layout, Layout)
         ranks = priorities or {}
         roster = Roster("test", {name: train(250, ranks.get(name)) for name in placed})
-        self.bus = InProcessBus(Clock())
+        self.bus = reported(InProcessBus(Clock()), layout)
         self._said: list[tuple[str, Payload]] = []
         Dispatcher(
             self.bus, layout, roster, dict(placed), Incremental(layout, DEFAULT_K)
