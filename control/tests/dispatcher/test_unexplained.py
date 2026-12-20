@@ -562,7 +562,8 @@ def test_the_move_granted_again_sends_its_transits_align_again_once() -> None:
     """The move taken back opened the transit, so the second grant keeps it
     again and sends one more `align`, before its `move_granted`, and the
     rest of the run sends none (difference 18). The second block's transit
-    is kept again after it, with its own `align`."""
+    is kept again in the same pass, with its own `align`, and the telling
+    goes out at the pass's end."""
     assembly = running_on()
     press(assembly, *settled("dn_e.A"))
     press(assembly, MOVE_WITHDRAWN, INTO_DN_E)
@@ -576,7 +577,7 @@ def test_the_move_granted_again_sends_its_transits_align_again_once() -> None:
         for line in events(assembly.trace)[before:]
         if line["event"] in ("align", "move_granted")
     ]
-    assert after == ["align", "move_granted", "align"]
+    assert after == ["align", "align", "move_granted"]
     assert aligned(assembly, INTO_DN_E["transit"]) == 2
 
     press(assembly, *settled("dn_w.B"))

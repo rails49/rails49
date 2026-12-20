@@ -236,8 +236,16 @@ def test_a_grant_over_a_transit_not_yet_locked_locks_it_and_waits_for_it() -> No
     )
 
     ahead = [at for at in mover("track_kept") if locked < at < granted]
+    [opened] = [at for at in mover("track_opened") if lines[at]["pieces"] == [transit]]
+    [back] = [
+        at
+        for at in mover("track_kept")
+        if lines[at]["pieces"] == ["j1.A2_B__CE1_B", "CE1"]
+    ]
 
     assert lines[locked]["pieces"] == [transit, "A2"]
     assert locked < listed < granted
-    assert [lines[at]["pieces"] for at in ahead] == [["j1.A2_B__CE1_B", "CE1"]]
-    assert listed < ahead[0]
+    # The way back out of A2 conflicts with the transit the train still keeps
+    # behind it, so it is kept only once that transit opens (difference 11).
+    assert ahead == []
+    assert granted < opened < back
