@@ -2291,14 +2291,14 @@ class Dispatcher:
             "route_chosen",
             {"id": req.id, "route": chosen, "k_tried": launched.k_tried},
         )
-        if launched.locked[2:]:
+        if launched.to_keep[2:]:
             # Beyond the first move: the first move is kept first, so that
             # each piece after it joins the head of the train's track. A
             # piece rule 1 refuses, a transit that conflicts with one the
             # train keeps behind it, ends the keeping there; the rest is kept
             # as the train runs.
             self._take(reaching(self._state.table, req.train))
-            for piece in launched.locked[2:]:
+            for piece in launched.to_keep[2:]:
                 if piece in self._state.table.chains[req.train].pieces:
                     continue
                 kept = keeping(self._state.table, req.train, piece)
