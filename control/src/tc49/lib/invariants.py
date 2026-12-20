@@ -70,7 +70,7 @@ a facing row that also turns the train at rest, or after a
 counts the `leading_end_wanted` heard for each train, less one for each change
 of its leading end that is no turn at rest.
 
-`ADR-0026` holds only where the dispatcher locks `Incremental`. The strategy
+`ADR-0026` holds only where the dispatcher runs `Incremental`. The strategy
 is not on the bus, so the `View` carries no field for it and the caller that
 knows it leaves that invariant out.
 """
@@ -110,7 +110,7 @@ from tc49.lib.layout import (
 from tc49.lib.payload import (
     Command,
     Grant,
-    KeptAllocation,
+    KeptTrack,
     alignment,
     awaited_turns,
     chosen,
@@ -143,7 +143,6 @@ from tc49.lib.payload import (
     stamp,
     supply,
     taken,
-    train_joined,
     unknown_sensors,
     wanted_power,
     wanted_throttle,
@@ -277,35 +276,27 @@ def _crossing(view: View) -> dict[str, str]:
     return kept.crossing if kept is not None else {}
 
 
-def _occupied(view: View) -> dict[str, tuple[str, ...]]:
-    return _occupied_in(kept_allocation(view.rows.get(ALLOCATION)))
+def _kept(view: View) -> dict[str, KeptTrack]:
+    """Each train's kept track, as the allocation gives it."""
+    kept = kept_allocation(view.rows.get(ALLOCATION))
+    return kept.kept if kept is not None else {}
 
 
-def _occupied_in(kept: KeptAllocation | None) -> dict[str, tuple[str, ...]]:
-    """What each train occupies, tail to head: its kept track up to the block
-    `trains` records it in, or up to the transit it is crossing."""
-    if kept is None:
-        return {}
-    found: dict[str, tuple[str, ...]] = {}
-    for train, track in kept.kept.items():
-        head = kept.crossing.get(train, kept.trains.get(train))
-        if head in track.pieces:
-            found[train] = track.pieces[: track.pieces.index(head) + 1]
-    return found
-
-
-def _locks(view: View) -> dict[str, str]:
+def _kept_for(view: View) -> dict[str, str]:
     """Each kept block and transit with the train it is kept for."""
-    return _locks_in(view.rows.get(ALLOCATION))
+    return _kept_for_in(_kept(view))
 
 
-def _locks_in(allocation: object) -> dict[str, str]:
-    kept = kept_allocation(allocation)
-    if kept is None:
-        return {}
-    return {
-        piece: train for train, track in kept.kept.items() for piece in track.pieces
-    }
+def _kept_for_in(kept: Mapping[str, KeptTrack]) -> dict[str, str]:
+    return {piece: train for train, track in kept.items() for piece in track.pieces}
+
+
+def _beyond(track: KeptTrack | None, block: str) -> tuple[str, ...]:
+    """The pieces of a kept track past `block`, the block the train stands
+    in: those kept ahead of it. `()` where `block` is not on it."""
+    if track is None or block not in track.pieces:
+        return ()
+    return track.pieces[track.pieces.index(block) + 1 :]
 
 
 def _strings(value: object) -> tuple[str, ...] | None:
@@ -428,16 +419,16 @@ def _overdue(view: View) -> frozenset[str]:
 
 
 def _kept_ahead(
-    locks: Mapping[str, str],
+    kept_for: Mapping[str, str],
     journey: _Journey,
     index: int,
     listed: frozenset[str],
     out_of_use: frozenset[str] = frozenset(),
     disputed: frozenset[str] = frozenset(),
 ) -> int:
-    """How many blocks of the route past `index` are locked to its train with
+    """How many blocks of the route past `index` are kept for its train with
     the transit into them and may be entered, counted until the first that is
-    not locked with its transit, whose transit is not in `listed`, or that is
+    not kept with its transit, whose transit is not in `listed`, or that is
     out of use or disputed, and none at all where the block at `index` is out
     of use or disputed (#1152, #1160, #1164, #1230, #1425, #1496)."""
     if journey.blocks[index] in out_of_use or journey.blocks[index] in disputed:
@@ -447,8 +438,8 @@ def _kept_ahead(
         journey.blocks[index + 1 :], journey.transits[index:], strict=True
     ):
         if (
-            locks.get(block) != journey.train
-            or locks.get(transit) != journey.train
+            kept_for.get(block) != journey.train
+            or kept_for.get(transit) != journey.train
             or transit not in listed
             or block in out_of_use
             or block in disputed
@@ -460,13 +451,13 @@ def _kept_ahead(
 
 def _proceeding(view: View) -> dict[str, str]:
     """Each end a train's route leaves a block by, to the transit it runs
-    through there, where that transit is locked to the train."""
-    locks = _locks(view)
+    through there, where that transit is kept for the train."""
+    kept_for = _kept_for(view)
     through: dict[str, str] = {}
     for journey in _journeys(view):
         for block, transit in zip(journey.blocks, journey.transits, strict=False):
             ends = transit_ends(view.layout, block, transit)
-            if ends is not None and locks.get(transit) == journey.train:
+            if ends is not None and kept_for.get(transit) == journey.train:
                 through[ends[0]] = transit
     return through
 
@@ -554,19 +545,19 @@ def adr_0001_pass_through(view: View) -> list[str]:
 
 
 def adr_0006_no_conflicting_transits(view: View) -> list[str]:
-    """No two trains hold transits that conflict: a pair not listed
-    `concurrent` at their connection
+    """No two trains have transits kept for them that conflict: a pair not
+    listed `concurrent` at their connection
     ([ADR-0006](../../../docs/adr/0006-conflicts-declared-by-inversion.md))."""
-    held = sorted(
-        (resource, holder)
-        for resource, holder in _locks(view).items()
-        if _known_transit(view.layout, resource)
+    kept = sorted(
+        (piece, train)
+        for piece, train in _kept_for(view).items()
+        if _known_transit(view.layout, piece)
     )
     lines: list[str] = []
-    for i, (one, by) in enumerate(held):
-        for other, also in held[i + 1 :]:
+    for i, (one, by) in enumerate(kept):
+        for other, also in kept[i + 1 :]:
             if by != also and view.layout.conflicts(one, other):
-                lines.append(f"{one} held by {by} conflicts with {other} of {also}")
+                lines.append(f"{one} kept for {by} conflicts with {other} of {also}")
     return lines
 
 
@@ -639,47 +630,39 @@ def adr_0022_points_set_for_the_crossing(view: View) -> list[str]:
 
 
 def adr_0026_two_blocks_ahead(view: View) -> list[str]:
-    """Under `Incremental`, no train holds more than two blocks beyond the
-    block it is recorded in
+    """Under `Incremental`, no train with a route has more than two blocks
+    kept beyond the block it is recorded in
     ([ADR-0026](../../../docs/adr/0026-two-blocks-ahead-is-full-speed.md)).
-    A block on the train's `occupied` list is held for its own cars, not
-    ahead of it (#1230): a route back through the blocks its tail still
-    covers holds them all and is granted no deeper for it."""
-    locks = _locks(view)
-    occupied = _occupied(view)
+    A block on its kept track behind that block is kept for its own cars, not
+    ahead of it (#1230)."""
+    kept = _kept(view)
     lines: list[str] = []
     for journey in _journeys(view):
-        cars = occupied.get(journey.train, ())
-        ahead = [
-            journey.blocks[i]
-            for i in journey.ahead()
-            if locks.get(journey.blocks[i]) == journey.train
-            and journey.blocks[i] not in cars
-        ]
+        here = journey.blocks[journey.standing]
+        beyond = _beyond(kept.get(journey.train), here)
+        ahead = [piece for piece in beyond if piece in view.layout.blocks]
         if len(ahead) > 2:
-            lines.append(f"{journey.train} holds {ahead} ahead")
+            lines.append(f"{journey.train} has {ahead} kept ahead")
     return lines
 
 
 def adr_0029_block_with_its_transit(view: View) -> list[str]:
-    """A block held ahead of a train is held together with the transit that
+    """A block kept ahead of a train is kept together with the transit that
     leads into it
     ([ADR-0029](../../../docs/adr/0029-a-lock-held-ahead-is-a-block-the-check-must-see.md)).
-    A block on the train's `occupied` list is one it occupies, not one it
-    holds ahead (#1230)."""
-    locks = _locks(view)
-    occupied = _occupied(view)
+    Ahead is past the block the train is recorded in on its kept track: a
+    block behind it is kept for its own cars (#1230)."""
+    kept = _kept(view)
     lines: list[str] = []
     for journey in _journeys(view):
-        occupies = occupied.get(journey.train, ())
+        track = kept.get(journey.train)
+        beyond = _beyond(track, journey.blocks[journey.standing])
         for i in journey.ahead():
             block, transit = journey.blocks[i], journey.transits[i - 1]
-            if (
-                locks.get(block) == journey.train
-                and locks.get(transit) != journey.train
-                and block not in occupies
-            ):
-                lines.append(f"{journey.train} holds {block} ahead without {transit}")
+            if block in beyond and transit not in beyond:
+                lines.append(
+                    f"{journey.train} has {block} kept ahead without {transit}"
+                )
     return lines
 
 
@@ -785,13 +768,13 @@ def adr_0071_unfit_is_not_placed(view: View) -> list[str]:
 
 
 def adr_0076_placed_holds_its_block(view: View) -> list[str]:
-    """A placed train holds the lock on the block it stands in
+    """The block a placed train stands in is kept for it
     ([ADR-0076](../../../docs/adr/0076-a-broken-lock-table-holds-the-run.md))."""
-    locks = _locks(view)
+    kept_for = _kept_for(view)
     return [
-        f"{train} stands in {block}, which is locked to {locks.get(block, 'nobody')}"
+        f"{train} stands in {block}, which is kept for {kept_for.get(block, 'nobody')}"
         for train, block in sorted(_trains(view).items())
-        if locks.get(block) != train
+        if kept_for.get(block) != train
     ]
 
 
@@ -806,27 +789,26 @@ def adr_0076_crossing_is_placed(view: View) -> list[str]:
     ]
 
 
-def adr_0076_occupied_is_locked(view: View) -> list[str]:
-    """Each entry on `occupied` is locked to that train, and each train's block
-    in `trains` is on its list unless it is crossing
+def adr_0076_kept_to_the_nose_for_one_train(view: View) -> list[str]:
+    """No piece of a train's kept track from its tail up to its nose, the
+    transit it is crossing or else the block it stands in, is kept for
+    another train as well
     ([ADR-0076](../../../docs/adr/0076-a-broken-lock-table-holds-the-run.md),
     #1171)."""
-    row = view.rows.get(ALLOCATION)
-    kept = kept_allocation(row)
+    kept = kept_allocation(view.rows.get(ALLOCATION))
     if kept is None:
         return []
-    locks = _locks_in(row)
-    lines = [
-        f"{train} occupies {entry}, which is locked to {locks.get(entry, 'nobody')}"
-        for train, listed in sorted(_occupied_in(kept).items())
-        for entry in listed
-        if locks.get(entry) != train
-    ]
-    lines += [
-        f"{train} stands in {block}, which is not on its list"
-        for train, block in sorted(kept.trains.items())
-        if train not in kept.crossing and block not in _occupied_in(kept).get(train, ())
-    ]
+    lines: list[str] = []
+    for train, track in sorted(kept.kept.items()):
+        head = kept.crossing.get(train, kept.trains.get(train))
+        if head not in track.pieces:
+            continue
+        for piece in track.pieces[: track.pieces.index(head) + 1]:
+            lines += [
+                f"{train} has {piece} kept to its nose, which is kept for {other}"
+                for other, theirs in sorted(kept.kept.items())
+                if other != train and piece in theirs.pieces
+            ]
     return lines
 
 
@@ -923,8 +905,8 @@ INVARIANTS: tuple[Invariant, ...] = (
     ),
     Invariant(
         "0006",
-        "No two trains hold transits that conflict (a pair not listed"
-        " `concurrent` at their connection).",
+        "No two trains have transits kept for them that conflict (a pair not"
+        " listed `concurrent` at their connection).",
         (ALLOCATION,),
         adr_0006_no_conflicting_transits,
     ),
@@ -951,14 +933,14 @@ INVARIANTS: tuple[Invariant, ...] = (
     ),
     Invariant(
         "0026",
-        "Under `Incremental`, no train holds more than two blocks beyond the"
+        "Under `Incremental`, no train has more than two blocks kept beyond the"
         " block it is recorded in.",
         (ALLOCATION,),
         adr_0026_two_blocks_ahead,
     ),
     Invariant(
         "0029",
-        "A block held ahead of a train is held together with the transit that"
+        "A block kept ahead of a train is kept together with the transit that"
         " leads into it.",
         (ALLOCATION,),
         adr_0029_block_with_its_transit,
@@ -998,7 +980,7 @@ INVARIANTS: tuple[Invariant, ...] = (
     ),
     Invariant(
         "0076",
-        "A placed train holds the lock on the block it stands in.",
+        "The block a placed train stands in is kept for it.",
         (ALLOCATION,),
         adr_0076_placed_holds_its_block,
     ),
@@ -1010,10 +992,10 @@ INVARIANTS: tuple[Invariant, ...] = (
     ),
     Invariant(
         "0076",
-        "Each entry on `occupied` is locked to that train, and each train's"
-        " block in `trains` is on its list unless it is crossing.",
+        "No piece of a train's kept track from its tail up to its nose is kept"
+        " for another train as well.",
         (ALLOCATION,),
-        adr_0076_occupied_is_locked,
+        adr_0076_kept_to_the_nose_for_one_train,
     ),
     Invariant(
         "0080",
@@ -1350,10 +1332,9 @@ class Record:
         # sensors whose first reading was heard since the last quiet
         self.first: set[str] = set()
         self.trains: dict[str, str] = {}
-        self.occupied: dict[str, tuple[str, ...]] = {}  # the allocation's lists
         self.crossing: dict[str, str] = {}
-        self.locks: dict[str, str] = {}
-        self.residue: set[str] = set()  # what a removal left held, until released
+        # train -> its kept track, as the last allocation gave it
+        self.kept: dict[str, KeptTrack] = {}
         # train -> the block it stood in when an allocation first listed its
         # split mark, while the allocations list it
         self.split: dict[str, str] = {}
@@ -1454,9 +1435,6 @@ class Record:
             elif topic == BLOCK_LENGTHS:
                 lengths = published_lengths(payload)
                 self.lengths = {} if lengths is None else lengths
-        # A removal opens everything kept for the train (rule 8), so the rows
-        # it starts from hold no residue.
-        self.residue = set()
         self.placed_heard = set(self.trains) - set(self.requests.values())
 
     def disputed_blocks(self) -> frozenset[str]:
@@ -1496,8 +1474,6 @@ class Record:
         either end of the transit a restored crossing names. A join's last
         move counts only at the held block it enters (rule 17): the block
         the train stands in is judged as any block it occupies (rule 20)."""
-        if block in self.residue:
-            return True
         for train, transit in self.crossing.items():
             if not self.moves.get(train):
                 if train in self.joining and block == self.trains.get(train):
@@ -1516,9 +1492,24 @@ class Record:
             train
             for train, standing in self.trains.items()
             if block == standing
-            or block in self.occupied.get(train, ())
+            or block in self.kept_to_the_nose(train)
             or block in self.came.get(train, {})
         ]
+
+    def keeping(self, piece: str) -> str | None:
+        """The train `piece` is kept for, None where it is open."""
+        return _kept_for_in(self.kept).get(piece)
+
+    def kept_to_the_nose(self, train: str) -> tuple[str, ...]:
+        """The pieces of the train's kept track from its tail up to where its
+        nose was last shown: the transit it is crossing, or else the block it
+        stands in. `()` where neither is on its kept track."""
+        track = self.kept.get(train)
+        pieces = () if track is None else track.pieces
+        for head in (self.crossing.get(train), self.trains.get(train)):
+            if head in pieces:
+                return pieces[: pieces.index(head) + 1]
+        return ()
 
     def _accounts(self, block: str) -> bool:
         """Whether a train explains a reading in `block` by the wider rule of
@@ -1636,7 +1627,8 @@ class Record:
         kept ahead of its move included (rule 20, difference 12)."""
         return {
             block
-            for block, train in self.locks.items()
+            for train, track in self.kept.items()
+            for block in track.pieces
             if train in self.placed_heard
             and train in self.trains
             and self.trains[train] not in self.came.get(train, {})
@@ -1726,10 +1718,6 @@ class Record:
                 self.routes.setdefault(found.id, found.route)
         elif topic == MOVE_GRANTED:
             self._granted(payload)
-        elif topic == TRACK_KEPT:
-            held = _held(payload)
-            if held is not None:
-                self.locks.update(dict.fromkeys(held[1], held[0]))
         elif topic == TRACK_OPENED:
             self._released(payload)
         elif topic == TRAIN_PLACED:
@@ -1739,15 +1727,8 @@ class Record:
             if train is not None:
                 if train in taken(self.rows.get(TAKEN)):
                     self.unreleased.add(train)
-                # What it gave up went in `track_opened` ahead of this.
-                self.residue.update(
-                    resource
-                    for resource, holder in self.locks.items()
-                    if holder == train
-                )
                 self.trains.pop(train, None)
                 self.crossing.pop(train, None)
-                self.occupied.pop(train, None)
                 self.moves.pop(train, None)
                 self.came.pop(train, None)
                 self.placing.pop(train, None)
@@ -1760,12 +1741,6 @@ class Record:
                 self.joins_completed.pop(train, None)
                 for addr, _orientation in _addresses(self.roster, train):
                     self.removed[addr] = train
-        elif topic == TRAIN_JOINED:
-            # "Joined": the block of the train joined, gone with no release,
-            # passes to the joining train, whose `train_placed` follows.
-            joined = train_joined(payload)
-            if joined is not None:
-                self._released({"train": joined.joined, "pieces": [joined.block]})
         elif topic == PLACEMENT_WANTED:
             # A placement ends the train's moves by hand, not on their readings,
             # and one the dispatcher refuses leaves them running (#1062).
@@ -1950,13 +1925,12 @@ class Record:
         kept = kept_allocation(payload)
         if kept is not None:
             self.trains, self.crossing = dict(kept.trains), dict(kept.crossing)
-            self.occupied = _occupied_in(kept)
             self.split = {
                 train: self.split.get(train) or self.trains[train]
                 for train in kept.split
                 if train in self.trains
             }
-        self.locks = _locks_in(payload)
+        self.kept = {} if kept is None else dict(kept.kept)
         listed = _requests_in(payload)
         self.requests = {request.id: request.train for request in listed}
         self.listed = tuple(request.id for request in listed)
@@ -2409,18 +2383,10 @@ class Record:
             return
         train, resources = held
         for resource in resources:
-            self.residue.discard(resource)
-            if self.locks.get(resource) == train:
-                del self.locks[resource]
             if self.placed_over.get(resource) == train:
                 del self.placed_over[resource]
         if self.crossing.get(train) in resources:
             del self.crossing[train]
-        if train in self.occupied:
-            # What a train occupies is its kept track up to its block.
-            self.occupied[train] = tuple(
-                each for each in self.occupied[train] if each not in resources
-            )
         for resource in resources:
             self.came.get(train, {}).pop(resource, None)
         moves = self.moves.get(train)
@@ -2441,22 +2407,16 @@ class Record:
         self.started.pop(placed.train, None)
         self.going.pop(placed.train, None)
         train, block = placed.train, placed.block
-        marked = self.locks.get(block)
+        marked = self.keeping(block)
         if marked is not None and marked != train and self.split.get(marked) == block:
             # A split: the marked train gave the block up with no release.
             del self.split[marked]
             self._released({"train": marked, "pieces": [block]})
         before = self.trains.get(train)
-        if before is not None:
-            holder = self.locks.get(before)
-            if holder == train:
-                del self.locks[before]
-            elif holder is not None:
-                self.placed_over[before] = holder
-        self.locks[block] = train
+        holder = None if before is None else self.keeping(before)
+        if before is not None and holder not in (None, train):
+            self.placed_over[before] = holder
         self.trains[train] = block
-        self.occupied[train] = (block,)
-        self.residue.discard(block)
         self.crossing.pop(train, None)
         self.moves.pop(train, None)
         self.came.pop(train, None)
@@ -3338,9 +3298,10 @@ def adr_0074_comes_up_off(
 def adr_0077_not_into_occupied(
     record: Record, view: View, topic: str, payload: Payload
 ) -> list[str]:
-    """No move is granted into, and no lock taken on, a block with a sensor heard
-    reading occupied, whoever holds it, unless the train occupies it or the
-    move is a join's last move into the block of the train the join names
+    """No move is granted into, and no piece kept for a train on, a block
+    with a sensor heard reading occupied, whoever it is kept for, unless the
+    block is on the train's kept track up to its nose or the move is a join's
+    last move into the block of the train the join names
     ([ADR-0077](../../../docs/adr/0077-a-train-is-not-sent-into-a-block-that-reads-occupied-and-a-move-ends-on-both-readings.md),
     #1171).
 
@@ -3354,7 +3315,7 @@ def adr_0077_not_into_occupied(
         if (
             granted is not None
             and granted.into in record.heard_occupied
-            and granted.into not in record.occupied.get(granted.train, ())
+            and granted.into not in record.kept_to_the_nose(granted.train)
             and not record.last_of_join(readable_id(payload), granted.into)
         ):
             return [
@@ -3364,10 +3325,10 @@ def adr_0077_not_into_occupied(
         held = _held(payload)
         if held is not None:
             return [
-                f"{held[0]} locked {resource}, which reads occupied"
+                f"{resource} kept for {held[0]}, which reads occupied"
                 for resource in held[1]
                 if resource in record.heard_occupied
-                and resource not in record.occupied.get(held[0], ())
+                and resource not in record.kept_to_the_nose(held[0])
             ]
     return []
 
@@ -3423,17 +3384,18 @@ def adr_0077_released_on_the_tail(
 def adr_0077_placement_releases_its_own(
     record: Record, view: View, topic: str, payload: Payload
 ) -> list[str]:
-    """A placement releases the train's previous block only if the train held
-    it
+    """A placement opens the train's previous block only if it was kept for
+    the train
     ([ADR-0077](../../../docs/adr/0077-a-train-is-not-sent-into-a-block-that-reads-occupied-and-a-move-ends-on-both-readings.md)).
     """
-    if topic != ALLOCATION:
+    kept = kept_allocation(payload) if topic == ALLOCATION else None
+    if kept is None:
         return []
-    locks = _locks_in(payload)
+    kept_for = _kept_for_in(kept.kept)
     return [
-        f"{block} of {holder} was released by a placement"
+        f"{block}, kept for {holder}, was opened by a placement"
         for block, holder in sorted(record.placed_over.items())
-        if locks.get(block) != holder
+        if kept_for.get(block) != holder
     ]
 
 
@@ -3575,31 +3537,31 @@ def adr_0080_listed_by_priority(
 def adr_0080_placed_into_a_free_block(
     record: Record, view: View, topic: str, payload: Payload
 ) -> list[str]:
-    """A train is placed only into a free block: no other train's lock on it,
-    on no other active train's remaining route, from the block of it its
+    """A train is placed only into a free block: kept for no other train, on
+    no other active train's remaining route, from the block of it its
     `standing` names, or all of it before an allocation gives one
     ([ADR-0080](../../../docs/adr/0080-the-waiting-requests-are-a-list-a-person-orders.md)).
-    Its own locks are no claim: its route (ADR-0049), its residue (ADR-0069)
-    and the block it stands in (#1440). Nor is another train's residue
-    (#2153), nor the lock or the route of a train marked split in that
-    block: the block passes to the new train. Nor is the block a join's
-    route ends in a claim: the train the join names holds it, and another
-    train is placed there only as that train leaves it, which ends the
-    join. Nor is the block of a train joined: `train_joined` passes it to
-    the joining train."""
+    What is kept is the last allocation's, and a train removed since has
+    nothing kept for it (rule 8). Its own kept track is no claim: its route
+    (ADR-0049) and the block it stands in (#1440). Nor is the kept track or
+    the route of a train marked split in that block: the block passes to
+    the new train. Nor is the block a join's route ends in a claim: it is
+    kept for the train the join names, and another train is placed there
+    only as that train leaves it, which ends the join. So the block of a
+    train joined passes to the joining train."""
     placed = placement(payload) if topic == TRAIN_PLACED else None
     if placed is None or placed.block is None:
         return []
     train, block = placed.train, placed.block
     lines: list[str] = []
-    holder = record.locks.get(block)
+    holder = record.keeping(block)
     if (
         holder is not None
         and holder != train
-        and block not in record.residue
+        and holder in record.trains
         and record.split.get(holder) != block
     ):
-        lines.append(f"{train} placed into {block}, which {holder} holds")
+        lines.append(f"{train} placed into {block}, which is kept for {holder}")
     for rid, route in sorted(record.routes.items()):
         mover = record.requests.get(rid)
         if mover is None or mover == train or record.split.get(mover) == block:
@@ -3782,7 +3744,7 @@ def adr_0093_aspects_along_the_kept_track(
     if shown is None:
         return ["no aspects are shown"]
     expected = {end: str(Aspect.STOP) for end in view.layout.end_connection}
-    locks = _locks(view)
+    kept_for = _kept_for(view)
     out = frozenset(block_of(sensor) for sensor in _listed(view))
     disputed = record.disputed_blocks()
     listed = set_transits(view.rows.get(SET)) or frozenset()
@@ -3812,12 +3774,12 @@ def adr_0093_aspects_along_the_kept_track(
         if not exit_stopped:
             out, disputed = out - {here}, disputed - {here}
         last = journey.standing + _kept_ahead(
-            locks, journey, journey.standing, held, out, disputed
+            kept_for, journey, journey.standing, held, out, disputed
         )
         for i in range(journey.standing, min(last + 1, len(journey.transits))):
             ends = transit_ends(view.layout, journey.blocks[i], journey.transits[i])
             if ends is not None:
-                depth = _kept_ahead(locks, journey, i, listed, out, disputed)
+                depth = _kept_ahead(kept_for, journey, i, listed, out, disputed)
                 expected[ends[0]] = _aspect_of(depth)
     return [
         f"{end} shows {shown.get(end, 'nothing')}, not {expected.get(end, 'stop')}"
@@ -4136,17 +4098,9 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
     ),
     HistoryInvariant(
         "0080",
-        "A train is placed only into a free block: no other train's lock on"
-        " it, on no other active train's remaining route.",
-        (
-            TRAIN_PLACED,
-            TRAIN_JOINED,
-            ALLOCATION,
-            ROUTE_CHOSEN,
-            TRACK_KEPT,
-            TRACK_OPENED,
-        )
-        + ENDED,
+        "A train is placed only into a free block: kept for no other train,"
+        " on no other active train's remaining route.",
+        (TRAIN_PLACED, TRAIN_REMOVED, ALLOCATION, ROUTE_CHOSEN) + ENDED,
         adr_0080_placed_into_a_free_block,
     ),
     HistoryInvariant(

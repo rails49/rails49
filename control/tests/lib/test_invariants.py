@@ -46,6 +46,7 @@ from tc49.lib.invariants import (
     SETTINGS,
     TAKEN,
     TIMETABLE,
+    TRACK_KEPT,
     TRACK_OPENED,
     TRAIN_JOINED,
     TRAIN_PLACED,
@@ -90,7 +91,7 @@ from tc49.lib.invariants import (
     adr_0071_unfit_is_not_placed,
     adr_0074_comes_up_off,
     adr_0076_crossing_is_placed,
-    adr_0076_occupied_is_locked,
+    adr_0076_kept_to_the_nose_for_one_train,
     adr_0076_placed_holds_its_block,
     adr_0077_not_into_occupied,
     adr_0077_placement_releases_its_own,
@@ -117,6 +118,7 @@ from tc49.lib.invariants import (
     cross_app,
 )
 from tc49.lib.layout import Layout
+from tc49.lib.payload import KeptTrack
 from tc49.store import AssetStore
 from tests.generate import LAYOUTS, ROSTERS
 from tests.harness import ASSETS
@@ -185,18 +187,25 @@ def allocation(
     crossing: dict[str, str] | None = None,
     locks: dict[str, str] | None = None,
     requests: list[dict[str, Any]] | None = None,
+    kept: dict[str, tuple[list[str], int]] | None = None,
 ) -> Payload:
-    """`locks` gives each train's kept track, its pieces in the order
-    given, all of them told."""
-    kept: dict[str, list[str]] = {}
+    """`kept` gives each train's kept track as the picture states it: its
+    pieces in the order the train runs, and how many of them it was told
+    onto. `locks` gives each train's kept track as a map of each piece to its
+    train, its pieces in the order given, all of them told."""
+    tracks: dict[str, list[str]] = {}
     for piece, train in (locks or {}).items():
-        kept.setdefault(train, []).append(piece)
+        tracks.setdefault(train, []).append(piece)
     return {
         "trains": trains or {},
         "crossing": crossing or {},
         "kept": {
             train: {"pieces": pieces, "told": len(pieces)}
-            for train, pieces in kept.items()
+            for train, pieces in tracks.items()
+        }
+        | {
+            train: {"pieces": pieces, "told": told}
+            for train, (pieces, told) in (kept or {}).items()
         },
         "requests": requests or [],
     }
@@ -311,12 +320,18 @@ CASES: list[tuple[Callable[[View], list[str]], str, Rows, Rows]] = [
         # `dn_straight` and `up_straight` are listed concurrent.
         {
             ALLOCATION: allocation(
-                locks={"crossover.dn_straight": "a", "crossover.up_straight": "b"}
+                kept={
+                    "a": (["crossover.dn_straight"], 1),
+                    "b": (["crossover.up_straight"], 1),
+                }
             )
         },
         {
             ALLOCATION: allocation(
-                locks={"crossover.dn_straight": "a", "crossover.dn_to_up": "b"}
+                kept={
+                    "a": (["crossover.dn_straight"], 1),
+                    "b": (["crossover.dn_to_up"], 1),
+                }
             )
         },
     ),
@@ -423,8 +438,8 @@ CASES: list[tuple[Callable[[View], list[str]], str, Rows, Rows]] = [
     (
         adr_0076_placed_holds_its_block,
         MEET,
-        {ALLOCATION: allocation({"t1": "w_main"}, locks={"w_main": "t1"})},
-        {ALLOCATION: allocation({"t1": "w_main"}, locks={"w_main": "t2"})},
+        {ALLOCATION: allocation({"t1": "w_main"}, kept={"t1": (["w_main"], 1)})},
+        {ALLOCATION: allocation({"t1": "w_main"}, kept={"t2": (["w_main"], 1)})},
     ),
     (
         adr_0076_crossing_is_placed,
@@ -437,10 +452,24 @@ CASES: list[tuple[Callable[[View], list[str]], str, Rows, Rows]] = [
         {ALLOCATION: allocation(crossing={"t1": "west_throat.from_1"})},
     ),
     (
-        adr_0076_occupied_is_locked,
+        adr_0076_kept_to_the_nose_for_one_train,
         MEET,
-        {ALLOCATION: allocation({"t1": "w_main"}, locks={"w_main": "t1"})},
-        {ALLOCATION: allocation({"t1": "w_main"}, locks={"loop_up": "t1"})},
+        # Ahead of t1's nose loop_up is t1's to keep; t2's stands behind it.
+        {
+            ALLOCATION: allocation(
+                {"t1": "w_main"},
+                kept={
+                    "t1": (["w_main", "west_switch.to_up", "loop_up"], 1),
+                    "t2": (["loop_up"], 1),
+                },
+            )
+        },
+        {
+            ALLOCATION: allocation(
+                {"t1": "w_main"},
+                kept={"t1": (["w_main"], 1), "t2": (["w_main"], 1)},
+            )
+        },
     ),
     (
         adr_0080_after_follows,
@@ -775,10 +804,11 @@ def looped(
     locks: dict[str, str],
     route: list[str] | None = None,
     trains: dict[str, str] | None = None,
+    kept: list[str] | None = None,
 ) -> Rows:
     """t1 recorded in the block at index `standing` of LOOP, or of `route`,
-    its cars in that block, holding `locks`, with every transit of LOOP set
-    and power on."""
+    its cars in that block, holding `locks`, or with `kept` its kept track,
+    every piece told, with every transit of LOOP set and power on."""
     route = route or LOOP
     trains = trains or {"t1": route[standing]}
     return {
@@ -787,6 +817,7 @@ def looped(
                 trains,
                 locks=locks,
                 requests=[request(route=route, dest=["CE1.A"], standing=standing)],
+                kept=None if kept is None else {"t1": (kept, len(kept))},
             ),
         },
         SET: {"transits": sorted(e for e in LOOP if "." in e)},
@@ -814,28 +845,44 @@ def test_every_invariant_holds_at_a_second_visit_as_on_a_route_without_one() -> 
         assert breaches_over(history.breaches, LOOPS, once, []) == []
 
 
-def test_two_blocks_ahead_counts_from_the_visit_the_train_is_at() -> None:
-    """A1, behind t1 at its second visit to CW, is no block held ahead of it;
-    at the first visit it is, with C3a and C3b, three. Three past the second
-    visit are three ahead."""
-    behind = TWO_ON | {"A1": "t1"}
-    three = TWO_ON | {"j5.C3b_A__CE1_A": "t1", "CE1": "t1"}
-
-    assert adr_0026_two_blocks_ahead(view(LOOPS, looped(SECOND, behind))) == []
-    assert adr_0026_two_blocks_ahead(view(LOOPS, looped(FIRST, behind)))
-    assert adr_0026_two_blocks_ahead(view(LOOPS, looped(SECOND, three)))
+BEHIND_CW = LOOP[SECOND - 2 : SECOND + 5]
+"""t1's kept track from A1, behind CW at its second visit, on to C3b."""
 
 
-def test_a_block_with_its_transit_counts_from_the_visit_the_train_is_at() -> None:
-    """A1, behind t1 at its second visit to CW, held without the transit into
-    it is no block held ahead; at the first visit it is. C3a without its
-    transit is one ahead of the second visit."""
-    behind = C3A_LOCKED | {"A1": "t1"}
-    bare = {"CW": "t1", "C3a": "t1"}
+def test_two_blocks_ahead_counts_from_the_block_the_train_is_recorded_in() -> None:
+    """A1, on t1's kept track behind CW, is kept for its own cars and not
+    ahead of it (#1230): C3a and C3b are two ahead. Recorded in A1, t1 has
+    CW, C3a and C3b, three, kept ahead. Kept on to CE1 from CW, three."""
+    on_to_ce1 = LOOP[SECOND:]
 
-    assert adr_0029_block_with_its_transit(view(LOOPS, looped(SECOND, behind))) == []
-    assert adr_0029_block_with_its_transit(view(LOOPS, looped(FIRST, behind)))
-    assert adr_0029_block_with_its_transit(view(LOOPS, looped(SECOND, bare)))
+    assert (
+        adr_0026_two_blocks_ahead(view(LOOPS, looped(SECOND, {}, kept=BEHIND_CW))) == []
+    )
+    assert adr_0026_two_blocks_ahead(view(LOOPS, looped(4, {}, kept=BEHIND_CW))) == [
+        "t1 has ['CW', 'C3a', 'C3b'] kept ahead"
+    ]
+    assert adr_0026_two_blocks_ahead(view(LOOPS, looped(SECOND, {}, kept=on_to_ce1)))
+
+
+def test_a_block_with_its_transit_counts_from_the_block_the_train_is_recorded_in() -> (
+    None
+):
+    """A1, on t1's kept track behind CW with no transit kept between them, is
+    kept for its own cars and needs no transit (#1230). Recorded in A1, t1
+    has CW kept ahead without the transit into it. C3a without its transit
+    is kept ahead of CW."""
+    behind = ["A1", *BEHIND_CW[2:]]
+
+    assert (
+        adr_0029_block_with_its_transit(view(LOOPS, looped(SECOND, {}, kept=behind)))
+        == []
+    )
+    assert adr_0029_block_with_its_transit(view(LOOPS, looped(4, {}, kept=behind))) == [
+        "t1 has CW kept ahead without j1.A1_B__CW_A"
+    ]
+    assert adr_0029_block_with_its_transit(
+        view(LOOPS, looped(SECOND, {}, kept=["CW", "C3a"]))
+    )
 
 
 def test_the_aspects_light_from_the_visit_the_train_is_at() -> None:
@@ -867,12 +914,12 @@ def test_a_placement_on_a_route_counts_from_the_visit_the_mover_is_at() -> None:
 
 
 def test_a_placement_into_the_block_of_a_train_joined_is_into_a_free_block() -> None:
-    """t1 joins t2 in east_1: `train_removed` keeps east_1 locked to t2 until
-    `train_joined` passes it to t1 (#2135). Before t2's removal its lock
-    refuses t1."""
+    """t1 joins t2 in east_1: the removal of t2 opens east_1, which passes to
+    t1 (#2135). Before t2's removal east_1, kept for t2, refuses t1."""
     rows = {
         ALLOCATION: allocation(
-            {"t1": "west_1", "t2": "east_1"}, locks={"west_1": "t1", "east_1": "t2"}
+            {"t1": "west_1", "t2": "east_1"},
+            kept={"t1": (["west_1"], 1), "t2": (["east_1"], 1)},
         )
     }
     removed = (TRAIN_REMOVED, {"train": "t2"})
@@ -882,7 +929,62 @@ def test_a_placement_into_the_block_of_a_train_joined_is_into_a_free_block() -> 
     assert (
         breaches_over(free, MEET, rows, [removed, joined, placed("t1", "east_1")]) == []
     )
-    assert breaches_over(free, MEET, rows, [placed("t1", "east_1")])
+    assert breaches_over(free, MEET, rows, [placed("t1", "east_1")]) == [
+        "t1 placed into east_1, which is kept for t2"
+    ]
+
+
+def test_a_placement_onto_the_kept_track_of_a_train_removed_is_into_a_free_block() -> (
+    None
+):
+    """A removal opens everything kept for the train (rule 8): w_main, kept
+    ahead of t1, is free once t1 is removed, before the next allocation says
+    so. Before the removal it refuses t2."""
+    rows = {
+        ALLOCATION: allocation(
+            {"t1": "west_1"},
+            kept={"t1": (["west_1", "west_throat.from_1", "w_main"], 3)},
+        )
+    }
+    free = adr_0080_placed_into_a_free_block
+
+    assert breaches_over(free, MEET, rows, [placed("t2", "w_main")]) == [
+        "t2 placed into w_main, which is kept for t1"
+    ]
+    assert (
+        breaches_over(
+            free, MEET, rows, [(TRAIN_REMOVED, {"train": "t1"}), placed("t2", "w_main")]
+        )
+        == []
+    )
+
+
+def test_a_piece_is_kept_for_a_train_on_a_block_reading_occupied_only_to_its_nose() -> (
+    None
+):
+    """t1 stands in west_1 with w_main kept ahead. Both blocks read occupied.
+    west_1 is on its kept track up to its nose, so keeping it again is no
+    breach; w_main is ahead of its nose (ADR-0077)."""
+    rows = {
+        ALLOCATION: allocation(
+            {"t1": "west_1"},
+            kept={"t1": (["west_1", "west_throat.from_1", "w_main"], 1)},
+        )
+    }
+    heard: Messages = [read("west_1"), read("w_main"), (QUIET, {})]
+
+    def kept(pieces: list[str]) -> tuple[str, Payload]:
+        return (TRACK_KEPT, {"train": "t1", "pieces": pieces})
+
+    assert (
+        breaches_over(
+            adr_0077_not_into_occupied, MEET, rows, [*heard, kept(["west_1"])]
+        )
+        == []
+    )
+    assert breaches_over(
+        adr_0077_not_into_occupied, MEET, rows, [*heard, kept(["w_main"])]
+    ) == ["w_main kept for t1, which reads occupied"]
 
 
 def test_a_crossing_is_into_the_block_its_position_on_the_route_names() -> None:
@@ -1353,18 +1455,21 @@ HISTORY_CASES: list[tuple[Breaches, str, Rows, Messages, Messages]] = [
     (
         adr_0077_placement_releases_its_own,
         MEET,
-        # A broken table: t1 stands in a block t2 holds.
-        {ALLOCATION: allocation({"t1": "west_1"}, locks={"west_1": "t2"})},
+        # A broken table: t1 stands in a block kept for t2.
+        {ALLOCATION: allocation({"t1": "west_1"}, kept={"t2": (["west_1"], 1)})},
         [
             placed("t1", "w_main"),
             (
                 ALLOCATION,
-                allocation({"t1": "w_main"}, locks={"west_1": "t2", "w_main": "t1"}),
+                allocation(
+                    {"t1": "w_main"},
+                    kept={"t1": (["w_main"], 1), "t2": (["west_1"], 1)},
+                ),
             ),
         ],
         [
             placed("t1", "w_main"),
-            (ALLOCATION, allocation({"t1": "w_main"}, locks={"w_main": "t1"})),
+            (ALLOCATION, allocation({"t1": "w_main"}, kept={"t1": (["w_main"], 1)})),
         ],
     ),
     (
@@ -1439,7 +1544,7 @@ HISTORY_CASES: list[tuple[Breaches, str, Rows, Messages, Messages]] = [
         {
             ALLOCATION: allocation(
                 {"t1": "west_1", "t2": "east_1"},
-                locks={"west_1": "t1", "east_1": "t2"},
+                kept={"t1": (["west_1"], 1), "t2": (["east_1"], 1)},
             )
         },
         # The block t1 stands in is its own (#1440).
@@ -3812,6 +3917,26 @@ def test_a_move_withdrawn_before_it_came_is_dropped_when_it_does() -> None:
     assert breaches_over(adr_0052_sign_composed, BENCH, STANDING, late) == []
 
 
+def test_the_record_keeps_each_train_s_kept_track_as_the_picture_gives_it() -> None:
+    """Nothing but the picture says what is kept: a `track_kept`, a
+    `track_opened`, a placement and a removal change nothing of it until the
+    next allocation."""
+    record = Record(RAILROADS[MEET], PLACED)
+    for topic, payload in [
+        (TRACK_KEPT, {"train": "t1", "pieces": ["west_throat.from_1", "w_main"]}),
+        (TRACK_OPENED, {"train": "t1", "pieces": ["west_1"]}),
+        placed("t2", "east_1"),
+        (TRAIN_REMOVED, {"train": "t1"}),
+    ]:
+        record.observe(topic, payload)
+        assert record.kept == {"t1": KeptTrack(("west_1",), 1)}, topic
+
+    record.observe(
+        ALLOCATION, allocation({"t2": "east_1"}, kept={"t2": (["east_1"], 1)})
+    )
+    assert record.kept == {"t2": KeptTrack(("east_1",), 1)}
+
+
 def test_a_placement_clears_a_withdrawal_waiting_for_its_move() -> None:
     record = Record(RAILROADS[BENCH], STANDING, STOCK[BENCH])
     for topic, payload in [*WITHDRAWN, placed("single", "up_w"), moved()]:
@@ -4130,16 +4255,6 @@ def test_a_block_held_ahead_is_named_and_missing_it_is_a_breach() -> None:
             {
                 DISPUTED: {"blocks": []},
                 ALLOCATION: allocation(
-                    {"t1": "west_1"}, locks={"west_1": "t1", "w_main": "t1"}
-                ),
-            },
-            [read("w_main", False), (TRAIN_REMOVED, {"train": "t1"}), read("w_main")],
-            id="line 6: residue of a removal",
-        ),
-        pytest.param(
-            {
-                DISPUTED: {"blocks": []},
-                ALLOCATION: allocation(
                     {"t1": "w_main"},
                     {"t1": "west_throat.from_1"},
                     locks={"w_main": "t1"},
@@ -4242,6 +4357,14 @@ def test_the_exit_sensor_of_a_block_the_train_has_left_is_a_dispute() -> None:
         ),
         sensor("west_1.B", False),
         (TRACK_OPENED, {"train": "t1", "pieces": ["west_1"]}),
+        (
+            ALLOCATION,
+            allocation(
+                {"t1": "w_main"},
+                {"t1": "west_throat.from_1"},
+                kept={"t1": (["west_throat.from_1", "w_main"], 2)},
+            ),
+        ),
         sensor("w_main.B"),
         AT_QUIET,
         sensor("west_1.B"),
@@ -4501,7 +4624,12 @@ def test_a_reading_a_train_explained_is_a_dispute_once_it_is_placed_away() -> No
     then placed in w_main and west_1.A still reads occupied: no train
     occupies west_1 and no move enters it, so a dispatcher that lists
     nothing is breached."""
-    away = [read("west_1", False), read("west_1"), placed("t1", "w_main")]
+    away = [
+        read("west_1", False),
+        read("west_1"),
+        placed("t1", "w_main"),
+        (ALLOCATION, allocation({"t1": "w_main"}, kept={"t1": (["w_main"], 1)})),
+    ]
 
     assert breaches_over(
         adr_0048_disputed_lists_contradictions, MEET, DISPUTES, away
