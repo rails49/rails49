@@ -35,7 +35,7 @@ from bus.inventory import OFF, ON
 
 from tc49.bench.runner import Assembly, assemble_live
 from tc49.lib.layout import block_of
-from tests.harness import events, kept_pieces, load, occupying, power
+from tests.harness import events, kept_pieces, load, power
 
 WANTED = "tc49/schedule/request_wanted"
 PLACED = "tc49/dispatch/placement_wanted"
@@ -141,7 +141,9 @@ def test_a_restarted_run_comes_up_where_the_railroad_stopped() -> None:
 def test_the_restarted_run_carries_no_route_and_no_request() -> None:
     """It comes up knowing where the trains are and moving nothing on its
     own: the request the first run was working is not in the second's
-    picture, and the crossing entry is a hint with no route behind it."""
+    picture, and the crossing entry is a hint with no route behind it. The
+    track the train was told onto stays kept, and nothing else
+    (difference 15)."""
     stopped = cut_off_crossing()
     assert picture(stopped)["requests"], "the run was meant to stop mid-request"
 
@@ -151,9 +153,9 @@ def test_the_restarted_run_carries_no_route_and_no_request() -> None:
     assert picture(again)["requests"] == []
     assert events(again.trace, "route_chosen") == []
     assert kept_pieces(picture(again)) == {
-        entry: train
-        for train, listed in occupying(picture(again)).items()
-        for entry in listed
+        piece: train
+        for train, track in picture(again)["kept"].items()
+        for piece in track["pieces"][: track["told"]]
     }
 
 
