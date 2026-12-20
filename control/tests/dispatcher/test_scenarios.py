@@ -6,17 +6,28 @@ asserts which piece opens at which reading."""
 from dataclasses import dataclass
 
 from tc49.dispatcher.rules import (
+    Align,
     Disputed,
+    Kept,
+    MoveEnded,
     Opened,
     Placed,
+    Refused,
     Removed,
     Result,
+    Route,
     Table,
+    Told,
+    completing,
+    granting,
     keeping,
+    launching,
     not_reporting,
     placing,
+    reaching,
     reading,
     removing,
+    set_listed,
     telling,
     turning,
 )
@@ -90,6 +101,25 @@ class Strip:
 
     def tell(self, train: str, upto: str) -> None:
         self.table, _ = telling(self.table, train, upto)
+
+    def set(self, *transits: str) -> None:
+        """`state/set` lists `transits`."""
+        self.table, _ = set_listed(self.table, frozenset(transits))
+
+    def launch(self, train: str, request: str, route: Route) -> list[Result]:
+        self.table, results = launching(self.table, train, request, route)
+        return results
+
+    def grant(self, train: str) -> list[Result]:
+        self.table, results = granting(self.table, train)
+        return results
+
+    def reach(self, train: str) -> list[Result]:
+        self.table, results = reaching(self.table, train)
+        return results
+
+    def complete(self, train: str) -> None:
+        self.table, _ = completing(self.table, train)
 
     def turn(self, train: str) -> None:
         stock = self.stock[train]
@@ -481,3 +511,100 @@ def test_a_transit_passed_over_an_unknown_entry_sensor_opens_at_its_clear() -> N
     assert opens(said) == [("Y.B occupied", ("X",))]
     assert opens([("Y.A reports", reported)]) == [("Y.A reports", (XY,))]
     assert strip.table.chains["t"].pieces == ("Y",)
+
+
+def wholly_in_y() -> Strip:
+    """A 450 mm train runs on request r1 from X wholly into Y, short of Y.B.
+    The move ends at Y.A's `clear`, and so does the request."""
+    strip = Strip(
+        line(),
+        [
+            ("X", 1000, "A"),
+            (XY, 300, ""),
+            ("Y", 1000, "A"),
+            (YZ, 300, ""),
+            ("Z", 1000, "A"),
+        ],
+    )
+    strip.put("t", 700, 450)
+    strip.start()
+    strip.place("t", "X")
+    strip.set(XY, YZ)
+    strip.launch("t", "r1", Route(("X", "Y"), (XY,)))
+    strip.grant("t")
+    said = strip.advance("t", 2000)
+    assert said[-1] == ("Y.A clear", [Opened("t", (XY,)), MoveEnded("t")])
+    strip.complete("t")
+    return strip
+
+
+def test_a_train_in_a_disputed_block_leaves_by_the_other_end() -> None:
+    """Scenario 10, difference 5: cars are put on Y.A behind the train, which
+    the whole train was shown beyond. Y is disputed, and the train is told
+    out of Y by Y.B."""
+    strip = wholly_in_y()
+    strip.put("cars", 1350, 100)
+
+    disputes = strip.read("Y.A", True)
+    strip.launch("t", "r2", Route(("Y", "Z"), (YZ,)))
+    told = strip.grant("t")
+
+    assert disputes == [Disputed(frozenset({"Y"}))]
+    assert told == [
+        Kept("t", (YZ, "Z")),
+        Align("t", YZ),
+        Told("t", "r2", YZ, "Z", "caution", True),
+    ]
+
+
+def test_a_train_with_an_unknown_sensor_behind_it_is_told_out() -> None:
+    """Scenario 11, difference 6: Y.A stops reporting behind the train, and
+    the train is told out of Y by Y.B."""
+    strip = wholly_in_y()
+    strip.fail("Y.A")
+
+    strip.launch("t", "r2", Route(("Y", "Z"), (YZ,)))
+    told = strip.grant("t")
+
+    assert told == [
+        Kept("t", (YZ, "Z")),
+        Align("t", YZ),
+        Told("t", "r2", YZ, "Z", "caution", True),
+    ]
+
+
+def two_blocks() -> Layout:
+    """X and Y in an oval: `xy.t` runs from X.B to Y.A and `yx.t` from Y.B
+    back to X.A."""
+    return Layout.from_document(
+        {
+            "layout": "oval",
+            "blocks": {b: {"length": 1000} for b in "XY"},
+            "connections": {
+                "xy": {"transits": {"t": ["X.B", "Y.A"]}},
+                "yx": {"transits": {"t": ["Y.B", "X.A"]}},
+            },
+        }
+    )
+
+
+def test_an_oval_of_two_blocks_keeps_the_block_ahead_once_the_tail_has_left() -> None:
+    """Scenario 12, difference 11: a 600 mm train runs from X around the oval
+    back to X. X is not kept ahead of it while it is kept behind it. It opens
+    at X.B's `clear` with the nose in Y, and is then kept ahead."""
+    strip = Strip(two_blocks(), [("X", 1000, "A"), ("xy.t", 300, ""), ("Y", 1000, "A")])
+    strip.put("t", 900, 600)
+    strip.start()
+    strip.place("t", "X")
+    strip.set("xy.t", "yx.t")
+    strip.launch("t", "r1", Route(("X", "Y", "X"), ("xy.t", "yx.t")))
+    told = strip.grant("t")
+
+    behind = strip.reach("t")
+    said = strip.advance("t", 1700)
+    ahead = strip.reach("t")
+
+    assert told[-1] == Told("t", "r1", "xy.t", "Y", "caution", False)
+    assert behind == [Refused("t", "held", [{"resource": "X", "holder": ""}])]
+    assert opens(said) == [("X.B clear", ("X",))]
+    assert ahead == [Kept("t", ("yx.t", "X")), Align("t", "yx.t")]
