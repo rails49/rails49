@@ -2274,8 +2274,8 @@ def test_no_reading_order_breaks_a_property(name: str, visited: int) -> None:
         ("one train longer than one block", CANCEL, 29171),
         ("one short train", REMOVAL, 84280),
         ("one train longer than one block", REMOVAL, 34251),
-        ("one short train", RESTART, 32602),
-        ("one train longer than one block", RESTART, 65729),
+        ("one short train", RESTART, 35922),
+        ("one train longer than one block", RESTART, 70377),
         ("a join, two short trains", JOIN, 102693),
         ("a split, a long train", SPLIT, 4680),
         *(
