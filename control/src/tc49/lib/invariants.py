@@ -2321,15 +2321,21 @@ class Record:
         # ahead of the steel: what the picture says of where this move starts is
         # not a judgement on `layout`, which drives from where the train is.
         crossed = granted.into in self._reading_occupied()
-        first = not self.moves.get(granted.train)
+        move = self._followed(rid, granted, ends)
+        came = self.came.get(granted.train, {})
+        reversal = move.origin in came and came[move.origin].entry == move.exit
+        if reversal:
+            # A move out by the end its train came in by is a reversal. The
+            # train counts as placed in that block (rule 15).
+            del came[str(move.origin)]
+        first = reversal or not self.moves.get(granted.train)
         if first:
-            # The first telling after a placement voids what was shown of
-            # the nose (rule 15).
+            # A reversal, and the first telling after a placement, void what
+            # was shown of the nose (rule 15).
             self.nosed.discard(granted.train)
             self.cleared.pop(granted.train, None)
             self.passing.pop(granted.train, None)
         moves = [move for move in self.moves.get(granted.train, []) if not move.at_far]
-        move = self._followed(rid, granted, ends)
         behind = opposite_end(move.exit) if move.exit else ""
         if first and move.origin is not None:
             # The sensor behind the new tail counts as passed (rule 15).
