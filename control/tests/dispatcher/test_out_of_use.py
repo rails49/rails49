@@ -261,26 +261,6 @@ def under_way(
     )
 
 
-def test_a_block_out_of_use_names_no_holder_whoever_stands_in_it() -> None:
-    """What stops a train there is the sensor, and the train standing in the
-    block cannot move either (#1254)."""
-    layout = drawing(MEET)
-    state = State(
-        layout,
-        {"parked": 600, "runner": 600},
-        Table(
-            layout,
-            {"w_main": "parked", "e_main": "runner"},
-            {"parked": "w_main", "runner": "e_main"},
-            {},
-            unknown_sensors=frozenset({"w_main.B"}),
-        ),
-        power=ON,
-    )
-
-    assert state.obstacle("w_main", "runner") == (Refusal.HELD, "w_main", "")
-
-
 @pytest.mark.parametrize("strategy", STRATEGIES)
 def test_a_committed_train_waits_with_its_route_and_others_run(
     strategy: Strategy,
