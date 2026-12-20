@@ -165,12 +165,15 @@ src/tc49/
                               that takes each message as it arrives, until
                               a signal (ADR-0059)
   dispatcher/   dispatch.py   Dispatcher — admission, queue, grant sweep,
-                              align; it holds the current lock table and
-                              publishes what a transition returns
-                table.py      Table — the lock table, the questions asked
-                              of it and the transitions that change it; no
-                              bus work (dispatcher/INTERNALS.md)
-                locking.py    LockingStrategy, FullRoute, Incremental
+                              align — the bus code; it holds the current
+                              rules' table and publishes what a transition
+                              returns
+                rules.py      Table — the rules' module: the track kept for
+                              each train, one function for each rule of
+                              RULES.md, and the transitions; no bus work
+                              (dispatcher/INTERNALS.md)
+                strategy.py   Strategy, FullRoute, Incremental — the
+                              strategies' module, on the rules' module
                 routing.py    candidates(layout, origin, depart_end,
                               arrivals, train_length, k) — k-shortest over
                               every arrival end merged, DISPATCH.md's

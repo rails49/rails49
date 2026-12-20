@@ -1,6 +1,6 @@
 # Safety
 
-How incremental locking stays deadlock-free. The algorithm choice is recorded
+How the `Incremental` strategy stays deadlock-free. The algorithm choice is recorded
 in [ADR-0003](../adr/0003-route-aware-bankers-safety-check.md) and justified
 against the literature in the
 [deadlock-avoidance survey](../research/deadlock-avoidance-survey.md);
@@ -12,20 +12,19 @@ terminology follows [GLOSSARY.md](../../GLOSSARY.md) and the dispatch model
 Keeping these apart matters — the safety check is routinely misread as a
 collision mechanism, and it is not one.
 
-- **Collision safety** is the lock table. Blocks and transits are held
-  exclusively; a train enters a resource only while holding it. This is what
-  keeps two trains off the same track, and it holds regardless of what the
-  safety check believes.
-- **Deadlock freedom** is the safety check below. It never grants access to
-  anything — it only vetoes grants that the lock table would otherwise make.
+- **Collision safety** is the track kept for each train, by the rules of
+  [RULES.md](RULES.md). A piece is kept for one train at a time, and a train
+  is told onto a piece only while it is kept for it. This is what keeps two
+  trains off the same track, and it holds regardless of what the safety check
+  believes.
+- **Deadlock freedom** is the safety check below. It never tells a train
+  anything — it only vetoes grants that the rules would otherwise allow.
 
-A consequence worth stating: a train mid-transit from `X` to `Y` holds
-`{X, T, Y}`, and the sensors release `X` and then `T` behind it as the reading
-table in [GOALS.md](../GOALS.md#dispatching) says
-([#1171](https://github.com/rails49/control/issues/1171)). Real trains straddle the
-boundary, and a short one can stand between the two blocks' sensors on the
-connection's points; the rule handles both without the dispatcher knowing how long
-the train is. The simulator publishes the same readings on its own fixed delays
+A consequence worth stating: a train told from `X` over `T` into `Y` keeps
+`{X, T, Y}`, and the readings open `X` and then `T` behind it by rules 11 to 13
+of [RULES.md](RULES.md). Real trains straddle the boundary, and a short one
+can stand between the two blocks' sensors on the connection's points; the
+rules handle both without the dispatcher knowing how long the train is. The simulator publishes the same readings on its own fixed delays
 ([ADR-0047](../adr/0047-the-dispatcher-grants-on-events-and-the-boundary-leaves-the-contract.md)),
 so the two behave identically.
 

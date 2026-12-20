@@ -269,10 +269,11 @@ Number 14, running without sensors, was removed before these rules.
 
 ## Checks
 
-Four kinds of check: TLC on the TLA+ specification, the search over the code,
-named scenario tests on the code, and the deadlock check's tests. A switch is
-a kind of step the search can turn on. A scenario test is a named run on the
-code. File and line below are as of c4446c91c, paths under `control/`.
+Four kinds of check: TLC on the TLA+ specification, the search over the code
+(`tests/dispatcher/test_search.py`), named scenario tests on the code, and the
+deadlock check's tests. A switch is a kind of step the search can turn on. A
+scenario test is a named run on the code. File and line below are as of
+c4446c91c, paths under `control/`.
 
 ### TLA+ cases
 
