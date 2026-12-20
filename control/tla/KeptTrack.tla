@@ -295,16 +295,18 @@ Opened(t, rd, at, d) ==
 \* Rule 20. An occupied reading is explained when it shows a nose, or when its
 \* sensor is one the train may be at: on track kept for it, not ahead of where
 \* its nose was last shown, and not a sensor the whole train has been shown
-\* beyond. A reading that shows a nose is at the sensor the nose was last
-\* shown at. After a reversal or a placement nothing was shown of the nose, so
-\* no sensor on the kept track is ahead of it. Any other reading is
-\* unexplained, and its block is disputed. A reading is judged for as long as
-\* it stands: nothing records what explained it.
+\* beyond. While what was shown of a train's nose is void, every occupied
+\* sensor on the track kept for it is explained. A reading that shows a nose
+\* is at the sensor the nose was last shown at. After a reversal or a
+\* placement nothing was shown of the nose, so no sensor on the kept track is
+\* ahead of it. Any other reading is unexplained, and its block is disputed. A
+\* reading is judged for as long as it stands: nothing records what explained
+\* it.
 MayBeAt(t, s) ==
   /\ on[t]
   /\ s \in ListSensors(t)
   /\ void[t] \/ ~Before(reached[t], s, dir[t])
-  /\ s \notin past[t]
+  /\ void[t] \/ s \notin past[t]
 \* Rule 17. On a join's last move, the readings the train makes on the
 \* sensors of the block it joins in are explained.
 JoinBlock(t) == goal[t] + 2 * dir[t]
