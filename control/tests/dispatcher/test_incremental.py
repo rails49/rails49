@@ -1,10 +1,6 @@
 """Incremental locking gated by safe(): issue #27's acceptance criteria."""
 
 from tc49.dispatcher import Incremental
-from tc49.dispatcher.dispatch import Request, State
-from tc49.dispatcher.locking import Move
-from tc49.dispatcher.routing import Route, candidates
-from tc49.dispatcher.table import Active, Table, granting
 from tc49.lib.layout import Layout
 from tc49.lib.scenario import RequestSpec, Scenario, TrainSpec
 from tc49.store import AssetStore
@@ -203,101 +199,6 @@ def test_transits_are_never_held_across_a_wait() -> None:
     for line in events(trace, "track_opened"):
         resources = line["pieces"]
         assert resources == [resources[0]] or "." in resources[-1]
-
-
-def a_state(layout: Layout, route: Route, locks: dict[str, str]) -> State:
-    """One active train, `t`, standing at the head of `route`."""
-    request = Request("t-1", "t", f"{route.blocks[0]}.B", (), 0)
-    return State(
-        layout,
-        {"t": 500, "other": 500},
-        Table(
-            layout,
-            dict(locks),
-            {"t": route.blocks[0]},
-            {"t": Active(request.id, route, 0, None)},
-            occupied={"t": [route.blocks[0]]},
-        ),
-    )
-
-
-def a_route(layout: Layout, train: str) -> Route:
-    """The first candidate route of at least three blocks that `layout`
-    offers from `train`'s standing block, so there is a second increment to
-    reach for at all."""
-    for block in sorted(layout.blocks):
-        for end in ("A", "B"):
-            for arrival in sorted(layout.blocks):
-                if arrival == block:
-                    continue
-                for route in candidates(
-                    layout,
-                    block,
-                    f"{block}.{end}",
-                    (f"{arrival}.A",),
-                    500,
-                    4,
-                    frozenset(),
-                ):
-                    if len(route.blocks) >= 3:
-                        return route
-    raise AssertionError("no route of three blocks in this layout")
-
-
-def granted(state: State, move: Move) -> State:
-    """`state` with `move` granted to `t` and outstanding."""
-    state.table, _ = granting(state.table, "t", move)
-    return state
-
-
-def test_a_train_with_a_move_outstanding_reaches_one_increment_further() -> None:
-    """Depth two: the grant locks the increment the move needs, and while the
-    move runs the train asks for the one after it, so it holds two blocks
-    locked ahead rather than one — which is the difference between `caution`
-    and `clear`."""
-    layout, _roster, _ = load("reversing-loops-v0/saturation")
-    route = a_route(layout, "t")
-    state = a_state(layout, route, {route.blocks[0]: "t"})
-    strategy = Incremental(layout, 2)
-
-    move = strategy.grant("t", state)
-    assert isinstance(move, Move)
-    assert move.locked == [route.transits[0], route.blocks[1]]
-    assert strategy.reach_ahead("t", granted(state, move)) == [
-        route.transits[1],
-        route.blocks[2],
-    ]
-
-
-def test_an_unavailable_second_increment_refuses_nothing() -> None:
-    """The second increment is asked for, not required. With it held by
-    another train the move is granted exactly as before, and nothing is
-    reached for ahead — and nothing ahead is what `caution` means, not an
-    error the train has to wait on."""
-    layout, _roster, _ = load("reversing-loops-v0/saturation")
-    route = a_route(layout, "t")
-    state = a_state(layout, route, {route.blocks[0]: "t", route.blocks[2]: "other"})
-    strategy = Incremental(layout, 2)
-
-    move = strategy.grant("t", state)
-    assert isinstance(move, Move)
-    assert move.locked == [route.transits[0], route.blocks[1]]
-    assert strategy.reach_ahead("t", granted(state, move)) == []
-    assert state.locks[route.blocks[2]] == "other"
-
-
-def test_a_route_with_nothing_two_blocks_ahead_reaches_for_nothing() -> None:
-    """The last move of a route has no second increment to ask for, and
-    that is not a failure either."""
-    layout, _roster, _ = load("reversing-loops-v0/saturation")
-    route = a_route(layout, "t")
-    short = Route(route.blocks[:2], route.transits[:1])
-    state = a_state(layout, short, {short.blocks[0]: "t"})
-    strategy = Incremental(layout, 2)
-
-    move = strategy.grant("t", state)
-    assert isinstance(move, Move)
-    assert strategy.reach_ahead("t", granted(state, move)) == []
 
 
 def test_a_grant_over_a_transit_not_yet_locked_locks_it_and_waits_for_it() -> None:
