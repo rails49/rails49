@@ -32,6 +32,7 @@ from tc49.bench.runner import DEFAULT_K, Assembly, placement
 from tc49.dispatcher import Dispatcher, FullRoute
 from tests.harness import (
     POWER,
+    actives,
     leaves,
     live,
     load,
@@ -185,7 +186,7 @@ def test_a_train_under_way_takes_no_next_move(state: str) -> None:
 
     state_now = assembly.dispatcher.state
     assert len(leaves(assembly, "move_granted")) == 1
-    assert "freight_1" in state_now.active
+    assert "freight_1" in actives(state_now)
     assert not crossings(assembly.dispatcher)
     assert leaves(assembly, "request_completed") == []
 
