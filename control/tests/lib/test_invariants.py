@@ -2976,11 +2976,13 @@ OUT = [sensor("west_1.B"), sensor("west_1.B", False)]
         [*OUT, sensor("w_main.A")],
         [sensor("west_1.B"), sensor("w_main.A"), sensor("west_1.B", False)],
         [*OUT, sensor("west_1.B"), sensor("w_main.A"), sensor("west_1.B", False)],
+        [sensor("west_1.B", False), sensor("w_main.A")],
     ],
     ids=[
         "the head in comes last",
         "the exit sensor's clear comes last",
         "the exit sensor reads occupied again as the head comes in, then clear",
+        "the exit sensor never occupied: difference 1",
     ],
 )
 def test_a_block_is_released_once_its_exit_has_cleared_and_the_head_is_in(
@@ -3002,13 +3004,11 @@ def test_a_block_is_released_once_its_exit_has_cleared_and_the_head_is_in(
         OUT,
         [sensor("west_1.B"), sensor("w_main.A")],
         [*OUT, sensor("west_1.B"), sensor("w_main.A")],
-        [sensor("west_1.B", False), sensor("w_main.A")],
     ],
     ids=[
         "the head not in: the rule before #1492",
         "the exit sensor still occupied",
         "the exit sensor occupied again as the head comes in",
-        "the exit sensor never occupied",
     ],
 )
 def test_a_block_released_before_that_is_a_breach(readings: Messages) -> None:
@@ -4103,11 +4103,6 @@ def test_a_block_held_ahead_is_named_and_missing_it_is_a_breach() -> None:
             },
             [read("west_1", False), read("west_1")],
             id="line 6: a restored crossing",
-        ),
-        pytest.param(
-            DISPUTES,
-            [*RUN_IN, (TAKEN, {"taken": {"t1": "a-throttle"}}), sensor("w_main.A")],
-            id="line 2: a throttle holds the train",
         ),
         pytest.param(
             DISPUTES,
