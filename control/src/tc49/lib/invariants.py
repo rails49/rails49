@@ -1420,9 +1420,9 @@ class Record:
         # train -> the last block of the route of the join it completed at
         # "joined", until its placement, its removal or the next allocation
         self.joins_completed: dict[str, str] = {}
-        # train -> the sensors of its block that read clear since it was
-        # placed there, or as its nose was shown, which the whole train
-        # counts as past (differences 1 and 12)
+        # train -> the sensors of its block that a reading found clear since
+        # it was placed there, or as its nose was shown, which the whole
+        # train counts as past (differences 1 and 12, rules 12 and 15)
         self.cleared: dict[str, set[str]] = {}
         # the trains whose nose a reading has shown since their placement
         self.nosed: set[str] = set()
@@ -1926,6 +1926,25 @@ class Record:
             self._wrote(*written)
         if is_state_topic(topic):
             self.rows[topic] = payload
+        if topic == UNKNOWN_SENSORS:
+            self._passed_behind_placed()
+
+    def _passed_behind_placed(self) -> None:
+        """The sensor behind a placed train counts as passed, and a reading
+        or a change of `state/unknown_sensors` that finds it clear, and not
+        `unknown`, shows the whole train beyond it (rules 12 and 15)."""
+        facing = kept_facing(self.rows.get(FACING)) or {}
+        listed = unknown_sensors(self.rows.get(UNKNOWN_SENSORS)) or frozenset()
+        for train, block in self.trains.items():
+            behind = facing_ends(facing[train])[0] if train in facing else ""
+            if (
+                block_of(behind) == block
+                and block not in self.came.get(train, {})
+                and not self.moves.get(train)
+                and self.readings.get(behind) is not True
+                and behind not in listed
+            ):
+                self.cleared.setdefault(train, set()).add(behind)
 
     def _allocation(self, payload: object) -> None:
         kept = kept_allocation(payload)
@@ -2013,14 +2032,19 @@ class Record:
                 # placed train's sensors run as its facing places it
                 # (rule 8). A sensor that has settled no level counts as
                 # `clear`.
+                # One counted as passed that stands `occupied` is judged
+                # again as the void ends (rule 15, difference 17).
                 self.nosed.add(train)
                 behind = facing_ends(facing[train])[0]
                 if self.readings.get(behind) is not True:
                     self.cleared.setdefault(train, set()).add(behind)
+                elif behind in self.cleared.get(train, set()):
+                    self.unexplained.add(behind)
         self.readings[sensor] = occupied
         self.since.add((sensor, occupied))
         self.heard_occupied &= self._reading_occupied()
         listed = unknown_sensors(self.rows.get(UNKNOWN_SENSORS)) or frozenset()
+        self._passed_behind_placed()
         for held in (self.moves, self.placing):
             for train, moves in held.items():
                 heard = [
