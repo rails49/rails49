@@ -3086,6 +3086,38 @@ def test_a_block_is_released_at_its_exit_clear_whatever_it_read_before() -> None
     assert breaches_over(adr_0077_released_on_the_tail, MEET, PLACED, skipped)
 
 
+def test_a_block_is_released_at_an_exit_clear_heard_before_the_grant() -> None:
+    """Difference 1: t1 came into w_main and its nose was shown at w_main.B.
+    w_main.B then reads clear, and t1 is told on into loop_up. The nose shown
+    at loop_up.A shows the whole train beyond w_main.B, which reads clear,
+    whatever it read before (rule 11), and w_main opens. Found by the
+    gestures state machine."""
+    onward = (
+        MOVE_GRANTED,
+        {
+            "id": "r2",
+            "train": "t1",
+            "transit": "west_switch.to_up",
+            "into": "loop_up",
+            "aspect": "caution",
+        },
+    )
+    dropped = [
+        *RUN_IN,
+        sensor("w_main.B"),
+        (REQUEST_COMPLETED, {"id": "r1"}),
+        AT_QUIET,
+        sensor("w_main.B", False),
+        AT_QUIET,
+        onward,
+        AT_QUIET,
+        sensor("loop_up.A"),
+        (TRACK_OPENED, {"train": "t1", "pieces": ["w_main"]}),
+    ]
+
+    assert breaches_over(adr_0077_released_on_the_tail, MEET, PLACED, dropped) == []
+
+
 def test_a_reading_crossing_a_grant_counts_for_its_move() -> None:
     """The readings on the bus when the grant was made: the dispatcher hears
     them after it, so they are the ones the move ends on (#1154). The exit
