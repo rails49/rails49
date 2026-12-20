@@ -1438,6 +1438,10 @@ class Record:
         # train -> the sensors of its block that read clear since it was
         # placed there, which the whole train counts as past (difference 12)
         self.cleared: dict[str, set[str]] = {}
+        # the trains whose nose a reading has shown since their placement
+        self.nosed: set[str] = set()
+        # the trains a `train_placed` heard here placed, until removed
+        self.placed_heard: set[str] = set()
         for topic, payload in (rows or {}).items():
             self.rows[topic] = payload
             if topic == ALLOCATION:
@@ -1459,8 +1463,9 @@ class Record:
         (`_accounts`): whatever explained the reading has ended. A sensor
         `state/unknown_sensors` lists has no reading standing, so it disputes
         nothing while listed, and one in a block a placed train's first move
-        leaves or enters disputes nothing until its nose is shown
-        (`_void`): a reading is judged for as long as it stands (differences
+        leaves or enters, or one kept for a placed train before that move,
+        disputes nothing until its nose is shown (`_void`, `_kept_void`): a
+        reading is judged for as long as it stands (differences
         12 and 17)."""
         listed = unknown_sensors(self.rows.get(UNKNOWN_SENSORS)) or frozenset()
         void = {
@@ -1469,7 +1474,7 @@ class Record:
             for move in _still_followed(moves)
             if self._void(train, move)
             for block in (move.origin, move.into)
-        }
+        } | self._kept_void()
         return frozenset(
             block_of(sensor)
             for sensor in self.unexplained - listed
@@ -1507,6 +1512,7 @@ class Record:
         followed on a move into it."""
         return (
             self._restored(block)
+            or block in self._kept_void()
             or bool(self._occupying(block))
             or any(
                 move.into == block for moves in self.moves.values() for move in moves
@@ -1535,7 +1541,10 @@ class Record:
            facing places it once that has read clear, which the whole train
            then counts as past (`_behind_placed`, difference 12);
         6. B is left held by a removal, or is at either end of the transit a
-           restored crossing names.
+           restored crossing names;
+        7. B is kept for a train a `train_placed` placed, with no move yet,
+           whose nose no reading has shown since (`_kept_void`, difference
+           12).
 
         Two readings are judged by a wider rule, as the lock table judges
         them: the first one heard for a sensor, and one heard while
@@ -1546,7 +1555,7 @@ class Record:
         listed = unknown_sensors(self.rows.get(UNKNOWN_SENSORS)) or frozenset()
         if sensor in listed or sensor not in self.readings:
             return self._accounts(block)
-        if self._restored(block):
+        if self._restored(block) or block in self._kept_void():
             return True
         occupying = self._occupying(block)
         if any(
@@ -1588,6 +1597,20 @@ class Record:
             and facing_ends(facing)[0] == sensor
             and sensor in self.cleared.get(train, set())
         )
+
+    def _kept_void(self) -> set[str]:
+        """The blocks kept for a train a `train_placed` placed that has no
+        move yet and whose nose no reading has shown since: the sensor its
+        facing points at reading occupied (difference 12)."""
+        return {
+            block
+            for block, train in self.locks.items()
+            if train in self.placed_heard
+            and train in self.trains
+            and self.trains[train] not in self.came.get(train, {})
+            and train not in self.nosed
+            and not self.moves.get(train)
+        }
 
     def _void(self, train: str, move: _Move) -> bool:
         """Whether what was shown of the nose of `train` is void for `move`:
@@ -1949,10 +1972,14 @@ class Record:
             self.unexplained.add(sensor)
         if sensor not in self.readings:
             self.first.add(sensor)
-        if not occupied:
-            for train in self._occupying(block_of(sensor)):
-                if block_of(sensor) not in self.came.get(train, {}):
-                    self.cleared.setdefault(train, set()).add(sensor)
+        facing = kept_facing(self.rows.get(FACING)) or {}
+        for train in self._occupying(block_of(sensor)):
+            if block_of(sensor) in self.came.get(train, {}):
+                continue
+            if not occupied:
+                self.cleared.setdefault(train, set()).add(sensor)
+            elif train in facing and facing_ends(facing[train])[1] == sensor:
+                self.nosed.add(train)
         self.readings[sensor] = occupied
         self.since.add((sensor, occupied))
         self.heard_occupied &= self._reading_occupied()
@@ -2291,8 +2318,11 @@ class Record:
         if placed is not None:
             self.withdrawn.pop(placed.train, None)
             self.joins_completed.pop(placed.train, None)
+        if placed is not None:
+            self.placed_heard.discard(placed.train)
         if placed is None or placed.block is None:
             return
+        self.placed_heard.add(placed.train)
         self.joining.discard(placed.train)
         self.started.pop(placed.train, None)
         self.going.pop(placed.train, None)
@@ -2317,6 +2347,7 @@ class Record:
         self.moves.pop(train, None)
         self.came.pop(train, None)
         self.cleared.pop(train, None)
+        self.nosed.discard(train)
         self.unexplained -= {
             sensor for sensor in self.unexplained if block_of(sensor) == block
         }
