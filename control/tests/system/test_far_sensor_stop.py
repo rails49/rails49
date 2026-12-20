@@ -409,13 +409,17 @@ def test_a_clear_that_stands_for_the_clear_hold_gives_the_speed_back() -> None:
 
 
 def test_unknown_inside_the_clear_hold_does_not_start_it_again() -> None:
+    """The `unknown` that stands lists `b.B`, which writes the standing train
+    `0.0` again (difference 7 of #2197). The clear hold still ends on time and
+    takes `b.B` off the list."""
     railroad = standing_in_b()
     reads(railroad.bus, "b.B", "clear")
     passes(railroad, 0.6)
 
     reads(railroad.bus, "b.B", "unknown", "a test")
     passes(railroad, 0.35)
-    assert speeds(railroad.written) == []
+    assert speeds(railroad.written) == [STOPPED]
+    del railroad.written[:]
 
     passes(railroad, 0.1)
     assert speeds(railroad.written) == [("3", FIRST_STEP)]
@@ -445,7 +449,9 @@ def test_the_speed_given_back_is_the_maximum_where_the_head_is_not_known_in() ->
     no block's limit holds, and the train is given back its maximum speed,
     not the 20 km/h of `b`. A throttle holds it at the far sensor's first
     report, which stops it at once, and lets it go: the entry sensor is
-    unknown, so that report counts (#1492), and the train stands for it."""
+    unknown, so that report counts (#1492), and the train stands for it. By
+    difference 7 of #2197 the train given back stands while the entry sensor
+    is listed, and is given its speed once that sensor reports `clear`."""
     railroad = Railroad(fields={"b": {"stopping_speed": 20}})
     railroad.requests("b.A")
     takes(railroad.bus, TRAIN)
@@ -465,9 +471,13 @@ def test_the_speed_given_back_is_the_maximum_where_the_head_is_not_known_in() ->
     reads(railroad.bus, "b.B", "clear")
     railroad.settle()
     steps(railroad, TO_GRANTED_S)
+    assert speeds(railroad.written)[-1] == STOPPED
+    reads(railroad.bus, "b.A", "clear")
+    railroad.settle()
+    steps(railroad, TO_GRANTED_S)
 
     assert speeds(railroad.written)[-1] == ("3", GRANTED)
-    assert railroad.stops() == 1
+    assert railroad.stops() == 2
 
 
 def test_a_far_occupied_just_before_the_head_comes_in_stops_it_and_the_move_ends_later() -> (
