@@ -31,6 +31,7 @@ from tc49.dispatcher.rules import (
     joining,
     keeping,
     launching,
+    lit,
     marking,
     moving,
     not_reporting,
@@ -1006,3 +1007,19 @@ def test_the_picture_lists_the_trains_marked_split() -> None:
     table, _ = marking(table, "t", True)
 
     assert picture(table)["split"] == ["t", "u"]
+
+
+def test_a_throw_is_dropped_on_a_kept_transit_and_on_a_route_ahead() -> None:
+    """`t` on a route from U to Z, told into X. A cancel leaves the told
+    transit kept and no route. Run on, the transit behind it opens and is
+    dropped from what a throw is dropped for."""
+    table, _ = set_listed(clear(empty()), frozenset({UX, XY, YZ}))
+    table, _ = placing(table, "t", "U")
+    table, _ = launching(table, "t", "r1", Route(("U", "X", "Y", "Z"), (UX, XY, YZ)))
+    told, _ = granting(table, "t")
+    cancelled, _ = cancelling(told, "t")
+    ran, _ = read(told, "U.B occupied", "X.A occupied", "U.B clear", "X.A clear")
+
+    assert lit(told) == {UX, XY, YZ}
+    assert lit(cancelled) == {UX}
+    assert lit(ran) == {XY, YZ}
