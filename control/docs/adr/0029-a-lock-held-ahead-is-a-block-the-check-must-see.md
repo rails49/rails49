@@ -1,5 +1,7 @@
 # A lock held ahead is a block the check must see
 
+*Superseded in part by [#2197](https://github.com/rails49/rails49/issues/2197): the check is told every piece kept for each train, transits with the transits they conflict with (rule 6 of [RULES.md](../dispatcher/RULES.md)). Transits no longer stay out of `safe()`.*
+
 *(Amended for #161: every `reversing-loops/…` figure on this page means
 `reversing-loops-v0/…`, measured on a netlist that models station-C track 3 as
 one block and bundles the west throat. It is frozen under that name so the
