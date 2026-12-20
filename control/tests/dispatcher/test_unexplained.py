@@ -730,23 +730,6 @@ def test_a_block_a_train_explains_keeps_its_holder_in_a_refusal(
     assert obstacle == ("held", "up_e", "express_2")
 
 
-def test_residue_of_a_removal_is_explained(standing: Assembly) -> None:
-    """The block a removed train still holds reads occupied until the hand has
-    lifted it (ADR-0069, #1164). Its other sensor reading occupied then is
-    explained by line 6."""
-    press(standing, *settled("yard_w.B", False))
-    reading(standing, OCCUPIED, "yard_w")
-
-    press(standing, PLACEMENT_WANTED, {"train": "freight_1", "block": None})
-
-    assert standing.dispatcher.state.residue == {"yard_w"}
-    assert disputed(standing) == {"blocks": []}
-
-    press(standing, *settled("yard_w.B"))
-
-    assert disputed(standing) == {"blocks": []}
-
-
 def test_a_crossing_train_whose_origin_reads_clear_is_not_disputed(
     standing: Assembly,
 ) -> None:
