@@ -26,6 +26,7 @@ from tc49.dispatcher.rules import (
     completing,
     free,
     granting,
+    in_order,
     joined,
     joining,
     keeping,
@@ -862,7 +863,7 @@ def test_a_restart_keeps_the_told_pieces_and_asks_each_told_move_back() -> None:
     chain = table.chains["t"]
     table, taken = withdrawing(table, "t", XY, "Y")
 
-    assert results == [Kept("t", ("X", XY, "Y")), WithdrawWanted("t", XY, "Y")]
+    assert results == [WithdrawWanted("t", XY, "Y"), Kept("t", ("X", XY, "Y"))]
     assert (chain.pieces, chain.void, chain.active) == (("X", XY, "Y"), True, None)
     assert taken == [Opened("t", (XY, "Y"))]
     assert table.chains["t"].pieces == ("X",)
@@ -898,3 +899,35 @@ def test_a_join_s_last_move_is_refused_where_the_block_before_is_disputed() -> N
 
     assert results == [Refused("t", "held", [{"resource": "X", "holder": ""}])]
     assert after == table
+
+
+def test_results_go_in_one_order_whatever_order_they_come_in() -> None:
+    """A telling taken back, a piece opened, a piece kept, an `Align`, a
+    telling. A removal goes with the pieces opened and a placement with the
+    pieces kept, each kind in the order it came. The end of a move comes
+    after the telling, and the blocks disputed last."""
+    results: list[Result] = [
+        Disputed(frozenset({"Z"})),
+        MoveEnded("u"),
+        Told("t", "r1", XY, "Y", "caution", False),
+        Align("t", XY),
+        Kept("t", (XY, "Y")),
+        Placed("v", "U"),
+        Opened("u", (YZ,)),
+        Removed("w"),
+        Opened("v", ("Z",)),
+        WithdrawWanted("u", YZ, "Z"),
+    ]
+
+    assert in_order(results) == [
+        WithdrawWanted("u", YZ, "Z"),
+        Opened("u", (YZ,)),
+        Removed("w"),
+        Opened("v", ("Z",)),
+        Kept("t", (XY, "Y")),
+        Placed("v", "U"),
+        Align("t", XY),
+        Told("t", "r1", XY, "Y", "caution", False),
+        MoveEnded("u"),
+        Disputed(frozenset({"Z"})),
+    ]

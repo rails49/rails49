@@ -3,7 +3,7 @@ runs, and what the readings show, by the rules of `docs/dispatcher/RULES.md`.
 
 Each rule is one function, `rule_<n>_...`, and no other code decides what it
 decides. A transition takes a table and returns a new table and its results,
-in order. A transition a rule refuses returns the table given and one
+in the order they go on the bus (`in_order`). A transition a rule refuses returns the table given and one
 `Refused`. Which blocks are disputed is worked out from the table
 (`disputed`) and stored nowhere, so a reading is judged for as long as it
 stands.
@@ -11,8 +11,9 @@ stands.
 It imports `tc49.lib` and nothing else of the dispatcher.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from functools import wraps
 from typing import Any, NoReturn
 
 from bus.inventory import Aspect, Refusal
@@ -307,6 +308,28 @@ type Result = (
     | WithdrawWanted
     | MoveEnded
 )
+
+
+_ORDER: dict[type, int] = {
+    WithdrawWanted: 0,
+    Opened: 1,
+    Removed: 1,
+    Kept: 2,
+    Placed: 2,
+    Align: 3,
+    Told: 4,
+    MoveEnded: 5,
+    Disputed: 6,
+    Refused: 7,
+}
+
+
+def in_order(results: Sequence[Result]) -> list[Result]:
+    """`results` in the order they go on the bus: a telling taken back, a
+    piece opened or a train removed, a piece kept or a train placed, an
+    `Align`, a telling, the end of a move, the blocks disputed. Results of
+    one kind keep the order they came in."""
+    return sorted(results, key=lambda result: _ORDER[type(result)])
 
 
 def levels(table: Table) -> Mapping[str, bool]:
@@ -711,6 +734,19 @@ def rule_20_explained(table: Table, sensor: str) -> bool:
 # -- the transitions --------------------------------------------------------------
 
 
+def _returns_in_order[**P](
+    transition: Callable[P, tuple[Table, list[Result]]],
+) -> Callable[P, tuple[Table, list[Result]]]:
+    """`transition`, its results put `in_order`."""
+
+    @wraps(transition)
+    def ordered(*args: P.args, **kwargs: P.kwargs) -> tuple[Table, list[Result]]:
+        table, results = transition(*args, **kwargs)
+        return table, in_order(results)
+
+    return ordered
+
+
 def _judged(
     table: Table, new: Table, results: list[Result]
 ) -> tuple[Table, list[Result]]:
@@ -754,6 +790,7 @@ def _with(table: Table, train: str, chain: Chain) -> Table:
     return replace(table, chains={**table.chains, train: chain})
 
 
+@_returns_in_order
 def placing(table: Table, train: str, block: str) -> tuple[Table, list[Result]]:
     """`train` placed in `block` by a person. Its request has ended, and it
     keeps the end it leaves by after its last route."""
@@ -766,6 +803,7 @@ def placing(table: Table, train: str, block: str) -> tuple[Table, list[Result]]:
     return _judged(table, _with(table, train, chain), [*results, Placed(train, block)])
 
 
+@_returns_in_order
 def removing(table: Table, train: str) -> tuple[Table, list[Result]]:
     """`train` taken off the layout by a person."""
     _, opened = rule_8_placement(table.layout, table.chains[train], None)
@@ -774,6 +812,7 @@ def removing(table: Table, train: str) -> tuple[Table, list[Result]]:
     return _judged(table, new, [Opened(train, opened), Removed(train)])
 
 
+@_returns_in_order
 def keeping(table: Table, train: str, piece: str) -> tuple[Table, list[Result]]:
     """`piece` kept at the head of the track kept for `train`, where rule 1
     allows it. A transit kept returns its `Align` (rule 3). The first piece
@@ -797,6 +836,7 @@ def keeping(table: Table, train: str, piece: str) -> tuple[Table, list[Result]]:
     return _judged(table, _with(table, train, kept), results)
 
 
+@_returns_in_order
 def telling(table: Table, train: str, upto: str) -> tuple[Table, list[Result]]:
     """`train` told it may run onto its kept track up to `upto`, where rules
     4 and 5 allow it. The first telling after a placement voids what was
@@ -818,6 +858,7 @@ def telling(table: Table, train: str, upto: str) -> tuple[Table, list[Result]]:
     return _judged(table, _with(table, train, told), [])
 
 
+@_returns_in_order
 def cancelling(table: Table, train: str) -> tuple[Table, list[Result]]:
     """The request of `train` cancelled: it ends at once, the pieces the
     train was not told onto open (rule 7), and a telling that has not ended
@@ -828,6 +869,7 @@ def cancelling(table: Table, train: str) -> tuple[Table, list[Result]]:
     return _judged(table, _with(asked, train, replace(chain, active=None)), out)
 
 
+@_returns_in_order
 def withdrawing(
     table: Table, train: str, transit: str, into: str
 ) -> tuple[Table, list[Result]]:
@@ -846,6 +888,7 @@ def withdrawing(
     return _judged(table, _with(table, train, back), [Opened(train, opened)])
 
 
+@_returns_in_order
 def asking_back(table: Table, train: str) -> tuple[Table, list[Result]]:
     """`layout` asked to take back the last telling of `train`, where it has
     not ended and was not asked back already."""
@@ -857,6 +900,7 @@ def asking_back(table: Table, train: str) -> tuple[Table, list[Result]]:
     return _with(table, train, replace(chain, asked_back=True)), [wanted]
 
 
+@_returns_in_order
 def reading(table: Table, sensor: str, occupied: bool) -> tuple[Table, list[Result]]:
     """A sensor's settled reading. A reading that repeats the one held comes
     back as the table given, with no result. The reading of a sensor that is
@@ -867,6 +911,7 @@ def reading(table: Table, sensor: str, occupied: bool) -> tuple[Table, list[Resu
     return _sensed(table, new, frozenset({sensor}) - table.unknown_sensors)
 
 
+@_returns_in_order
 def not_reporting(table: Table, sensors: frozenset[str]) -> tuple[Table, list[Result]]:
     """The sensors `layout` lists as not reporting (`state/unknown_sensors`).
     A sensor that reports again is judged at the level it last settled at. A
@@ -915,6 +960,7 @@ def _sensed(
     return _judged(table, replace(new, chains=chains), results)
 
 
+@_returns_in_order
 def turning(table: Table, train: str) -> tuple[Table, list[Result]]:
     """`train` told to reverse, where rule 14 allows it: its kept track is
     turned the new way, and what was shown of its nose is void. It is next
@@ -929,12 +975,14 @@ def turning(table: Table, train: str) -> tuple[Table, list[Result]]:
     return _judged(table, _with(table, train, turned), [])
 
 
+@_returns_in_order
 def set_listed(table: Table, transits: frozenset[str]) -> tuple[Table, list[Result]]:
     """The transits `layout` lists as set (`state/set`). A train waiting for
     one is told at its next grant (`granting`)."""
     return replace(table, set_transits=transits), []
 
 
+@_returns_in_order
 def launching(
     table: Table, train: str, request_id: str, route: Route, join: Join | None = None
 ) -> tuple[Table, list[Result]]:
@@ -979,6 +1027,7 @@ def _reverses(table: Table, chain: Chain, route: Route) -> bool:
     return ends[0] != chain.sensors[_last_block(chain) + 1]
 
 
+@_returns_in_order
 def reaching(table: Table, train: str) -> tuple[Table, list[Result]]:
     """The next move of `train` on the route of its request kept ahead of it
     and not told: the transit and the block after the last block it was told
@@ -990,6 +1039,7 @@ def reaching(table: Table, train: str) -> tuple[Table, list[Result]]:
     return _judged(table, new, out)
 
 
+@_returns_in_order
 def granting(table: Table, train: str) -> tuple[Table, list[Result]]:
     """The next move of `train` on the route of its request: kept as
     `reaching` keeps it, and the train told over the transit into the block
@@ -1039,6 +1089,7 @@ def _next_kept(table: Table, train: str) -> tuple[Table, list[Result]]:
     return new, out + [Align(train, piece) for piece in kept if not is_block(piece)]
 
 
+@_returns_in_order
 def completing(table: Table, train: str) -> tuple[Table, list[Result]]:
     """The request of `train` ended by arrival: its last move has ended in the
     last block of its route (property 9). It keeps the end it leaves by. A
@@ -1064,6 +1115,7 @@ def _depth(table: Table, chain: Chain, standing: int) -> int:
     return depth
 
 
+@_returns_in_order
 def joining(table: Table, train: str) -> tuple[Table, list[Result]]:
     """The last move of the join of the request of `train`, once the request
     has arrived and its last move has ended: the join's transit kept where
@@ -1103,6 +1155,7 @@ def joining(table: Table, train: str) -> tuple[Table, list[Result]]:
     return _judged(table, _with(new, train, told), out)
 
 
+@_returns_in_order
 def joined(table: Table, train: str) -> tuple[Table, list[Result]]:
     """ "Joined": the standing train removed, and `train`, on the last move
     of its join, placed in the held block, in one step, by rule 8.
@@ -1130,6 +1183,7 @@ def joined(table: Table, train: str) -> tuple[Table, list[Result]]:
     return _judged(table, new, results)
 
 
+@_returns_in_order
 def marking(table: Table, train: str, wanted: bool) -> tuple[Table, list[Result]]:
     """A person setting or clearing the "Split" mark of `train`
     (`split_wanted`): set to the last block it was placed in or told into
@@ -1145,6 +1199,7 @@ def marking(table: Table, train: str, wanted: bool) -> tuple[Table, list[Result]
     return replace(table, split=split), []
 
 
+@_returns_in_order
 def restarting(
     table: Table, pictured: Mapping[str, Pictured]
 ) -> tuple[Table, list[Result]]:
