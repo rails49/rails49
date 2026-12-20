@@ -446,14 +446,14 @@ its move. A train a throttle holds is stopped at once on the far sensor's
 first `occupied` report. It gets nothing back: one that was running stands
 until its throttle sends `0`, and the person then drives on
 ([rails49/.github#88](https://github.com/rails49/.github/issues/88),
-[rails49/.github#90](https://github.com/rails49/.github/issues/90)). With the
-far sensor `unknown`
-it is stopped when the sensor it entered by has read `occupied` and then `clear`,
-or, with that already so, when the far sensor goes `unknown`. Each of these is an
-arrival. Whatever the train's tail has not been shown to leave stays kept for it,
-by the rules of [Dispatching](#dispatching). With both sensors `unknown` a train
-`layout` is driving stops, nothing there being able to end its move, and is given
-its speed back when one of them returns and does not say it has arrived.
+[rails49/.github#90](https://github.com/rails49/.github/issues/90)). A move
+reads three sensors: the one the train leaves its block by, and the entry and
+far sensors of the block it enters. When one of them goes `unknown`, a train
+`layout` is driving on that move stops at once, and stands until the sensor
+reports, across points if it stopped on them. No sensor that still reports ends
+its move in its place. In `automatic` it is then given its speed back with no
+gesture from a person. A train a throttle holds is the person's and is not
+stopped for this.
 
 A train the app drives runs at the **speed limit** where its front is. From the
 entry sensor's first `occupied` report since the move was acted on, that is the

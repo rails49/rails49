@@ -1698,8 +1698,8 @@ arrived within the installation's arrival allowance, timed from the speed
 stands. Its route and locks stay held and its arrival still ends it; nothing
 retries. A listed train is given no speed until it arrives, a throttle takes
 it, or it is placed or removed, each of which takes it off the row. Time with
-the supply off does not count, a train standing for both sensors unknown is
-not timed, and neither a train a throttle holds nor a move `layout` never
+the supply off does not count, a train standing for a sensor its move reads
+being unknown is not timed, and neither a train a throttle holds nor a move `layout` never
 drove, one granted in `manual` and not switched to `automatic` since, is ever
 stopped for this. A switch to `manual` partway through a move leaves its clock
 running
