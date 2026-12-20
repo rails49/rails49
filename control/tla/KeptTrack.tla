@@ -141,10 +141,12 @@ Settle(t) ==
   /\ dim' = [dim EXCEPT ![t] = nose[t]]
   /\ UNCHANGED <<len, nose, dir, limit, stray, puts, turnedAt, on, dead, fails, hole, holes, dispatcher>>
 
-\* The sensor reads occupied again. A train that goes on passes over it.
+\* The sensor reads occupied again. A train that goes on passes over it. A
+\* train reversed since it stopped does not go on over it.
 Wake(t) ==
   /\ Synced
   /\ dim[t] # 0
+  /\ dim[t] = Far(PieceOf(dim[t]), dir[t])
   /\ dim' = [dim EXCEPT ![t] = 0]
   /\ UNCHANGED <<len, nose, dir, limit, stray, puts, turnedAt, on, dead, fails, hole, holes, dispatcher>>
 
@@ -221,10 +223,12 @@ Adj(s) == IF s = Lo(PieceOf(s)) THEN PieceOf(s) - 1 ELSE PieceOf(s) + 1
 \* Rule 9. An occupied reading shows the nose at a sensor only if it is one
 \* the train can make next: the first sensor ahead of where its nose was last
 \* shown that did not already read occupied. Rule 10 leaves sensors out of
-\* that order.
+\* that order. Rule 16: the nose is due next beyond the sensors taken as under
+\* the train.
 Due(t, s, rd) ==
   /\ s \in ListSensors(t)
   /\ Before(reached[t], s, dir[t])
+  /\ s \notin under[t]
   /\ InOrder => \A c \in ListSensors(t) :
        Before(reached[t], c, dir[t]) /\ Before(c, s, dir[t]) =>
          (rd[c] = "occupied" \/ c \in under[t] \/ Out(t, c, rd))
@@ -394,29 +398,32 @@ Remove(t) ==
 \* other train, facing either way. The placement keeps b for it and opens the
 \* rest. Rule 15: what was shown of the nose no longer counts, and the sensor
 \* behind the train counts as passed. Rule 16: the sensor it leaves by counts
-\* as under the train if it reads occupied.
+\* as under the train if it reads occupied. The person puts the train down
+\* before the word, so the readings of b's sensors come first.
 Place(t, b) ==
   /\ Placements
   /\ Synced
   /\ IsBlock(b)
   /\ req[t] # "running"
   /\ \A u \in Trains \ {t} : b \notin kept[u]
+  /\ on' = [on EXCEPT ![t] = TRUE]
+  /\ dim' = [dim EXCEPT ![t] = 0]
+  /\ UNCHANGED <<len, stray, puts, dead, fails, hole, holes>>
   /\ \E d \in {-1, 1}, n \in CellsOf(b) :
        /\ n - d * (len[t] - 1) \in CellsOf(b)
        /\ nose' = [nose EXCEPT ![t] = n]
        /\ dir' = [dir EXCEPT ![t] = d]
        /\ limit' = [limit EXCEPT ![t] = n]
        /\ turnedAt' = [turnedAt EXCEPT ![t] = n]
+       /\ read' = [s \in Sensors |-> IF PieceOf(s) = b THEN Level(s)' ELSE read[s]]
        /\ reached' = [reached EXCEPT ![t] = Entry(b, d)]
-       /\ under' = [under EXCEPT ![t] = {s \in {Far(b, d)} : read[s] = "occupied"}]
-  /\ on' = [on EXCEPT ![t] = TRUE]
-  /\ dim' = [dim EXCEPT ![t] = 0]
+       /\ under' = [under EXCEPT ![t] = {s \in {Far(b, d)} : read'[s] = "occupied"}]
   /\ kept' = [kept EXCEPT ![t] = IF GivesBack THEN {b} ELSE @ \cup {b}]
   /\ goal' = [goal EXCEPT ![t] = b]
   /\ turned' = [turned EXCEPT ![t] = FALSE]
   /\ req' = [req EXCEPT ![t] = "none"]
   /\ unk' = [unk EXCEPT ![t] = {c \in Sensors : read[c] = "unknown"}]
-  /\ UNCHANGED <<len, stray, puts, dead, fails, hole, holes, read, dest, origin>>
+  /\ UNCHANGED <<dest, origin>>
 
 ----------------------------------------------------------------------------
 
