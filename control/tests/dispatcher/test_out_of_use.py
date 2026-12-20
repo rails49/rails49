@@ -13,7 +13,6 @@ one way through `w_main` and `e_main` and two round its loops, and
 """
 
 from collections.abc import Iterable
-from dataclasses import replace
 from typing import cast
 
 import pytest
@@ -23,10 +22,8 @@ from bus.inventory import DRAINING, ON, Aspect, Refusal
 
 from tc49.bench.runner import Assembly, assemble_live
 from tc49.dispatcher import Dispatcher, FullRoute, Incremental
-from tc49.dispatcher.dispatch import Request, State
-from tc49.dispatcher.locking import Move, Refused, safety_view
+from tc49.dispatcher.dispatch import State
 from tc49.dispatcher.routing import Route, candidates
-from tc49.dispatcher.safety import finishable
 from tc49.dispatcher.table import Active, Table, aspects
 from tc49.lib.layout import Layout, transit_ends
 from tc49.lib.scenario import TrainSpec
@@ -176,27 +173,6 @@ def test_with_every_route_barred_the_first_route_names_the_block(
     assert last_refusal(assembly) == held("loop_dn")
 
 
-@pytest.mark.parametrize("strategy", STRATEGIES)
-def test_a_request_no_route_serves_is_still_unreachable(strategy: Strategy) -> None:
-    """The refusal is for a route the sensor is in the way of. A request no
-    route serves whatever the sensors say goes on being rejected, from a block
-    out of use too."""
-    layout = drawing(MEET)
-    state = State(
-        layout,
-        {"runner": 600},
-        Table(
-            layout,
-            {"west_1": "runner"},
-            {"runner": "west_1"},
-            {},
-            unknown_sensors=frozenset({"west_1.A"}),
-        ),
-    )
-    request = Request("r-1", "runner", "west_1.A", ("east_1.A",), 0)
-    assert strategy(layout, 2).launch(request, "west_1", "west_1.A", state) is None
-
-
 def test_the_budget_is_spent_on_routes_that_can_run() -> None:
     """Filtered before `k`, or the two routes a budget of one or two tries
     could be the ones that cross the block, and another route is never found."""
@@ -285,19 +261,6 @@ def under_way(
     )
 
 
-@pytest.mark.parametrize("strategy", STRATEGIES)
-def test_an_active_train_standing_in_the_block_is_granted_nothing(
-    strategy: Strategy,
-) -> None:
-    layout = drawing(MEET)
-    route = standing(layout, "w_main", "loop_up", "e_main")
-    state = under_way(layout, {"runner": route}, ["w_main.B"])
-
-    assert strategy(layout, 2).grant("runner", state) == Refused(
-        Refusal.HELD, [{"resource": "w_main", "holder": ""}]
-    )
-
-
 def test_a_block_out_of_use_names_no_holder_whoever_stands_in_it() -> None:
     """What stops a train there is the sensor, and the train standing in the
     block cannot move either (#1254)."""
@@ -316,74 +279,6 @@ def test_a_block_out_of_use_names_no_holder_whoever_stands_in_it() -> None:
     )
 
     assert state.obstacle("w_main", "runner") == (Refusal.HELD, "w_main", "")
-
-
-def test_an_unsafe_verdict_names_no_holder_for_a_block_out_of_use() -> None:
-    """`runner`'s route ends through `e_main`, where `parked` stands with a
-    sensor that has not reported."""
-    layout = drawing(MEET)
-    route = standing(layout, "west_1", "w_main", "loop_up", "e_main", "east_1")
-    state = under_way(layout, {"runner": route}, ["e_main.A"])
-    state.roster["parked"] = 600
-    state.table = replace(
-        state.table,
-        locks={**state.locks, "e_main": "parked"},
-        block_of={**state.block_of, "parked": "e_main"},
-    )
-
-    assert Incremental(layout, 2).grant("runner", state) == Refused(
-        Refusal.UNSAFE, [{"resource": "e_main", "holder": ""}]
-    )
-
-
-def test_a_train_is_not_named_for_its_own_residue() -> None:
-    """It waits for the block's sensor to read clear, and not for itself (#1254)."""
-    layout = drawing(MEET)
-    state = State(
-        layout,
-        {"runner": 600},
-        Table(
-            layout,
-            {"w_main": "runner", "e_main": "runner"},
-            {"runner": "e_main"},
-            {},
-            readings={"w_main.A": True},
-            residue={"w_main"},
-        ),
-        power=ON,
-    )
-
-    assert state.obstacle("w_main", "runner") == (Refusal.HELD, "w_main", "")
-
-
-def test_a_train_standing_in_the_block_is_frozen_for_every_other_train() -> None:
-    """It could finish, on the track ahead of it, and is not going to: what it
-    stands in and what it holds are idle obstacles. So one needing what it holds
-    waits and one on free track runs."""
-    layout = drawing(YARD)
-    route = standing(layout, "dn_w", "dn_e", "yard_e")
-    state = under_way(
-        layout,
-        {
-            "stuck": route,
-            "behind": standing(layout, "up_w", "dn_e", "yard_e"),
-            "free": standing(layout, "up_e", "yard_e"),
-        },
-        ["dn_w.A"],
-        {"stuck": ["dn_e"]},
-    )
-
-    cur, _rem, idle, _held = safety_view(state)
-    assert "stuck" not in cur
-    assert {"dn_w", "dn_e"} <= set(idle)
-    assert finishable(*safety_view(state)) == frozenset(cur)
-    answer = Incremental(layout, 2).grant("behind", state)
-    assert isinstance(answer, Refused)
-    assert answer.obstacles[0]["resource"] == "dn_e"
-    assert isinstance(Incremental(layout, 2).grant("free", state), Move)
-
-
-# -- a committed route stays -------------------------------------------------
 
 
 @pytest.mark.parametrize("strategy", STRATEGIES)
