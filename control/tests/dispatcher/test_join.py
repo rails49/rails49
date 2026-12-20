@@ -858,3 +858,56 @@ def test_after_joined_a_request_is_planned_with_the_joined_length(
     assert [line["reason"] for line in rejected] == ([reason] if reason else [])
     [unknown_ore] = events(assembly.trace, "request_rejected", rid="ore-2")
     assert unknown_ore["reason"] == "unknown_train"
+
+
+def test_a_join_to_a_train_that_is_joined_away_is_cancelled() -> None:
+    """`coal` joins `ore` in `dn_e` and stands in `dn_w` on its last move
+    when `goods` is sent to join it there. "Joined" places `coal` in `dn_e`:
+    the join of `goods` is cancelled `no_join`, and `goods` is told nothing
+    into `dn_w`."""
+    store = Store()
+    layout, _, _ = load("crossover-yard/meet")
+    assembly = assemble_live(
+        layout,
+        stock(ore=600, goods=600, coal=600),
+        {
+            "ore": TrainSpec("dn_e", "B-to-A"),
+            "coal": TrainSpec("yard_w", "B-to-A"),
+            "goods": NOSE_FIRST,
+        },
+        reread=store.reread,
+        add_train=store.add_train,
+        join=store.join,
+    )
+    check(assembly)
+    submit(
+        assembly,
+        {
+            "id": "coal-1",
+            "train": "coal",
+            "depart": "yard_w.B",
+            "dest": ["dn_e.A", "dn_e.B"],
+            "join": "ore",
+        },
+    )
+    ticks(assembly, 20)
+    assert granted(assembly)[-1] == "dn_e"
+    submit(
+        assembly,
+        {
+            "id": "goods-1",
+            "train": "goods",
+            "depart": "up_e.A",
+            "dest": ["dn_w.A", "dn_w.B"],
+            "join": "coal",
+        },
+    )
+    ticks(assembly, 3)
+
+    press(assembly, ARRIVAL_WANTED, {"id": "coal-1"})
+    ticks(assembly, 20)
+
+    [cancelled] = events(assembly.trace, "request_cancelled", rid="goods-1")
+    assert cancelled["reason"] == "no_join"
+    told = events(assembly.trace, "move_granted", rid="goods-1")
+    assert "dn_w" not in [line["into"] for line in told]
