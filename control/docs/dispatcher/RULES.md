@@ -72,9 +72,9 @@ points that a front just past it fouls nothing.
    unexplained reading.
 
    Without it, for a sensor that is `unknown`: the train is told a move that
-   leaves by that sensor, property 5. For an unexplained reading: something
-   on the next entry sensor reads as its nose from the telling on, property 1;
-   or it backs into the stock, against the requirement in
+   leaves by that sensor, property 5. For an unexplained reading: the train
+   is told a move that leaves by that sensor, property 5, and it backs into
+   the stock, against the requirement in
    [GOALS.md](../GOALS.md#required-properties).
 
 6. The deadlock check is told every piece kept for each train.
@@ -208,8 +208,9 @@ Under rule 19, track a train was told onto stays kept and the rest of what was
 kept ahead opens. The dispatcher asks `layout` to take back each told move. A
 train whose kept track from before the restart has a piece the railroad lacks,
 or a piece another train already has, comes up with its block alone, as a
-placement by rule 8. A train standing between two sensors with its nose past
-the one it left by is for a person to place: its next reading is out of order.
+placement by rule 8. A train whose nose was past the sensor it left by at the
+restart is for a person to place: its next reading is out of order, and what
+is kept for it stays kept until then.
 
 Because a reading is judged while it stands, cars left on a sensor after a
 removal dispute their block at the removal. A reversal voids what was shown of
@@ -286,9 +287,13 @@ has its last result and date in its row.
 | `two-false`, `two-false-no-reversal`, `false-on-entry` | the known hole of property 1, shown | property 1 | property 1 | 2026-12-20 |
 | `clear-under-long`: one `clear` under a train longer than its block | the run of [#1956](https://github.com/rails49/rails49/issues/1956), shown as the cost of the third assumption | property 1 | property 1 | 2026-12-20 |
 | `cancel`, `place`, `unknown`: a cancel and a move taken back, a removal and a placement, an `unknown` sensor | each feature of rules 7, 8 and 10 | no error | no error | 2026-12-20 |
-| New: one passing case for each of a join, a split, a restart, a dispute | each feature of rules 17 to 20 | no error | | |
-| New: `del-17`, `del-18`, `del-19`, `del-20` | one for each rule's deletion | the property the rule names | | |
-| New: a train placed with its nose beyond the sensor it leaves by | difference 12 | no error; the next block is disputed | | |
+| `join`, `split`, `restart`, `dispute` | each feature of rules 17 to 20 | no error | no error | 2026-12-20 |
+| `del-17`, `del-18`, `del-19`, `del-20`, `del-5` on an unexplained reading | one for each rule's deletion | the property the rule names | `del-17`, `del-19` property 1; `del-18` the requirement in [GOALS.md](../GOALS.md#required-properties); `del-20` property 8; `del-5` on an unexplained reading property 5 | 2026-12-20 |
+| `place-beyond`: a train placed with its nose beyond the sensor it leaves by | difference 12 | no error; the next block is disputed | no error | 2026-12-20 |
+
+`del-10`, `del-14` on an `unknown` sensor and `del-15` leave property 8 out
+of their check. Property 8's first half is checked only in a case that allows
+no stray.
 
 ### Search cases
 
@@ -377,7 +382,7 @@ All in the gate.
 | 5 | yes | yes | |
 | 6 | no | yes | |
 | 7 | a train is told only onto kept track, and the telling is taken back before the piece opens | yes | |
-| 8 | yes | yes | |
+| 8 | yes, bar `del-10`, `del-14` on an `unknown` sensor and `del-15` | yes | |
 | 9 | yes | yes, as today | |
 | 10 | no | the block is kept for no other train | the route clause: the tests of `dispatch.py` |
 | 11 | no | no | its own tests, as today |
@@ -397,6 +402,9 @@ No property is without a check.
   [#2174](https://github.com/rails49/rails49/issues/2174).
 - A placed train longer than its block.
 - Stock on a transit kept for no train.
+- Stock on a sensor ahead of a train, on track it was told onto. The train's
+  own reading there does not come, its next reading is out of order and
+  disputes the block, and a person places the train again.
 - A train moved other than as it was told.
 - A reading that reaches the dispatcher later than the track gave it.
 - Two switches of the search at once, bar the one exception: a move taken
