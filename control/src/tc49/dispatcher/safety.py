@@ -7,8 +7,8 @@ search is memoized over subsets of finishers — exponential in active
 trains, microseconds at model-railroad counts; the polynomial orderings of
 Reveliotis et al. are the documented fallback.
 
-Transits do not appear: by Lemma 1 they are never held across a wait.
-Transit conflicts are instantaneous admissibility at the grant, not here.
+Transits appear as any piece: the caller tells each kept transit with the
+transits it conflicts with (rule 6 of RULES.md, Lemma 1).
 
 Every reachable state is safe until a failure: a block that comes to read
 occupied on a train's route, say. After one, some trains may be unable to
@@ -26,13 +26,12 @@ def safe(
     idle: Iterable[str],
     held: Mapping[str, Sequence[str]],
 ) -> bool:
-    """`cur`: each active train's occupied block — for a mid-transit train
-    the block it is crossing *into* (its origin counts as free, Lemma 1).
-    `rem`: the blocks of its route strictly after `cur`, ending at its
-    destination; empty for a train arriving at its destination.
-    `idle`: the blocks held by idle trains.
-    `held`: the blocks of `rem` it has already locked, which a frozen train
-    blocks just as it blocks `cur` — it stands in one and holds the rest."""
+    """`cur`: each active train's block, the one it was last told into.
+    `rem`: the pieces of its route after `cur`, ending at its destination;
+    empty for a train arriving at its destination.
+    `idle`: the pieces kept for idle trains.
+    `held`: every other piece kept for it, which a frozen train blocks just
+    as it blocks `cur` — it stands in one and keeps the rest."""
     active = frozenset(cur)
     idle_blocks = frozenset(idle)
     dest = {t: (rem[t][-1] if rem[t] else cur[t]) for t in active}

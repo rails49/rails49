@@ -150,9 +150,9 @@ def serve(
         # No placement of its own: a run an operator drives comes up on
         # whatever picture the broker kept — one a restart or a rebuild under
         # the same name left (ADR-0071) — and otherwise with an empty layout,
-        # every train arriving as a gesture (ADR-0039). Locking is
-        # **incremental**, which is what the panel's locked route means — the
-        # locked stretch creeping along the committed route, and its length
+        # every train arriving as a gesture (ADR-0039). The strategy is
+        # **Incremental**, which is what the panel's kept route means — the
+        # kept stretch creeping along the committed route, and its length
         # saying how far the train may go (#165, ui/PANEL.md). Claiming a
         # whole route up front is a measurement baseline, not the behaviour to
         # hand an operator on a shared railroad.

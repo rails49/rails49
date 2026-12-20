@@ -99,7 +99,7 @@ class Strategy(Protocol):
         ...
 
     def reach_ahead(self, train: str, state: ReadOnlyState) -> list[str]:
-        """What to keep beyond the block the train's outstanding move enters:
+        """What to keep beyond the block the train was last told into:
         its second block with the transit into it, or [] where it gets none."""
         ...
 
@@ -409,11 +409,10 @@ class Incremental:
         return Refused(blocking[0], [{"resource": blocking[1], "holder": blocking[2]}])
 
     def reach_ahead(self, train: str, state: ReadOnlyState) -> list[str]:
-        """The second increment of a train with a move outstanding: the transit
-        and block after the block that move enters. [] where the train keeps
-        them already, the route ends in that block, or they are obstructed or
-        unsafe. Never a refusal: an empty answer is what the `caution` aspect
-        reports.
+        """The second increment of a train told into a block: the transit
+        and block after it. [] where the train keeps them already, the route
+        ends in that block, or they are obstructed or unsafe. Never a refusal:
+        an empty answer is what the `caution` aspect reports.
 
         The safety check is the one the move passed, with the train at the far
         block and keeping the increment beyond it: an ordinary grant made early
