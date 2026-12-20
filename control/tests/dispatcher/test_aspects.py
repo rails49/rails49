@@ -11,13 +11,18 @@ from bus.inventory import DRAINING, OFF, ON
 
 from tc49.bench.runner import Assembly, assemble, assemble_live
 from tc49.dispatcher import FullRoute, Incremental
-from tc49.dispatcher.dispatch import (
-    Request,
-    State,
-)
-from tc49.dispatcher.locking import Move
+from tc49.dispatcher.dispatch import State
 from tc49.dispatcher.routing import Route, candidates
-from tc49.dispatcher.table import Active, Table, aspects
+from tc49.dispatcher.rules import (
+    Table,
+    aspects,
+    disputed,
+    keeping,
+    launching,
+    placing,
+    telling,
+)
+from tc49.dispatcher.rules import reading as sensed
 from tc49.lib.layout import Layout, block_of, opposite_end, transit_ends
 from tc49.lib.scenario import TrainSpec
 from tests.dispatcher.test_lock_rules import a_bus_dispatcher, deliver
@@ -60,23 +65,15 @@ def a_route(layout: Layout) -> Route:
 
 
 def a_state(layout: Layout, route: Route, ahead: int) -> State:
-    """`t` standing at the head of `route` with `ahead` blocks locked past it,
+    """`t` standing at the head of `route` with `ahead` blocks kept past it,
     each with the transit into it, the power on and every transit set."""
-    locks = {route.blocks[i]: "t" for i in range(ahead + 1)}
-    locks |= {route.transits[i]: "t" for i in range(ahead)}
-    request = Request("t-1", "t", f"{route.blocks[0]}.B", (), 0)
-    return State(
-        layout,
-        {"t": 500},
-        Table(
-            layout,
-            locks,
-            {"t": route.blocks[0]},
-            {"t": Active(request.id, route, 0, None)},
-            set_transits=frozenset(route.transits),
-        ),
-        power=ON,
-    )
+    table = Table(layout, set_transits=frozenset(route.transits))
+    table, _ = placing(table, "t", route.blocks[0])
+    table, _ = launching(table, "t", "t-1", route)
+    for i in range(ahead):
+        table, _ = keeping(table, "t", route.transits[i])
+        table, _ = keeping(table, "t", route.blocks[i + 1])
+    return State(layout, {"t": 500}, table, power=ON)
 
 
 def test_only_ends_something_can_leave_by_carry_a_signal() -> None:
@@ -152,48 +149,65 @@ def test_a_committed_block_that_is_not_locked_shows_stop() -> None:
         assert shown[exit_of(layout, route, i)] == "stop", route.blocks[i]
 
 
+def told_into_the_next(table: Table, route: Route) -> Table:
+    """`t` told into the second block of `route`, every sensor ahead reading
+    clear, and its nose shown at the sensor it leaves by."""
+    clear_ahead = {
+        f"{block}.{end}": False for block in route.blocks[1:] for end in "AB"
+    }
+    table = replace(table, readings=clear_ahead)
+    table, _ = telling(table, "t", route.blocks[1])
+    table, _ = sensed(table, exit_of(table.layout, route, 0), True)
+    return table
+
+
 def test_a_passed_signal_shows_stop_once_the_next_block_reads_occupied() -> None:
-    """With the move into the second block outstanding, the entered block
-    read occupied and the origin not yet clear, the dispatcher records the
-    train in the entered block: the signal it passed shows `stop`, and the
-    entered block's exit its own aspect (ADR-0093)."""
+    """With the move into the second block told, the entered block read
+    occupied and the origin not yet clear, the dispatcher records the train
+    in the entered block: the signal it passed shows `stop`, and the entered
+    block's exit its own aspect (ADR-0093). The nose is shown at the sensor
+    it leaves by first (difference 12)."""
     layout, _roster, _ = load("crossover-yard/meet")
     route = a_route(layout)
     state = a_state(layout, route, 3)
-    move = Move(route.blocks[0], route.transits[0], route.blocks[1], [])
-    active = Active(state.active["t"].request_id, route, 1, move)
-    state.table = replace(state.table, active={"t": active})
+    state.table = told_into_the_next(state.table, route)
+    entry = transit_ends(layout, route.blocks[0], route.transits[0])
+    assert entry is not None
 
     # the entered block not yet occupied
-    state.table = replace(state.table, block_of={"t": route.blocks[0]})
     before = aspects(state.table, state.power, frozenset())
     assert before[exit_of(layout, route, 0)] == "clear"
 
-    # it now reads occupied: the head is in, and the move no longer outstanding
-    state.table = replace(
-        state.table,
-        block_of={"t": route.blocks[1]},
-        active={"t": replace(active, outstanding=None)},
-    )
+    # it now reads occupied: the nose is in
+    state.table, _ = sensed(state.table, entry[1], True)
     after = aspects(state.table, state.power, frozenset())
     assert after[exit_of(layout, route, 0)] == "stop"
     assert after[exit_of(layout, route, 1)] == "clear"
     assert after[exit_of(layout, route, 2)] == "caution"
 
 
-def test_a_train_in_a_disputed_block_shows_stop_along_its_locks() -> None:
-    """Two blocks held ahead, and the block the train stands in disputed: no
-    end along its route says it may go, refused or not (#1496). Disputing a
-    block ahead instead stops the depth there (#1164)."""
+def test_a_train_in_a_disputed_block_keeps_the_signals_ahead_of_it() -> None:
+    """Two blocks held ahead, and the block the train stands in disputed
+    behind it: the train may be told out the other end (difference 5), so
+    its signals stand. Disputing a block ahead instead stops the depth there
+    (#1164). The train is told and its nose shown, so a reading on the
+    sensor behind it once it read clear, or ahead of its nose, is not
+    explained (difference 12)."""
     layout, _roster, _ = load("crossover-yard/meet")
     route = a_route(layout)
     state = a_state(layout, route, 2)
+    table = told_into_the_next(state.table, route)
 
-    state.table = replace(state.table, unexplained=frozenset({f"{route.blocks[0]}.A"}))
-    assert set(aspects(state.table, state.power, frozenset()).values()) == {"stop"}
+    behind = opposite_end(exit_of(layout, route, 0))
+    under, _ = sensed(table, behind, False)
+    under, _ = sensed(under, behind, True)
+    assert disputed(under) == {route.blocks[0]}
+    assert aspects(under, state.power, frozenset()) == aspects(
+        table, state.power, frozenset()
+    )
 
-    state.table = replace(state.table, unexplained=frozenset({f"{route.blocks[2]}.A"}))
-    shown = aspects(state.table, state.power, frozenset())
+    ahead, _ = sensed(table, f"{route.blocks[2]}.A", True)
+    shown = aspects(ahead, state.power, frozenset())
     assert shown[exit_of(layout, route, 0)] == "caution"
     assert shown[exit_of(layout, route, 1)] == "stop"
 
@@ -354,11 +368,13 @@ each_strategy = pytest.mark.parametrize("strategy", [Incremental, FullRoute])
 
 def under_way(strategy: type[Incremental | FullRoute]) -> Assembly:
     """`freight_1` granted its move out of `yard_w`, on its way to `yard_e` by
-    `dn_w` and `dn_e`, with the power on and the invariants checked."""
+    `dn_w` and `dn_e`, with the power on and the invariants checked. Its nose
+    is shown at `yard_w.B`, the sensor it leaves by (difference 12)."""
     layout, roster, _ = load("crossover-yard/meet")
     assembly = assemble_live(layout, roster, STOOD, strategy)
     check(assembly, strategy)
     press(assembly, REQUEST_WANTED, {"train": "freight_1", "dest": ["yard_e.A"]})
+    press(assembly, *settled("yard_w.B"))
     return assembly
 
 
@@ -376,6 +392,13 @@ def granted(assembly: Assembly) -> list[str]:
     return [line["into"] for line in events(assembly.trace, "move_granted")]
 
 
+def arrives_in_dn_w(assembly: Assembly) -> None:
+    """The nose in `dn_w`, and the train beyond `yard_w.B`, the sensor it
+    left by (difference 12)."""
+    reading(assembly, OCCUPIED, "dn_w")
+    press(assembly, *settled("yard_w.B", False))
+
+
 @each_strategy
 def test_a_train_whose_block_read_clear_in_a_drain_goes_on_with_the_power(
     strategy: type[Incremental | FullRoute],
@@ -384,7 +407,7 @@ def test_a_train_whose_block_read_clear_in_a_drain_goes_on_with_the_power(
     move, and the signals along its route show (#1164)."""
     assembly = under_way(strategy)
     press(assembly, *power(DRAINING))
-    reading(assembly, OCCUPIED, "dn_w")
+    arrives_in_dn_w(assembly)
     reading(assembly, VACATED, "dn_w")
     press(assembly, *power(ON))
 
@@ -399,7 +422,7 @@ def test_a_train_whose_block_read_clear_with_the_power_on_is_granted(
     """The arrival block drops before the origin clears. A clear reading
     disputes nothing, so the move ends and the next is granted (#1164)."""
     assembly = under_way(strategy)
-    reading(assembly, OCCUPIED, "dn_w")
+    arrives_in_dn_w(assembly)
     reading(assembly, VACATED, "dn_w")
 
     assert granted(assembly) == ["dn_w", "dn_e"]
@@ -413,7 +436,7 @@ def test_a_placement_leaves_nothing_showing_from_the_old_route(
     """A person says where the train stands. Its request goes with the
     placement (ADR-0049), so nothing of the route is left lit (#1160)."""
     assembly = under_way(strategy)
-    reading(assembly, OCCUPIED, "dn_w")
+    arrives_in_dn_w(assembly)
     reading(assembly, VACATED, "dn_w")
 
     press(assembly, PLACEMENT_WANTED, {"train": "freight_1", "block": "up_w"})
@@ -481,11 +504,6 @@ each_failure_past_the_locks = pytest.mark.parametrize(
     ("fails", "recovers"),
     [(reads_occupied, reads_clear), (goes_out_of_use, comes_back_into_use)],
 )
-
-
-def arrives_in_dn_w(assembly: Assembly) -> None:
-    reading(assembly, OCCUPIED, "dn_w")
-    reading(assembly, VACATED, "yard_w")
 
 
 @each_failure_past_the_locks
@@ -585,24 +603,25 @@ def test_a_trace_line_keeps_the_inventory_field_order() -> None:
 
 
 def test_a_block_the_train_still_occupies_is_not_locked_ahead() -> None:
-    """`t1` is recorded in yard_w before dn_e reads clear, so it still
-    occupies dn_e. Sent back to dn_e by up_w, it is granted up_w alone: the
-    transit into dn_e is not locked, and dn_e reads occupied. So the move is
-    at `caution` and up_w's exit shows `stop` (#1230)."""
+    """`t1` is recorded in yard_w before dn_w.A reads clear, so the track
+    behind it stays kept. Sent back to dn_e by up_w, it is refused: nothing
+    is kept ahead of it while it is still kept behind (difference 11), and
+    no signal says it may go."""
     assembly = back_to_dn_e()
 
-    last = events(assembly.trace, "move_granted")[-1]
-    assert (last["into"], last["aspect"]) == ("up_w", "caution")
-    assert proceed(assembly) == {"yard_w.B": "caution"}
+    assert events(assembly.trace, "move_granted")[-1]["into"] == "yard_w"
+    refused = events(assembly.trace, "grant_refused")[-1]
+    assert refused["reason"] == "held"
+    assert {each["resource"] for each in refused["obstacles"]} == {"west_ladder.to_dn"}
+    assert proceed(assembly) == {}
 
 
 def back_to_dn_e() -> Assembly:
     """`t1` run from yard_e toward yard_w and recorded there by early
-    readings, before dn_e reads clear, then sent back to dn_e by up_w. The
+    readings, before dn_w.A reads clear, then sent back to dn_e by up_w. The
     readings are yard_w's entry sensor and then its far sensor: the far
     sensor's reading counts only once the head is in (#1492, the order of a
-    move's sensors). dn_w.A reads clear first: with its tail on that sensor it
-    is refused the transit into up_w (#1504)."""
+    move's sensors)."""
     layout, roster = LAYOUTS["crossover-yard"], ROSTERS["crossover-yard"]
     assembly = assemble_live(
         layout, roster, {"t1": TrainSpec("yard_e", "B-to-A")}, Incremental
@@ -612,6 +631,5 @@ def back_to_dn_e() -> Assembly:
     ticks(assembly, 2)
     press(assembly, *settled("yard_w.B"))
     press(assembly, *settled("yard_w.A"))
-    press(assembly, *settled("dn_w.A", False))
     press(assembly, REQUEST_WANTED, {"train": "t1", "dest": ["dn_e.A"]})
     return assembly

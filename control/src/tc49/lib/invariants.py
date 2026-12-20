@@ -1160,9 +1160,9 @@ class _Move:
     entry: str = ""
     far: str = ""
     exit_read: bool = False  # `exit` has read occupied
-    exit_clear: bool = False  # and then clear, and not occupied since
-    # the tail has left: `exit` clear after occupied and the head in, at
-    # whichever came last
+    exit_clear: bool = False  # `exit` has read clear, and not occupied since
+    # the tail has left: `exit` clear and the head in, at whichever came
+    # last, whatever `exit` read before (difference 1)
     left: bool = False
     head_in: bool = False  # `entry` has read occupied, or `far` in its order
     tail_in: bool = False  # `entry` has then read clear
@@ -1187,11 +1187,7 @@ class _Move:
         if sensor == self.exit:
             if occupied:
                 return replace(self, exit_read=True, exit_clear=False)
-            return replace(
-                self,
-                exit_clear=self.exit_read,
-                left=self.left or (self.exit_read and self.head_in),
-            )
+            return replace(self, exit_clear=True, left=self.left or self.head_in)
         if occupied and self.out_of_order(sensor, short_of_exit, entry_unknown):
             return self
         left = self.left or (self.exit_clear and not self.head_in)
@@ -3153,10 +3149,10 @@ def adr_0077_not_into_occupied(
 def adr_0077_released_on_the_tail(
     record: Record, view: View, topic: str, payload: Payload
 ) -> list[str]:
-    """A block leaves a train's move only after its `exit` read occupied then
-    clear and the head is in the block entered, at whichever comes last, or
-    at a later `entry` clear; a transit only at its own `entry` clear or a
-    later one; a request completes only at `entry` clear, or at `far`
+    """A block leaves a train's move only after its `exit` read clear and the
+    head is in the block entered, at whichever comes last, or at a later
+    `entry` clear or a later move's block left; a transit only at its own
+    `entry` clear or a later one, or a later move's block left; a request completes only at `entry` clear, or at `far`
     occupied once the head is in or with `entry` on `state/unknown_sensors`
     (#1165, #1171, #1492, amending
     [ADR-0077](../../../docs/adr/0077-a-train-is-not-sent-into-a-block-that-reads-occupied-and-a-move-ends-on-both-readings.md)).
@@ -3172,7 +3168,11 @@ def adr_0077_released_on_the_tail(
         train, resources = held if held is not None else ("", [])
         moves = record.moves.get(train, [])
         for i, move in enumerate(moves):
-            tail_in = any(later.tail_in for later in moves[i:])
+            # A later move's tail out of its block is beyond this move's
+            # pieces too (difference 1).
+            tail_in = any(later.tail_in for later in moves[i:]) or any(
+                later.left for later in moves[i + 1 :]
+            )
             if move.transit in resources and not tail_in:
                 lines.append(
                     f"{train} gave up {move.transit} before {move.entry} cleared"
@@ -3834,10 +3834,10 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
     ),
     HistoryInvariant(
         "0077",
-        "A block leaves a train's move only after its `exit` read occupied then"
-        " clear and the head is in the block entered, at whichever comes last,"
-        " or at a later `entry` clear; a transit only at its own `entry` clear"
-        " or a later one; a request completes only at `entry` clear, or at"
+        "A block leaves a train's move only after its `exit` read clear and the"
+        " head is in the block entered, at whichever comes last, or at a later"
+        " `entry` clear or a later move's block left; a transit only at its own"
+        " `entry` clear or a later one, or a later move's block left; a request completes only at `entry` clear, or at"
         " `far` occupied once the head is in or with `entry` not reporting.",
         (EVERY_SETTLED, MOVE_GRANTED, TRACK_OPENED, REQUEST_COMPLETED)
         + (PLACEMENT_WANTED, PLACEMENT_REFUSED, MOVE_WITHDRAWN)
