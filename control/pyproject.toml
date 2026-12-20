@@ -38,7 +38,12 @@ packages = ["src/tc49"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 # `scripts/check.sh` does not collect `github`; the `daily` workflow runs it.
-markers = ["github: reads GitHub"]
+# Nor `by_hand`: a search case over the gate's limit, run by hand
+# (`docs/dispatcher/RULES.md`, Search cases).
+markers = [
+  "github: reads GitHub",
+  "by_hand: a search case run by hand, not in the gate",
+]
 
 [tool.ruff]
 src = ["src", "tests"]
