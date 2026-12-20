@@ -367,9 +367,9 @@ app works out every speed itself: it reads no `speed` on `tc49/layout/move`.
 - **When it is asked.** A train this app drives is asked its limit when a
   move acted on gives it a speed: a start from standing, a move onward, `on`
   after a cut, a take-up, and a speed given back after a clear hold or after
-  both sensors were unknown. At the entry sensor's first `occupied` report in
-  order, up or down, so a train slower than the block's limit speeds up to
-  it. At the far sensor's first `occupied` report in order where a further
+  a sensor the move reads was unknown. At the entry sensor's first
+  `occupied` report in order, up or down, so a train slower than the block's
+  limit speeds up to it. At the far sensor's first `occupied` report in order where a further
   move carries the train on. At each
   `state/aspects` that changes the limit of a running train short of its far
   sensor, or takes its far signal to or from `stop`: where the far signal has
@@ -476,9 +476,9 @@ at once: a change of speed and a braking last as long as their rates say,
 however late a turn of the loop comes. Every
 stop this app makes of its own, bar the braking for a centered stop's target
 below, is written at once and
-ends the change under way: the arrival's, the one for both sensors unknown,
-the overdue stop, a release, a placement, a removal, a withdrawal, a wrong
-point report, a cut and the reverser's. A lever frame with `at_once` true, the
+ends the change under way: the arrival's, the one for a sensor the move reads
+going unknown, the overdue stop, a release, a placement, a removal, a
+withdrawal, a wrong point report, a cut and the reverser's. A lever frame with `at_once` true, the
 throttle's stop button, is not reached under momentum (*The lever*, below).
 
 A train ramps up from 0: the first step from standstill is a half step of
@@ -735,15 +735,13 @@ not held, since no speed is written for it: the person reverses with the lever.
 
 A crossing remembers two things about its **entry sensor**, the end it comes in
 at: `head_in`, that it has settled occupied, and `tail_in`, that it has then
-settled clear. Both come from `tc49.layout.following.follow`, the function the
-dispatcher reads the same sensors with. The **arrival** happens once, at the
-first of:
+settled clear. Both come from `tc49.layout.following.follow`, which reads a
+move's sensors in the order the train reaches them. The **arrival** happens
+once, at the first of:
 
 | Reading | Result |
 |---|---|
 | The **far sensor** settles occupied | the arrival, then the crossing is deleted and the origin released |
-| The entry sensor settles clear with `head_in`, and the far sensor is `unknown` | the arrival; the crossing stays for its far sensor |
-| The far sensor goes `unknown` with `tail_in` already true | the arrival |
 | The entry sensor settles clear with `head_in`, in a move with `last` true into a `centered` block by a train shorter than it | the arrival; the train's length is measured, no stop is written, and the crossing stays |
 
 On the last move of a join no arrival stops the train, and the move never ends
@@ -952,20 +950,20 @@ allowance**, read at each check so a person's change holds from the next one
 
 **The clock starts**, with a full allowance, wherever this app writes the train
 a speed other than `0.0`: the grant, a release of a standing train, a switch to
-`automatic`, `on` and a sensor back after both were unknown. It starts too at a
-release in `automatic` that leaves the train running, and on each crossing this
-app would drive when `state/power` reads `on`. A change of limit does not
-restart it.
+`automatic`, `on` and the sensors a move reads back after one was unknown. It
+starts too at a release in `automatic` that leaves the train running, and on
+each crossing this app would drive when `state/power` reads `on`. A change of
+limit does not restart it.
 
 **The clock stops** when `state/power` reads `off`, whatever turned it off,
-since a train with no supply cannot arrive; and where both sensors of the block
-are unknown, the train standing for that. It runs on while a train stands for
+since a train with no supply cannot arrive; and where a sensor the move reads is
+unknown, the train standing for that. It runs on while a train stands for
 its far sensor, and a speed given back starts it again in full. A take, an
 arrival and a further move
 end the timing, the crossing no longer being this app's or outstanding, and a
 removal or a placement drops it with the crossing. A switch to `manual`, a
-drain, one sensor unknown and a wrong point report leave it running: a train
-held for a wrong point report is late like any other.
+drain and a wrong point report leave it running: a train held for a wrong
+point report is late like any other.
 
 **The check** comes after the levels are applied, so a far sensor that settles
 in the same call is the arrival. A crossing that is outstanding and `driving`,
@@ -1025,8 +1023,8 @@ itself. The move waits for its points and is recorded like any other. Then:
   `state/overdue` for it.
 - The sensors of the block it enters stop nothing: no far-sensor stop, no
   centered stop, no stop at the far sensor's first `occupied`, no stop for a
-  head that comes in on an `occupied` far sensor, and no stop at an arrival
-  read from an `unknown` sensor.
+  head that comes in on an `occupied` far sensor, and no stop for a sensor
+  that goes `unknown`.
 - A throttle that holds the train, or takes it during the move, holds it in
   shunting: each lever is taken as if it said `shunting: true`, whatever it
   says, and `state/speeds` says `shunting: true` for the train.
@@ -1468,28 +1466,32 @@ While a sensor is listed its row stands at the last level, and a sensor with no
 settled level since this app started has none. Coming up and each load of a
 railroad clear the rows, so no reading of the last run is read as current.
 
-**The train stops with both sensors listed.** While both sensors of the block a
-crossing enters are listed, and the crossing is outstanding and no throttle holds
-its train, this app stops the train as the second is listed, where the crossing is
-`driving`, and `_give` writes no speed: that covers a `move` acted on while they
-are listed, `_resume`, `_take_up` and a change to `automatic`. One alone stops
-nothing, an arrival still being there to read. A train a throttle holds keeps its
-speed
+**The train stops while a sensor its move reads is listed**
+([#2218](https://github.com/rails49/rails49/issues/2218)). A move reads three
+sensors: the one the train leaves its block by, and the entry and far sensors
+of the block it enters. While one of them is listed, and the crossing is
+outstanding and no throttle holds its train, this app stops the train at once
+as the sensor is listed, where the crossing is `driving`, and `_give` writes no
+speed: that covers a `move` acted on while one is listed, `_resume`,
+`_take_up`, a release in `automatic` and a change to `automatic`. No sensor
+that still reports ends the move in its place: the train stands until the
+listed one reports, across points if it stopped on them. A train a throttle
+holds keeps its speed
 ([ADR-0101](../adr/0101-a-throttle-drives-at-any-time-and-a-released-train-is-layouts-to-drive.md)).
-Coming off the list, in `automatic` with `state/power` `on` or `draining`:
+A move that has arrived reads no sensor any more, so a train running on to a
+centered stop's target is not stopped.
 
-| Was stopped for both, and then | Result |
-|---|---|
-| Entry sensor returns occupied, far still listed | `head_in`; `_carry_on` gives the speed back; stopped when the entry sensor reads clear |
-| Entry sensor returns clear with `head_in`, far still listed | the arrival; it stays stopped |
-| Entry sensor returns clear with no `head_in`, far still listed | speed given back |
-| Far sensor returns occupied | the arrival |
-| Far sensor returns clear | speed given back |
+Coming off the list, in `automatic` with `state/power` `on` or `draining`, the
+level the sensor returns with is read as any settled level. Where that level is
+the arrival, the move ends there as at any arrival. Otherwise, once no sensor
+the move reads is listed, `_carry_on` gives the train the speed its move and
+far signal call for (*The speed limit*).
 
-Under `off` the next `on` gives the speed. `_carry_on` runs only where the crossing
-was stopped for both until that reading: a sensor returning when the train was never
-stopped writes nothing, so a train a person left running slowly does not lurch
-(ADR-0101, decision 6).
+Under `off` the next `on` gives the speed. In `manual` a returning sensor writes
+nothing, and a switch to `automatic` takes the train up. `_carry_on` runs only
+where the crossing was stopped for a listed sensor until that reading: a sensor
+returning when the train was never stopped writes nothing, so a train a person
+left running slowly does not lurch (ADR-0101, decision 6).
 
 ## Power
 
