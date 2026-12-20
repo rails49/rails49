@@ -286,10 +286,15 @@ def test_two_trains_run_over_both_ways_at_a_point_gap() -> None:
     assert aspect(bus, "dn_e.A") == "caution"
     crosses(bus, app, clock, "up_w.B", "up_w.A", "dn_e.A")
 
-    # The same transit back: its points still lie as asked.
+    # The same transit back: its points still lie as asked. The train
+    # reverses, so its nose is shown first at up_w.B, the sensor it leaves by
+    # (difference 13).
     press(bus, "tc49/schedule/request_wanted", {"train": "single", "dest": ["dn_e.A"]})
     assert aspect(bus, "up_w.B") == "caution"
-    crosses(bus, app, clock, "dn_e.A", "dn_e.B", "up_w.A")
+    for end, level in [("up_w.B", "occupied"), ("up_w.A", "clear")]:
+        press(bus, SENSOR, {"addr": end, "occupancy": level})
+        settle(bus, app, clock)
+    crosses(bus, app, clock, "dn_e.A", "dn_e.B", "up_w.B")
 
     # Point 12 back to closed for the straight way.
     press(
