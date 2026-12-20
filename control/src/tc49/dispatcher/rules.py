@@ -991,8 +991,9 @@ def launching(
     last block the train was placed in or told into, with `join` its join's
     last move after the route, or None. A route that leaves that block the
     other way turns the train first (`turning`), and is refused where rule
-    14 refuses that, or where it does not run on beyond the track kept for
-    the train (`_along`). The end the train leaves by after the route, or
+    5 refuses a move out by the sensor the route leaves by, asked before the
+    turn, where rule 14 refuses the turn, or where the route does not run on
+    beyond the track kept for the train (`_along`). The end the train leaves by after the route, or
     after the join, is settled here. A train with a request under way, or a
     route from another block, raises `ValueError`."""
     chain = table.chains[train]
@@ -1002,6 +1003,10 @@ def launching(
         raise ValueError(f"{route.blocks[0]} is not where {train} stands")
     new, at = table, 0
     if route.transits and _reverses(table, chain, route):
+        ends = transit_ends(table.layout, route.blocks[0], route.transits[0])
+        assert ends is not None  # a route's transits reach its blocks
+        if not rule_5_may_leave(table, ends[0]):
+            return table, [_held(train, route.blocks[0])]
         new, results = turning(table, train)
         if results and isinstance(results[0], Refused):
             return table, results

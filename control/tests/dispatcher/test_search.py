@@ -1171,7 +1171,7 @@ def test_a_train_placed_with_its_head_on_the_next_block_s_sensor_disputes_it() -
 
 @pytest.mark.parametrize(
     ("name", "visited"),
-    [("one short train", 33295), ("one long train", 12471)],
+    [("one short train", 29839), ("one long train", 12415)],
 )
 def test_no_false_reading_breaks_a_property(name: str, visited: int) -> None:
     """The false reading among the steps, once in a run, on every sensor at
