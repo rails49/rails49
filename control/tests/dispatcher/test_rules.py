@@ -21,6 +21,7 @@ from tc49.dispatcher.rules import (
     Told,
     WithdrawWanted,
     asking_back,
+    aspects,
     broken,
     cancelling,
     completing,
@@ -1023,3 +1024,81 @@ def test_a_throw_is_dropped_on_a_kept_transit_and_on_a_route_ahead() -> None:
     assert lit(told) == {UX, XY, YZ}
     assert lit(cancelled) == {UX}
     assert lit(ran) == {XY, YZ}
+
+
+STOP = {end: "stop" for end in ("U.B", "X.A", "X.B", "Y.A", "Y.B", "Z.A")}
+
+
+def test_a_signal_shows_better_than_stop_only_into_track_kept_for_its_train() -> None:
+    """Property 7: `t`, told into Y with Z kept ahead, both transits set, is
+    recorded in X. The power not `on`, or the train's request refused, every
+    end shows `stop`."""
+    table = told_on_request()
+
+    assert aspects(table, "on", frozenset()) == {
+        **STOP,
+        "X.B": "clear",
+        "Y.B": "caution",
+    }
+    assert aspects(table, "draining", frozenset()) == STOP
+    assert aspects(table, "on", frozenset({"t"})) == STOP
+
+
+def test_how_far_ahead_the_aspect_says_counts_only_blocks_over_a_set_transit() -> None:
+    """Property 7: Z is kept for `t`, but its transit is not set, or Z is
+    disputed."""
+    unset, _ = set_listed(told_on_request(), frozenset({XY}))
+    stock_in_z, _ = read(told_on_request(), "X.B occupied", "Z.B occupied")
+
+    shown = {**STOP, "X.B": "caution"}
+    assert aspects(unset, "on", frozenset()) == shown
+    assert aspects(stock_in_z, "on", frozenset()) == shown
+
+
+def test_a_signal_shows_stop_at_an_end_no_move_may_leave_by() -> None:
+    """Rule 5, judged by the sensor the train leaves by: X.B is `unknown`.
+    X.A behind it `unknown`, the signal at X.B still shows `clear`."""
+    blind_ahead, _ = not_reporting(told_on_request(), frozenset({"X.B"}))
+    blind_behind, _ = not_reporting(told_on_request(), frozenset({"X.A"}))
+
+    assert aspects(blind_ahead, "on", frozenset()) == {**STOP, "Y.B": "caution"}
+    assert aspects(blind_behind, "on", frozenset()) == {
+        **STOP,
+        "X.B": "clear",
+        "Y.B": "caution",
+    }
+
+
+def test_no_signal_past_a_block_out_of_use_ahead_of_the_train_is_lit() -> None:
+    """Y.A is `unknown`: X.B shows `stop`, and so does Y.B beyond it."""
+    table, _ = not_reporting(told_on_request(), frozenset({"Y.A"}))
+
+    assert aspects(table, "on", frozenset()) == STOP
+
+
+def test_a_join_s_last_move_shows_caution_into_the_block_kept_for_the_standing_train() -> (
+    None
+):
+    """Property 7, by design: Y is kept for `u`. Once `state/set` no longer
+    lists the transit, X.B shows `stop`."""
+    table, _ = joining(joins_u(), "t")
+    unset, _ = set_listed(table, frozenset())
+
+    assert aspects(joins_u(), "on", frozenset()) == STOP
+    assert aspects(table, "on", frozenset()) == {**STOP, "X.B": "caution"}
+    assert aspects(unset, "on", frozenset()) == STOP
+
+
+def test_the_aspects_of_a_table_show_stop_onto_each_piece_it_opened() -> None:
+    """X.B showed `clear` and Y.B `caution`. A move taken back opens the
+    transit X.B leads onto, with the request still under way. A cancel
+    opens the transit Y.B leads onto. The aspects of the table each
+    transition returned show `stop` at both."""
+    asked, _ = asking_back(told_on_request(), "t")
+    taken, opened = withdrawing(asked, "t", XY, "Y")
+    cancelled, also = cancelling(told_on_request(), "t")
+
+    assert opened == [Opened("t", (XY, "Y", YZ, "Z"))]
+    assert aspects(taken, "on", frozenset()) == STOP
+    assert Opened("t", (YZ, "Z")) in also
+    assert aspects(cancelled, "on", frozenset()) == STOP
