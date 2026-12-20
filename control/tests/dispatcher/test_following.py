@@ -13,7 +13,7 @@ import pytest
 from bus.bus import InProcessBus, Payload
 from bus.inventory import ON
 
-from tc49.bench.runner import DEFAULT_K, placement, reported
+from tc49.bench.runner import DEFAULT_K, placement
 from tc49.dispatcher import Dispatcher, FullRoute, Incremental
 from tc49.dispatcher.dispatch import ALLOCATION, Adopted, restored
 from tc49.dispatcher.rules import Pictured, broken
@@ -540,7 +540,7 @@ def test_a_cancel_with_nothing_outstanding_retires_at_once() -> None:
 def adopted(rows: dict[str, Payload]) -> tuple[InProcessBus, Dispatcher]:
     """A dispatcher come back up on a bus holding `rows`."""
     layout, roster, scenario = load("crossover-yard/meet")
-    bus = reported(retaining(rows), layout)
+    bus = retaining(rows)
     dispatcher = Dispatcher(
         bus, layout, roster, placement(scenario.trains), Incremental(layout, DEFAULT_K)
     )

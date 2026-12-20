@@ -225,8 +225,7 @@ def test_a_route_back_onto_the_trains_own_tail_waits_for_the_tail() -> None:
     [tail_out] = [
         line
         for line in events(assembly.trace, "settled/sensor")
-        # The rows at the start are each sensor reported `clear`.
-        if line["addr"] == "a.B" and line["occupancy"] == "clear" and line["time"] > 0
+        if line["addr"] == "a.B" and line["occupancy"] == "clear"
     ]
     granted = events(assembly.trace, "move_granted", rid="t-1")
     assert [line["into"] for line in granted] == ["b", "a"]

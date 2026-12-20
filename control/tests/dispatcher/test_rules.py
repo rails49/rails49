@@ -825,6 +825,21 @@ def test_a_block_reads_occupied_where_either_sensor_does() -> None:
     assert [reads_occupied(table, block) for block in "XY"] == [True, False]
 
 
+def test_a_sensor_that_has_settled_no_level_counts_as_clear() -> None:
+    """Rule 4 and RULES.md's notes: `t` is told into Y whose sensors have
+    settled no level. A sensor on the list of `unknown` sensors does not
+    count as `clear`."""
+    table, _ = set_listed(placed(), frozenset({XY, YZ}))
+    table, _ = launching(table, "t", "r1", to_z())
+    blind, _ = not_reporting(table, frozenset({"Y.A"}))
+
+    _, told = granting(table, "t")
+    _, refused = granting(blind, "t")
+
+    assert [type(each) for each in told if isinstance(each, Told)] == [Told]
+    assert not [each for each in refused if isinstance(each, Told)]
+
+
 def test_a_train_is_moving_from_its_telling_until_the_move_ends() -> None:
     told = told_on_request()
     arrived, _ = read(told, "X.B occupied", "Y.A occupied", "X.B clear", "Y.B occupied")
