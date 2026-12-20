@@ -11,6 +11,7 @@ from tc49.dispatcher.rules import (
     Kept,
     MoveEnded,
     Opened,
+    Pictured,
     Placed,
     Refused,
     Removed,
@@ -37,6 +38,7 @@ from tc49.dispatcher.rules import (
     reading,
     reads_occupied,
     removing,
+    restarting,
     set_listed,
     telling,
     turning,
@@ -848,3 +850,40 @@ def test_joined_drops_the_split_mark_of_the_train_joined() -> None:
 
     assert results == [Removed("u"), Opened("t", ("X", XY)), Placed("t", "Y")]
     assert table.split == {}
+
+
+def test_a_restart_keeps_the_told_pieces_and_asks_each_told_move_back() -> None:
+    """Rule 19: `t` was told into Y, with the transit to Z and Z kept
+    ahead. The told pieces stay kept, the rest do not, and nothing shown of
+    the nose counts. The move taken back opens the told pieces by rule 7."""
+    pictured = Pictured("X", ("X", XY, "Y", YZ, "Z"), 3)
+
+    table, results = restarting(clear(empty()), {"t": pictured})
+    chain = table.chains["t"]
+    table, taken = withdrawing(table, "t", XY, "Y")
+
+    assert results == [Kept("t", ("X", XY, "Y")), WithdrawWanted("t", XY, "Y")]
+    assert (chain.pieces, chain.void, chain.active) == (("X", XY, "Y"), True, None)
+    assert taken == [Opened("t", (XY, "Y"))]
+    assert table.chains["t"].pieces == ("X",)
+
+
+def test_a_restart_with_a_pictured_piece_the_railroad_lacks_places_the_train() -> None:
+    """Rule 19 and rule 8: the drawing lost the transit to Q."""
+    pictured = Pictured("X", ("X", "xq.t", "Q"), 3)
+
+    table, results = restarting(clear(empty()), {"t": pictured})
+
+    assert results == [Placed("t", "X")]
+    assert table.chains["t"].pieces == ("X",)
+
+
+def test_a_restart_with_a_pictured_piece_another_train_has_places_the_train() -> None:
+    """Rule 19 and rule 8: `u` came up in Y first."""
+    pictured = {"u": Pictured("Y", ("Y",), 1), "t": Pictured("X", ("X", XY, "Y"), 3)}
+
+    table, results = restarting(clear(empty()), pictured)
+
+    assert results == [Kept("u", ("Y",)), Placed("t", "X")]
+    assert table.chains["t"].pieces == ("X",)
+    assert table.chains["u"].pieces == ("Y",)
