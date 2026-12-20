@@ -13,22 +13,21 @@ from bus.clock import Clock
 from bus.inventory import ON
 
 from tc49.dispatcher import Dispatcher, Incremental
-from tc49.dispatcher.dispatch import Request, State
-from tc49.dispatcher.locking import Launched, Move, ReadOnlyState, Refused
-from tc49.dispatcher.table import (
+from tc49.dispatcher.dispatch import Request
+from tc49.dispatcher.rules import (
     Active,
-    Disputed,
-    Following,
-    MoveEnded,
-    Released,
+    Chain,
+    Opened,
     Route,
     Table,
     aspects,
-    locked_ahead,
+    keeping,
+    placing,
     reading,
 )
+from tc49.dispatcher.strategy import Launched, ReadOnlyState
 from tests.dispatcher.test_lock_rules import deliver, every_transit
-from tests.harness import POWER, load, occupying, settled, stock
+from tests.harness import POWER, load, settled, stock
 
 ALIGN = "tc49/layout/align"
 MOVE = "tc49/layout/move"
@@ -53,70 +52,66 @@ SENSORS = [
 by."""
 
 
-def standing(at: int, occupying: Sequence[str], ahead: Sequence[str] = ()) -> State:
-    """`t` on `LOOP`, standing at position `at` of it with no move, occupying
-    `occupying` tail to head and holding `ahead` beyond. The power is on and
-    every transit set. No sensor has reported."""
+def standing(at: int, told: Sequence[str], ahead: Sequence[str] = ()) -> Table:
+    """`t` on `LOOP` at position `at` of it, told onto `told`, tail to head,
+    with its nose shown in the last block of it, and keeping `ahead` beyond.
+    Every transit set and every sensor clear."""
     layout, _, _ = load("reversing-loops/positions")
-    return State(
-        layout,
-        {"t": 250},
-        Table(
-            layout,
-            dict.fromkeys([*occupying, *ahead], "t"),
-            {"t": LOOP.blocks[at]},
-            {"t": Active("t-1", LOOP, at, None)},
-            occupied={"t": list(occupying)},
-            set_transits=frozenset(LOOP.transits),
-        ),
-        power=ON,
+    table = Table(layout, set_transits=frozenset(LOOP.transits))
+    table, _ = placing(table, "t", told[0])
+    for piece in [*told[1:], *ahead]:
+        table, _ = keeping(table, "t", piece)
+    chain = replace(
+        table.chains["t"],
+        told=len(told),
+        reached=len(told) - 1,
+        void=False,
+        placed=False,
+        active=Active("t-1", LOOP, at),
     )
-
-
-def grant(state: State) -> Move | Refused:
-    return Incremental(state.layout, 2).grant("t", state)
+    return replace(table, chains={"t": chain})
 
 
 def test_a_block_held_from_the_first_time_adds_nothing_to_the_depth() -> None:
-    """`t` stands in A1 the second time, still holding CE1 and `OUT` from the
-    first: nothing is locked ahead, and the signal out of A1 shows `stop`.
-    Holding them ahead instead, it shows `caution`."""
-    behind = standing(4, [OUT, "CE1", UP, "C2", DOWN, "CW", BACK, "A1"])
+    """`t` stands in A1 the second time, still keeping CE1 from the first:
+    nothing is kept ahead, and the signal out of A1 shows `stop`. Wholly in
+    A1 and keeping `OUT` and CE1 ahead instead, it shows `caution`. `OUT`
+    conflicts with `BACK`, so it is not kept while `BACK` is (rule 1)."""
+    behind = standing(4, ["CE1", UP, "C2", DOWN, "CW", BACK, "A1"])
 
-    assert locked_ahead(behind.table, "t", LOOP, 4, behind.set) == 0
-    assert aspects(behind.table, behind.power, frozenset())["A1.A"] == "stop"
+    assert aspects(behind, ON, frozenset())["A1.A"] == "stop"
 
-    ahead = standing(4, ["CW", BACK, "A1"], ahead=[OUT, "CE1"])
+    ahead = standing(4, ["A1"], ahead=[OUT, "CE1"])
 
-    assert locked_ahead(ahead.table, "t", LOOP, 4, ahead.set) == 1
-    assert aspects(ahead.table, ahead.power, frozenset())["A1.A"] == "caution"
+    assert aspects(ahead, ON, frozenset())["A1.A"] == "caution"
 
 
-def test_the_tail_leaving_a_block_the_first_time_releases_it() -> None:
-    """`t` is in C2, its tail still on `OUT` and in CE1, and holds CW ahead.
-    The route comes to CE1 again over `OUT`. With the whole train in C2,
-    CE1 and what lies behind it are released, and CW is not."""
-    move = Move("CE1", UP, "C2", [])
-    state = standing(2, [OUT, "CE1", UP, "C2"], ahead=[DOWN, "CW"])
-    table = replace(
-        state.table,
+def test_the_tail_leaving_a_block_the_first_time_opens_it() -> None:
+    """`t` is in C2, its tail still on `OUT` and in CE1, and keeps CW ahead.
+    The route comes to CE1 again over `OUT`. With the whole train beyond
+    C2.A, CE1 and what lies behind it open, and CW does not."""
+    layout, _, _ = load("reversing-loops/positions")
+    chain = Chain(
+        (OUT, "CE1", UP, "C2", DOWN, "CW"),
+        ("A1.A", "CE1.B", "CE1.A", "C2.A", "C2.B", "CW.B", "CW.A"),
+        told=4,
+        reached=3,
+        void=False,
+        placed=False,
+        ended=False,
+        active=Active("t-1", LOOP, 2),
+    )
+    table = Table(
+        layout,
+        {"t": chain},
         readings={"C2.A": True},
-        following={
-            "t": [
-                Following(move, "CE1.A", "C2.A", "C2.B", exit_read=True, head_in=True)
-            ]
-        },
+        set_transits=frozenset(LOOP.transits),
     )
 
-    new, effects = reading(table, "C2.A", False)
+    new, results = reading(table, "C2.A", False)
 
-    assert effects == [
-        Disputed(frozenset()),
-        Released("t", (OUT, "CE1", UP)),
-        MoveEnded("t"),
-    ]
-    assert new.occupied["t"] == ["C2"]
-    assert set(new.locks) == {"C2", DOWN, "CW"}
+    assert Opened("t", (OUT, "CE1", UP)) in results
+    assert new.chains["t"].pieces == ("C2", DOWN, "CW")
 
 
 # -- at the bus ---------------------------------------------------------------
@@ -191,9 +186,11 @@ def moved(said: list[tuple[str, Payload]]) -> list[tuple[object, object]]:
 
 
 def test_a_transit_crossed_twice_is_aligned_each_time_it_is_locked() -> None:
-    """`OUT` is locked the second time while `t` crosses `BACK`, an earlier
+    """`OUT` is kept the second time while `t` crosses `BACK`, an earlier
     transit of the route that conflicts with it. Its second `align` is sent
-    when `BACK` is released, and not before."""
+    when `BACK` opens, and not before: the first `align` after that
+    `track_opened`, behind the `track_kept` that keeps it, in the order the
+    spec gives a transition's results."""
     said = run()
 
     assert [aligned(payload) for topic, payload in said if topic == ALIGN] == [
@@ -208,8 +205,9 @@ def test_a_transit_crossed_twice_is_aligned_each_time_it_is_locked() -> None:
         for at, (topic, payload) in enumerate(said)
         if topic.endswith("/track_opened") and BACK in payload["pieces"]
     )
-    assert said[released + 1][0] == ALIGN
-    assert aligned(said[released + 1][1]) == OUT
+    assert said[released + 1][0].endswith("/track_kept")
+    assert said[released + 2][0] == ALIGN
+    assert aligned(said[released + 2][1]) == OUT
 
 
 def test_only_the_move_into_the_final_position_is_the_last() -> None:
@@ -244,51 +242,39 @@ def test_the_request_does_not_complete_at_an_earlier_position() -> None:
 
 
 def test_a_train_waits_for_its_own_tail_and_holds_nothing_twice() -> None:
-    """`t` is two blocks long. Its head is in CW, and its tail has left the
-    sensors of A1 and is in CE1: A1 is still on its `occupied` list. The
-    move into A1 is refused `held`, naming A1 and no holder, until the tail
-    is in C2, which releases A1. No `occupied` list names a block or
-    transit twice."""
+    """`t` is two blocks long. A1 opens at the clear of A1.A, its exit
+    sensor, with the nose in CE1 (difference 1), and `BACK` and A1 are kept
+    again as the block ahead of CW. The move into A1 is told once the nose
+    is in CW. No kept track names a piece twice."""
     bus, said = started()
     reads(bus, "A1.A", "CE1.B", "CE1.A", "C2.A")
     reads(bus, "A1.A", "CE1.B", occupied=False)
+
+    assert [each["pieces"] for each in named(said, "track_opened")] == [["A1"], [OUT]]
+    assert named(said, "track_kept")[-1]["pieces"] == [BACK, "A1"]
+
     reads(bus, "C2.B", "CW.B")
-    reads(bus, "CE1.A", occupied=False)
 
-    assert "A1" in occupying(named(said, "state/allocation")[-1])["t"]
-    refusals = [
-        (each["reason"], each["obstacles"]) for each in named(said, "grant_refused")
-    ]
-    assert refusals == [("held", [{"resource": "A1", "holder": ""}])] * 2
-    assert moved(said)[-1] == ("CW", False)
-
-    reads(bus, "C2.A", occupied=False)
-
-    assert named(said, "track_opened")[-1]["pieces"] == ["A1", OUT, UP]
     assert moved(said)[-1] == ("A1", False)
     for picture in named(said, "state/allocation"):
-        occupied = occupying(picture)["t"]
-        assert len(set(occupied)) == len(occupied), occupied
+        for track in picture["kept"].values():
+            assert len(set(track["pieces"])) == len(track["pieces"]), track
 
 
 def test_a_block_held_from_the_first_time_is_the_second_block_once_released() -> None:
-    """`t`'s move into CW is granted at `caution` with its tail still in A1,
-    which the route comes to again after CW: A1 is refused as its second
-    block, with no `grant_refused`. The reading that shows the tail out of A1
-    gives it `BACK` and A1 while the move into CW still runs."""
+    """`t`'s move into CW is told at `caution` with its tail still in A1,
+    which the route comes to again after CW: A1 is not kept ahead while it
+    is kept behind. The reading that shows the tail beyond A1.A opens A1
+    (difference 1) and gives it `BACK` and A1 while the move into CW still
+    runs."""
     bus, said = started()
     reads(bus, "A1.A", "CE1.B", "CE1.A", "C2.A")
 
     assert named(said, "move_granted")[-1]["into"] == "CW"
     assert named(said, "move_granted")[-1]["aspect"] == "caution"
-
-    reads(bus, "A1.A", "CE1.B", "CE1.A", occupied=False)
-
     assert all(BACK not in each["pieces"] for each in named(said, "track_kept"))
 
-    reads(bus, "C2.A", occupied=False)
+    reads(bus, "A1.A", "CE1.B", occupied=False)
 
-    assert named(said, "track_opened")[-1]["pieces"] == ["A1", OUT, UP]
     assert named(said, "track_kept")[-1]["pieces"] == [BACK, "A1"]
     assert moved(said)[-1] == ("CW", False)
-    assert named(said, "grant_refused") == []
