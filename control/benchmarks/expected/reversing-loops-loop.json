@@ -22,7 +22,7 @@
       "rejected": 0,
       "mean_latency": 210.0,
       "max_latency": 300.0,
-      "mean_utilization": 0.4308,
+      "mean_utilization": 0.4154,
       "moves_per_minute": 1.2,
       "stalls": []
     }

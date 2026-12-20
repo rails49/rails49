@@ -4,14 +4,14 @@
   "strategies": {
     "FullRoute": {
       "status": "ok",
-      "makespan": 330.0,
-      "seconds": 330.0,
+      "makespan": 270.0,
+      "seconds": 270.0,
       "completed": 3,
       "rejected": 0,
-      "mean_latency": 240.0,
-      "max_latency": 330.0,
-      "mean_utilization": 0.6869,
-      "moves_per_minute": 1.2727,
+      "mean_latency": 210.0,
+      "max_latency": 270.0,
+      "mean_utilization": 0.6364,
+      "moves_per_minute": 1.5556,
       "stalls": []
     },
     "Incremental": {
@@ -20,9 +20,9 @@
       "seconds": 270.0,
       "completed": 3,
       "rejected": 0,
-      "mean_latency": 210.0,
+      "mean_latency": 200.0,
       "max_latency": 270.0,
-      "mean_utilization": 0.6061,
+      "mean_utilization": 0.596,
       "moves_per_minute": 1.5556,
       "stalls": []
     }
