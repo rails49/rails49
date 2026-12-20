@@ -29,8 +29,7 @@ train, gives no fact but `out_of_order`, and leaves what was read as it was:
 The caller says which holds, by `short_of_exit` and `entry_unknown`.
 
 `follow` gives the facts and nothing else. What a fact comes to, releasing
-track or stopping a train, is the app's that asked. The dispatcher's
-`Following` extends `Seen`.
+track or stopping a train, is the app's that asked.
 """
 
 from dataclasses import dataclass, field, replace
