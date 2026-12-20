@@ -4,10 +4,12 @@ line of blocks U, X, Y and Z, each joined to the next by one transit."""
 import pytest
 
 from tc49.dispatcher.rules import (
+    Align,
     Disputed,
     Kept,
     Opened,
     Placed,
+    Refused,
     Removed,
     Table,
     cancelling,
@@ -57,7 +59,7 @@ def test_a_piece_is_kept_at_the_head_of_the_train_s_track() -> None:
     table, results = keeping(placed(), "t", XY)
     table, more = keeping(table, "t", "Y")
 
-    assert results + more == [Kept("t", (XY,)), Kept("t", ("Y",))]
+    assert results + more == [Kept("t", (XY,)), Align("t", XY), Kept("t", ("Y",))]
     assert table.chains["t"].pieces == ("X", XY, "Y")
     assert table.chains["t"].sensors == ("X.A", "X.B", "Y.A", "Y.B")
 
@@ -110,8 +112,15 @@ def kept(table: Table, *pieces: str) -> Table:
     return table
 
 
+def clear(table: Table) -> Table:
+    """Every sensor of the line read `clear`."""
+    for sensor in [f"{block}.{end}" for block in "UXYZ" for end in "AB"]:
+        table, _ = reading(table, sensor, False)
+    return table
+
+
 def test_a_train_is_told_onto_its_kept_track_up_to_a_piece() -> None:
-    table, results = telling(kept_to_y(), "t", "Y")
+    table, results = telling(clear(kept_to_y()), "t", "Y")
 
     assert results == []
     assert table.chains["t"].told == 3
@@ -123,7 +132,7 @@ def test_a_train_is_not_told_onto_a_piece_not_kept_for_it() -> None:
 
 
 def test_a_cancel_opens_at_once_the_pieces_the_train_was_not_told_onto() -> None:
-    table, _ = telling(kept(kept_to_y(), YZ, "Z"), "t", "Y")
+    table, _ = telling(clear(kept(kept_to_y(), YZ, "Z")), "t", "Y")
 
     table, results = cancelling(table, "t")
 
@@ -133,7 +142,7 @@ def test_a_cancel_opens_at_once_the_pieces_the_train_was_not_told_onto() -> None
 
 
 def test_a_cancel_opens_nothing_the_train_was_told_onto() -> None:
-    table, _ = telling(kept_to_y(), "t", "Y")
+    table, _ = telling(clear(kept_to_y()), "t", "Y")
 
     assert cancelling(table, "t") == (table, [])
 
@@ -264,7 +273,7 @@ def test_the_first_telling_after_a_placement_takes_the_occupied_run_as_under() -
     """Rules 15 and 16: `t` placed in Y over both its sensors, its end out on
     the transit to X. Y.A counts as under the train, and the nose is due next
     at X.B, after Y.A has read `clear`."""
-    table, _ = read(empty(), "Y.A occupied", "Y.B occupied")
+    table, _ = read(empty(), "X.A clear", "X.B clear", "Y.A occupied", "Y.B occupied")
     table = kept(placing(table, "t", "Y")[0], XY, "X")
     table, _ = telling(table, "t", "X")
 
@@ -301,3 +310,63 @@ def test_a_reversing_train_s_block_opens_at_the_clear_of_the_sensor_it_leaves_by
     _, each = read(table, "Y.B clear", "X.B occupied", "Y.A clear", "X.B clear")
 
     assert each == [[], [], [Opened("t", ("Y",))], [Opened("t", (XY,))]]
+
+
+def test_a_piece_kept_for_another_train_is_not_kept() -> None:
+    """Rule 1."""
+    table, _ = placing(kept(placed(), XY), "u", "Y")
+
+    after, results = keeping(table, "t", "Y")
+
+    assert results == [Refused("t", "held", [{"resource": "Y", "holder": "u"}])]
+    assert after == table
+
+
+def oval() -> Layout:
+    """W and X in a loop. `j.a` runs W.B to X.A and `j.b` X.B to W.A, through
+    one connection, so they conflict."""
+    return Layout.from_document(
+        {
+            "layout": "oval",
+            "blocks": {b: {"length": 1000} for b in "WX"},
+            "connections": {
+                "j": {"transits": {"a": ["W.B", "X.A"], "b": ["X.B", "W.A"]}}
+            },
+        }
+    )
+
+
+def test_a_transit_that_conflicts_with_one_kept_for_the_train_is_not_kept() -> None:
+    """Rule 1 for the train's own track: its tail is on `j.a`."""
+    table, _ = placing(Table(oval()), "t", "W")
+    table, _ = keeping(table, "t", "j.a")
+    table, _ = keeping(table, "t", "X")
+
+    _, results = keeping(table, "t", "j.b")
+
+    assert results == [
+        Refused("t", "transit_conflict", [{"resource": "j.a", "holder": ""}])
+    ]
+
+
+def test_a_transit_that_conflicts_with_another_train_s_is_not_kept() -> None:
+    """Rule 1."""
+    table, _ = placing(Table(oval()), "t", "W")
+    table, _ = placing(table, "u", "X")
+    table, _ = keeping(table, "u", "j.b")
+
+    _, results = keeping(table, "t", "j.a")
+
+    assert results == [
+        Refused("t", "transit_conflict", [{"resource": "j.b", "holder": "u"}])
+    ]
+
+
+def test_a_train_is_not_told_into_a_block_unless_both_its_sensors_read_clear() -> None:
+    """Rule 4: something stands on Y.B."""
+    table, _ = read(kept_to_y(), "X.A clear", "X.B clear", "Y.A clear", "Y.B occupied")
+
+    after, results = telling(table, "t", "Y")
+
+    assert results == [Refused("t", "held", [{"resource": "Y", "holder": ""}])]
+    assert after == table

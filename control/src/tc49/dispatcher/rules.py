@@ -14,6 +14,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, NoReturn
 
+from bus.inventory import Refusal
+
 from tc49.lib.layout import Layout, block_of, is_block, piece_ends
 
 
@@ -191,7 +193,29 @@ class Opened:
     pieces: tuple[str, ...]
 
 
-type Result = Kept | Opened | Placed | Removed | Disputed
+@dataclass(frozen=True)
+class Refused:
+    """What stands in the way of keeping a piece for `train` or telling it a
+    move, as a refusal on `state/allocation` names it: the reason and the
+    obstacles, each a piece and the train it is kept for, "" where that is
+    `train` itself or no train. A transition refused returns the table as
+    given and this alone."""
+
+    train: str
+    reason: str
+    obstacles: list[dict[str, str]]
+
+
+@dataclass(frozen=True)
+class Align:
+    """The points of `transit`, just kept for `train`, to be set, for
+    `align`."""
+
+    train: str
+    transit: str
+
+
+type Result = Kept | Opened | Placed | Removed | Disputed | Refused | Align
 
 
 def disputed(table: Table) -> frozenset[str]:
@@ -204,6 +228,36 @@ def disputed(table: Table) -> frozenset[str]:
 
 
 # -- the rules ------------------------------------------------------------------
+
+
+def rule_1_open(table: Table, train: str, piece: str) -> Refused | None:
+    """Rule 1: a piece is kept for a train only while it is open, and a
+    transit only while no transit it conflicts with is kept. This holds for
+    the train's own track as for another's. Gives why `piece` is not kept
+    for `train`, or None where it may be."""
+
+    def refused(reason: str, at: str, holder: str) -> Refused:
+        return Refused(
+            train,
+            reason,
+            [{"resource": at, "holder": "" if holder == train else holder}],
+        )
+
+    for other, chain in sorted(table.chains.items()):
+        if piece in chain.pieces:
+            return refused(Refusal.HELD, piece, other)
+    if not is_block(piece):
+        for other, chain in sorted(table.chains.items()):
+            for kept in chain.pieces:
+                if not is_block(kept) and table.layout.conflicts(piece, kept):
+                    return refused(Refusal.TRANSIT_CONFLICT, kept, other)
+    return None
+
+
+def rule_4_clear(table: Table, block: str) -> bool:
+    """Rule 4: a train is told into a block only while both its sensors read
+    `clear`."""
+    return all(table.readings.get(f"{block}.{end}") is False for end in "AB")
 
 
 def rule_7_cancel(chain: Chain) -> tuple[Chain, tuple[str, ...]]:
@@ -336,6 +390,11 @@ def _judged(
     return new, results
 
 
+def _refused(train: str, block: str) -> Refused:
+    """`held`, naming `block` and no train: a sensor stands in the way."""
+    return Refused(train, Refusal.HELD, [{"resource": block, "holder": ""}])
+
+
 def _with(table: Table, train: str, chain: Chain) -> Table:
     return replace(table, chains={**table.chains, train: chain})
 
@@ -368,8 +427,14 @@ def keeping(table: Table, train: str, piece: str) -> tuple[Table, list[Result]]:
         ends = piece_ends(table.layout, piece, sensors[-1])
     if ends is None:
         raise ValueError(f"{piece} does not join the head of the track of {train}")
+    refused = rule_1_open(table, train, piece)
+    if refused is not None:
+        return table, [refused]
     kept = replace(chain, pieces=(*chain.pieces, piece), sensors=(*sensors, ends[1]))
-    return _judged(table, _with(table, train, kept), [Kept(train, (piece,))])
+    results: list[Result] = [Kept(train, (piece,))]
+    if not is_block(piece):
+        results.append(Align(train, piece))
+    return _judged(table, _with(table, train, kept), results)
 
 
 def telling(table: Table, train: str, upto: str) -> tuple[Table, list[Result]]:
@@ -379,7 +444,11 @@ def telling(table: Table, train: str, upto: str) -> tuple[Table, list[Result]]:
     chain = table.chains[train]
     if upto not in chain.pieces:
         raise ValueError(f"{upto} is not kept for {train}")
-    told = replace(chain, told=chain.pieces.index(upto) + 1)
+    at = chain.pieces.index(upto)
+    for block in filter(is_block, chain.pieces[chain.told : at + 1]):
+        if not rule_4_clear(table, block):
+            return table, [_refused(train, block)]
+    told = replace(chain, told=at + 1)
     if chain.placed:
         told = rule_15_void(told, table.readings)
     return _judged(table, _with(table, train, told), [])
