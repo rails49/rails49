@@ -82,10 +82,10 @@ class Move:
     from_block: str
     transit: str
     into: str
-    locked: Sequence[str]  # resources newly locked for this move; [] under FullRoute
+    kept: Sequence[str]  # resources newly locked for this move; [] under FullRoute
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "locked", frozen_list(self.locked))
+        object.__setattr__(self, "kept", frozen_list(self.kept))
 
 
 def frozen_list[T](items: Sequence[T]) -> FrozenList[T]:
