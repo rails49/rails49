@@ -748,3 +748,56 @@ def test_a_join_tells_the_train_into_the_block_kept_for_the_standing_train() -> 
     assert results == [Removed("u"), Opened("t", ("X", XY)), Placed("t", "Y")]
     assert "u" not in table.chains
     assert table.chains["t"].pieces == ("Y",)
+
+
+@pytest.mark.parametrize(
+    "unknown, occupied, block",
+    [
+        ((), ("Y.A",), "Y"),  # the held block disputed: `u` was shown beyond Y.A
+        (("Y.B",), (), "Y"),  # the held block out of use
+        (("X.A",), (), "X"),  # the block before out of use
+    ],
+)
+def test_a_join_s_last_move_is_refused_where_a_block_is_disputed_or_out_of_use(
+    unknown: tuple[str, ...], occupied: tuple[str, ...], block: str
+) -> None:
+    table, _ = not_reporting(joins_u(), frozenset(unknown))
+    for sensor in occupied:
+        table, _ = reading(table, sensor, True)
+
+    after, results = joining(table, "t")
+
+    assert results == [Refused("t", "held", [{"resource": block, "holder": ""}])]
+    assert after == table
+
+
+def test_a_join_s_last_move_is_refused_where_its_transit_conflicts_with_a_kept_one() -> (
+    None
+):
+    """Rule 1: `t` in W joins `u` in X over `j.a`, and `u` keeps `j.b`."""
+    table, _ = placing(Table(oval()), "t", "W")
+    table, _ = placing(table, "u", "X")
+    table, _ = keeping(table, "u", "j.b")
+    table, _ = launching(table, "t", "r1", Route(("W",), ()), Join("j.a", "X", "u"))
+
+    after, results = joining(table, "t")
+
+    assert results == [
+        Refused("t", "transit_conflict", [{"resource": "j.b", "holder": "u"}])
+    ]
+    assert after == table
+
+
+def test_a_join_s_last_move_is_told_only_once_state_set_lists_its_transit() -> None:
+    """Rule 3: the transit is kept and aligned, and the train is told once
+    the transit is set."""
+    table, _ = set_listed(joins_u(), frozenset())
+
+    table, first = joining(table, "t")
+    table, again = joining(table, "t")
+    table, _ = set_listed(table, frozenset({XY}))
+    table, told = joining(table, "t")
+
+    assert first == [Kept("t", (XY,)), Align("t", XY)]
+    assert again == []
+    assert told == [Told("t", "r1", XY, "Y", "caution", True)]
