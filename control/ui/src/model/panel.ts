@@ -7,7 +7,7 @@
  * lets the live panel consume this model unchanged.
  *
  * The train on a block comes from the dispatcher: a sensor names no train,
- * and `occupied` on `tc49/dispatch/state/allocation` does.
+ * and `trains` and `kept` on `tc49/dispatch/state/allocation` do.
  * Nothing here computes topology — which legs a transit's way takes comes
  * from the store's `/review`, handed in at construction, and which wires it
  * runs over from the rule `inspect.wiresOn` transcribes from the store.
@@ -55,11 +55,11 @@ export type FacingRef = string;
 
 /**
  * How strong a claim the dispatcher has on a resource a route runs over:
- * `occupied` on the transit a train is crossing, which nothing detects and
- * the dispatcher holds as occupied from the grant until the move ends;
- * `locked` where it holds the lock and the train may move; `committed` where
- * the route is chosen and the claim has not been made yet. The same words a
- * block view uses, so blocks, transits and wires are drawn by one rule
+ * `occupied` on a piece kept for a train up to and including where it is,
+ * under or behind it; `locked` on a piece kept for it ahead of that, where
+ * the train may move; `committed` on its route beyond the kept track, where
+ * the route is chosen and the piece is not kept yet. The same words a block
+ * view uses, so blocks, transits and wires are drawn by one rule
  * (ui/PANEL.md).
  *
  * Named for the pair and not for one of them: ui/PANEL.md builds a request out
@@ -109,9 +109,9 @@ export interface Speeds {
   shunting_speed: number;
 }
 
-/** A claim on a leg or a wire and the train holding it: the lock holder for
- *  a locked one, the train whose `occupied` list it is on for an occupied
- *  one, and the request's train for a committed one. */
+/** A claim on a leg or a wire and the train holding it: the train it is
+ *  kept for on an occupied or a locked one, and the request's train on a
+ *  committed one. */
 export interface Held {
   claim: Claim;
   train: string;
@@ -215,10 +215,10 @@ export interface BlockView {
   state: "free" | "occupied" | "locked" | "committed";
   /** The train standing, holding or heading here, where one is. */
   train?: string;
-  /** The train whose name this block carries, whatever its colour: a block on
-   *  the train's `occupied` list, or the block `trains` gives where none on
-   *  the list is one (#897, #1172). One train can name two blocks while it
-   *  passes from one to the next, and a press on either takes hold of it. */
+  /** The train whose name this block carries, whatever its colour: a block
+   *  kept for the train under or behind it, or the block `trains` gives where
+   *  none is (#897, #2215). One train can name two blocks while it passes
+   *  from one to the next, and a press on either takes hold of it. */
   named?: string;
   /** Set where the train named here is crossing a transit: no block is its
    *  own to be moved from, so a drop on one means nothing (ADR-0069). */
@@ -450,9 +450,6 @@ interface Request {
   /** Why the dispatcher last refused it a launch or a move, as the picture
    *  carries it until it is granted one (#1117). */
   refused?: Refused;
-  /** The block the outstanding move enters, while the picture says a cancel
-   *  is held for that move (#1117). */
-  cancelling?: string;
   /** The train standing in the block it ends in, on a request that joins
    *  one. */
   join?: string;
@@ -568,8 +565,9 @@ export function endOf(end: EndRef): string {
 }
 
 export class Panel {
-  /** resource → holding train: blocks and transits alike, the lock ledger. */
-  private locks = new Map<string, string>();
+  /** piece → the train it is kept for: blocks and transits alike, from the
+   *  picture's `kept`. */
+  private keeper = new Map<string, string>();
   /** block end → the aspect its signal shows, last as the dispatcher said. */
   private shown = new Map<EndRef, Aspect>();
   /** block end → what its detector last read, off the `sensor` event
@@ -595,10 +593,11 @@ export class Panel {
    *  block the sensors last confirmed it in, and this is the whole of what
    *  says it has left (#154). */
   private crossing = new Map<string, string>();
-  /** train → the blocks and transits it occupies, tail to head, as the
-   *  picture's `occupied` says (#1172). A lock on no train's list is held
-   *  ahead. */
-  private occupied = new Map<string, string[]>();
+  /** train → the pieces kept for it up to and including where it is, in the
+   *  order it runs: under or behind it. Where it is is the transit `crossing`
+   *  names, or else the block `trains` names. A kept piece not here is ahead
+   *  (#2215). */
+  private under = new Map<string, string[]>();
   /** train → the block it last stood in: `trains` in the picture. Every train
    *  the run has placed is here, crossing or not, and a train it has taken off
    *  is not. */
@@ -671,10 +670,6 @@ export class Panel {
    *  is picked up again (#1011). An event and in no picture, so a page that
    *  joined after it has none. */
   private refusals = new Map<string, string>();
-  /** Whether the opening picture has arrived: a lock on a block before it is
-   *  the run's opening placement. The dispatcher publishes `allocation` right
-   *  after the standing locks, so the picture is the marker. */
-  private started = false;
   /** The stamp held against each state leaf: what keeps the later of two
    *  values of one state topic when the two arrive backwards (#240). A page
    *  is a consumer of state topics like any other, and the frames it is
@@ -740,14 +735,14 @@ export class Panel {
   }
 
   reset(): void {
-    this.locks.clear();
+    this.keeper.clear();
     this.readings.clear();
     this.lyingByAddress.clear();
     this.reports.clear();
     this.differing.clear();
     this.standing.clear();
     this.crossing.clear();
-    this.occupied.clear();
+    this.under.clear();
     this.stood.clear();
     this.splitMarked.clear();
     this.heading.clear();
@@ -766,7 +761,6 @@ export class Panel {
     this.running.clear();
     this.requests.clear();
     this.refusals.clear();
-    this.started = false;
     this.ordering.reset();
   }
 
@@ -802,37 +796,6 @@ export class Panel {
     // reading re-asserts a level, and nothing is replayed.
     if (!this.ordering.accepts(event)) return;
     switch (event.event) {
-      case "track_kept": {
-        const { train, pieces } = event as unknown as {
-          train: string;
-          pieces: string[];
-        };
-        for (const resource of pieces) {
-          this.locks.set(resource, train);
-          if (!this.started && resource in this.layout.blocks) {
-            this.standing.set(resource, train);
-            this.stood.set(train, resource);
-            this.occupied.set(train, [...(this.occupied.get(train) ?? []), resource]);
-          }
-        }
-        return;
-      }
-      case "track_opened": {
-        const { train, pieces } = event as unknown as {
-          train: string;
-          pieces: string[];
-        };
-        for (const resource of pieces) {
-          if (this.locks.get(resource) === train) this.locks.delete(resource);
-        }
-        // Off the list at once, so released track is not drawn occupied until
-        // the next picture.
-        const listed = this.occupied.get(train);
-        if (listed !== undefined) {
-          this.occupied.set(train, listed.filter((entry) => !pieces.includes(entry)));
-        }
-        return;
-      }
       case "wanted/point": {
         // What `layout` asked the point at this address for, on a retained
         // row (ADR-0068): every `align` lands here, a person's throw as much
@@ -861,16 +824,17 @@ export class Panel {
       }
       case "allocation": {
         // The run's picture, as the dispatcher holds it (ADR-0032): standing
-        // trains, the lock table, and every request still alive. A train's
+        // trains, the track kept for each, and every request still alive. It
+        // is the only statement of what is kept: `track_kept` and
+        // `track_opened` are a record, and nothing here patches it. A train's
         // facing is not in it and stays where the scheduler's own topic put
         // it — facing is scheduler state and on no dispatcher topic at all
         // (ADR-0019).
-        const { trains, crossing, occupied, locks, requests, split } = event as unknown as {
+        const { trains, crossing, kept, requests, split } = event as unknown as {
           trains: Record<string, string>;
           crossing?: Record<string, string>;
           split?: string[];
-          occupied: Record<string, string[]>;
-          locks: Record<string, string>;
+          kept: Record<string, { pieces: string[]; told: number }>;
           requests: {
             id: string;
             train: string;
@@ -881,19 +845,23 @@ export class Panel {
             route?: string[];
             standing?: number;
             refused?: unknown;
-            cancelling?: unknown;
             join?: string;
             join_granted?: boolean;
           }[];
         };
-        this.locks = new Map(Object.entries(locks));
         // A crossing train is named in both maps and stands in neither block:
         // `trains` says which one the sensors last confirmed, `crossing` says
-        // it has left it. Its name is drawn in each block on its list, and in
-        // that last block where the list has none (#897, #1172).
+        // it has left it. Its name is drawn in each block kept under or
+        // behind it, and in that last block where none is (#897, #2215).
         this.crossing = new Map(Object.entries(crossing ?? {}));
-        this.occupied = new Map(Object.entries(occupied));
         this.stood = new Map(Object.entries(trains));
+        this.keeper = new Map();
+        this.under = new Map();
+        for (const [train, { pieces }] of Object.entries(kept)) {
+          for (const piece of pieces) this.keeper.set(piece, train);
+          const at = pieces.indexOf(this.crossing.get(train) ?? this.stood.get(train) ?? "");
+          this.under.set(train, pieces.slice(0, at + 1));
+        }
         this.splitMarked = new Set(split ?? []);
         this.standing = new Map(
           Object.entries(trains)
@@ -909,14 +877,11 @@ export class Panel {
         );
         this.requests = new Map([
           ...refused,
-          ...requests.map(({ refused, cancelling, ...request }): [string, Request] => [
+          ...requests.map(({ refused, ...request }): [string, Request] => [
             request.id,
             {
               ...request,
               ...(readRefused(refused) ?? {}),
-              // A held cancel is in the picture until the request leaves it,
-              // so the mark goes with the row (#1115).
-              ...(typeof cancelling === "string" ? { cancelling } : {}),
               // Which ends were pruned is an admission-time fact the
               // dispatcher does not keep, so it is in no picture and this
               // page's own copy is the only one there is. A client that
@@ -929,7 +894,6 @@ export class Panel {
             },
           ]),
         ]);
-        this.started = true;
         return;
       }
       case "driving": {
@@ -1176,12 +1140,9 @@ export class Panel {
       }
       case "train_placed":
       case "train_removed": {
-        const { train, block } = event as unknown as { train?: unknown; block?: unknown };
+        const { train } = event as unknown as { train?: unknown };
         if (typeof train !== "string") return;
         this.refusals.delete(train);
-        if (event.event === "train_placed" && typeof block === "string") {
-          this.occupied.set(train, [block]);
-        }
         return;
       }
       case "request_submitted": {
@@ -1357,9 +1318,9 @@ export class Panel {
   }
 
   /** Every block of the layout, at the strongest state that holds for it:
-   *  on a train's `occupied` list, a lock holding it, a committed route heading
-   *  through it ahead of its train, or nothing. Occupancy outranks both route
-   *  states — an occupied block is still a lock, and the picture must never
+   *  kept for a train under or behind it, kept for a train ahead of it, on a
+   *  committed route ahead of its train, or nothing. Occupancy outranks both
+   *  route states — an occupied block is kept too, and the picture must never
    *  lose which block a train is actually in (ui/PANEL.md). */
   blocks(): Map<string, BlockView> {
     const committed = new Map<string, string>();
@@ -1373,7 +1334,7 @@ export class Panel {
       }
     }
     const occupying = new Map<string, string>();
-    for (const [train, listed] of this.occupied) {
+    for (const [train, listed] of this.under) {
       for (const entry of listed) occupying.set(entry, train);
     }
     const names = this.names();
@@ -1427,7 +1388,7 @@ export class Panel {
         });
         continue;
       }
-      const holder = this.locks.get(block);
+      const holder = this.keeper.get(block);
       if (holder !== undefined) {
         views.set(block, { state: "locked", train: holder, ...naming, ...marks });
         continue;
@@ -1445,17 +1406,16 @@ export class Panel {
   /**
    * block → the train whose name it carries (ui/PANEL.md, #897).
    *
-   * A train is named in each block on its `occupied` list, so one passing
+   * A train is named in each block kept under or behind it, so one passing
    * from one block to the next is in the old one, then both, then the new one.
-   * With no block on its list, its tail having left one before its head reached
-   * the next, it is named in the block `trains` gives (#1172). Only trains the
-   * run has placed are named: one it took off keeps its blocks until they
-   * read clear, as locked track and no marker (ADR-0069).
+   * With no such block, crossing a transit with the block behind it opened, it
+   * is named in the block `trains` gives (#2215). Only trains the run has
+   * placed are named.
    */
   private names(): Map<string, string> {
     const names = new Map<string, string>();
     for (const [train, last] of this.stood) {
-      const listed = (this.occupied.get(train) ?? []).filter(
+      const listed = (this.under.get(train) ?? []).filter(
         (entry) => entry in this.layout.blocks,
       );
       for (const block of listed.length > 0 ? listed : [last]) {
@@ -1468,7 +1428,7 @@ export class Panel {
   /**
    * What each signalled block end is showing, exactly as the dispatcher said
    * (ADR-0025). The panel derives nothing here: an aspect is a function of
-   * locks the dispatcher holds and routes it committed, and a second party
+   * track the dispatcher keeps and routes it committed, and a second party
    * working it out is a second authority to disagree with.
    *
    * An end the dispatcher did not name carries no signal — a siding's blind
@@ -1515,10 +1475,10 @@ export class Panel {
    * The reported points holding a train, by address, each with what it
    * reports, `null` where it has reported nothing (ADR-0097, decision 8).
    *
-   * One is marked when it lies on a transit locked to a train and its report
+   * One is marked when it lies on a transit kept for a train and its report
    * has differed from its `wanted/point` row for more than `STUCK_MS`: a
    * train waiting for it to throw, or one it stopped by moving under it. A
-   * reported point on no locked transit is not marked, whatever it reports —
+   * reported point on no kept transit is not marked, whatever it reports —
    * a person may throw it, and nothing waits for it.
    */
   stuck(): ReadonlyMap<string, Position | null> {
@@ -1548,11 +1508,11 @@ export class Panel {
     return due;
   }
 
-  /** The reported addresses on a transit some train holds the lock on. */
+  /** The reported addresses on a transit kept for some train. */
   private held(): Set<string> {
     const held = new Set<string>();
     for (const [resource, addrs] of this.reportedOn) {
-      if (this.locks.has(resource)) for (const addr of addrs) held.add(addr);
+      if (this.keeper.has(resource)) for (const addr of addrs) held.add(addr);
     }
     return held;
   }
@@ -1577,15 +1537,14 @@ export class Panel {
    * the wires those transits are drawn over, and the claim on each and the
    * train holding it.
    *
-   * `locked` is read from the lock ledger alone, not from a route intersected
-   * with it, which is how the block view already works. Its consequence is
-   * intended: a lock the dispatcher still holds after the request completes
-   * stays locked until it is released, because the dispatcher really does
-   * still hold it.
+   * `occupied` and `locked` are read from the picture's `kept` alone, not
+   * from a route intersected with it, which is how the block view already
+   * works. Track the dispatcher still keeps after the request completes stays
+   * lit until it opens, because the dispatcher really does still keep it.
    *
-   * A transit on a train's `occupied` list is `occupied` until the picture
-   * drops it there, the dispatcher's own word that the tail has been seen to
-   * leave it (#1116, #1172): nothing detects a train on a transit.
+   * A transit kept under or behind a train is `occupied` until the picture
+   * opens it, the dispatcher's own word that the tail has left it (#1116,
+   * #2215): nothing detects a train on a transit.
    *
    * Claim and train are kept per leg and per wire. Where one is carried by
    * more than one claim, the strongest wins — occupied over locked over
@@ -1610,10 +1569,10 @@ export class Panel {
         if (stronger(claim, wires.get(wire))) wires.set(wire, { claim, train });
       }
     };
-    for (const [train, listed] of this.occupied) {
+    for (const [train, listed] of this.under) {
       for (const resource of listed) light(resource, "occupied", train);
     }
-    for (const [resource, train] of this.locks) light(resource, "locked", train);
+    for (const [resource, train] of this.keeper) light(resource, "locked", train);
     for (const request of this.requests.values()) {
       if (request.phase !== "committed") continue;
       for (const resource of this.remaining(request)) {
@@ -1626,13 +1585,13 @@ export class Panel {
   /**
    * The part of a request's route still ahead of its train, which is all a
    * committed route lights (ui/PANEL.md): from `standing`, or from the route's
-   * start before a picture gives it, moved on to the first entry from there on
-   * the train's `occupied` list, which skips a block the train has left.
+   * start before a picture gives it, moved on to the first entry from there
+   * kept under or behind the train, which skips a block the train has left.
    */
   private remaining(request: Request): string[] {
     const route = request.route ?? [];
     const at = request.standing ?? 0;
-    const listed = this.occupied.get(request.train) ?? [];
+    const listed = this.under.get(request.train) ?? [];
     const from = route.findIndex((resource, index) => index >= at && listed.includes(resource));
     return route.slice(from === -1 ? at : from);
   }
@@ -1735,11 +1694,11 @@ export class Panel {
   /**
    * The blocks each train has ahead of it on the route it is committed to,
    * in the order it would run them, with how strong a claim the dispatcher
-   * has on each: `locked` where it holds the lock and the train may move,
-   * `committed` where the route is chosen and the claim is not made yet.
-   * Counted from `standing`, or from the route's start before a picture gives
-   * it. A block the train occupies, or meets earlier on this list, holds its
-   * lock for that earlier visit and is `committed` here.
+   * has on each: `locked` where it is kept for the train ahead of it and the
+   * train may move, `committed` where the route is chosen and the block is
+   * not kept yet. Counted from `standing`, or from the route's start before a
+   * picture gives it. A block kept under or behind the train, or met earlier
+   * on this list, is kept for that earlier visit and is `committed` here.
    *
    * The same two words and the same ledger the picture lights a route with
    * (ui/PANEL.md), read a train at a time because a person driving by hand
@@ -1754,14 +1713,14 @@ export class Panel {
       if (request.phase !== "committed") continue;
       const route = request.route ?? [];
       const at = request.standing ?? 0;
-      const met = new Set(this.occupied.get(request.train) ?? []);
+      const met = new Set(this.under.get(request.train) ?? []);
       found.set(
         request.train,
         route
           .slice(at + 1)
           .filter((resource) => resource in this.layout.blocks)
           .map((block) => {
-            const locked = this.locks.get(block) === request.train && !met.has(block);
+            const locked = this.keeper.get(block) === request.train && !met.has(block);
             met.add(block);
             return { block, claim: locked ? ("locked" as const) : ("committed" as const) };
           }),
@@ -1771,29 +1730,18 @@ export class Panel {
   }
 
   /**
-   * Whether `train` may be put in `block` by hand: no other train stands
-   * there (the block `train` stands in is free to it, #1440), it is on no
-   * train's `occupied` list, a train's tail not being a place to drop
-   * another, no other placed train holds its lock, and it is on no other
-   * train's remaining route — the dispatcher's `DispatchState.free()`, read off
-   * `state/allocation` (BUS.md, `placement_wanted`). Power is not asked: a
-   * placement is accepted at any power (ADR-0080).
+   * Whether `train` may be put in `block` by hand: it is kept for no other
+   * train, and it is on no other train's remaining route — the dispatcher's
+   * own rule, read off `state/allocation` (BUS.md, `placement_wanted`). Power
+   * is not asked: a placement is accepted at any power (ADR-0080).
    *
-   * The train's own claims are left out, because the dispatcher cancels its
-   * request before it asks, and a lock it holds where it does not stand is
-   * either that request's or residue of its own removal, free to it
-   * (ADR-0069). A lock whose holder is not placed is residue of another
-   * train's removal, which the placement takes (#2153). The dispatcher stays
-   * the authority: this only keeps a drop it would drop from being sent.
+   * The train's own claims are left out, because a placement ends its own
+   * requests and opens the rest of its kept track. The dispatcher stays the
+   * authority: this only keeps a drop it would drop from being sent.
    */
   free(block: string, train: string): boolean {
-    const own = this.standing.get(block) === train;
-    if (this.standing.has(block) && !own) return false;
-    for (const [owner, listed] of this.occupied) {
-      if (listed.includes(block) && !(own && owner === train)) return false;
-    }
-    const holder = this.locks.get(block);
-    if (holder !== undefined && holder !== train && this.stood.has(holder)) return false;
+    const holder = this.keeper.get(block);
+    if (holder !== undefined && holder !== train) return false;
     return ![...this.requests.values()].some((request) => {
       if (request.phase !== "committed" || request.train === train) return false;
       return (request.route ?? []).slice(request.standing ?? 0).includes(block);

@@ -424,8 +424,7 @@ describe("what fills it in a live session", () => {
 
     await said(shell, "tc49/dispatch/state/allocation", {
       trains: { goods: "a" },
-      occupied: { goods: ["a"] },
-      locks: { a: "goods" },
+      kept: { goods: { pieces: ["a"], told: 1 } },
       requests: [],
     });
 
@@ -499,8 +498,7 @@ describe("its drags", () => {
     const shell = await joined();
     await said(shell, "tc49/dispatch/state/allocation", {
       trains: { goods: "a" },
-      occupied: { goods: ["a"] },
-      locks: { a: "goods" },
+      kept: { goods: { pieces: ["a"], told: 1 } },
       requests: [],
     });
     return shell;
@@ -648,8 +646,7 @@ describe("its drags", () => {
     await said(shell, "tc49/layout/state/power", { power: "on" });
     await said(shell, "tc49/dispatch/state/allocation", {
       trains: { goods: "a" },
-      occupied: { goods: ["a"] },
-      locks: { a: "goods" },
+      kept: { goods: { pieces: ["a"], told: 1 } },
       requests: [],
     });
 
@@ -669,8 +666,7 @@ describe("its drags", () => {
     await said(shell, "tc49/layout/state/power", { power: "on" });
     await said(shell, "tc49/dispatch/state/allocation", {
       trains: { goods: "a" },
-      occupied: { goods: ["a"] },
-      locks: { a: "goods", b: "goods" },
+      kept: { goods: { pieces: ["a", "b"], told: 2 } },
       requests: [],
     });
 
@@ -685,8 +681,7 @@ describe("its drags", () => {
     await said(shell, "tc49/layout/state/power", { power: "on" });
     await said(shell, "tc49/dispatch/state/allocation", {
       trains: { goods: "a" },
-      occupied: { goods: ["a"] },
-      locks: { a: "goods" },
+      kept: { goods: { pieces: ["a"], told: 1 } },
       requests: [
         { id: "r1", train: "goods", depart: "a.B", dest: ["b.A"], route: ["a", "b"] },
       ],
@@ -714,8 +709,7 @@ describe("its drags", () => {
     await said(shell, "tc49/layout/state/power", { power: "on" });
     await said(shell, "tc49/dispatch/state/allocation", {
       trains: { goods: "a" },
-      occupied: { goods: ["a"] },
-      locks: { a: "goods" },
+      kept: { goods: { pieces: ["a"], told: 1 } },
       requests: [],
     });
 
@@ -768,16 +762,14 @@ describe("a placed train it has not got", () => {
   /** `goods` standing in `a`. */
   const GOODS_IN_A = {
     trains: { goods: "a" },
-    occupied: { goods: ["a"] },
-    locks: { a: "goods" },
+    kept: { goods: { pieces: ["a"], told: 1 } },
     requests: [],
   };
 
   /** `goods cars` standing in `a`. */
   const CARS_IN_A = {
     trains: { "goods cars": "a" },
-    occupied: { "goods cars": ["a"] },
-    locks: { a: "goods cars" },
+    kept: { "goods cars": { pieces: ["a"], told: 1 } },
     requests: [],
   };
 
@@ -879,8 +871,7 @@ describe("a join that has ended", () => {
     const shell = await joined();
     await said(shell, "tc49/dispatch/state/allocation", {
       trains: { goods: "a", ore: "b" },
-      occupied: { goods: ["a"], ore: ["b"] },
-      locks: { a: "goods", b: "ore" },
+      kept: { goods: { pieces: ["a"], told: 1 }, ore: { pieces: ["b"], told: 1 } },
       requests: [],
     });
     await settled(shell);
@@ -890,8 +881,7 @@ describe("a join that has ended", () => {
     await said(shell, "tc49/dispatch/train_joined", { train: "goods", joined: "ore", block: "b" });
     await said(shell, "tc49/dispatch/state/allocation", {
       trains: { goods: "b" },
-      occupied: { goods: ["b"] },
-      locks: { b: "goods" },
+      kept: { goods: { pieces: ["b"], told: 1 } },
       requests: [],
     });
     await settled(shell);

@@ -123,8 +123,7 @@ describe("joining the railroad the broker runs", () => {
     broker.retains("tc49/layout/state/driving", { driving: "automatic" });
     broker.retains("tc49/dispatch/state/allocation", {
       trains: { goods: "a" },
-      occupied: { goods: ["a"] },
-      locks: { a: "goods" },
+      kept: { goods: { pieces: ["a"], told: 1 } },
       requests: [],
     });
     broker.opens();
@@ -355,8 +354,7 @@ describe("the picture on the shared canvas", () => {
     const shell = await joined();
     await said(shell, "tc49/dispatch/state/allocation", {
       trains: { goods: "a" },
-      occupied: { goods: ["a"] },
-      locks: { a: "goods" },
+      kept: { goods: { pieces: ["a"], told: 1 } },
       requests: [],
     });
 
@@ -388,8 +386,7 @@ describe("the picture on the shared canvas", () => {
     const shell = await joined();
     await said(shell, "tc49/dispatch/state/allocation", {
       trains: { goods: "a" },
-      occupied: { goods: ["a"] },
-      locks: { a: "goods" },
+      kept: { goods: { pieces: ["a"], told: 1 } },
       requests: [],
     });
 
@@ -410,8 +407,7 @@ describe("the picture on the shared canvas", () => {
     const shell = await joined();
     await said(shell, "tc49/dispatch/state/allocation", {
       trains: { goods: "a", ore: "b" },
-      occupied: { goods: ["a"], ore: ["b"] },
-      locks: { a: "goods", b: "ore" },
+      kept: { goods: { pieces: ["a"], told: 1 }, ore: { pieces: ["b"], told: 1 } },
       requests: [],
     });
 
@@ -433,8 +429,7 @@ describe("the picture on the shared canvas", () => {
     const shell = await joined();
     await said(shell, "tc49/dispatch/state/allocation", {
       trains: { goods: "a" },
-      occupied: { goods: ["a"] },
-      locks: { a: "goods", b: "ore" },
+      kept: { goods: { pieces: ["a"], told: 1 }, ore: { pieces: ["b"], told: 1 } },
       requests: [],
     });
 
@@ -450,8 +445,7 @@ describe("the picture on the shared canvas", () => {
     const shell = await joined();
     await said(shell, "tc49/dispatch/state/allocation", {
       trains: { goods: "a", ore: "b" },
-      occupied: { goods: ["a"], ore: ["b"] },
-      locks: { a: "goods", b: "ore" },
+      kept: { goods: { pieces: ["a"], told: 1 }, ore: { pieces: ["b"], told: 1 } },
       requests: [
         { id: "g1", train: "goods", depart: "a.B", dest: ["b.A", "b.B"], join: "ore" },
       ],
@@ -467,8 +461,7 @@ describe("the picture on the shared canvas", () => {
     const shell = await joined();
     await said(shell, "tc49/dispatch/state/allocation", {
       trains: { goods: "a" },
-      occupied: { goods: ["a"] },
-      locks: { a: "goods" },
+      kept: { goods: { pieces: ["a"], told: 1 } },
       requests: [{ id: "g1", train: "goods", depart: "a.B", dest: ["b.A"] }],
     });
 

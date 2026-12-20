@@ -145,11 +145,6 @@ describe("a row's cells", () => {
     const dot = drawn({ entry: MEETS, state: "later" }).querySelector(".train .dot")!;
     expect(dot.getAttribute("style")).toBe("--train: var(--hint)");
   });
-
-  it("read where the train stops in State while a cancel is held", () => {
-    const element = drawn({ request: { ...EXPRESS, cancelling: "B7" } });
-    expect(cell(element, "state")).toBe("cancelling — stops in B7, or place the train");
-  });
 });
 
 describe("a row's action", () => {
@@ -185,13 +180,6 @@ describe("a row's action", () => {
     expect(buttons(drawn({ request: { ...join, joinGranted: true } }))).toEqual([
       ["joined", "Train has joined"],
     ]);
-  });
-
-  it("has its cancel disabled while a cancel is held", () => {
-    const element = drawn({ request: { ...EXPRESS, cancelling: "B7" } });
-    const button = element.querySelector<HTMLButtonElement>(".cancel")!;
-    expect(button.disabled).toBe(true);
-    expect(button.getAttribute("label")).toBe("already cancelling");
   });
 
   it("says the request's id to the press, and lets no press through to the row", () => {

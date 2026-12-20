@@ -268,14 +268,14 @@ export class TcPanel extends LitElement {
   // train, a marker picked up on the canvas asks for a request, and one motion
   // cannot come to mean two things depending on a word in the band. Both are
   // live at any power (ADR-0080): a placement only into a free block, a
-  // removal anywhere, the dispatcher keeping what still reads occupied until
-  // it reads clear (ADR-0069).
+  // removal anywhere, the dispatcher opening everything kept for the train
+  // (#2197).
 
   /**
    * A row let go somewhere: one `placement_wanted` naming the block under the
    * pointer, or nothing where there is no block there or the block is not
-   * free — a train stands in it, another placed train holds its lock, or it
-   * is on another train's remaining route (`Panel.free`). The dispatcher would drop that
+   * free — it is kept for another train, or it is on another train's
+   * remaining route (`Panel.free`). The dispatcher would drop that
    * placement, so it is not sent.
    *
    * The pane says a row was dragged and where the pointer let go; what is
@@ -310,11 +310,10 @@ export class TcPanel extends LitElement {
    * A marker dropped on the pane: the train comes off the layout, one
    * `placement_wanted` with no block.
    *
-   * The dispatcher releases what it held and answers `train_removed`, and the
+   * The dispatcher opens what it kept and answers `train_removed`, and the
    * marker leaves the canvas because the picture no longer has the train —
    * this view retracts nothing of its own. In any run state (ADR-0069): a
-   * train taken off while running leaves its occupied blocks held until they
-   * read clear.
+   * block that still reads occupied after is disputed.
    */
   private lift(train: string): void {
     this.session?.send(placement(train, null));

@@ -109,23 +109,18 @@ function feed(model: Panel, ...events: Partial<TraceEvent>[]): void {
     model.apply({ event: "?", ...event } as TraceEvent);
 }
 
-/** The placement locks a run opens with, then the opening picture. */
+/** The opening picture: t1 placed in `a`, the block kept for it. */
 function placed(model: Panel): void {
-  feed(
-    model,
-    { event: "track_kept", train: "t1", pieces: ["a"] },
-    {
-      event: "allocation",
-      trains: { t1: "a" },
-      occupied: { t1: ["a"] },
-      locks: { a: "t1" },
-      requests: [],
-    },
-  );
+  feed(model, {
+    event: "allocation",
+    trains: { t1: "a" },
+    kept: { t1: { pieces: ["a"], told: 1 } },
+    requests: [],
+  });
 }
 
 describe("occupancy", () => {
-  it("stands a train where its pre-picture lock says", () => {
+  it("stands a train where the picture keeps its block", () => {
     const model = panel();
     placed(model);
     expect(model.blocks().get("a")).toMatchObject({
@@ -135,33 +130,29 @@ describe("occupancy", () => {
     expect(model.blocks().get("b")).toMatchObject({ state: "free" });
   });
 
-  it("names an occupied block's train from its list", () => {
+  it("names an occupied block's train from the track kept under it", () => {
     const model = panel();
     placed(model);
-    feed(
-      model,
-      { event: "track_kept", train: "t1", pieces: ["sw.main", "b"] },
-      {
-        event: "allocation",
-        trains: { t1: "a" },
-        occupied: { t1: ["a", "sw.main", "b"] },
-        locks: { a: "t1", "sw.main": "t1", b: "t1" },
-        requests: [],
-      },
-    );
+    feed(model, {
+      event: "allocation",
+      trains: { t1: "b" },
+      kept: { t1: { pieces: ["a", "sw.main", "b"], told: 3 } },
+      requests: [],
+    });
     expect(model.blocks().get("b")).toMatchObject({
       state: "occupied",
       train: "t1",
     });
   });
 
-  it("shades a locked but empty block as locked, one the train has left too", () => {
+  it("shades a block kept ahead and empty as locked, and frees it once it opens", () => {
     const model = panel();
     placed(model);
     feed(model, {
-      event: "track_kept",
-      train: "t1",
-      pieces: ["sw.main", "b"],
+      event: "allocation",
+      trains: { t1: "a" },
+      kept: { t1: { pieces: ["a", "sw.main", "b"], told: 3 } },
+      requests: [],
     });
     expect(model.blocks().get("b")).toMatchObject({
       state: "locked",
@@ -170,18 +161,8 @@ describe("occupancy", () => {
     feed(model, {
       event: "allocation",
       trains: { t1: "b" },
-      occupied: { t1: ["b"] },
-      locks: { a: "t1", "sw.main": "t1", b: "t1" },
+      kept: { t1: { pieces: ["b"], told: 1 } },
       requests: [],
-    });
-    expect(model.blocks().get("a")).toMatchObject({
-      state: "locked",
-      train: "t1",
-    });
-    feed(model, {
-      event: "track_opened",
-      train: "t1",
-      pieces: ["a", "sw.main"],
     });
     expect(model.blocks().get("a")).toMatchObject({ state: "free" });
   });
@@ -194,7 +175,6 @@ describe("occupancy", () => {
     placed(model);
     feed(
       model,
-      { event: "track_kept", train: "t1", pieces: ["sw.main", "b"] },
       {
         event: "move_granted",
         id: "t1-1",
@@ -205,8 +185,7 @@ describe("occupancy", () => {
       {
         event: "allocation",
         trains: { t1: "b" },
-        occupied: { t1: ["b"] },
-        locks: { "sw.main": "t1", b: "t1" },
+        kept: { t1: { pieces: ["sw.main", "b"], told: 2 } },
         requests: [],
       },
     );
@@ -226,6 +205,15 @@ describe("request layers", () => {
     depart: "a.B",
     dest: ["b.A", "c.A"],
   };
+
+  /** The picture once t1-1 is committed to `route`, t1 standing in `a` and
+   *  `pieces` kept for it. */
+  const committing = (route: string[], pieces: string[]): Partial<TraceEvent> => ({
+    event: "allocation",
+    trains: { t1: "a" },
+    kept: { t1: { pieces, told: pieces.length } },
+    requests: [{ id: "t1-1", train: "t1", depart: "a.B", dest: ["b.A", "c.A"], route, standing: 0 }],
+  });
 
   it("renders a submitted request as endpoints only", () => {
     const model = panel();
@@ -308,8 +296,7 @@ describe("request layers", () => {
     feed(model, {
       event: "allocation",
       trains: { t1: "a" },
-      occupied: { t1: ["a"] },
-      locks: { a: "t1" },
+      kept: { t1: { pieces: ["a"], told: 1 } },
       requests: [{ id: "t1-1", train: "t1", depart: "a.B", dest: ["b.A"] }],
     });
     expect(model.markers()).toEqual([
@@ -433,20 +420,15 @@ describe("request layers", () => {
   });
 
   /**
-   * Two of the claims (#143): locked where the dispatcher holds the lock and
-   * the train may move, committed where the route is chosen and the claim has
-   * not been made yet. Both are read off resources the model already holds — the lock
-   * ledger and the committed route — so nothing here is derived twice.
+   * Two of the claims (#143): locked where track is kept ahead of the train
+   * and it may move, committed where the route is chosen and the track is not
+   * kept yet. Both are read off what the model already holds — the picture's
+   * kept track and the committed route — so nothing here is derived twice.
    */
-  it("locks what the ledger holds and plans the rest of the route", () => {
+  it("locks what is kept ahead and plans the rest of the route", () => {
     const model = panel();
     placed(model);
-    feed(
-      model,
-      submitted,
-      { event: "route_chosen", id: "t1-1", route: ["a", "sw.side", "c"] },
-      { event: "track_kept", train: "t1", pieces: ["sw.side"] },
-    );
+    feed(model, submitted, committing(["a", "sw.side", "c"], ["a", "sw.side"]));
     const lit = model.lit();
     expect(claims(lit, "sw1")).toEqual(["locked"]);
     expect(claims(lit, "p1")).toEqual(["locked"]);
@@ -471,52 +453,39 @@ describe("request layers", () => {
     ]);
   });
 
-  it("advances the lock along the route, and drops it when released", () => {
-    // Locking is incremental (ADR-0026), so the locked stretch creeping
+  it("advances the kept track along the route, and drops it when it opens", () => {
+    // Keeping is incremental (ADR-0026), so the locked stretch creeping
     // forward along a committed one is a reading of how far the train may go.
     const model = panel();
     placed(model);
-    feed(model, submitted, {
-      event: "route_chosen",
-      id: "t1-1",
-      route: ["a", "sw.side", "c"],
-    });
+    const route = ["a", "sw.side", "c"];
+    feed(model, submitted, committing(route, ["a"]));
     expect(claims(model.lit(), "sw1")).toEqual(["committed"]);
-    feed(model, { event: "track_kept", train: "t1", pieces: ["sw.side"] });
+    feed(model, committing(route, ["a", "sw.side"]));
     expect(claims(model.lit(), "sw1")).toEqual(["locked"]);
-    feed(model, {
-      event: "track_opened",
-      train: "t1",
-      pieces: ["sw.side"],
-    });
+    feed(model, committing(route, ["a"]));
     expect(claims(model.lit(), "sw1")).toEqual(["committed"]);
   });
 
   /**
    * The third claim (#1116): nothing detects a train on a transit, so the
-   * one a train is crossing is drawn occupied from the grant until the
-   * picture drops it from `crossing`, as the dispatcher holds it all that
-   * time.
+   * one a train is crossing is drawn occupied while the picture keeps it
+   * under or behind the train.
    */
-  const crossing = (
-    transits: Record<string, string>,
-    locks: Record<string, string>,
-  ) => ({
+  const crossing = (transits: Record<string, string>, kept: Record<string, string[]>) => ({
     event: "allocation",
     trains: { t1: "a", t2: "c" },
     crossing: transits,
-    occupied: {
-      t1: transits["t1"] === undefined ? ["a"] : ["a", transits["t1"]],
-      t2: transits["t2"] === undefined ? ["c"] : ["c", transits["t2"]],
-    },
-    locks,
+    kept: Object.fromEntries(
+      Object.entries(kept).map(([train, pieces]) => [train, { pieces, told: pieces.length }]),
+    ),
     requests: [],
   });
 
   it("draws the transit a train is crossing occupied", () => {
     const model = panel();
     placed(model);
-    feed(model, crossing({ t1: "sw.side" }, { "sw.side": "t1", c: "t1" }));
+    feed(model, crossing({ t1: "sw.side" }, { t1: ["a", "sw.side"], t2: ["c"] }));
     const lit = model.lit();
     expect(new Set(lit.legs.get("sw1")!.keys())).toEqual(new Set(["diverging"]));
     expect(claims(lit, "sw1")).toEqual(["occupied"]);
@@ -533,7 +502,7 @@ describe("request layers", () => {
     placed(model);
     feed(
       model,
-      crossing({ t1: "sw.main" }, { "sw.main": "t1", "sw.side": "t2" }),
+      crossing({ t1: "sw.main" }, { t1: ["a", "sw.main"], t2: ["c", "sw.side"] }),
     );
     const lit = model.lit();
     expect(lit.legs.get("sw1")).toEqual(
@@ -552,63 +521,55 @@ describe("request layers", () => {
     // has not been seen to leave and the train may still stand on the points.
     const model = panel();
     placed(model);
-    feed(model, {
-      ...crossing({}, { "sw.side": "t1", c: "t1" }),
-      occupied: { t1: ["sw.side", "c"] },
-    });
+    feed(model, { ...crossing({}, { t1: ["sw.side", "c"] }), trains: { t1: "c" } });
     expect(claims(model.lit(), "sw1")).toEqual(["occupied"]);
   });
 
   it("stops drawing a transit occupied once the train is no longer crossing it", () => {
     const model = panel();
     placed(model);
-    feed(model, crossing({ t1: "sw.side" }, { "sw.side": "t1", c: "t1" }));
-    feed(model, crossing({}, { "sw.side": "t1", c: "t1" }));
+    feed(model, crossing({ t1: "sw.side" }, { t1: ["a", "sw.side", "c"] }));
+    feed(model, crossing({}, { t1: ["a", "sw.side", "c"] }));
     expect(claims(model.lit(), "sw1")).toEqual(["locked"]);
     feed(model, crossing({}, {}));
     expect(model.lit().legs.has("sw1")).toBe(false);
   });
 
-  it("keeps a lock the dispatcher still holds after its request completes", () => {
-    // Locked is the ledger's answer, not the route's intersected with it, so
-    // the picture never claims the railroad is freer than it is.
+  it("keeps track the dispatcher still keeps after its request completes", () => {
+    // Locked is the kept track's answer, not the route's intersected with it,
+    // so the picture never claims the railroad is freer than it is.
     const model = panel();
     placed(model);
     feed(
       model,
       submitted,
-      { event: "route_chosen", id: "t1-1", route: ["a", "sw.side", "c"] },
-      { event: "track_kept", train: "t1", pieces: ["sw.side"] },
+      committing(["a", "sw.side", "c"], ["a", "sw.side"]),
       { event: "request_completed", id: "t1-1" },
     );
     expect(claims(model.lit(), "sw1")).toEqual(["locked"]);
     feed(model, {
-      event: "track_opened",
-      train: "t1",
-      pieces: ["sw.side"],
+      event: "allocation",
+      trains: { t1: "a" },
+      kept: { t1: { pieces: ["a"], told: 1 } },
+      requests: [],
     });
     expect(model.lit().legs.size).toBe(0);
   });
 
   it("gives a wire two transits run over to the stronger of the two", () => {
-    // The wire to the turnout's toe is on both ways out of `a`. One train
-    // holds its lock and the other only has it committed.
+    // The wire to the turnout's toe is on both ways out of `a`. It is kept
+    // for one train and only committed for the other.
     const model = panel();
     placed(model);
-    feed(
-      model,
-      submitted,
-      { event: "route_chosen", id: "t1-1", route: ["a", "sw.side", "c"] },
-      {
-        event: "request_submitted",
-        id: "t2-1",
-        train: "t2",
-        depart: "a.B",
-        dest: ["b.A"],
-      },
-      { event: "route_chosen", id: "t2-1", route: ["a", "sw.main", "b"] },
-      { event: "track_kept", train: "t2", pieces: ["sw.main"] },
-    );
+    feed(model, {
+      event: "allocation",
+      trains: { t1: "a" },
+      kept: { t1: { pieces: ["a"], told: 1 }, t2: { pieces: ["sw.main"], told: 1 } },
+      requests: [
+        { id: "t1-1", train: "t1", depart: "a.B", dest: ["c.A"], route: ["a", "sw.side", "c"], standing: 0 },
+        { id: "t2-1", train: "t2", depart: "a.B", dest: ["b.A"], route: ["a", "sw.main", "b"], standing: 0 },
+      ],
+    });
     expect(model.lit().wires.get(wire("a.B", "sw1.toe"))).toEqual({
       claim: "locked",
       train: "t2",
@@ -618,12 +579,7 @@ describe("request layers", () => {
   it("keeps the block a train stands in occupied while its route runs", () => {
     const model = panel();
     placed(model);
-    feed(
-      model,
-      submitted,
-      { event: "route_chosen", id: "t1-1", route: ["a", "sw.side", "c"] },
-      { event: "track_kept", train: "t1", pieces: ["sw.side", "c"] },
-    );
+    feed(model, submitted, committing(["a", "sw.side", "c"], ["a", "sw.side", "c"]));
     expect(model.blocks().get("a")).toMatchObject({
       state: "occupied",
       train: "t1",
@@ -766,8 +722,16 @@ describe("the train on each leg", () => {
     feed(
       model,
       ...second("t1-1", "t1", ["a", "sw.side", "c"]),
-      { event: "track_kept", train: "t1", pieces: ["sw.side"] },
       ...second("t2-1", "t2", ["a", "sw.main", "b"]),
+      {
+        event: "allocation",
+        trains: { t1: "a" },
+        kept: { t1: { pieces: ["a", "sw.side"], told: 2 } },
+        requests: [
+          { id: "t1-1", train: "t1", depart: "a.B", dest: ["c.A"], route: ["a", "sw.side", "c"], standing: 0 },
+          { id: "t2-1", train: "t2", depart: "a.B", dest: ["b.A"], route: ["a", "sw.main", "b"], standing: 0 },
+        ],
+      },
     );
     const lit = model.lit();
     expect(lit.legs.get("sw1")).toEqual(
@@ -803,13 +767,20 @@ describe("the train on each leg", () => {
     }
   });
 
-  it("gives a leg a lock and a committed route share to the lock", () => {
+  it("gives a leg kept for one train and committed for another to the kept one", () => {
     const model = panel();
     placed(model);
     feed(
       model,
       ...second("t1-1", "t1", ["a", "sw.side", "c"]),
-      { event: "track_kept", train: "t2", pieces: ["sw.side"] },
+      {
+        event: "allocation",
+        trains: { t1: "a" },
+        kept: { t1: { pieces: ["a"], told: 1 }, t2: { pieces: ["sw.side"], told: 1 } },
+        requests: [
+          { id: "t1-1", train: "t1", depart: "a.B", dest: ["c.A"], route: ["a", "sw.side", "c"], standing: 0 },
+        ],
+      },
     );
     expect(model.lit().legs.get("sw1")!.get("diverging")).toEqual({
       claim: "locked",
@@ -843,8 +814,7 @@ describe("the train on each leg", () => {
       {
         event: "allocation",
         trains: { t1: "w", t2: "n" },
-        occupied: { t1: ["w"], t2: ["n"] },
-        locks: { w: "t1", n: "t2", "x.we": "t1" },
+        kept: { t1: { pieces: ["w", "x.we"], told: 2 }, t2: { pieces: ["n"], told: 1 } },
         requests: [],
       },
       { event: "request_submitted", id: "t2-1", train: "t2", depart: "n.B", dest: ["s.A"] },
@@ -860,25 +830,25 @@ describe("the train on each leg", () => {
 });
 
 /**
- * A committed route lights from the first entry its train occupies (#1423):
- * what the train has left behind is no longer counted by the dispatcher, so
- * it draws as whatever else holds it.
+ * A committed route lights from the first entry kept under or behind its
+ * train (#1423): what the train has left behind is no longer counted by the
+ * dispatcher, so it draws as whatever else holds it.
  */
 describe("a route behind its train", () => {
   const ROUTE = ["a", "sw.main", "b", "jt.back", "c"];
 
-  /** t1 on its way from a to c, at the step `occupied` and `locks` say. */
+  /** t1 on its way from a to c, `kept` the pieces kept for each train. */
   const picture = (
-    occupied: Record<string, string[]>,
-    locks: Record<string, string>,
+    kept: Record<string, string[]>,
     more: Partial<TraceEvent> = {},
   ): Partial<TraceEvent> => {
-    const standing = occupied.t1[0] === "a" ? 0 : 2;
+    const standing = kept.t1[0] === "a" ? 0 : 2;
     return {
       event: "allocation",
       trains: { t1: ROUTE[standing] },
-      occupied,
-      locks,
+      kept: Object.fromEntries(
+        Object.entries(kept).map(([train, pieces]) => [train, { pieces, told: pieces.length }]),
+      ),
       requests: [
         { id: "t1-1", train: "t1", depart: "a.B", dest: ["c.B"], route: ROUTE, standing },
       ],
@@ -886,13 +856,13 @@ describe("a route behind its train", () => {
     };
   };
 
-  it("lights nothing before the first entry the train occupies", () => {
-    for (const [locks, ahead] of [
-      [{ "jt.back": "t1", c: "t1" }, "locked"],
-      [{ "jt.back": "t1" }, "committed"],
+  it("lights nothing before the first entry kept under the train", () => {
+    for (const [pieces, ahead] of [
+      [["jt.back", "c"], "locked"],
+      [["jt.back"], "committed"],
     ] as const) {
       const model = panel();
-      feed(model, picture({ t1: ["jt.back"] }, locks, { crossing: { t1: "jt.back" } }));
+      feed(model, picture({ t1: [...pieces] }, { crossing: { t1: "jt.back" } }));
       expect(model.blocks().get("a")).toMatchObject({ state: "free" });
       expect(model.blocks().get("b")).toMatchObject({ state: "free" });
       expect(model.blocks().get("c")).toMatchObject({ state: ahead, train: "t1" });
@@ -906,7 +876,7 @@ describe("a route behind its train", () => {
 
   it("lights from the block the train's tail is still in", () => {
     const model = panel();
-    feed(model, picture({ t1: ["b", "jt.back"] }, { b: "t1", "jt.back": "t1", c: "t1" }));
+    feed(model, picture({ t1: ["b", "jt.back", "c"] }, { crossing: { t1: "jt.back" } }));
     expect(model.blocks().get("a")).toMatchObject({ state: "free" });
     expect(model.blocks().get("b")).toMatchObject({ state: "occupied", train: "t1" });
     const lit = model.lit();
@@ -917,7 +887,7 @@ describe("a route behind its train", () => {
 
   it("lights the whole route of a train launched and not yet moved", () => {
     const model = panel();
-    feed(model, picture({ t1: ["a"] }, { a: "t1" }));
+    feed(model, picture({ t1: ["a"] }));
     expect(model.blocks().get("a")).toMatchObject({ state: "occupied", train: "t1" });
     expect(model.blocks().get("b")).toMatchObject({ state: "committed", train: "t1" });
     expect(model.blocks().get("c")).toMatchObject({ state: "committed", train: "t1" });
@@ -931,7 +901,7 @@ describe("a route behind its train", () => {
     const model = panel();
     feed(
       model,
-      picture({ t1: ["jt.back"], t2: ["a"] }, { "jt.back": "t1", a: "t2" }, {
+      picture({ t1: ["jt.back"], t2: ["a"] }, {
         trains: { t1: "b", t2: "a" },
         crossing: { t1: "jt.back" },
         requests: [
@@ -962,15 +932,10 @@ describe("a route behind its train", () => {
 describe("a route that comes to a block twice", () => {
   const ROUTE = ["a", "sw.main", "b", "jt.back", "c", "sw.side", "a", "sw.main", "b"];
 
-  const picture = (
-    standing: number,
-    occupied: string[],
-    locks: Record<string, string>,
-  ): Partial<TraceEvent> => ({
+  const picture = (standing: number, pieces: string[]): Partial<TraceEvent> => ({
     event: "allocation",
     trains: { t1: ROUTE[standing] },
-    occupied: { t1: occupied },
-    locks,
+    kept: { t1: { pieces, told: pieces.length } },
     requests: [
       { id: "t1-1", train: "t1", depart: "a.B", dest: ["b.B"], route: ROUTE, standing },
     ],
@@ -978,7 +943,7 @@ describe("a route that comes to a block twice", () => {
 
   it("lights nothing before the second visit the train stands at", () => {
     const model = panel();
-    feed(model, picture(6, ["a"], { a: "t1" }));
+    feed(model, picture(6, ["a"]));
     expect(model.blocks().get("a")).toMatchObject({ state: "occupied", train: "t1" });
     expect(model.blocks().get("c")).toMatchObject({ state: "free" });
     expect(model.blocks().get("b")).toMatchObject({ state: "committed", train: "t1" });
@@ -993,7 +958,7 @@ describe("a route that comes to a block twice", () => {
 
   it("lights from the first visit the train stands at through the second", () => {
     const model = panel();
-    feed(model, picture(0, ["a"], { a: "t1", "sw.main": "t1", b: "t1" }));
+    feed(model, picture(0, ["a", "sw.main", "b"]));
     expect(model.blocks().get("b")).toMatchObject({ state: "locked", train: "t1" });
     expect(model.blocks().get("c")).toMatchObject({ state: "committed", train: "t1" });
     const lit = model.lit();
@@ -1015,10 +980,7 @@ describe("a route that comes to a block twice", () => {
 
   it("draws the track its tail is on and the route comes to again occupied", () => {
     const model = panel();
-    feed(
-      model,
-      picture(2, ["a", "sw.main", "b"], { a: "t1", "sw.main": "t1", b: "t1", c: "t1" }),
-    );
+    feed(model, picture(2, ["a", "sw.main", "b", "jt.back", "c"]));
     expect(model.blocks().get("a")).toMatchObject({ state: "occupied", train: "t1" });
     const lit = model.lit();
     expect(lit.legs.get("sw1")!.get("straight")).toEqual({ claim: "occupied", train: "t1" });
@@ -1046,7 +1008,7 @@ describe("a route that comes to a block twice", () => {
       { block: "b", claim: "committed" },
     ]);
     expect(model.blocks().get("c")).toMatchObject({ state: "committed", train: "t1" });
-    feed(model, picture(6, ["a"], { a: "t1" }));
+    feed(model, picture(6, ["a"]));
     expect(model.blocks().get("c")).toMatchObject({ state: "free" });
   });
 });
@@ -1108,26 +1070,24 @@ describe("signals", () => {
     expect(shown(model)).toEqual({ "a.B": "stop", "b.A": "caution" });
   });
 
-  it("derives no aspect of its own from the lock ledger", () => {
-    // The locks below would have lit a.B green under the old locked-ahead
-    // derivation. One authority publishes aspects now (ADR-0025), so the
-    // panel waits to be told and shows nothing meanwhile.
+  it("derives no aspect of its own from the kept track", () => {
+    // The track kept below would have lit a.B green under the old
+    // locked-ahead derivation. One authority publishes aspects now
+    // (ADR-0025), so the panel waits to be told and shows nothing meanwhile.
     const model = panel();
     placed(model);
-    feed(model, {
-      event: "track_kept",
-      train: "t1",
-      pieces: ["sw.main", "b"],
+    const keeping = (pieces: string[]) => ({
+      event: "allocation",
+      trains: { t1: "a" },
+      kept: { t1: { pieces, told: pieces.length } },
+      requests: [],
     });
+    feed(model, keeping(["a", "sw.main", "b"]));
     expect(model.aspects().size).toBe(0);
 
     feed(model, { event: "aspects", aspects: { "a.B": "caution" } });
     expect(shown(model)).toEqual({ "a.B": "caution" });
-    feed(model, {
-      event: "track_opened",
-      train: "t1",
-      pieces: ["sw.main"],
-    });
+    feed(model, keeping(["a"]));
     expect(shown(model)).toEqual({ "a.B": "caution" });
   });
 });
@@ -1142,8 +1102,7 @@ describe("the run's picture", () => {
   const PICTURE = {
     event: "allocation",
     trains: { t1: "b" },
-    occupied: { t1: ["b"] },
-    locks: { b: "t1", "jt.back": "t1", c: "t1" },
+    kept: { t1: { pieces: ["b", "jt.back", "c"], told: 3 } },
     requests: [
       {
         id: "t1-7",
@@ -1177,19 +1136,19 @@ describe("the run's picture", () => {
     );
   });
 
-  /** A joining page is served the same picture a replay would have built, so
-   *  it must open on the same claims (ADR-0032). The picture holds the
-   *  joint's lock, so the whole of this route is locked. */
-  it("opens on the claims the events that built it would have given", () => {
+  /** A joining page is served the picture a page open all along last had,
+   *  so it must open on the same claims (ADR-0032). The picture keeps the
+   *  joint ahead of the train, so the whole of this route is locked. */
+  it("opens on the claims a page open all along has", () => {
     const model = panel();
     feed(model, PICTURE);
     expect(claims(model.lit(), "p2")).toEqual(["locked"]);
     expect([...model.lit().wires.values()].map(({ claim }) => claim)).toEqual(["locked", "locked"]);
 
-    const replayed = panel();
-    placed(replayed);
+    const along = panel();
+    placed(along);
     feed(
-      replayed,
+      along,
       {
         event: "request_submitted",
         id: "t1-7",
@@ -1199,8 +1158,11 @@ describe("the run's picture", () => {
       },
       { event: "route_chosen", id: "t1-7", route: ["b", "jt.back", "c"] },
       { event: "track_kept", train: "t1", pieces: ["jt.back", "c"] },
+      { event: "track_opened", train: "t1", pieces: ["a"] },
+      PICTURE,
     );
-    expect(replayed.lit()).toEqual(model.lit());
+    expect(along.lit()).toEqual(model.lit());
+    expect(along.blocks()).toEqual(model.blocks());
   });
 
   it("marks a live request that has not been committed", () => {
@@ -1208,8 +1170,7 @@ describe("the run's picture", () => {
     feed(model, {
       event: "allocation",
       trains: { t1: "a" },
-      occupied: { t1: ["a"] },
-      locks: { a: "t1" },
+      kept: { t1: { pieces: ["a"], told: 1 } },
       requests: [
         { id: "t1-7", train: "t1", depart: "a.B", dest: ["b.A", "c.A"] },
       ],
@@ -1226,8 +1187,7 @@ describe("the run's picture", () => {
     feed(model, {
       event: "allocation",
       trains: { t1: "a" },
-      occupied: { t1: ["a"] },
-      locks: { a: "t1" },
+      kept: { t1: { pieces: ["a"], told: 1 } },
       requests: [
         { id: "t1-7", train: "t1", depart: "a.B", dest: ["c.A"], via: [["b.A", "b.B"], ["c.B"]] },
       ],
@@ -1289,36 +1249,23 @@ describe("the run's picture", () => {
     const model = panel();
     feed(model, PICTURE, { ...PICTURE, requests: [] });
     expect(model.markers()).toEqual([]);
-    // What the picture still holds keeps its colour: green is read from the
-    // ledger, and the dispatcher really does still hold these locks.
+    // What the picture still keeps keeps its colour: it is read from the
+    // kept track, and the dispatcher really does still keep it.
     expect(claims(model.lit(), "p2")).toEqual(["locked"]);
-    feed(model, { ...PICTURE, requests: [], locks: { b: "t1" } });
+    feed(model, { ...PICTURE, requests: [], kept: { t1: { pieces: ["b"], told: 1 } } });
     expect(model.lit().legs.size).toBe(0);
     expect(model.lit().wires.size).toBe(0);
-  });
-
-  it("does not read a lock after it as a placement", () => {
-    // The picture is the placement a joining page gets, so what follows is
-    // an ordinary reservation — the same rule the opening picture sets in a
-    // replay.
-    const model = panel();
-    feed(model, PICTURE, {
-      event: "track_kept",
-      train: "t1",
-      pieces: ["sw.main", "a"],
-    });
-    expect(model.blocks().get("a")).toMatchObject({ state: "locked" });
   });
 });
 
 describe("reset", () => {
-  it("forgets everything, placement rule included", () => {
+  it("forgets everything, and takes no track_kept after it for a placement", () => {
     const model = panel();
     placed(model);
     model.reset();
     expect(model.blocks().get("a")).toMatchObject({ state: "free" });
     feed(model, { event: "track_kept", train: "t1", pieces: ["a"] });
-    expect(model.blocks().get("a")).toMatchObject({ state: "occupied" });
+    expect(model.blocks().get("a")).toMatchObject({ state: "free" });
   });
 });
 
@@ -1347,8 +1294,7 @@ describe("facing", () => {
       {
         event: "allocation",
         trains: { t1: "a", t2: "c" },
-        occupied: { t1: ["a"], t2: ["c"] },
-        locks: {},
+        kept: { t1: { pieces: ["a"], told: 1 }, t2: { pieces: ["c"], told: 1 } },
         requests: [],
       },
       facing("a.A-to-B", "c.A-to-B"),
@@ -1371,17 +1317,12 @@ describe("facing", () => {
       train: "t1",
     });
     expect(model.blocks().get("a")?.toward).toBeUndefined();
-    feed(
-      model,
-      { event: "track_kept", train: "t1", pieces: ["sw.main", "b"] },
-      {
-        event: "allocation",
-        trains: { t1: "b" },
-        occupied: { t1: ["b"] },
-        locks: { "sw.main": "t1", b: "t1" },
-        requests: [],
-      },
-    );
+    feed(model, {
+      event: "allocation",
+      trains: { t1: "b" },
+      kept: { t1: { pieces: ["sw.main", "b"], told: 2 } },
+      requests: [],
+    });
     expect(model.blocks().get("b")).toMatchObject({ train: "t1", toward: "B" });
   });
 
@@ -1421,7 +1362,7 @@ describe("facing", () => {
     placed(model);
     feed(model, facing("a.A-to-B"));
     model.reset();
-    feed(model, { event: "track_kept", train: "t1", pieces: ["a"] });
+    placed(model);
     expect(model.blocks().get("a")?.toward).toBeUndefined();
   });
 });
@@ -1628,17 +1569,12 @@ describe("a request in flight", () => {
     const model = panel();
     placed(model);
     expect(model.shows("t1", "a")).toBe(true);
-    feed(
-      model,
-      { event: "track_kept", train: "t1", pieces: ["sw.main", "b"] },
-      {
-        event: "allocation",
-        trains: { t1: "b" },
-        occupied: { t1: ["b"] },
-        locks: { "sw.main": "t1", b: "t1" },
-        requests: [],
-      },
-    );
+    feed(model, {
+      event: "allocation",
+      trains: { t1: "b" },
+      kept: { t1: { pieces: ["sw.main", "b"], told: 2 } },
+      requests: [],
+    });
     expect(model.shows("t1", "a")).toBe(false);
     expect(model.shows("t1", "b")).toBe(true);
     expect(model.shows("t2", "b")).toBe(false);
@@ -1658,8 +1594,7 @@ describe("a request in flight", () => {
     feed(model, {
       event: "allocation",
       trains: { t1: "a" },
-      occupied: { t1: ["a"] },
-      locks: {},
+      kept: { t1: { pieces: ["a"], told: 1 } },
       requests: [{ id: "t1-9", train: "t1", depart: "a.B", dest: ["b.A"] }],
     });
     expect(model.inFlight("t1")).toBe(true);
@@ -1768,10 +1703,12 @@ describe("a reported point", () => {
     return { event: "device/point", addr, position };
   }
 
+  /** `sw.side` and `c` kept ahead of t1, standing in `a`. */
   const locked: Partial<TraceEvent> = {
-    event: "track_kept",
-    train: "t1",
-    pieces: ["sw.side", "c"],
+    event: "allocation",
+    trains: { t1: "a" },
+    kept: { t1: { pieces: ["a", "sw.side", "c"], told: 3 } },
+    requests: [],
   };
 
   it("has no position before any report, whatever was asked", () => {
@@ -1829,7 +1766,7 @@ describe("a reported point", () => {
     expect(model.positionsByAddress().get("13")).toBe("thrown");
   });
 
-  it("is marked once its report has differed for more than two seconds on a locked transit", () => {
+  it("is marked once its report has differed for more than two seconds on a kept transit", () => {
     const { model, tick } = clocked();
     feed(model, locked, reported("12", "closed"), wanted("12", "thrown"));
     tick(2000);
@@ -1845,7 +1782,7 @@ describe("a reported point", () => {
     expect(model.stuck()).toEqual(new Map([["12", null]]));
   });
 
-  it("is not marked on a transit no train has locked, whatever it reports", () => {
+  it("is not marked on a transit kept for no train, whatever it reports", () => {
     const { model, tick } = clocked();
     feed(model, wanted("12", "thrown"), reported("12", "closed"));
     tick(10_000);
@@ -1888,17 +1825,102 @@ describe("a reported point", () => {
 });
 
 /**
- * What the page draws of the track a train is on (#1172): the dispatcher's own
- * table, `occupied` on `state/allocation`, each train's blocks and transits tail
- * to head. A lock on no train's list is held ahead. No reading is fed here:
- * a page opened at any moment draws what every other page draws.
+ * What the page draws of the track kept for a train (#2215): `kept` on
+ * `state/allocation`, each train's pieces in the order it runs. A piece up to
+ * and including where the train is, the transit `crossing` names or else the
+ * block `trains` names, is under or behind it and drawn occupied; a kept piece
+ * beyond is ahead and drawn locked; the route beyond the kept track is
+ * committed. One picture and no event: a page that connects at any moment draws
+ * what every other page draws.
  */
-describe("what state/allocation says a train occupies", () => {
-  const picture = (fields: Record<string, unknown>): Partial<TraceEvent> => ({
+describe("the kept track state/allocation gives", () => {
+  const ROUTE = ["a", "sw.main", "b", "jt.back", "c"];
+  const request = (standing: number) => ({
+    id: "t1-1",
+    train: "t1",
+    depart: "a.B",
+    dest: ["c.B"],
+    route: ROUTE,
+    standing,
+  });
+
+  it("draws track behind the train occupied, track ahead locked and the route beyond committed", () => {
+    const model = panel();
+    feed(model, {
+      event: "allocation",
+      trains: { t1: "b" },
+      kept: { t1: { pieces: ["a", "sw.main", "b", "jt.back"], told: 3 } },
+      requests: [request(2)],
+    });
+    const blocks = model.blocks();
+    expect(blocks.get("a")).toMatchObject({ state: "occupied", train: "t1", named: "t1" });
+    expect(blocks.get("b")).toMatchObject({ state: "occupied", train: "t1", named: "t1" });
+    expect(blocks.get("c")).toEqual({ state: "committed", train: "t1" });
+    const lit = model.lit();
+    expect(lit.legs.get("sw1")?.get("straight")).toEqual({ claim: "occupied", train: "t1" });
+    expect(lit.wires.get(wire("b.B", "p2.P"))).toEqual({ claim: "locked", train: "t1" });
+    expect(model.ahead().get("t1")).toEqual([{ block: "c", claim: "committed" }]);
+  });
+
+  it("draws the transit a crossing train is on under it, and the block beyond ahead", () => {
+    const model = panel();
+    feed(model, {
+      event: "allocation",
+      trains: { t1: "a" },
+      crossing: { t1: "sw.main" },
+      kept: { t1: { pieces: ["a", "sw.main", "b"], told: 3 } },
+      requests: [request(0)],
+    });
+    const blocks = model.blocks();
+    expect(blocks.get("a")).toMatchObject({ state: "occupied", train: "t1", crossing: true });
+    expect(blocks.get("b")).toEqual({ state: "locked", train: "t1" });
+    expect(blocks.get("c")).toEqual({ state: "committed", train: "t1" });
+    const lit = model.lit();
+    expect(lit.legs.get("sw1")?.get("straight")).toEqual({ claim: "occupied", train: "t1" });
+    expect(lit.wires.get(wire("b.B", "p2.P"))).toEqual({ claim: "committed", train: "t1" });
+    expect(model.ahead().get("t1")).toEqual([
+      { block: "b", claim: "locked" },
+      { block: "c", claim: "committed" },
+    ]);
+  });
+
+  it("draws nothing new for track_kept or track_opened with no new picture", () => {
+    const model = panel();
+    feed(model, {
+      event: "allocation",
+      trains: { t1: "b" },
+      kept: { t1: { pieces: ["a", "sw.main", "b"], told: 3 } },
+      requests: [request(2)],
+    });
+    const blocks = model.blocks();
+    const lit = model.lit();
+    const ahead = model.ahead();
+    feed(
+      model,
+      { event: "track_kept", train: "t1", pieces: ["jt.back", "c"] },
+      { event: "track_opened", train: "t1", pieces: ["a", "sw.main"] },
+      { event: "track_kept", train: "t2", pieces: ["sw.side"] },
+    );
+    expect(model.blocks()).toEqual(blocks);
+    expect(model.lit()).toEqual(lit);
+    expect(model.ahead()).toEqual(ahead);
+  });
+});
+
+/**
+ * What the page draws of the track kept for one train `t`, read off `kept`
+ * on `state/allocation` alone (#2215). No reading is fed here: a page opened
+ * at any moment draws what every other page draws.
+ */
+describe("what state/allocation keeps for a train", () => {
+  /** `t` in `trains`, `pieces` kept for it. */
+  const picture = (
+    pieces: string[],
+    fields: Record<string, unknown> = {},
+  ): Partial<TraceEvent> => ({
     event: "allocation",
     trains: { t: "b" },
-    occupied: { t: ["b"] },
-    locks: {},
+    kept: { t: { pieces, told: pieces.length } },
     requests: [],
     ...fields,
   });
@@ -1908,15 +1930,9 @@ describe("what state/allocation says a train occupies", () => {
       view.named === undefined ? [] : [[block, view.named]],
     );
 
-  it("draws the list occupied and the locks beyond it held ahead", () => {
+  it("draws track kept behind the train occupied and track kept beyond it locked", () => {
     const model = panel();
-    feed(
-      model,
-      picture({
-        occupied: { t: ["a", "sw.main", "b"] },
-        locks: { a: "t", "sw.main": "t", b: "t", "jt.back": "t", c: "t" },
-      }),
-    );
+    feed(model, picture(["a", "sw.main", "b", "jt.back", "c"]));
     expect(model.blocks().get("a")).toMatchObject({
       state: "occupied",
       train: "t",
@@ -1936,27 +1952,20 @@ describe("what state/allocation says a train occupies", () => {
     expect(claims(model.lit(), "p2")).toEqual(["locked"]);
   });
 
-  it("names a train with only a transit on its list in the block trains gives", () => {
+  it("names a crossing train with no block kept behind it in the block trains gives", () => {
     const model = panel();
     feed(
       model,
-      picture({
-        occupied: { t: ["sw.main"] },
-        crossing: { t: "sw.main" },
-        locks: { "sw.main": "t" },
-      }),
+      picture(["sw.main", "b"], { trains: { t: "a" }, crossing: { t: "sw.main" } }),
     );
     expect(claims(model.lit(), "sw1")).toEqual(["occupied"]);
-    expect(model.blocks().get("b")).toMatchObject({
-      named: "t",
-      crossing: true,
-    });
-    expect(model.blocks().get("a")).toEqual({ state: "free" });
+    expect(model.blocks().get("a")).toEqual({ state: "free", named: "t", crossing: true });
+    expect(model.blocks().get("b")).toEqual({ state: "locked", train: "t" });
   });
 
   it("draws a train between its sensors with no reading ever fed", () => {
     const model = panel();
-    feed(model, picture({ occupied: { t: ["b"] }, locks: { b: "t" } }));
+    feed(model, picture(["b"]));
     expect(model.blocks().get("b")).toEqual({
       state: "occupied",
       train: "t",
@@ -1966,15 +1975,14 @@ describe("what state/allocation says a train occupies", () => {
 
   it("names a train passing between blocks in the old, then both, then the new", () => {
     const model = panel();
-    const at = (occupied: string[]) => picture({ occupied: { t: occupied } });
-    feed(model, at(["a"]));
+    feed(model, picture(["a"], { trains: { t: "a" } }));
     expect(named(model)).toEqual([["a", "t"]]);
-    feed(model, at(["a", "sw.main", "b"]));
+    feed(model, picture(["a", "sw.main", "b"]));
     expect(named(model)).toEqual([
       ["a", "t"],
       ["b", "t"],
     ]);
-    feed(model, at(["b"]));
+    feed(model, picture(["b"]));
     expect(named(model)).toEqual([["b", "t"]]);
   });
 
@@ -1983,7 +1991,7 @@ describe("what state/allocation says a train occupies", () => {
     feed(
       model,
       { event: "facing", facing: { t: "b.A-to-B" }, leading: { t: "head" } },
-      picture({ occupied: { t: ["a", "sw.main", "b"] } }),
+      picture(["a", "sw.main", "b"]),
     );
     expect(model.blocks().get("a")?.toward).toBeUndefined();
     expect(model.blocks().get("b")?.toward).toBe("B");
@@ -1991,7 +1999,7 @@ describe("what state/allocation says a train occupies", () => {
 
   it("changes nothing it draws on a settled reading", () => {
     const model = panel();
-    feed(model, picture({ occupied: { t: ["b"] }, locks: { b: "t", c: "t" } }));
+    feed(model, picture(["b", "c"]));
     const blocks = model.blocks();
     const lit = model.lit();
     const placed = model.placed();
@@ -2006,91 +2014,53 @@ describe("what state/allocation says a train occupies", () => {
     expect(model.placed()).toEqual(placed);
   });
 
-  it("keeps an idle train's transit lit occupied until the next picture", () => {
+  it("keeps a transit behind the train lit occupied until a picture opens it", () => {
     const model = panel();
-    feed(
-      model,
-      picture({
-        occupied: { t: ["sw.main", "b"] },
-        locks: { "sw.main": "t", b: "t" },
-      }),
-    );
+    feed(model, picture(["sw.main", "b"]));
     expect(claims(model.lit(), "sw1")).toEqual(["occupied"]);
-    feed(model, picture({ occupied: { t: ["b"] }, locks: { b: "t" } }));
+    feed(model, picture(["b"]));
     expect(model.lit().legs.has("sw1")).toBe(false);
   });
 
-  it("calls a block on a train's list not free, a tail not being a place to drop one", () => {
+  it("calls a block kept for another train not free, and one kept for the train free to it", () => {
     const model = panel();
-    feed(model, picture({ occupied: { t: ["a", "b"] }, locks: { b: "t" } }));
+    feed(model, picture(["a", "sw.main", "b"]));
     expect(model.free("a", "other")).toBe(false);
-    expect(model.free("a", "t")).toBe(false);
+    expect(model.free("a", "t")).toBe(true);
     expect(model.free("c", "other")).toBe(true);
   });
 
-  it("stops drawing a block released off the list before the next picture", () => {
+  it("draws nothing new for a placement until the picture says it", () => {
     const model = panel();
-    feed(
-      model,
-      picture({
-        occupied: { t: ["a", "sw.main", "b"] },
-        locks: { a: "t", "sw.main": "t", b: "t" },
-      }),
-      { event: "track_opened", train: "t", pieces: ["a", "sw.main"] },
-    );
-    expect(model.blocks().get("a")).toEqual({ state: "free" });
-    expect(model.lit().legs.has("sw1")).toBe(false);
-    expect(named(model)).toEqual([["b", "t"]]);
-  });
-
-  it("leaves a list alone on another train's release", () => {
-    const model = panel();
-    feed(model, picture({ occupied: { t: ["b"] }, locks: { b: "t" } }), {
-      event: "track_opened",
-      train: "other",
-      pieces: ["b"],
-    });
-    expect(model.blocks().get("b")).toMatchObject({
-      state: "occupied",
-      train: "t",
-    });
-  });
-
-  it("sets the list to the one block a placement names", () => {
-    const model = panel();
-    feed(
-      model,
-      picture({
-        occupied: { t: ["a", "sw.main", "b"] },
-        locks: { a: "t", "sw.main": "t", b: "t" },
-      }),
-      { event: "train_placed", train: "t", block: "c" },
-    );
+    feed(model, picture(["a", "sw.main", "b"]));
+    const blocks = model.blocks();
+    feed(model, { event: "train_placed", train: "t", block: "c" });
+    expect(model.blocks()).toEqual(blocks);
+    feed(model, picture(["c"], { trains: { t: "c" } }));
     expect(model.blocks().get("c")).toMatchObject({
       state: "occupied",
       train: "t",
       named: "t",
     });
-    expect(model.blocks().get("a")).toMatchObject({ state: "locked" });
-    expect(claims(model.lit(), "sw1")).toEqual(["locked"]);
+    expect(model.blocks().get("a")).toEqual({ state: "free" });
+    expect(model.lit().legs.has("sw1")).toBe(false);
   });
 
-  it("draws a removed train's residue locked with no name", () => {
+  it("draws track kept for a train trains does not name locked, with no name", () => {
     const model = panel();
     feed(model, {
       event: "allocation",
       trains: {},
-      occupied: {},
-      locks: { a: "gone" },
+      kept: { gone: { pieces: ["a"], told: 1 } },
       requests: [],
     });
     expect(model.blocks().get("a")).toEqual({ state: "locked", train: "gone" });
     expect(named(model)).toEqual([]);
   });
 
-  it("forgets every list on a reset", () => {
+  it("forgets every kept piece on a reset", () => {
     const model = panel();
-    feed(model, picture({ occupied: { t: ["sw.main", "b"] } }));
+    feed(model, picture(["sw.main", "b"]));
     model.reset();
     expect(model.blocks().get("b")).toEqual({ state: "free" });
     expect(model.lit().legs.size).toBe(0);
@@ -2098,20 +2068,19 @@ describe("what state/allocation says a train occupies", () => {
 });
 
 /**
- * Where a train's name is drawn (#897, #1172): in each block on its `occupied`
- * list, whatever that block's colour, and in the block `trains` gives where the
- * list has none. The picture's `crossing` says it has left that block for a
+ * Where a train's name is drawn (#897, #2215): in each block kept under or
+ * behind it, whatever that block's colour, and in the block `trains` gives
+ * where none is. The picture's `crossing` says it has left that block for a
  * transit.
  */
 describe("where a train is named", () => {
   /** t1 standing in `a`, its route through `sw.main` to `b` committed and
-   *  locked, and the dispatcher marking it crossing at the grant. */
+   *  kept, and the dispatcher marking it crossing at the grant. */
   const CROSSING = {
     event: "allocation",
     trains: { t1: "a" },
     crossing: { t1: "sw.main" },
-    occupied: { t1: ["sw.main"] },
-    locks: { a: "t1", "sw.main": "t1", b: "t1" },
+    kept: { t1: { pieces: ["a", "sw.main", "b"], told: 3 } },
     requests: [
       {
         id: "t1-1",
@@ -2135,11 +2104,11 @@ describe("where a train is named", () => {
       view.named === undefined ? [] : [[block, view.named]],
     );
 
-  it("keeps a train's name in the block its route has lit", () => {
+  it("names a crossing train in the block kept behind it", () => {
     const model = standing();
     feed(model, CROSSING);
     expect(model.blocks().get("a")).toEqual({
-      state: "locked",
+      state: "occupied",
       train: "t1",
       named: "t1",
       crossing: true,
@@ -2149,56 +2118,54 @@ describe("where a train is named", () => {
   });
 
   it("keeps it in a block a committed route heads through", () => {
-    // A lock the dispatcher has not yet granted on `a`, the block t1 stands
-    // in, leaves it committed: the name is drawn whatever the colour.
+    // `a`, the block t1 stands in, not kept leaves it committed: the name is
+    // drawn whatever the colour.
     const model = standing();
-    const held = {
-      ...CROSSING,
-      crossing: {},
-      locks: { "sw.main": "t1", b: "t1" },
-    };
-    feed(model, { ...held, occupied: { t1: ["a"] } });
+    const held = { ...CROSSING, crossing: {} };
+    feed(model, held);
     expect(model.blocks().get("a")).toMatchObject({
       state: "occupied",
       named: "t1",
     });
-    feed(model, { ...held, occupied: { t1: [] } });
+    feed(model, { ...held, kept: { t1: { pieces: ["sw.main", "b"], told: 2 } } });
     expect(model.blocks().get("a")).toMatchObject({
       state: "committed",
       named: "t1",
     });
   });
 
-  it("names a crossing train in both blocks while both are on its list", () => {
+  it("names a train in both blocks while its tail is in one and its nose in the other", () => {
     const model = standing();
-    feed(model, { ...CROSSING, occupied: { t1: ["a", "sw.main", "b"] } });
+    feed(model, { ...CROSSING, trains: { t1: "b" }, crossing: {} });
     expect(named(model)).toEqual([
       ["a", "t1"],
       ["b", "t1"],
     ]);
-    feed(model, { ...CROSSING, occupied: { t1: ["sw.main", "b"] } });
+    feed(model, {
+      ...CROSSING,
+      trains: { t1: "b" },
+      crossing: {},
+      kept: { t1: { pieces: ["sw.main", "b"], told: 2 } },
+    });
     expect(named(model)).toEqual([["b", "t1"]]);
   });
 
-  it("names it in the block it left while no block is on its list", () => {
+  it("names it in the block it left while no block is kept behind it", () => {
     const model = standing();
-    feed(model, CROSSING);
+    feed(model, { ...CROSSING, kept: { t1: { pieces: ["sw.main", "b"], told: 2 } } });
     expect(named(model)).toEqual([["a", "t1"]]);
   });
 
-  it("names a train the run took off nowhere, though its block is held", () => {
-    // ADR-0069: the block it reads occupied in stays held by it until it
-    // reads clear, drawn as locked track with no marker.
+  it("names a train the run took off nowhere", () => {
     const model = standing();
     feed(model, {
       event: "allocation",
       trains: {},
-      occupied: {},
-      locks: { a: "t1" },
+      kept: {},
       requests: [],
     });
     expect(named(model)).toEqual([]);
-    expect(model.blocks().get("a")).toEqual({ state: "locked", train: "t1" });
+    expect(model.blocks().get("a")).toEqual({ state: "free" });
   });
 
   it("stands in one again once the picture says it arrived", () => {
@@ -2208,7 +2175,7 @@ describe("where a train is named", () => {
       ...CROSSING,
       trains: { t1: "b" },
       crossing: {},
-      occupied: { t1: ["sw.main", "b"] },
+      kept: { t1: { pieces: ["sw.main", "b"], told: 2 } },
     });
     expect(model.blocks().get("b")).toMatchObject({
       state: "occupied",
@@ -2238,8 +2205,7 @@ describe("the trains marked split", () => {
     feed(model, {
       event: "allocation",
       trains: { t1: "a", t2: "b" },
-      occupied: { t1: ["a"], t2: ["b"] },
-      locks: { a: "t1", b: "t2" },
+      kept: { t1: { pieces: ["a"], told: 1 }, t2: { pieces: ["b"], told: 1 } },
       requests: [],
       split: ["t1"],
     });
@@ -2255,16 +2221,14 @@ describe("the trains marked split", () => {
       {
         event: "allocation",
         trains: { t1: "a" },
-        occupied: { t1: ["a"] },
-        locks: { a: "t1" },
+        kept: { t1: { pieces: ["a"], told: 1 } },
         requests: [],
         split: ["t1"],
       },
       {
         event: "allocation",
         trains: { t1: "a" },
-        occupied: { t1: ["a"] },
-        locks: { a: "t1" },
+        kept: { t1: { pieces: ["a"], told: 1 } },
         requests: [],
         split: [],
       },
@@ -2281,8 +2245,7 @@ describe("the trains marked split", () => {
       event: "allocation",
       trains: { t1: "a" },
       crossing: { t1: "sw.main" },
-      occupied: { t1: ["sw.main"] },
-      locks: { a: "t1", "sw.main": "t1", b: "t1" },
+      kept: { t1: { pieces: ["sw.main", "a", "b"], told: 3 } },
       requests: [],
     });
     expect(model.crosses("t1")).toBe(true);
@@ -2407,8 +2370,7 @@ describe("the sensors not reporting", () => {
         event: "allocation",
         trains: { t1: "a" },
         crossing: {},
-        occupied: { t1: ["a"] },
-        locks: { a: "t1" },
+        kept: { t1: { pieces: ["a"], told: 1 } },
         requests: [],
       },
       { event: "disputed", blocks: ["a"] },
@@ -2493,8 +2455,7 @@ describe("the trains overdue", () => {
       event: "allocation",
       trains: { t1: "a", t2: "c" },
       crossing: {},
-      occupied: { t1: ["a"], t2: ["c"] },
-      locks: { a: "t1", c: "t2" },
+      kept: { t1: { pieces: ["a"], told: 1 }, t2: { pieces: ["c"], told: 1 } },
       requests: [],
     });
     return model;
@@ -2537,10 +2498,9 @@ describe("the trains overdue", () => {
       model,
       {
         event: "allocation",
-        trains: { t1: "a", t2: "c" },
-        crossing: { t1: "sw.main" },
-        occupied: { t1: ["a", "sw.main", "b"], t2: ["c"] },
-        locks: { a: "t1", "sw.main": "t1", b: "t1", c: "t2" },
+        trains: { t1: "b", t2: "c" },
+        crossing: {},
+        kept: { t1: { pieces: ["a", "sw.main", "b"], told: 3 }, t2: { pieces: ["c"], told: 1 } },
         requests: [],
       },
       row(late("t1")),
@@ -2556,8 +2516,7 @@ describe("the trains overdue", () => {
         event: "allocation",
         trains: { t1: "a", t2: "c" },
         crossing: { t1: "sw.main" },
-        occupied: { t1: ["sw.main"], t2: ["c"] },
-        locks: { "sw.main": "t1", b: "t1", c: "t2" },
+        kept: { t1: { pieces: ["sw.main", "b"], told: 2 }, t2: { pieces: ["c"], told: 1 } },
         requests: [],
       },
       row(late("t1")),
@@ -2619,8 +2578,7 @@ describe("the trains the run has placed", () => {
     feed(model, {
       event: "allocation",
       trains: { t2: "b", t1: "a" },
-      occupied: { t2: ["b"], t1: ["a"] },
-      locks: { a: "t1", b: "t2" },
+      kept: { t2: { pieces: ["b"], told: 1 }, t1: { pieces: ["a"], told: 1 } },
       requests: [],
     });
     expect(model.placed()).toEqual([
@@ -2638,8 +2596,7 @@ describe("the trains the run has placed", () => {
       event: "allocation",
       trains: { t1: "a" },
       crossing: { t1: "sw.main" },
-      occupied: { t1: ["a", "sw.main"] },
-      locks: { a: "t1", "sw.main": "t1", b: "t1" },
+      kept: { t1: { pieces: ["a", "sw.main", "b"], told: 3 } },
       requests: [],
     });
     expect(model.placed()).toEqual([{ train: "t1", block: null }]);
@@ -2652,20 +2609,16 @@ describe("the trains the run has placed", () => {
     const model = panel();
     feed(
       model,
-      { event: "track_kept", train: "t1", pieces: ["a"] },
       {
         event: "allocation",
         trains: { t1: "a" },
-        occupied: { t1: ["a"] },
-        locks: { a: "t1" },
+        kept: { t1: { pieces: ["a"], told: 1 } },
         requests: [],
       },
-      { event: "track_kept", train: "t1", pieces: ["b"] },
       {
         event: "allocation",
         trains: { t1: "b" },
-        occupied: { t1: ["a", "b"] },
-        locks: { a: "t1", b: "t1" },
+        kept: { t1: { pieces: ["a", "b"], told: 2 } },
         requests: [],
       },
     );
@@ -2675,15 +2628,15 @@ describe("the trains the run has placed", () => {
   it("has nothing to say about an empty layout", () => {
     const model = panel();
     expect(model.placed()).toEqual([]);
-    feed(model, { event: "allocation", trains: {}, occupied: {}, locks: {}, requests: [] });
+    feed(model, { event: "allocation", trains: {}, kept: {}, requests: [] });
     expect(model.placed()).toEqual([]);
   });
 });
 
 /**
- * Which blocks a train may be put in by hand (#831): the dispatcher's
- * `DispatchState.free()`, read off `state/allocation` — no train standing
- * there, no other train's lock, and on no other train's remaining route.
+ * Which blocks a train may be put in by hand (#831): the dispatcher's own
+ * rule, read off `state/allocation` — kept for no other train, and on no
+ * other train's remaining route.
  * Power is not asked: a placement is accepted at any power (BUS.md,
  * `placement_wanted`).
  */
@@ -2703,41 +2656,25 @@ describe("which blocks are free to place in", () => {
     expect(model.free("a", "t1")).toBe(true);
   });
 
-  it("calls a block another train holds the lock on not free", () => {
+  it("calls a block kept for another train not free", () => {
     const model = panel();
     feed(model, {
       event: "allocation",
       trains: { t1: "a" },
-      occupied: { t1: ["a"] },
-      locks: { a: "t1", b: "t1" },
+      kept: { t1: { pieces: ["a", "b"], told: 2 } },
       requests: [],
     });
     expect(model.free("b", "t2")).toBe(false);
   });
 
-  /** A lock whose holder is not placed is residue of its removal (#2153). */
-  it("calls a block a removed train still holds free to another train", () => {
-    const model = panel();
-    feed(model, {
-      event: "allocation",
-      trains: { t1: "a" },
-      occupied: { t1: ["a"] },
-      locks: { a: "t1", b: "t3" },
-      requests: [],
-    });
-    expect(model.free("b", "t2")).toBe(true);
-    expect(model.free("a", "t2")).toBe(false);
-  });
-
-  /** Under `Incremental` a committed route runs on ahead of its locks, and a
+  /** Under `Incremental` a committed route runs on ahead of its kept track, and a
    *  block on it is claimed all the same. */
   it("calls a block on another train's remaining route not free", () => {
     const model = panel();
     feed(model, {
       event: "allocation",
       trains: { t1: "a" },
-      occupied: { t1: ["a"] },
-      locks: { a: "t1" },
+      kept: { t1: { pieces: ["a"], told: 1 } },
       requests: [
         {
           id: "r1",
@@ -2755,13 +2692,12 @@ describe("which blocks are free to place in", () => {
 
   /** The placement cancels the train's own request before the dispatcher
    *  asks, so what that request claims is no obstacle to it. */
-  it("leaves the train's own route and its own locks out", () => {
+  it("leaves the train's own route and its own kept track out", () => {
     const model = panel();
     feed(model, {
       event: "allocation",
       trains: { t1: "a" },
-      occupied: { t1: ["a"] },
-      locks: { a: "t1", "sw.side": "t1", c: "t1" },
+      kept: { t1: { pieces: ["a", "sw.side", "c"], told: 3 } },
       requests: [
         {
           id: "r1",
@@ -2783,8 +2719,7 @@ describe("which blocks are free to place in", () => {
     feed(model, {
       event: "allocation",
       trains: { t1: "c" },
-      occupied: { t1: ["c"] },
-      locks: { c: "t1" },
+      kept: { t1: { pieces: ["c"], told: 1 } },
       requests: [
         {
           id: "r1",
@@ -2805,8 +2740,7 @@ describe("which blocks are free to place in", () => {
     feed(model, {
       event: "allocation",
       trains: { t1: "a" },
-      occupied: { t1: ["a"] },
-      locks: { a: "t1" },
+      kept: { t1: { pieces: ["a"], told: 1 } },
       requests: [
         {
           id: "r1",
@@ -2973,8 +2907,7 @@ describe("the detectors' dispute", () => {
     event: "allocation",
     trains: { t1: "a" },
     crossing: {},
-    occupied: { t1: ["a"] },
-    locks: { a: "t1" },
+    kept: { t1: { pieces: ["a"], told: 1 } },
     requests: [],
   };
 
@@ -3377,10 +3310,10 @@ describe("a state value that arrives out of order", () => {
     placed(model);
     feed(
       model,
-      { event: "track_kept", at: 20, train: "t1", pieces: ["b"] },
-      { event: "track_opened", at: 1, train: "t1", pieces: ["b"] },
+      { event: "request_submitted", at: 20, id: "t1-1", train: "t1", depart: "a.B", dest: ["b.A"] },
+      { event: "request_completed", at: 1, id: "t1-1" },
     );
-    expect(model.blocks().get("b")).toMatchObject({ state: "free" });
+    expect(model.markers()).toEqual([]);
   });
 
   it("forgets the stamps when the model starts over", () => {
@@ -3411,8 +3344,7 @@ describe("the trains a throttle holds", () => {
       event: "allocation",
       trains: { t1: "a", t2: "c" },
       crossing: {},
-      occupied: { t1: ["a"], t2: ["c"] },
-      locks: { a: "t1", c: "t2" },
+      kept: { t1: { pieces: ["a"], told: 1 }, t2: { pieces: ["c"], told: 1 } },
       requests: [{ id: "r1", train: "t1", depart: "a.B", dest: ["b.A"] }],
     });
     return model;

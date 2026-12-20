@@ -713,8 +713,7 @@ describe("the rows that arrive before the documents", () => {
     stood.broker.retains(STATE_DRIVING, { driving: "automatic" });
     stood.broker.retains(ALLOCATION, {
       trains: { goods: "a" },
-      occupied: { goods: ["a"] },
-      locks: { a: "goods" },
+      kept: { goods: { pieces: ["a"], told: 1 } },
       requests: [],
     });
     stood.broker.retains(RAILROAD, { name: "toy", built: true });
@@ -1134,8 +1133,7 @@ describe("what it answers", () => {
     const stood = joined();
     stood.broker.says(ALLOCATION, {
       trains: { goods: "a" },
-      occupied: { goods: ["a"] },
-      locks: { a: "goods" },
+      kept: { goods: { pieces: ["a"], told: 1 } },
       requests: [],
     });
     const status = stood.session.status;
@@ -1170,8 +1168,7 @@ describe("the throttle", () => {
   const TAKEN = "tc49/layout/state/taken";
   const PICTURE = {
     trains: { goods: "a" },
-    occupied: { goods: ["a"] },
-    locks: { a: "goods" },
+    kept: { goods: { pieces: ["a"], told: 1 } },
     requests: [],
   };
 
@@ -1191,8 +1188,7 @@ describe("the throttle", () => {
     const stood = powered();
     stood.broker.says(ALLOCATION, {
       trains: { goods: "a", shunter: "b" },
-      occupied: { goods: ["a"], shunter: ["b"] },
-      locks: { a: "goods", b: "shunter" },
+      kept: { goods: { pieces: ["a"], told: 1 }, shunter: { pieces: ["b"], told: 1 } },
       requests: [],
     });
     return stood;
@@ -1379,7 +1375,7 @@ describe("the throttle", () => {
  *  railroad: what the settings dialog waits on before it closes on a pick
  *  (#902). */
 describe("the allocation since the row", () => {
-  const PICTURE = { trains: {}, occupied: {}, locks: {}, requests: [] };
+  const PICTURE = { trains: {}, kept: {}, requests: [] };
 
   it("is not there until the dispatcher says it", () => {
     const stood = joined();
@@ -1613,9 +1609,9 @@ describe("a drawing reviewed again under the same name", () => {
     return stood;
   }
 
-  /** `goods` standing in `a`, holding `locks`. */
-  function inA(locks: Record<string, string> = { a: "goods" }) {
-    return { trains: { goods: "a" }, occupied: { goods: ["a"] }, locks, requests: [] };
+  /** `goods` standing in `a`, `pieces` kept for it. */
+  function inA(pieces: string[] = ["a"]) {
+    return { trains: { goods: "a" }, kept: { goods: { pieces, told: pieces.length } }, requests: [] };
   }
 
   afterEach(() => {
@@ -1650,8 +1646,7 @@ describe("a drawing reviewed again under the same name", () => {
     stood.broker.says(STATE_DRIVING, { driving: "automatic" });
     stood.broker.says(ALLOCATION, {
       trains: { goods: "b" },
-      occupied: { goods: ["b"] },
-      locks: { b: "goods" },
+      kept: { goods: { pieces: ["b"], told: 1 } },
       requests: [],
     });
     stood.session.documents(drawn(), AFTER, STOCK);
@@ -1669,7 +1664,7 @@ describe("a drawing reviewed again under the same name", () => {
   it("lights a transit only the new review has", () => {
     const stood = before();
     stood.session.documents(drawn(), AFTER, STOCK);
-    stood.broker.says(ALLOCATION, inA({ a: "goods", "j.over": "goods" }));
+    stood.broker.says(ALLOCATION, inA(["a", "j.over"]));
     const lit = stood.session.panel!.lit();
     expect([...lit.legs.get("p1")!.values()].map(({ claim }) => claim)).toEqual(["locked"]);
     expect([...lit.wires.values()].map(({ claim }) => claim)).toEqual(["locked", "locked"]);
@@ -1679,7 +1674,7 @@ describe("a drawing reviewed again under the same name", () => {
     vi.useFakeTimers();
     const stood = before();
     stood.session.documents(drawn(), AFTER, STOCK);
-    stood.broker.says(ALLOCATION, inA({ a: "goods", "j.over": "goods" }));
+    stood.broker.says(ALLOCATION, inA(["a", "j.over"]));
     stood.broker.says("tc49/layout/state/wanted/point/12", { addr: "12", position: "thrown" });
     stood.broker.says("tc49/layout/state/device/point/12", { addr: "12", position: "closed" });
     vi.advanceTimersByTime(STUCK_MS + 1);

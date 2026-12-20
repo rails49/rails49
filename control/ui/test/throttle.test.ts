@@ -87,8 +87,7 @@ const THROTTLE_WANTED = "tc49/layout/throttle_wanted";
 /** The dispatcher's picture with `goods` standing in `a`. */
 const PICTURE = {
   trains: { goods: "a" },
-  occupied: { goods: ["a"] },
-  locks: { a: "goods" },
+  kept: { goods: { pieces: ["a"], told: 1 } },
   requests: [],
 };
 
@@ -315,8 +314,7 @@ function mine(): string {
 const GRANTED = {
   trains: { goods: "a" },
   crossing: { goods: "j.over" },
-  occupied: { goods: ["a", "j.over"] },
-  locks: { a: "goods", "j.over": "goods", b: "goods" },
+  kept: { goods: { pieces: ["a", "j.over", "b"], told: 3 } },
   requests: [
     {
       id: "goods-1",
@@ -344,8 +342,7 @@ async function taken(shell: TcApp): Promise<void> {
 /** `shunter` placed beside `goods`, in `b`: two trains to pick from. */
 const BOTH = {
   trains: { goods: "a", shunter: "b" },
-  occupied: { goods: ["a"], shunter: ["b"] },
-  locks: { a: "goods", b: "shunter" },
+  kept: { goods: { pieces: ["a"], told: 1 }, shunter: { pieces: ["b"], told: 1 } },
   requests: [],
 };
 
@@ -424,8 +421,7 @@ describe("the picker", () => {
     const shell = await driving();
     await said(shell, ALLOCATION, {
       trains: { goods: "a", rake: "b", coal: "c" },
-      occupied: { goods: ["a"], rake: ["b"], coal: ["c"] },
-      locks: { a: "goods", b: "rake", c: "coal" },
+      kept: { goods: { pieces: ["a"], told: 1 }, rake: { pieces: ["b"], told: 1 }, coal: { pieces: ["c"], told: 1 } },
       requests: [],
     });
 
@@ -460,8 +456,7 @@ describe("the picker", () => {
     const shell = await driving();
     await said(shell, ALLOCATION, {
       trains: { goods: "a", coal: "b" },
-      occupied: { goods: ["a"], coal: ["b"] },
-      locks: { a: "goods", b: "coal" },
+      kept: { goods: { pieces: ["a"], told: 1 }, coal: { pieces: ["b"], told: 1 } },
       requests: [],
     });
 
@@ -492,8 +487,7 @@ describe("the picker", () => {
     await said(shell, POWER, { power: "on" });
     await said(shell, ALLOCATION, {
       trains: { rake: "a" },
-      occupied: { rake: ["a"] },
-      locks: { a: "rake" },
+      kept: { rake: { pieces: ["a"], told: 1 } },
       requests: [],
     });
 
@@ -725,8 +719,7 @@ describe("the train selector", () => {
     const shell = await driving();
     await said(shell, ALLOCATION, {
       trains: { rake: "a" },
-      occupied: { rake: ["a"] },
-      locks: { a: "rake" },
+      kept: { rake: { pieces: ["a"], told: 1 } },
       requests: [],
     });
     await said(shell, TAKEN, { taken: { rake: picker(shell)!.throttle } });
@@ -931,7 +924,6 @@ describe("the slider", () => {
       ...GRANTED,
       trains: { goods: "b" },
       crossing: {},
-      occupied: { goods: ["a", "j.over", "b"] },
     });
 
     expect(standing(lever(shell)!)).toBe(125);
@@ -1624,8 +1616,7 @@ describe("the blocks", () => {
     await said(shell, ALLOCATION, {
       trains: { goods: "a" },
       crossing: { goods: "j.over" },
-      occupied: { goods: ["a", "j.over"] },
-      locks: { a: "goods", "j.over": "goods" },
+      kept: { goods: { pieces: ["a", "j.over"], told: 2 } },
       requests: [],
     });
     expect(part(shell, ".blocks")!.textContent).toContain("crossing a transit");
@@ -1669,8 +1660,7 @@ describe("the train's thumbnail", () => {
     const shell = await driving();
     await said(shell, ALLOCATION, {
       trains: { shunter: "b" },
-      occupied: { shunter: ["b"] },
-      locks: { b: "shunter" },
+      kept: { shunter: { pieces: ["b"], told: 1 } },
       requests: [],
     });
     await held(shell, "shunter");
@@ -1707,8 +1697,7 @@ describe("the train's thumbnail", () => {
     const shell = await driving();
     await said(shell, ALLOCATION, {
       trains: { coal: "b" },
-      occupied: { coal: ["b"] },
-      locks: { b: "coal" },
+      kept: { coal: { pieces: ["b"], told: 1 } },
       requests: [],
     });
     await held(shell, "coal");
@@ -1978,7 +1967,7 @@ describe("the camera car's picture", () => {
     [
       "the train leaves state/allocation",
       (shell: TcApp) =>
-        said(shell, ALLOCATION, { trains: {}, occupied: {}, locks: {}, requests: [] }),
+        said(shell, ALLOCATION, { trains: {}, kept: {}, requests: [] }),
     ],
     ["the run view is shown", (shell: TcApp) => shows(shell, "run")],
   ])("is gone once %s", async (_, then) => {
@@ -2078,7 +2067,7 @@ describe("giving it back", () => {
     const shell = await driving();
     await taken(shell);
 
-    await said(shell, ALLOCATION, { trains: {}, occupied: {}, locks: {}, requests: [] });
+    await said(shell, ALLOCATION, { trains: {}, kept: {}, requests: [] });
 
     expect(offered(shell)).toEqual([]);
     expect(lever(shell)).toBeNull();
@@ -2150,8 +2139,7 @@ describe("what a person can switch", () => {
     const shell = await driving();
     await said(shell, ALLOCATION, {
       trains: { shunter: "b" },
-      occupied: { shunter: ["b"] },
-      locks: { b: "shunter" },
+      kept: { shunter: { pieces: ["b"], told: 1 } },
       requests: [],
     });
     await held(shell, "shunter");
@@ -3041,8 +3029,7 @@ describe("a join's last move", () => {
     return {
       trains: { goods: "a", shunter: "b" },
       crossing: { goods: "j.over" },
-      occupied: { goods: ["a", "j.over"], shunter: ["b"] },
-      locks: { a: "goods", "j.over": "goods", b: "shunter" },
+      kept: { goods: { pieces: ["a", "j.over"], told: 2 }, shunter: { pieces: ["b"], told: 1 } },
       requests: [
         {
           id: "goods-7",
@@ -3476,8 +3463,7 @@ describe("with the rails dead", () => {
     const shell = await driving();
     await said(shell, ALLOCATION, {
       trains: { goods: "a", shunter: "b", coal: "c" },
-      occupied: { goods: ["a"], shunter: ["b"], coal: ["c"] },
-      locks: { a: "goods", b: "shunter", c: "coal" },
+      kept: { goods: { pieces: ["a"], told: 1 }, shunter: { pieces: ["b"], told: 1 }, coal: { pieces: ["c"], told: 1 } },
       requests: [],
     });
     await held(shell, "shunter");
@@ -3589,8 +3575,7 @@ describe("a row of throttles", () => {
    *  roster: it is on the layout all the same, so it gets a cab. */
   const THREE = {
     trains: { goods: "a", shunter: "b", coal: "c" },
-    occupied: { goods: ["a"], shunter: ["b"], coal: ["c"] },
-    locks: { a: "goods", b: "shunter", c: "coal" },
+    kept: { goods: { pieces: ["a"], told: 1 }, shunter: { pieces: ["b"], told: 1 }, coal: { pieces: ["c"], told: 1 } },
     requests: [],
   };
 

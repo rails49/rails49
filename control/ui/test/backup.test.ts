@@ -1101,8 +1101,7 @@ describe("what follows a restore", () => {
     await said(shell, "tc49/layout/state/power", { power: "off" });
     await said(shell, "tc49/dispatch/state/allocation", {
       trains: { goods: "a" },
-      occupied: { goods: ["a"] },
-      locks: { a: "goods" },
+      kept: { goods: { pieces: ["a"], told: 1 } },
       requests: [],
     });
     serving({ drawings: ["reversing-loops"], backup: RESTORED });

@@ -39,9 +39,6 @@ export interface Listed {
   route?: string[];
   /** The latest `grant_refused` since its last grant, where there is one. */
   refused?: Refused;
-  /** The block the outstanding move enters, while a cancel of the request
-   *  is held for that move. */
-  cancelling?: string;
   /** The train standing in the block it ends in, on a request that joins
    *  one. */
   join?: string;
@@ -75,8 +72,6 @@ export interface RequestRow {
   /** Which train the request waits for, a sentence per kind of holder, on
    *  a request the dispatcher last refused. */
   note?: string[];
-  /** Where the train stops, on an underway request whose cancel is held. */
-  cancelling?: string;
   /** Set where a throttle holds the train (`Panel.requestList`, #1442). */
   taken?: true;
   /** The train the request joins, on a request that joins one. */
@@ -96,7 +91,7 @@ export function requestRows(
 ): RequestRow[] {
   const byId = new Map(requests.map((request) => [request.id, request]));
   const listed = new Set(requests.map((request) => request.train));
-  return requests.map(({ id, train, depart, dest, via, after, route, refused, cancelling, join, join_granted }) => ({
+  return requests.map(({ id, train, depart, dest, via, after, route, refused, join, join_granted }) => ({
     id,
     train,
     from:
@@ -112,7 +107,6 @@ export function requestRows(
     ...(refused === undefined || refused.obstacles.length === 0
       ? {}
       : { note: waitsFor(refused, listed, standsIn, outOfUse) }),
-    ...(cancelling === undefined ? {} : { cancelling }),
     ...(join === undefined ? {} : { join }),
     ...(join_granted === true ? { joinGranted: true as const } : {}),
   }));

@@ -440,8 +440,7 @@ describe("the run view's request list", () => {
     const shell = await joined();
     await said(shell, ALLOCATION, {
       trains: { goods: "a", express: "c", local: "d" },
-      occupied: { goods: ["a"], express: ["c"], local: ["d"] },
-      locks: { a: "goods" },
+      kept: { goods: { pieces: ["a"], told: 1 }, express: { pieces: ["c"], told: 1 }, local: { pieces: ["d"], told: 1 } },
       requests: LISTED,
     });
     await settled(shell);
@@ -480,8 +479,7 @@ describe("the run view's request list", () => {
   async function joining(shell: TcApp, granted: boolean): Promise<void> {
     await said(shell, ALLOCATION, {
       trains: { goods: "a", ore: "b" },
-      occupied: { goods: ["a"], ore: ["b"] },
-      locks: { a: "goods", b: "ore" },
+      kept: { goods: { pieces: ["a"], told: 1 }, ore: { pieces: ["b"], told: 1 } },
       requests: [
         {
           id: "g1",
@@ -560,8 +558,7 @@ describe("a refused request's note", () => {
     await said(shell, ALLOCATION, {
       trains: TRAINS,
       crossing: { crosser: "sw.side" },
-      occupied: { express: ["c"], goods: ["a"], parked: ["b"], crosser: ["d", "sw.side"] },
-      locks: { a: "goods", b: "parked", c: "express", "sw.side": "crosser" },
+      kept: { express: { pieces: ["c"], told: 1 }, goods: { pieces: ["a"], told: 1 }, parked: { pieces: ["b"], told: 1 }, crosser: { pieces: ["d", "sw.side"], told: 2 } },
       requests,
     });
     await settled(shell);
@@ -698,10 +695,10 @@ describe("a refused request's note", () => {
   });
 });
 
-/** An underway row whose cancel the dispatcher holds: the train runs on into
- *  the block its move enters and stops there, and only then does the row go
- *  ([#1115](https://github.com/rails49/control/issues/1115)). */
-describe("a held cancel", () => {
+/** A cancel ends the request at once, so the picture carries no held cancel
+ *  and an underway row has its cancel live
+ *  ([#2197](https://github.com/rails49/rails49/issues/2197), difference 19). */
+describe("an underway row", () => {
   beforeEach(brokering);
 
   afterEach(unbrokered);
@@ -714,68 +711,24 @@ describe("a held cancel", () => {
     route: ["c", "sw.side", "a"],
   };
 
-  const CANCELLING: Listed = { ...EXPRESS, cancelling: "B7" };
-
-  async function picture(shell: TcApp, requests: Listed[]): Promise<void> {
+  it("says underway with its cancel live, and reads no cancelling", async () => {
+    const shell = await joined();
     await said(shell, ALLOCATION, {
       trains: { express: "c" },
-      occupied: { express: ["c"] },
-      locks: { c: "express", "sw.side": "express", a: "express" },
-      requests,
+      kept: { express: { pieces: ["c", "sw.side", "a"], told: 3 } },
+      requests: [{ ...EXPRESS, cancelling: "a" } as Listed],
     });
     await settled(shell);
-  }
-
-  async function serving(requests: Listed[]): Promise<{ shell: TcApp; element: TcRequests }> {
-    const shell = await joined();
-    await picture(shell, requests);
     const element = running(shell).renderRoot.querySelector("tc-requests")!;
-    return { shell, element };
-  }
-
-  function states(element: TcRequests): string[] {
-    return [...element.renderRoot.querySelectorAll("li .state")].map(
-      (state) => state.textContent!.trim(),
+    const states = [...element.renderRoot.querySelectorAll("li .state")].map((state) =>
+      state.textContent!.trim(),
     );
-  }
-
-  function cancels(element: TcRequests): { disabled: boolean; label: string | null }[] {
-    return [...element.renderRoot.querySelectorAll<HTMLButtonElement>("li .cancel")].map(
+    const cancels = [...element.renderRoot.querySelectorAll<HTMLButtonElement>("li .cancel")].map(
       (button) => ({ disabled: button.disabled, label: button.getAttribute("label") }),
     );
-  }
-
-  it("says where the train stops in place of underway, and its × is disabled", async () => {
-    const { element } = await serving([CANCELLING]);
-    expect(states(element)).toEqual(["cancelling — stops in B7, or place the train"]);
-    expect(cancels(element)).toEqual([{ disabled: true, label: "already cancelling" }]);
-  });
-
-  it("leaves an underway row with no held cancel as it was", async () => {
-    const { element } = await serving([EXPRESS]);
-    expect(states(element)).toEqual(["underway"]);
-    expect(cancels(element)).toEqual([{ disabled: false, label: "Cancel request" }]);
-  });
-
-  /** Whether by `move_withdrawn` or by the move ending at its sensor, the
-   *  request leaves the list, and the mark with it. */
-  it("goes with the row when the request leaves the list", async () => {
-    const { shell, element } = await serving([CANCELLING]);
-    await picture(shell, []);
-    expect(states(element)).toEqual([]);
-    expect(element.requests).toEqual([]);
-  });
-
-  /** The allocation is retained, so a page that connects after the × shows
-   *  what one open at the time did. */
-  it("shows on the first picture a page has", async () => {
-    const { element } = await serving([CANCELLING]);
-    expect(element.requests.map((row) => row.cancelling)).toEqual(["B7"]);
-  });
-
-  it("is not read where `cancelling` is not a block id", async () => {
-    const { element } = await serving([{ ...EXPRESS, cancelling: 7 } as unknown as Listed]);
-    expect(states(element)).toEqual(["underway"]);
+    expect(states).toEqual(["underway"]);
+    expect(cancels).toEqual([{ disabled: false, label: "Cancel request" }]);
+    expect(element.requests[0]).not.toHaveProperty("cancelling");
   });
 });
 
@@ -838,8 +791,7 @@ describe("the run view's timetable cells", () => {
     const shell = await joined();
     await said(shell, ALLOCATION, {
       trains: { goods: "a", express: "b", local: "a" },
-      occupied: { goods: ["a"], express: ["b"], local: ["a"] },
-      locks: { a: "goods" },
+      kept: { goods: { pieces: ["a"], told: 1 }, express: { pieces: ["b"], told: 1 }, local: { pieces: ["a"], told: 1 } },
       requests: [
         { id: "e1", train: "express", depart: "b.A", dest: ["a.B"], route: ["b", "a"] },
         { id: "g1", train: "goods", depart: "a.B", dest: ["b.A"] },
