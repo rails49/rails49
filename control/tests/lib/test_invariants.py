@@ -4442,9 +4442,10 @@ def test_a_reading_a_train_explained_is_a_dispute_once_it_is_placed_away() -> No
 
 
 def test_no_signal_shows_proceed_out_of_a_disputed_block() -> None:
-    """t1 stands in w_main holding loop_up ahead, and a train driven in
-    behind it disputes w_main (`BEHIND`). The exit of w_main shows `stop`, and
-    `caution` there is a breach (#1496). Undisputed, `caution` holds."""
+    """t1 stands in w_main holding loop_up ahead. Out of use by `w_main.B`,
+    the sensor it leaves by, the exit of w_main shows `stop`, and `caution`
+    there is a breach (#1496). Disputed by a train driven in behind it
+    (`BEHIND`), or undisputed, `caution` holds (difference 5)."""
     ahead = {
         ALLOCATION: allocation(
             {"t1": "w_main"},
@@ -4460,15 +4461,23 @@ def test_no_signal_shows_proceed_out_of_a_disputed_block() -> None:
     stop = (ASPECTS, {"aspects": {"w_main.B": "stop"}})
     caution = (ASPECTS, {"aspects": {"w_main.B": "caution"}})
 
+    out = (UNKNOWN_SENSORS, {"sensors": [{"sensor": "w_main.B"}]})
+
     assert (
         breaches_over(
-            adr_0093_aspects_along_the_locks, MEET, DISPUTES, [*BEHIND, *on, stop]
+            adr_0093_aspects_along_the_locks, MEET, DISPUTES, [*RUN_IN, out, *on, stop]
         )
         == []
     )
     assert breaches_over(
-        adr_0093_aspects_along_the_locks, MEET, DISPUTES, [*BEHIND, *on, caution]
+        adr_0093_aspects_along_the_locks, MEET, DISPUTES, [*RUN_IN, out, *on, caution]
     ) == ["w_main.B shows caution, not stop"]
+    assert (
+        breaches_over(
+            adr_0093_aspects_along_the_locks, MEET, DISPUTES, [*BEHIND, *on, caution]
+        )
+        == []
+    )
     assert (
         breaches_over(
             adr_0093_aspects_along_the_locks, MEET, DISPUTES, [*RUN_IN, *on, caution]

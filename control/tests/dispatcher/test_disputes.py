@@ -35,10 +35,10 @@ from tc49.bench.runner import DEFAULT_K, Assembly, placement
 from tc49.dispatcher import Dispatcher, FullRoute, Incremental
 from tc49.dispatcher.dispatch import ALLOCATION
 from tc49.lib.scenario import TrainSpec
-from tests.dispatcher.test_aspects import granted, proceed, under_way
+from tests.dispatcher.test_aspects import granted, under_way
 from tests.dispatcher.test_unexplained import run_in
 from tests.harness import actives, events, load, power, retaining, settled, train
-from tests.kept_track import kept, placed_in
+from tests.kept_track import placed_in
 
 DISPUTED = "tc49/dispatch/state/disputed"
 SETTLED = "tc49/layout/state/settled/sensor/dn_w.A"
@@ -234,9 +234,19 @@ def test_a_crossing_train_leaves_no_dispute_behind_it() -> None:
 @pytest.mark.parametrize("block", ["dn_w", "dn_e"])
 def test_a_restored_crossing_explains_either_end_of_its_transit(block: str) -> None:
     """`freight_1` came back up crossing from `dn_e` to `dn_w`, with no move
-    behind the hint. The picture says it is on that transit, so a reading at
-    either end is that train: line 6 of the rule (#1164, #1492)."""
-    crossing = {**MOVED, "crossing": {"freight_1": "crossover.dn_straight"}}
+    behind it. The picture keeps that transit and `dn_w` for it, told onto
+    them (the picture's new form), so a reading at either end is that train
+    (#1164, #1492)."""
+    crossing = {
+        **MOVED,
+        "crossing": {"freight_1": "crossover.dn_straight"},
+        "kept": {
+            "freight_1": {
+                "pieces": ["dn_e", "crossover.dn_straight", "dn_w"],
+                "told": 3,
+            }
+        },
+    }
     bus, _ = restored(crossing)
 
     reports(bus, occupied=(block,))
@@ -353,6 +363,7 @@ def standing_in_dn_w(strategy: type[Incremental | FullRoute]) -> Assembly:
     assembly = under_way(strategy)
     press(assembly.bus, *settled("dn_e.A"))
     press(assembly.bus, *settled("dn_w.A"))
+    press(assembly.bus, *settled("yard_w.B", False))  # difference 12
     press(assembly.bus, *settled("dn_w.A", False))
     assert granted(assembly) == ["dn_w"]
     press(assembly.bus, *settled("dn_w.A"))
@@ -361,52 +372,31 @@ def standing_in_dn_w(strategy: type[Incremental | FullRoute]) -> Assembly:
 
 
 @pytest.mark.parametrize("strategy", [Incremental, FullRoute])
-def test_a_train_in_a_disputed_block_is_granted_no_move_out_of_it(
+def test_a_train_in_a_block_disputed_behind_it_is_told_out_the_other_end(
     strategy: type[Incremental | FullRoute],
 ) -> None:
-    """The hand leaves `dn_e`, and the train in `dn_w` is still held: refused
-    `held` on its own block with no holder, under `stop`, with its route and
-    its locks. A train elsewhere runs. When `dn_w.A` reads clear the next
-    sweep grants the move, with no press."""
+    """`dn_w` is disputed by its entry sensor, behind the train. The hand
+    leaves `dn_e`, and the train is told out by `dn_w.B`, the other end,
+    with its route, while `dn_w` stays disputed (difference 5)."""
     assembly = standing_in_dn_w(strategy)
     state = assembly.dispatcher.state
     route = actives(state)["freight_1"].route
-    locks = kept(assembly.dispatcher)
 
     press(assembly.bus, *settled("dn_e.A", False))
 
     assert disputed(assembly.bus) == {"blocks": ["dn_w"]}
-    assert granted(assembly) == ["dn_w"]
-    assert refused(assembly) == held_in("dn_w")
-    assert proceed(assembly) == {}
+    assert granted(assembly) == ["dn_w", "dn_e"]
     assert actives(state)["freight_1"].route == route
-    assert {r: h for r, h in kept(assembly.dispatcher).items() if h == "freight_1"} == {
-        r: h for r, h in locks.items() if h == "freight_1"
-    }
-
-    press(assembly.bus, REQUEST_WANTED, {"train": "express_2", "dest": ["up_w.B"]})
-
-    assert granted(assembly) == ["dn_w", "up_w"]
-
-    press(assembly.bus, *settled("dn_w.A", False))
-
-    assert disputed(assembly.bus) == {"blocks": []}
-    assert granted(assembly) == ["dn_w", "up_w", "dn_e"]
 
 
-def test_a_request_for_a_train_in_a_disputed_block_waits_for_it() -> None:
-    """Refused `held` on the block it stands in, with no holder, and launched
-    in the sweep that follows the sensor reading clear."""
+def test_a_request_for_a_train_in_a_block_disputed_behind_it_is_launched() -> None:
+    """The reading on `dn_w.A` is behind the train, so the train is told out
+    by `dn_w.B` at once (difference 5)."""
     assembly = run_in()
     press(assembly.bus, *settled("dn_w.A"))
     assert disputed(assembly.bus) == {"blocks": ["dn_w"]}
 
     press(assembly.bus, REQUEST_WANTED, {"train": "freight_1", "dest": ["yard_e.A"]})
-
-    assert refused(assembly) == held_in("dn_w")
-    assert "freight_1" not in actives(assembly.dispatcher.state)
-
-    press(assembly.bus, *settled("dn_w.A", False))
 
     assert "freight_1" in actives(assembly.dispatcher.state)
     assert events(assembly.trace, "move_granted")[-1]["into"] == "dn_e"

@@ -3539,7 +3539,9 @@ def adr_0093_aspects_along_the_locks(
     beyond locked, `caution` with one, `stop` with none, depth counting only up
     to a block out of use (#1152) or disputed (#1164) and only through
     transits `state/set` lists (#1425), and none out of a block out of use or
-    disputed (#1496); a train refused its next move lights nothing (#1160);
+    disputed (#1496), but for the block the train stands in, which stops it
+    only by an unexplained reading or `unknown` on the sensor it leaves by
+    (differences 5 and 6); a train refused its next move lights nothing (#1160);
     the exit of the block before shows `caution` while a join's last move is
     granted and `state/set` lists its transit, and nothing else of that
     train's route is lit;
@@ -3569,6 +3571,20 @@ def adr_0093_aspects_along_the_locks(
                 expected[ends[0]] = str(Aspect.CAUTION)
             continue
         held = frozenset(journey.transits)
+        # The block the train stands in stops it only by the sensor it leaves
+        # by: it is told out the other end of a block disputed or out of use
+        # by the sensor behind it (differences 5 and 6).
+        here = journey.blocks[journey.standing]
+        ends = (
+            transit_ends(view.layout, here, journey.transits[journey.standing])
+            if journey.standing < len(journey.transits)
+            else None
+        )
+        exit_stopped = ends is not None and (
+            ends[0] in record.unexplained or ends[0] in _listed(view)
+        )
+        if not exit_stopped:
+            out, disputed = out - {here}, disputed - {here}
         last = journey.standing + _locked_ahead(
             locks, journey, journey.standing, held, out, disputed
         )
@@ -3944,8 +3960,9 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
         " is recorded in to its last locked block shows `clear` with two or"
         " more blocks beyond locked, `caution` with one, `stop` with none,"
         " depth counting only through transits whose points are set and only"
-        " up to a block out of use or disputed, and none out of such a block;"
-        " every other end shows `stop`.",
+        " up to a block out of use or disputed, and none out of such a block"
+        " but the one the train stands in, which stops it only by the sensor"
+        " it leaves by; every other end shows `stop`.",
         (ASPECTS, ALLOCATION, POWER, UNKNOWN_SENSORS, SET)
         + (EVERY_SETTLED, MOVE_GRANTED, TRAIN_PLACED, TRAIN_REMOVED),
         adr_0093_aspects_along_the_locks,
