@@ -1479,7 +1479,13 @@ class Record:
             block_of(sensor)
             for sensor in self.unexplained - listed
             if block_of(sensor) not in void
-        ) | {block for block in self._reading_occupied() if not self._accounts(block)}
+        ) | {
+            block_of(sensor)
+            for sensor, occupied in self.readings.items()
+            if occupied
+            and sensor not in listed
+            and not self._accounts(block_of(sensor))
+        }
 
     def _restored(self, block: str) -> bool:
         """Line 6 of `explains`: `block` is left held by a removal, or is at
