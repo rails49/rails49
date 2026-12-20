@@ -43,7 +43,7 @@ from tests.interleaving import InterleavingBus
 TRAIN_JOINED = "tc49/dispatch/train_joined"
 
 INCREMENTAL_ONLY = frozenset({"0026"})
-"""The ADRs whose invariant holds only where the dispatcher locks
+"""The ADRs whose invariant holds only where the dispatcher runs
 `Incremental`: the strategy is not on the bus, so the caller says it."""
 
 POINTS_BEHIND_A_PROCEED = frozenset(

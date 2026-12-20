@@ -290,7 +290,7 @@ TO_DN_LOCKED: Rows = {
         ],
     )
 }
-"""`single` standing in up_w with the way over the crossover to dn_e locked
+"""`single` standing in up_w with the way over the crossover to dn_e kept
 to it, on the bench railroad."""
 
 PROCEEDING: Rows = TO_DN_LOCKED | {
@@ -636,7 +636,7 @@ def test_a_held_crossing_with_both_sensors_unknown_is_moving() -> None:
 
 
 def test_depth_counts_up_to_a_block_out_of_use_in_the_aspects() -> None:
-    """Two ahead locked from west_1, but the second is out of use: `caution`
+    """Two ahead kept from west_1, but the second is out of use: `caution`
     there, and `stop` at the signal over the move into it (#1152)."""
     rows = started(AHEAD_TWO) | {
         POWER: {"power": "on"},
@@ -652,7 +652,7 @@ def test_depth_counts_up_to_a_block_out_of_use_in_the_aspects() -> None:
 
 
 def test_depth_counts_up_to_a_block_reading_occupied_in_the_aspects() -> None:
-    """Two ahead locked from west_1, and a locomotive on the second: `caution`
+    """Two ahead kept from west_1, and a locomotive on the second: `caution`
     there, and `stop` at the signal over the move into it (#1160)."""
     rows = started(AHEAD_TWO) | {
         POWER: {"power": "on"},
@@ -666,7 +666,7 @@ def test_depth_counts_up_to_a_block_reading_occupied_in_the_aspects() -> None:
 
 def test_a_clear_reading_under_a_train_leaves_its_aspects_lit() -> None:
     """A clear reading disputes nothing, so the signals along its route show
-    what its locks say (#1164)."""
+    what is kept for it says (#1164)."""
     rows = started(AHEAD_TWO) | {POWER: {"power": "on"}}
     lit = {ASPECTS: {"aspects": {"west_1.B": "clear", "w_main.B": "caution"}}}
 
@@ -682,28 +682,30 @@ def test_a_clear_reading_under_a_train_leaves_its_aspects_lit() -> None:
 
 
 def test_depth_counts_past_a_block_a_train_explains_in_the_aspects() -> None:
-    """The block ahead reads occupied and is the residue of the train's own
-    removal, so it is explained and depth counts on through it (#1164)."""
-    rows = started(AHEAD_TWO) | {POWER: {"power": "on"}}
-    lit = {ASPECTS: {"aspects": {"west_1.B": "clear", "w_main.B": "caution"}}}
-    lifted = [
-        (TRAIN_REMOVED, {"train": "t1"}),
-        placed("t1", "west_1"),
-        read("loop_up"),
-    ]
+    """t1 stands where it was placed, nothing of its nose shown, and gets a
+    request with two blocks kept ahead. The block ahead reads occupied, which
+    is explained while what was shown of the nose is void (rule 20), so depth
+    counts on through it (#1164)."""
+    rows = {
+        ALLOCATION: allocation({"t1": "west_1"}, kept={"t1": (["west_1"], 1)}),
+        **ROUTE_SET,
+        POWER: {"power": "on"},
+        ASPECTS: {"aspects": {"west_1.B": "clear", "w_main.B": "caution"}},
+    }
+    requested = [(ALLOCATION, started(AHEAD_TWO)[ALLOCATION]), read("loop_up")]
 
     assert (
-        breaches_over(adr_0093_aspects_along_the_kept_track, MEET, rows | lit, lifted)
+        breaches_over(adr_0093_aspects_along_the_kept_track, MEET, rows, requested)
         == []
     )
 
 
 AHEAD_ONE = {k: v for k, v in AHEAD_TWO.items() if k != "west_switch.to_up"}
-"""One ahead, and loop_up locked without the transit into it."""
+"""One ahead, and loop_up kept without the transit into it."""
 
 
 def test_depth_counts_only_through_set_transits_in_the_aspects() -> None:
-    """Two ahead locked from west_1, and the transit into loop_up not set:
+    """Two ahead kept from west_1, and the transit into loop_up not set:
     `caution` at west_1, and `stop` over the move into loop_up (#1425)."""
     rows = started(AHEAD_TWO) | {POWER: {"power": "on"}}
     rows[SET] = {"transits": ["west_throat.from_1"]}
@@ -718,7 +720,7 @@ def test_depth_counts_only_through_set_transits_in_the_aspects() -> None:
 
 
 def test_depth_counts_a_block_only_with_its_transit_in_the_aspects() -> None:
-    """loop_up is locked to t1 and the transit into it is not, so the depth
+    """loop_up is kept for t1 and the transit into it is not, so the depth
     from west_1 is one: `caution` there, `stop` over the move into loop_up
     (#1230)."""
     rows = started(AHEAD_ONE) | {POWER: {"power": "on"}}
@@ -733,7 +735,7 @@ def test_depth_counts_a_block_only_with_its_transit_in_the_aspects() -> None:
 
 
 def test_a_train_refused_its_next_move_lights_nothing_in_the_aspects() -> None:
-    """Two ahead locked, and refused the move into the first of them: `stop`
+    """Two ahead kept, and refused the move into the first of them: `stop`
     along its route is the right answer, and only with the refusal on its
     request (#1160)."""
     rows = started(AHEAD_TWO) | {POWER: {"power": "on"}}
@@ -826,7 +828,7 @@ def looped(
 
 
 def test_every_invariant_holds_at_a_second_visit_as_on_a_route_without_one() -> None:
-    """t1 in CW the second time round, two ahead locked and the signals lit
+    """t1 in CW the second time round, two ahead kept and the signals lit
     for them, breaches nothing, as on the route that reaches CW once."""
     lit = {
         ASPECTS: {"aspects": {"CW.B": "clear", "C3a.A": "caution"}},
@@ -886,9 +888,9 @@ def test_a_block_with_its_transit_counts_from_the_block_the_train_is_recorded_in
 
 
 def test_the_aspects_light_from_the_visit_the_train_is_at() -> None:
-    """C3a locked on from CW's second visit: CW.B shows `caution` with t1
+    """C3a kept on from CW's second visit: CW.B shows `caution` with t1
     there, and `stop` with t1 at the first visit, where the move on is into
-    A1 and nothing past CW is locked with its transit."""
+    A1 and nothing past CW is kept with its transit."""
     caution = {ASPECTS: {"aspects": {"CW.B": "caution"}}}
     stopped: Rows = {ASPECTS: {"aspects": {}}}
     aspects = adr_0093_aspects_along_the_kept_track
@@ -1221,7 +1223,7 @@ GAPPED: Rows = TO_DN_LOCKED | {
     SETTINGS: {"point_gap": 0.5},
     ASPECTS: {"aspects": {"up_w.B": "stop"}},
 }
-"""The way to dn_e locked to `single` with up_w.B at `stop`, and a point gap
+"""The way to dn_e kept for `single` with up_w.B at `stop`, and a point gap
 of half a second."""
 
 
@@ -1238,14 +1240,14 @@ def proceed(at: float) -> tuple[str, Payload]:
 AHEAD: Rows = started({"west_1": "t1", "west_throat.from_1": "t1", "w_main": "t1"}) | {
     ASPECTS: {"aspects": {"west_1.B": "caution"}}
 }
-"""t1 in west_1 with w_main locked ahead, and west_1.B at `caution` over
+"""t1 in west_1 with w_main kept ahead, and west_1.B at `caution` over
 the transit into it."""
 
 GIVEN_UP: tuple[str, Payload] = (
     TRACK_OPENED,
     {"train": "t1", "pieces": ["west_throat.from_1", "w_main"]},
 )
-"""t1's cancel releasing the track ahead of it."""
+"""t1's cancel opening the track ahead of it."""
 
 STOPPED: tuple[str, Payload] = (ASPECTS, {"aspects": {}})
 
@@ -3161,7 +3163,7 @@ def test_a_block_released_before_that_is_a_breach(readings: Messages) -> None:
     released = (TRACK_OPENED, ONLY_THE_BLOCK)
     assert breaches_over(
         adr_0077_released_on_the_tail, MEET, PLACED, [GRANT, *readings, released]
-    ) == ["t1 gave up west_1 before west_1.B cleared with its head in w_main"]
+    ) == ["west_1 opened for t1 before west_1.B cleared with its head in w_main"]
 
 
 def test_a_block_left_by_an_older_move_goes_at_a_later_moves_entry_clear() -> None:
@@ -3751,7 +3753,7 @@ def test_a_release_under_a_proceed_names_the_end() -> None:
     """The old order: the track ahead of t1 released while west_1.B still
     shows `caution` onto it (#2195)."""
     assert breaches_over(adr_0093_stop_before_a_release, MEET, AHEAD, [GIVEN_UP]) == [
-        "west_1.B shows caution as t1 releases ['west_throat.from_1', 'w_main']"
+        "west_1.B shows caution as ['west_throat.from_1', 'w_main'] opens for t1"
     ]
 
 
@@ -3775,7 +3777,7 @@ def test_a_release_behind_is_judged_at_the_visit_ahead() -> None:
 
     assert breaches_over(released, LOOPS, rows | stopped, behind) == []
     assert breaches_over(released, LOOPS, rows | caution, behind) == [
-        "A1.B shows caution as t1 releases ['CW']"
+        "A1.B shows caution as ['CW'] opens for t1"
     ]
 
 

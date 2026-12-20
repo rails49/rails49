@@ -55,9 +55,9 @@ stamp of the last `wanted/point` that changed the position, and the
 `point_gap` `state/settings` last said. Both read `wanted/point` and
 `device/point`, not `layout`'s word on which transits are set. A third,
 `adr_0093_stop_before_a_release` (#2195), states when a signal goes back to
-`stop`: at a `track_opened`, no end of the releasing train's route whose
-aspect counts a released block or transit shows better than `stop`. It reads
-`track_opened`, `state/aspects` and `state/allocation`, the dispatcher's own
+`stop`: at a `track_opened`, no end of the route of the train the track was
+kept for whose aspect counts a piece that opens shows better than `stop`. It
+reads `track_opened`, `state/aspects` and `state/allocation`, the dispatcher's own
 topics, so it is checked after every message.
 
 Two state how a train's leading end is kept beside its facing (#1509), named
@@ -381,7 +381,7 @@ class _Journey:
 
     def ahead(self) -> list[int]:
         """The indices into `blocks` past `standing`, each block at the first
-        of them only: a lock is held for the nearer visit to a block."""
+        of them only: a block is kept for the nearer visit to it."""
         return [
             i
             for i in range(self.standing + 1, len(self.blocks))
@@ -610,7 +610,7 @@ def adr_0022_points_set_for_the_crossing(view: View) -> list[str]:
     ([ADR-0022](../../../docs/adr/0022-a-symbol-carries-its-hardware-address.md),
     with ADR-0031 and ADR-0068).
 
-    The transit crossed and not every one held: a transit locked ahead of a
+    The transit crossed and not every one kept: a transit kept ahead of a
     train may still wait for its `align`, held back by a transit of the same
     route it conflicts with (#1430)."""
     lines: list[str] = []
@@ -865,8 +865,8 @@ def adr_0093_points_asked_for_a_proceed(view: View) -> list[str]:
     ([ADR-0093](../../../docs/adr/0093-every-signal-along-a-trains-locked-blocks-shows-its-aspect-and-a-passed-signal-shows-stop.md),
     with ADR-0097, #1425).
 
-    The transit is the one a train's route leaves the end's block by, locked
-    to that train. It reads `wanted/point` and `device/point`, not what
+    The transit is the one a train's route leaves the end's block by, kept
+    for that train. It reads `wanted/point` and `device/point`, not what
     `layout` says is set."""
     shown = shown_aspects(view.rows.get(ASPECTS)) or {}
     through = _proceeding(view)
@@ -1251,18 +1251,19 @@ class Record:
 
     It starts from the retained rows and keeps them as it hears them, so a
     `View` over `rows` is the bus as an observer of these messages saw it.
-    The lock table, the placements and the crossing trains are the last
-    allocation's, carried forward by every event that moves them, since the
-    allocation follows the events of a sweep rather than leading them.
+    Each train's kept track is the last allocation's, as the picture gives
+    it, and no event changes it: a sweep's events come before its
+    allocation. The placements and the crossing trains are the last
+    allocation's too, carried forward by every event that moves them.
     What each sensor reads is folded from `state/settled/sensor`, each change
     taken against the moves that expect it, as the dispatcher takes it (#1171).
 
     Each reading that changes to `occupied` is judged as it is heard, by the
-    rule the lock table judges it by (`explains`, #1492), and a sensor whose
+    rule the dispatcher judges it by (`explains`, #1492), and a sensor whose
     reading no train explained is kept on `unexplained` until it reads
     `clear` or a train is placed in its block. For that rule the record
     follows which blocks a move brought each train into (`came`): from the
-    move's head coming in until the block is released or the train is placed
+    move's head coming in until the block opens or the train is placed
     or removed. A train counts as placed in every
     other block it occupies. A reading heard before a `move_granted` and
     since the last quiet is one the dispatcher took after that grant, so the
@@ -1270,7 +1271,7 @@ class Record:
     reading.
 
     A move takes a reading in the order its train reaches its sensors, as
-    the lock table does (#1492). An `occupied` reading on the entry sensor is
+    the dispatcher does (#1492). An `occupied` reading on the entry sensor is
     not the train while its head is known to be short of the exit sensor
     (`_short`), nor is one on the far sensor before the head is in, unless
     the entry sensor is on `state/unknown_sensors`. Such a reading changes
@@ -1279,10 +1280,10 @@ class Record:
 
     A move `layout` takes back ends at its `move_withdrawn`: it is followed
     no more and explains no reading, and its train is no longer crossing.
-    The record takes a `move_withdrawn` as the dispatcher does, where it
-    names the train's newest move and that move's request was cancelled
-    while it ran, or a `withdraw_wanted` has named that move (#1068, #1499).
-    Any other is dropped.
+    The record takes a `move_withdrawn` where a `withdraw_wanted` has named
+    that move for its train since the train was last told, placed or
+    removed, and the move's head is not in (#1068, #1499). Any other is
+    dropped.
 
     What `layout` writes is followed as well. A `wanted/traction` row names
     an address and not a train, so a nonzero speed on a car at rest, of a
@@ -1473,10 +1474,10 @@ class Record:
         }
 
     def _restored(self, block: str) -> bool:
-        """Line 6 of `explains`: `block` is left held by a removal, or is at
-        either end of the transit a restored crossing names. A join's last
-        move counts only at the held block it enters (rule 17): the block
-        the train stands in is judged as any block it occupies (rule 20)."""
+        """Line 6 of `explains`: `block` is at either end of the transit a
+        restored crossing names. A join's last move counts only at the block
+        kept for the standing train that it enters (rule 17): the block the
+        train stands in is judged as any block it occupies (rule 20)."""
         for train, transit in self.crossing.items():
             if not self.moves.get(train):
                 if train in self.joining and block == self.trains.get(train):
@@ -1548,8 +1549,7 @@ class Record:
            there, and explains both sensors but the one behind it as its
            facing places it once that has read clear, which the whole train
            then counts as past (`_behind_placed`, difference 12);
-        6. B is left held by a removal, or is at either end of the transit a
-           restored crossing names;
+        6. B is at either end of the transit a restored crossing names;
         7. B is kept for a train a `train_placed` placed whose nose no
            reading has shown since, a block kept ahead of its move included
            (`_kept_void`, rule 20, difference 12).
@@ -2412,7 +2412,8 @@ class Record:
         train, block = placed.train, placed.block
         marked = self.keeping(block)
         if marked is not None and marked != train and self.split.get(marked) == block:
-            # A split: the marked train gave the block up with no release.
+            # A split: the block passes from the marked train with no
+            # `track_opened`.
             del self.split[marked]
             self._released({"train": marked, "pieces": [block]})
         before = self.trains.get(train)
@@ -2805,8 +2806,8 @@ def _still_followed(moves: list[_Move]) -> list[_Move]:
 
 
 def _still_expected(moves: list[_Move], released: list[str]) -> list[_Move]:
-    """A train's moves after a release: a transit given up takes its move and
-    those older with it, and a block given up the moves older than the one out
+    """A train's moves after a `track_opened`: a transit opened takes its move
+    and those older with it, and a block opened the moves older than the one out
     of it that came into it."""
     last = max(
         (i for i, move in enumerate(moves) if move.transit in released), default=-1
@@ -3365,11 +3366,11 @@ def adr_0077_released_on_the_tail(
             )
             if move.transit in resources and not tail_in:
                 lines.append(
-                    f"{train} gave up {move.transit} before {move.entry} cleared"
+                    f"{move.transit} opened for {train} before {move.entry} cleared"
                 )
             if move.origin in resources and not (move.left or tail_in):
                 lines.append(
-                    f"{train} gave up {move.origin} before {move.exit} cleared"
+                    f"{move.origin} opened for {train} before {move.exit} cleared"
                     f" with its head in {move.into}"
                 )
     elif topic == REQUEST_COMPLETED:
@@ -3726,8 +3727,8 @@ def adr_0093_aspects_along_the_kept_track(
     record: Record, view: View, topic: str, payload: Payload
 ) -> list[str]:
     """With power `on`, the exit signal of every block from the one a train is
-    recorded in to its last locked block shows `clear` with two or more blocks
-    beyond locked, `caution` with one, `stop` with none, depth counting only up
+    recorded in to the last block kept for it shows `clear` with two or more
+    blocks beyond kept, `caution` with one, `stop` with none, depth counting only up
     to a block out of use (#1152) or disputed (#1164) and only through
     transits `state/set` lists (#1425), and none out of a block out of use or
     disputed (#1496), but for the block the train stands in, which stops it
@@ -3823,8 +3824,8 @@ def adr_0093_stop_before_a_release(
     record: Record, view: View, topic: str, payload: Payload
 ) -> list[str]:
     """At a `track_opened`, the aspects row then standing shows nothing
-    better than `stop` at an end of the releasing train's route whose aspect
-    counts a released block or transit
+    better than `stop` at an end of the route of the train the track was kept
+    for whose aspect counts a piece that opens
     ([ADR-0093](../../../docs/adr/0093-every-signal-along-a-trains-locked-blocks-shows-its-aspect-and-a-passed-signal-shows-stop.md),
     #2195).
 
@@ -3857,7 +3858,7 @@ def adr_0093_stop_before_a_release(
             counted = route[i + 1 : i + 1 + reach]
             hit = [each for each in counted if each in released]
             if hit:
-                lines.append(f"{ends[0]} shows {aspect} as {train} releases {hit}")
+                lines.append(f"{ends[0]} shows {aspect} as {hit} opens for {train}")
     return lines
 
 
@@ -4033,9 +4034,9 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
     ),
     HistoryInvariant(
         "0077",
-        "No move is granted into, and no lock taken on, a block with a sensor"
-        " heard reading occupied, whoever holds it, unless the train occupies"
-        " it.",
+        "No move is granted into, and no piece kept for a train on, a block"
+        " with a sensor heard reading occupied, whoever it is kept for, unless"
+        " it is on the train's kept track up to its nose.",
         (MOVE_GRANTED, TRACK_KEPT, EVERY_SETTLED, ALLOCATION),
         adr_0077_not_into_occupied,
     ),
@@ -4053,7 +4054,8 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
     ),
     HistoryInvariant(
         "0077",
-        "A placement releases the train's previous block only if the train held it.",
+        "A placement opens the train's previous block only if it was kept for"
+        " the train.",
         (TRAIN_PLACED, ALLOCATION, TRACK_OPENED),
         adr_0077_placement_releases_its_own,
     ),
@@ -4140,8 +4142,8 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
     HistoryInvariant(
         "0093",
         "With power `on`, the exit signal of every block from the one a train"
-        " is recorded in to its last locked block shows `clear` with two or"
-        " more blocks beyond locked, `caution` with one, `stop` with none,"
+        " is recorded in to the last block kept for it shows `clear` with two"
+        " or more blocks beyond kept, `caution` with one, `stop` with none,"
         " depth counting only through transits whose points are set and only"
         " up to a block out of use or disputed, and none out of such a block"
         " but the one the train stands in, which stops it only by the sensor"
@@ -4160,8 +4162,8 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
     HistoryInvariant(
         "0093",
         "At a `track_opened`, the aspects row shows nothing better than"
-        " `stop` at an end of the releasing train's route whose aspect counts"
-        " a released block or transit.",
+        " `stop` at an end of the route of the train the track was kept for"
+        " whose aspect counts a piece that opens.",
         (TRACK_OPENED, ASPECTS, ALLOCATION),
         adr_0093_stop_before_a_release,
     ),
