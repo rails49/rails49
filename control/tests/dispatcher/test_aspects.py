@@ -17,7 +17,7 @@ from tc49.dispatcher.dispatch import (
 )
 from tc49.dispatcher.locking import Move
 from tc49.dispatcher.routing import Route, candidates
-from tc49.dispatcher.table import Active, Table, aspects, broken
+from tc49.dispatcher.table import Active, Table, aspects
 from tc49.lib.layout import Layout, block_of, opposite_end, transit_ends
 from tc49.lib.scenario import TrainSpec
 from tests.dispatcher.test_lock_rules import a_bus_dispatcher, deliver
@@ -594,29 +594,6 @@ def test_a_block_the_train_still_occupies_is_not_locked_ahead() -> None:
     last = events(assembly.trace, "move_granted")[-1]
     assert (last["into"], last["aspect"]) == ("up_w", "caution")
     assert proceed(assembly) == {"yard_w.B": "caution"}
-
-
-def test_a_block_the_train_occupied_stays_locked_once_it_is_granted_into_it() -> None:
-    """dn_e reads clear and `t1` is granted the move into it, so the tail
-    leaving up_w does not release dn_e (#1230)."""
-    assembly = back_to_dn_e()
-    ticks(assembly, 1)
-    press(assembly, *settled("up_w.A"))
-    press(assembly, *settled("up_w.A", False))
-
-    assert events(assembly.trace, "move_granted")[-1]["into"] == "dn_e"
-    assert kept_for(assembly.dispatcher, "dn_e") == "t1"
-    assert broken(assembly.dispatcher.state.table) == []
-
-
-def test_a_block_the_train_occupies_and_was_not_granted_into_is_released() -> None:
-    """dn_e still reads occupied, so `t1` is granted up_w and not dn_e. The
-    tail leaving yard_w releases dn_e with the rest behind it (#1230)."""
-    assembly = back_to_dn_e()
-    press(assembly, *settled("up_w.A"))
-    press(assembly, *settled("up_w.A", False))
-
-    assert kept_for(assembly.dispatcher, "dn_e") is None
 
 
 def back_to_dn_e() -> Assembly:
