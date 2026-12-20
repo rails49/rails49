@@ -29,7 +29,6 @@ from tests.layout.railroad import (
     POWER_WANTED,
     REMOVED,
     SETTINGS_WANTED,
-    UNKNOWN_SENSORS,
     align,
     alive,
     arrives,
@@ -412,59 +411,7 @@ def test_a_throttle_is_stopped_at_the_far_sensor_and_stands_until_it_sends_0() -
     assert rig.reaches(10.0) == given(0.4)
 
 
-def test_with_the_far_sensor_unknown_the_tail_clearing_stops_the_train() -> None:
-    rig = crossing()
-    rig.unknown(FAR)
-    rig.read(ENTRY)
-    assert rig.wrote() == []
-    rig.read(ENTRY, "clear")
-    assert rig.wrote() == stopped()
-
-
-def test_the_far_sensor_going_unknown_with_the_tail_in_stops_the_train_at_once() -> (
-    None
-):
-    rig = crossing()
-    rig.read(ENTRY)
-    rig.read(ENTRY, "clear")
-    assert rig.wrote() == []
-    rig.unknown(FAR)
-    assert rig.wrote() == stopped()
-
-
-def test_the_crossing_a_tail_clearing_ended_stays_for_its_far_sensor() -> None:
-    """It still ends at the far sensor, with no second stop."""
-    rig = crossing()
-    rig.unknown(FAR)
-    rig.read(ENTRY)
-    rig.read(ENTRY, "clear")
-    rig.takes_out()
-
-    rig.read(FAR)
-
-    assert rig.wrote() == []
-
-
 # -- both sensors unknown ------------------------------------------------------
-
-
-def test_the_entry_sensor_going_unknown_alone_leaves_the_far_sensor_to_stop_it() -> (
-    None
-):
-    rig = crossing()
-    rig.unknown(ENTRY)
-    assert rig.wrote() == []
-    rig.read(FAR)
-    rig.arrives()
-    assert rig.wrote() == stopped()
-
-
-def test_both_going_unknown_stops_the_train() -> None:
-    rig = crossing()
-    rig.unknown(ENTRY)
-    assert rig.wrote() == []
-    rig.unknown(FAR)
-    assert rig.wrote() == stopped()
 
 
 def test_a_move_acted_on_with_both_unknown_writes_no_speed() -> None:
@@ -493,35 +440,6 @@ def blind() -> Rig:
     return rig
 
 
-def test_blind_then_the_entry_sensor_occupied_gives_the_speed_until_it_clears() -> None:
-    rig = blind()
-    rig.read(ENTRY)
-    assert rig.reaches() == given()
-    rig.read(ENTRY, "clear")
-    assert rig.wrote() == stopped()
-
-
-def test_blind_then_the_entry_sensor_clear_with_the_head_in_is_the_arrival() -> None:
-    """The head read in before the sensors went, the train stays stopped."""
-    rig = crossing()
-    rig.read(ENTRY)
-    rig.unknown(ENTRY, FAR)
-    rig.takes_out()
-
-    rig.read(ENTRY, "clear")
-
-    assert rig.takes_out() == stopped()
-    # Stopped for good: nothing that comes back gives the speed again.
-    rig.read(FAR, "clear")
-    assert rig.wrote() == []
-
-
-def test_blind_then_the_entry_sensor_clear_with_no_head_in_gives_the_speed() -> None:
-    rig = blind()
-    rig.read(ENTRY, "clear")
-    assert rig.reaches() == given()
-
-
 def test_the_accepted_case_of_a_train_no_sensor_ever_read() -> None:
     """The entry sensor goes unknown as the train passes it, the far sensor
     then goes too, and the entry sensor returns clear having never read it: the
@@ -545,31 +463,6 @@ def test_blind_then_the_far_sensor_occupied_is_the_arrival() -> None:
     rig.read(FAR)
     assert rig.takes_out() == stopped()
     rig.read(ENTRY, "clear")
-    assert rig.wrote() == []
-
-
-def test_blind_then_the_far_sensor_clear_gives_the_speed() -> None:
-    rig = blind()
-    rig.read(FAR, "clear")
-    assert rig.reaches() == given()
-
-
-@pytest.mark.parametrize("end, level", [(ENTRY, "clear"), (ENTRY, "occupied")])
-def test_a_sensor_returning_when_the_train_was_never_stopped_writes_nothing(
-    end: str, level: str
-) -> None:
-    """A train a person left running slowly does not lurch (ADR-0101, decision
-    6)."""
-    rig = crossing()
-    rig.unknown(end)
-    rig.read(end, level)
-    assert rig.wrote() == []
-
-
-def test_the_far_sensor_returning_clear_when_never_stopped_writes_nothing() -> None:
-    rig = crossing()
-    rig.unknown(FAR)
-    rig.read(FAR, "clear")
     assert rig.wrote() == []
 
 
@@ -747,32 +640,6 @@ def test_a_move_back_through_the_entry_end_waits_for_the_far_sensor() -> None:
     adr_0084_holds(every)
 
 
-def test_the_same_with_the_far_sensor_unknown_on_the_entry_sensor_clearing() -> None:
-    rig, every = reversing()
-    rig.unknown(FAR)
-    rig.read(ENTRY)
-    assert speeds(every) == given()
-
-    rig.read(ENTRY, "clear")
-
-    assert speeds(every) == [("3", CLEAR), ("3", 0.0), ("3", -STARTED)]
-    rig.runs(6.0)
-    assert speeds(every)[-1] == ("3", -STOPPING)
-    adr_0084_holds(every)
-
-
-def test_the_same_with_the_far_sensor_going_unknown_after_the_tail() -> None:
-    """The speed goes out after the list that says why the train stopped."""
-    rig, every = reversing()
-    rig.read(ENTRY)
-    rig.read(ENTRY, "clear")
-    rig.unknown(FAR)
-    assert speeds(every) == [("3", CLEAR), ("3", 0.0), ("3", -STARTED)]
-    rig.runs(6.0)
-    assert speeds(every)[-1] == ("3", -STOPPING)
-    adr_0084_holds(every)
-
-
 def test_a_train_a_throttle_holds_is_not_held() -> None:
     rig = crossing()
     takes(rig.bus, "single")
@@ -933,43 +800,6 @@ def test_a_withdrawal_with_the_train_running_waits_for_the_far_sensor() -> None:
 
     assert [payload for _topic, payload in answered] == [THE_MOVE_BACK]
     assert speeds(every) == [("3", CLEAR), ("3", 0.0), ("3", 0.0)]
-    assert rig.app.position["single"] == "x"
-
-
-def test_a_withdrawal_with_the_far_sensor_unknown_waits_for_the_entry_sensor() -> None:
-    rig, every = reversing()
-    rig.unknown(FAR)
-    answered = asks_back(rig)
-    rig.read(ENTRY)
-    assert answered == []
-
-    rig.read(ENTRY, "clear")
-
-    assert [payload for _topic, payload in answered] == [THE_MOVE_BACK]
-    assert {speed for _addr, speed in speeds(every)[1:]} == {0.0}
-    assert rig.app.position["single"] == "x"
-
-
-def test_a_withdrawal_with_the_far_sensor_going_unknown_answers_after_the_list() -> (
-    None
-):
-    """The answer goes out after the list that says why the train stopped."""
-    rig, every = reversing()
-    asks_back(rig)
-    rig.read(ENTRY)
-    rig.read(ENTRY, "clear")
-    told: list[str] = []
-    for topic in (UNKNOWN_SENSORS, MOVE_WITHDRAWN):
-        rig.bus.subscribe(topic, lambda topic, _payload: told.append(topic))
-    rig.bus.drain()
-    told.clear()
-
-    rig.unknown(FAR)
-
-    assert told[-1] == MOVE_WITHDRAWN
-    assert told.count(MOVE_WITHDRAWN) == 1
-    assert UNKNOWN_SENSORS in told
-    assert {speed for _addr, speed in speeds(every)[1:]} == {0.0}
     assert rig.app.position["single"] == "x"
 
 

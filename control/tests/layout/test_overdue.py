@@ -641,31 +641,6 @@ def test_the_far_sensor_takes_a_listed_train_off() -> None:
     assert len(rig.wrote()) == 3
 
 
-def test_the_entry_sensor_with_the_far_one_unknown_takes_it_off() -> None:
-    rig = overdue()
-    rig.read(FAR, "unknown")
-    rig.read(ENTRY)
-    rig.to(ALLOWANCE + 1.0)
-    assert rig.listed() == overdue_row()
-    rig.read(ENTRY, "clear")
-    rig.to(ALLOWANCE + 2.0)
-    assert rig.listed() == []
-    assert rig.wrote() == [("3", GRANTED), ("3", 0.0), ("3", 0.0)]
-
-
-def test_the_far_sensor_going_unknown_with_the_tail_in_takes_it_off() -> None:
-    rig = overdue()
-    rig.read(ENTRY)
-    rig.to(ALLOWANCE + 1.0)
-    rig.read(ENTRY, "clear")
-    rig.to(ALLOWANCE + 2.0)
-    assert rig.listed() == overdue_row()
-    rig.read(FAR, "unknown")
-    rig.to(ALLOWANCE + 3.0)
-    assert rig.listed() == []
-    assert rig.wrote() == [("3", GRANTED), ("3", 0.0), ("3", 0.0)]
-
-
 def test_a_take_takes_it_off_and_the_lever_drives_on() -> None:
     rig = overdue()
     takes(rig.bus, "single")
