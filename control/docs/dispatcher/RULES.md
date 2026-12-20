@@ -338,7 +338,7 @@ by hand has its last result and date in its row.
 | Deletion tests, one train longer than two blocks with an unknown sensor: rule 10 | line | the same | yes | | |
 | Deletion tests, a long train with a split: rule 18 | loop | the same | yes | | |
 | Deletion tests, a join, two short trains: rule 17, property 7 and the requirement left out | loop | the same | yes | | |
-| Rule 2 and rule 14's clause on an `unknown` sensor | | no deletion test ([#2210](https://github.com/rails49/rails49/issues/2210)). Rule 2's first half cannot fail as the module is built; its second half is the order the dispatcher publishes in, which the bus tests of `tests/dispatcher/test_stop_before_release.py` check. Rule 14's clause: TLC's `del-14-unknown` | | | |
+| Rule 2 and rule 14's clause on an `unknown` sensor | | no deletion test ([#2210](https://github.com/rails49/rails49/issues/2210)). Rule 2's first half cannot fail as the module is built; its second half is the order the dispatcher publishes in: `tests/dispatcher/test_rule_list_on_a_bus.py::test_with_the_aspects_row_after_the_track_opened_the_invariants_fail` turns the order round and the invariants fail, and the bus tests of `tests/dispatcher/test_stop_before_release.py` check the order. Rule 14's clause: TLC's `del-14-unknown` | | | |
 | Two trains with one switch on | loop | a step against a second train's kept track. Two short trains with the false reading are 2.7 million states, 250 s and 7 GB today | by hand | not run | |
 
 The loop is today's railroad of the search, seven cells to a block. The line
