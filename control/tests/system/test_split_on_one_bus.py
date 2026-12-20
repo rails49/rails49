@@ -11,7 +11,7 @@ the new train the facing `B-to-A` and the leading end `head`.
 from bus.bus import Payload
 
 from tests.dispatcher.test_split import run_out
-from tests.harness import events
+from tests.harness import events, kept_pieces
 from tests.layout.railroad import heard
 from tests.system.test_far_sensor_stop import TRAIN, Railroad
 
@@ -50,7 +50,7 @@ def test_the_cars_a_marked_train_leaves_become_a_train_of_their_own() -> None:
             one_train_a_block(payload["trains"])
     last = railroad.bus.last_values
     assert last[ALLOCATION]["trains"] == {TRAIN: "b", CARS: "a"}
-    assert last[ALLOCATION]["locks"]["a"] == CARS
+    assert kept_pieces(last[ALLOCATION])["a"] == CARS
     assert last[FACING]["facing"][CARS] == "a.B-to-A"
     assert last[FACING]["leading"][CARS] == "head"
 

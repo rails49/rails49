@@ -40,7 +40,7 @@ from tests.dispatcher.test_aspects import granted, proceed, under_way
 from tests.dispatcher.test_out_of_use import YARD, drawing, standing
 from tests.dispatcher.test_out_of_use import under_way as under_way_at
 from tests.dispatcher.test_unexplained import run_in
-from tests.harness import events, load, power, retaining, settled, train
+from tests.harness import actives, events, load, power, retaining, settled, train
 from tests.kept_track import kept, placed_in
 
 DISPUTED = "tc49/dispatch/state/disputed"
@@ -50,8 +50,7 @@ PLACEMENT_WANTED = "tc49/dispatch/placement_wanted"
 MOVED: dict[str, Any] = {
     "trains": {"express_2": "up_w", "freight_1": "dn_e"},
     "crossing": {},
-    "occupied": {},
-    "locks": {},
+    "kept": {},
     "requests": [],
 }
 """Where the last run believed the two trains were standing."""
@@ -313,11 +312,11 @@ def test_an_occupancy_frame_that_cannot_be_read_is_dropped(payload: object) -> N
     *disputed* (#153).
     """
     bus, dispatcher = restored(MOVED)
-    readings = dict(dispatcher.state.readings)
+    readings = dict(dispatcher.state.table.readings)
 
     press(bus, SETTLED, cast(Payload, payload))
 
-    assert dispatcher.state.readings == readings
+    assert dispatcher.state.table.readings == readings
     assert disputed(bus) == {"blocks": []}
 
 
@@ -374,7 +373,7 @@ def test_a_train_in_a_disputed_block_is_granted_no_move_out_of_it(
     sweep grants the move, with no press."""
     assembly = standing_in_dn_w(strategy)
     state = assembly.dispatcher.state
-    route = state.active["freight_1"].route
+    route = actives(state)["freight_1"].route
     locks = kept(assembly.dispatcher)
 
     press(assembly.bus, *settled("dn_e.A", False))
@@ -383,7 +382,7 @@ def test_a_train_in_a_disputed_block_is_granted_no_move_out_of_it(
     assert granted(assembly) == ["dn_w"]
     assert refused(assembly) == held_in("dn_w")
     assert proceed(assembly) == {}
-    assert state.active["freight_1"].route == route
+    assert actives(state)["freight_1"].route == route
     assert {r: h for r, h in kept(assembly.dispatcher).items() if h == "freight_1"} == {
         r: h for r, h in locks.items() if h == "freight_1"
     }
@@ -408,11 +407,11 @@ def test_a_request_for_a_train_in_a_disputed_block_waits_for_it() -> None:
     press(assembly.bus, REQUEST_WANTED, {"train": "freight_1", "dest": ["yard_e.A"]})
 
     assert refused(assembly) == held_in("dn_w")
-    assert "freight_1" not in assembly.dispatcher.state.active
+    assert "freight_1" not in actives(assembly.dispatcher.state)
 
     press(assembly.bus, *settled("dn_w.A", False))
 
-    assert "freight_1" in assembly.dispatcher.state.active
+    assert "freight_1" in actives(assembly.dispatcher.state)
     assert events(assembly.trace, "move_granted")[-1]["into"] == "dn_e"
 
 

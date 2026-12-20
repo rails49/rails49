@@ -30,7 +30,9 @@ from tc49.bench.runner import (
     run_scenario,
 )
 from tc49.bench.runner import load as load_scenario
-from tc49.lib.layout import Layout
+from tc49.dispatcher.dispatch import State
+from tc49.dispatcher.rules import Active
+from tc49.lib.layout import Layout, block_of
 from tc49.lib.roster import Car, Colour, Coupled, Roster, Train
 from tc49.lib.scenario import Scenario
 from tc49.lib.stock import joined_cars
@@ -45,14 +47,18 @@ __all__ = [
     "Store",
     "StrategyFactory",
     "a_railroad",
+    "actives",
     "build",
     "catalogued",
     "drains",
     "events",
+    "kept_pieces",
     "leaves",
     "live",
     "load",
     "movings",
+    "occupying",
+    "out_of_use",
     "power",
     "press",
     "railroads",
@@ -65,6 +71,41 @@ __all__ = [
 
 ROOT = find_root()  # the checkout: the goldens and the generated sources
 ASSETS = find_assets()  # one definition of where the railroads live: `bench/`
+
+
+def actives(state: State) -> dict[str, Active]:
+    """Each train with a request under way, and the request (`Chain.active`)."""
+    return {
+        train: chain.active
+        for train, chain in state.table.chains.items()
+        if chain.active is not None
+    }
+
+
+def out_of_use(state: State) -> set[str]:
+    """The blocks with a sensor not reporting."""
+    return {block_of(sensor) for sensor in state.table.unknown_sensors}
+
+
+def kept_pieces(picture: Payload) -> dict[str, str]:
+    """Each piece an allocation keeps, with the train it is kept for."""
+    return {
+        piece: train
+        for train, track in picture["kept"].items()
+        for piece in track["pieces"]
+    }
+
+
+def occupying(picture: Payload) -> dict[str, list[str]]:
+    """What each train of an allocation occupies, tail to head: its kept track
+    up to the block `trains` records it in, or up to the transit it is
+    crossing."""
+    found: dict[str, list[str]] = {}
+    for train, track in picture["kept"].items():
+        head = picture["crossing"].get(train, picture["trains"].get(train))
+        if head in track["pieces"]:
+            found[train] = track["pieces"][: track["pieces"].index(head) + 1]
+    return found
 
 
 def catalogued(root: Path) -> Path:

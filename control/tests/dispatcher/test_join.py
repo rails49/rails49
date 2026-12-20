@@ -26,15 +26,17 @@ from bus.bus import Payload
 
 from tc49.bench.runner import Assembly, assemble_live
 from tc49.dispatcher import FullRoute, Incremental
-from tc49.dispatcher.locking import state_view
 from tc49.dispatcher.safety import safe
+from tc49.dispatcher.strategy import state_view
 from tc49.lib.roster import Roster
 from tc49.lib.scenario import TrainSpec
 from tests.harness import (
     POWER,
     POWER_WANTED,
     events,
+    kept_pieces,
     load,
+    occupying,
     press,
     settled,
     stock,
@@ -133,7 +135,7 @@ def test_a_join_is_admitted_and_its_route_ends_in_the_held_block() -> None:
     assert admitted["dest"] == ["yard_w.B"]
     [chosen] = events(assembly.trace, "route_chosen", rid="goods-1")
     assert chosen["route"] == ROUTE
-    assert picture(assembly)["locks"]["yard_w"] == "ore"
+    assert kept_pieces(picture(assembly))["yard_w"] == "ore"
     [row] = picture(assembly)["requests"]
     assert row["join"] == "ore"
     assert row["route"] == chosen["route"]
@@ -190,7 +192,7 @@ def test_the_last_move_is_granted_into_the_held_block_at_caution() -> None:
         "join": True,
     }
     assert events(assembly.trace, "align")[-1]["transit"] == "to_dn"
-    assert picture(assembly)["locks"] == {
+    assert kept_pieces(picture(assembly)) == {
         "dn_w": "goods",
         LAST: "goods",
         "yard_w": "ore",
@@ -209,7 +211,7 @@ def test_the_row_after_the_grant_keeps_the_train_in_the_block_before() -> None:
     assert row["standing"] == 2
     assert picture(assembly)["trains"]["goods"] == "dn_w"
     assert picture(assembly)["crossing"] == {"goods": LAST}
-    assert picture(assembly)["occupied"]["goods"] == ["dn_w", LAST]
+    assert occupying(picture(assembly))["goods"] == ["dn_w", LAST]
 
 
 def test_the_check_is_safe_with_the_last_move_granted() -> None:
@@ -350,7 +352,7 @@ def test_after_the_grant_a_placement_in_the_block_before_ends_the_join() -> None
     [cancelled] = events(assembly.trace, "request_cancelled", rid="goods-1")
     assert cancelled["reason"] == "displaced"
     assert LAST in events(assembly.trace, "track_opened")[-1]["pieces"]
-    assert picture(assembly)["locks"] == {"dn_w": "goods", "yard_w": "ore"}
+    assert kept_pieces(picture(assembly)) == {"dn_w": "goods", "yard_w": "ore"}
     assert picture(assembly)["crossing"] == {}
     assert picture(assembly)["requests"] == []
     assert aspect(assembly, "dn_w.A") == "stop"
@@ -424,8 +426,7 @@ def test_a_join_of_a_crossing_train_is_rejected() -> None:
             ALLOCATION: {
                 "trains": {"ore": "yard_w", "goods": "up_e"},
                 "crossing": {"ore": "west_ladder.to_dn"},
-                "occupied": {},
-                "locks": {},
+                "kept": {},
                 "requests": [],
             }
         },
@@ -508,7 +509,7 @@ def test_a_cancel_before_the_grant_ends_the_join_as_any_request() -> None:
     [cancelled] = events(assembly.trace, "request_cancelled", rid="goods-1")
     assert cancelled["reason"] == "revoked"
     assert picture(assembly)["requests"] == []
-    assert picture(assembly)["locks"] == {"dn_w": "goods", "yard_w": "ore"}
+    assert kept_pieces(picture(assembly)) == {"dn_w": "goods", "yard_w": "ore"}
     assert granted(assembly) == ["dn_w"]
 
 
@@ -624,8 +625,8 @@ def test_after_joined_goods_alone_stands_in_the_held_block() -> None:
 
     row = picture(assembly)
     assert row["trains"] == {"goods": "yard_w"}
-    assert row["locks"] == {"yard_w": "goods"}
-    assert row["occupied"] == {"goods": ["yard_w"]}
+    assert kept_pieces(row) == {"yard_w": "goods"}
+    assert occupying(row) == {"goods": ["yard_w"]}
     assert row["crossing"] == {}
     assert row["requests"] == []
     assert aspect(assembly, "dn_w.A") == "stop"

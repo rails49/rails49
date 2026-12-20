@@ -1789,34 +1789,37 @@ def recorded_starts(payload: object) -> dict[str, str]:
 
 
 @dataclass(frozen=True)
+class KeptTrack:
+    """The track kept for one train, as `state/allocation`'s `kept` states
+    it: its pieces in the order the train runs, and how many of them, from
+    the tail, it was placed on or told onto."""
+
+    pieces: tuple[str, ...]
+    told: int
+
+
+@dataclass(frozen=True)
 class KeptAllocation:
-    """The two maps a retained `tc49/dispatch/state/allocation` value states
-    that a restart takes: where each train stood, and which transit was
-    taking it out of the block it stands in.
+    """What a retained `tc49/dispatch/state/allocation` value states of the
+    railroad: where each train stood, which transit was taking it out of the
+    block it stands in, the track kept for each train and the trains marked
+    split.
 
-    `occupied` is read here too: what each train occupies, tail to head, an
-    entry at a time, none where the value has no such map (#1171).
-
-    `locks` and `requests` are not here, and their absence is the adoption
-    policy's rather than the reading's: a restart rebuilds the lock table one
-    block per train and comes up with an empty queue (ADR-0033, #123), so
-    nothing reads those two and a reader that asked their shape would refuse
-    an allocation over a part nobody adopts.
+    `requests` is not here: a restart comes up with an empty queue
+    (ADR-0033, #123), and a reader that asked its shape would refuse an
+    allocation over a part nobody takes.
     """
 
     trains: dict[str, str]  # train -> the block it is standing in
     crossing: dict[str, str]  # train -> the transit taking it out of there
-    # train -> what it occupies, tail to head
-    occupied: dict[str, tuple[str, ...]] = field(
-        default_factory=dict[str, tuple[str, ...]]
-    )
+    kept: dict[str, KeptTrack] = field(default_factory=dict[str, KeptTrack])
     # the trains marked split, none where the value has no `split` list
     split: frozenset[str] = frozenset()
 
 
 def kept_allocation(payload: object) -> KeptAllocation | None:
-    """The allocation a restart takes from a retained allocation value, or
-    None where that value states none.
+    """The allocation a retained allocation value states, or None where it
+    states none.
 
     The dispatcher's own last value, and the second payload here whose reader
     is also its writer (#278): a bus binding that outlived the app hands it
@@ -1826,26 +1829,27 @@ def kept_allocation(payload: object) -> KeptAllocation | None:
     recovery after a restart or a power cut — exactly when it is most likely
     to be damaged.
 
-    The three maps have to be maps, and a value stating any of them otherwise
-    states no allocation: they are one statement about where the railroad
-    stood, and a value carrying part of it was written by something other
-    than the contract. Within each, entries are read one train at a time as
-    `kept_facing` reads them, so a value naming one train badly loses that
-    train and keeps the rest. Whether a block or a transit named here is on
-    this railroad is the layout's question and the dispatcher's, as it is for
-    `placement`.
+    `trains`, `crossing` and `kept` have to be maps, and a value stating any
+    of them otherwise states no allocation: they are one statement about
+    where the railroad stood, and a value carrying part of it was written by
+    something other than the contract. Within each, entries are read one
+    train at a time as `kept_facing` reads them, so a value naming one train
+    badly loses that train and keeps the rest. A `kept` entry is read whole:
+    `pieces` a list of strings and `told` an integer from 0 to their number.
+    Whether a block or a transit named here is on this railroad is the
+    layout's question and the dispatcher's, as it is for `placement`.
     """
     if not isinstance(payload, dict):
         return None
     fields = cast(dict[str, object], payload)
     trains, crossing = fields.get("trains"), fields.get("crossing")
-    occupied = fields.get("occupied")
-    if not all(isinstance(each, dict) for each in (trains, crossing, occupied)):
+    kept = fields.get("kept")
+    if not all(isinstance(each, dict) for each in (trains, crossing, kept)):
         return None
     return KeptAllocation(
         _named(cast(dict[object, object], trains)),
         _named(cast(dict[object, object], crossing)),
-        _occupying(cast(dict[object, object], occupied)),
+        _kept_tracks(cast(dict[object, object], kept)),
         _strings(fields.get("split")),
     )
 
@@ -1901,16 +1905,25 @@ def granted_joins(payload: object) -> frozenset[str] | None:
     return frozenset(granted)
 
 
-def _occupying(stated: dict[object, object]) -> dict[str, tuple[str, ...]]:
-    """What each train occupies, per train and per entry: an entry that is no
-    string costs itself, and a train whose value is no list costs that train."""
-    return {
-        train: tuple(
-            entry for entry in cast(list[object], listed) if isinstance(entry, str)
-        )
-        for train, listed in stated.items()
-        if isinstance(train, str) and isinstance(listed, list)
-    }
+def _kept_tracks(stated: dict[object, object]) -> dict[str, KeptTrack]:
+    """The track kept for each train, per train: a train whose value is not
+    a `pieces` list of strings and a `told` integer from 0 to their number
+    costs that train."""
+    tracks: dict[str, KeptTrack] = {}
+    for train, value in stated.items():
+        if not isinstance(train, str) or not isinstance(value, dict):
+            continue
+        entry = cast(dict[str, object], value)
+        pieces, told = entry.get("pieces"), entry.get("told")
+        if not isinstance(pieces, list) or not isinstance(told, int):
+            continue
+        listed = cast(list[object], pieces)
+        named = tuple(piece for piece in listed if isinstance(piece, str))
+        if isinstance(told, bool) or len(named) != len(listed):
+            continue
+        if 0 <= told <= len(named):
+            tracks[train] = KeptTrack(named, told)
+    return tracks
 
 
 def _named(stated: dict[object, object]) -> dict[str, str]:

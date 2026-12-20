@@ -13,7 +13,7 @@ from tc49.bench.runner import Assembly, assemble_live
 from tc49.dispatcher import FullRoute, Incremental
 from tc49.lib.layout import Layout
 from tc49.lib.scenario import TrainSpec
-from tests.harness import StrategyFactory, events, press, stock, ticks
+from tests.harness import StrategyFactory, events, kept_pieces, press, stock, ticks
 from tests.invariants import check
 from tests.system.test_far_sensor_stop import TRAIN as FREIGHT
 from tests.system.test_far_sensor_stop import Railroad
@@ -321,7 +321,7 @@ def test_a_cancel_ends_a_request_with_a_via_underway() -> None:
     picture = assembly.bus.last_values["tc49/dispatch/state/allocation"]
     assert picture["requests"] == []
     assert picture["trains"] == {TRAIN: "s1"}
-    assert picture["locks"] == {"s1": TRAIN}
+    assert kept_pieces(picture) == {"s1": TRAIN}
 
 
 def test_the_full_route_baseline_runs_only_a_route_with_no_repeat() -> None:

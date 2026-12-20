@@ -110,6 +110,7 @@ from tc49.lib.layout import (
 from tc49.lib.payload import (
     Command,
     Grant,
+    KeptAllocation,
     alignment,
     awaited_turns,
     chosen,
@@ -277,24 +278,33 @@ def _crossing(view: View) -> dict[str, str]:
 
 
 def _occupied(view: View) -> dict[str, tuple[str, ...]]:
-    kept = kept_allocation(view.rows.get(ALLOCATION))
-    return kept.occupied if kept is not None else {}
+    return _occupied_in(kept_allocation(view.rows.get(ALLOCATION)))
+
+
+def _occupied_in(kept: KeptAllocation | None) -> dict[str, tuple[str, ...]]:
+    """What each train occupies, tail to head: its kept track up to the block
+    `trains` records it in, or up to the transit it is crossing."""
+    if kept is None:
+        return {}
+    found: dict[str, tuple[str, ...]] = {}
+    for train, track in kept.kept.items():
+        head = kept.crossing.get(train, kept.trains.get(train))
+        if head in track.pieces:
+            found[train] = track.pieces[: track.pieces.index(head) + 1]
+    return found
 
 
 def _locks(view: View) -> dict[str, str]:
-    """The allocation's lock table, resource to holder, an entry at a time as
-    `kept_allocation` reads its two maps."""
+    """Each kept block and transit with the train it is kept for."""
     return _locks_in(view.rows.get(ALLOCATION))
 
 
 def _locks_in(allocation: object) -> dict[str, str]:
-    locks = _fields(allocation).get("locks")
-    if not isinstance(locks, dict):
+    kept = kept_allocation(allocation)
+    if kept is None:
         return {}
     return {
-        resource: holder
-        for resource, holder in cast(dict[object, object], locks).items()
-        if isinstance(resource, str) and isinstance(holder, str)
+        piece: train for train, track in kept.kept.items() for piece in track.pieces
     }
 
 
@@ -808,14 +818,14 @@ def adr_0076_occupied_is_locked(view: View) -> list[str]:
     locks = _locks_in(row)
     lines = [
         f"{train} occupies {entry}, which is locked to {locks.get(entry, 'nobody')}"
-        for train, listed in sorted(kept.occupied.items())
+        for train, listed in sorted(_occupied_in(kept).items())
         for entry in listed
         if locks.get(entry) != train
     ]
     lines += [
         f"{train} stands in {block}, which is not on its list"
         for train, block in sorted(kept.trains.items())
-        if train not in kept.crossing and block not in kept.occupied.get(train, ())
+        if train not in kept.crossing and block not in _occupied_in(kept).get(train, ())
     ]
     return lines
 
@@ -1436,13 +1446,9 @@ class Record:
             elif topic == BLOCK_LENGTHS:
                 lengths = published_lengths(payload)
                 self.lengths = {} if lengths is None else lengths
-        # A lock is a placed train's or residue, so a train off the layout in
-        # the rows it starts from holds only that.
-        self.residue = {
-            resource
-            for resource, holder in self.locks.items()
-            if holder not in self.trains
-        }
+        # A removal opens everything kept for the train (rule 8), so the rows
+        # it starts from hold no residue.
+        self.residue = set()
 
     def disputed_blocks(self) -> frozenset[str]:
         """The blocks of the sensors whose `occupied` reading no train
@@ -1817,7 +1823,7 @@ class Record:
         kept = kept_allocation(payload)
         if kept is not None:
             self.trains, self.crossing = dict(kept.trains), dict(kept.crossing)
-            self.occupied = dict(kept.occupied)
+            self.occupied = _occupied_in(kept)
             self.split = {
                 train: self.split.get(train) or self.trains[train]
                 for train in kept.split
@@ -2186,6 +2192,11 @@ class Record:
                 del self.placed_over[resource]
         if self.crossing.get(train) in resources:
             del self.crossing[train]
+        if train in self.occupied:
+            # What a train occupies is its kept track up to its block.
+            self.occupied[train] = tuple(
+                each for each in self.occupied[train] if each not in resources
+            )
         for resource in resources:
             self.came.get(train, {}).pop(resource, None)
         moves = self.moves.get(train)

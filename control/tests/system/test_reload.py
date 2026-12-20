@@ -46,7 +46,7 @@ from tc49.lib.loading import Loaded
 from tc49.store import AssetStore
 from tests.apps import APPS, WINDOW_S, App, Process, Store
 from tests.brokers import drained, settle
-from tests.harness import ASSETS, catalogued
+from tests.harness import ASSETS, catalogued, kept_pieces
 
 WAS = "crossover-yard"
 NOW = "single-track-meet"
@@ -412,8 +412,7 @@ def test_the_dispatcher_clears_the_picture_it_held_and_rebuilds(
             {
                 "trains": {WAS_TRAIN: "yard_w"},
                 "crossing": {},
-                "occupied": {},
-                "locks": {"yard_w": WAS_TRAIN},
+                "kept": {WAS_TRAIN: {"pieces": ["yard_w"], "told": 1}},
                 "requests": [],
             },
         )
@@ -424,7 +423,7 @@ def test_the_dispatcher_clears_the_picture_it_held_and_rebuilds(
 
         held = picture(broker)
         allocation = held["tc49/dispatch/state/allocation"]
-        assert (allocation["trains"], allocation["locks"]) == ({}, {})
+        assert (allocation["trains"], kept_pieces(allocation)) == ({}, {})
         assert held["tc49/dispatch/state/moving"]["moving"] is False
         # Every signalled end is the new railroad's, which is the rebuild.
         signalled = held["tc49/dispatch/state/aspects"]["aspects"]

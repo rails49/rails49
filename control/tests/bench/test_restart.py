@@ -35,7 +35,7 @@ from bus.inventory import OFF, ON
 
 from tc49.bench.runner import Assembly, assemble_live
 from tc49.lib.layout import block_of
-from tests.harness import events, load, power
+from tests.harness import events, kept_pieces, load, occupying, power
 
 WANTED = "tc49/schedule/request_wanted"
 PLACED = "tc49/dispatch/placement_wanted"
@@ -150,9 +150,9 @@ def test_the_restarted_run_carries_no_route_and_no_request() -> None:
 
     assert picture(again)["requests"] == []
     assert events(again.trace, "route_chosen") == []
-    assert picture(again)["locks"] == {
+    assert kept_pieces(picture(again)) == {
         entry: train
-        for train, listed in picture(again)["occupied"].items()
+        for train, listed in occupying(picture(again)).items()
         for entry in listed
     }
 

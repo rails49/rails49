@@ -154,7 +154,7 @@ TOPICS: dict[str, Topic] = {
     "tc49/dispatch/state/unfit": Topic((AT, "trains")),
     "tc49/dispatch/state/broken": Topic((AT, "rules")),
     "tc49/dispatch/state/allocation": Topic(
-        (AT, "trains", "crossing", "locks", "occupied", "requests", "split")
+        (AT, "trains", "crossing", "kept", "requests", "split")
     ),
     "tc49/curves/decoder_wanted": Topic(("addr", "action", "make"), browser=True),
     "tc49/curves/state/makes": Topic((AT, "makes")),

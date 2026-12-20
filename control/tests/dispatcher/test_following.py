@@ -17,14 +17,14 @@ from bus.inventory import ON
 from tc49.bench.runner import DEFAULT_K, placement
 from tc49.dispatcher import Dispatcher, FullRoute, Incremental
 from tc49.dispatcher.dispatch import ALLOCATION, Adopted, restored
-from tc49.dispatcher.table import broken
+from tc49.dispatcher.rules import broken
 from tests.dispatcher.test_lock_rules import (
     SET,
     a_bus_dispatcher,
     deliver,
     every_transit,
 )
-from tests.harness import POWER, load, retaining, settled
+from tests.harness import POWER, load, occupying, retaining, settled
 from tests.kept_track import crossings, kept, kept_for, occupied_by, placed, placed_in
 
 STRATEGIES = [Incremental, FullRoute]
@@ -101,7 +101,7 @@ class Railroad:
         return occupied_by(self.dispatcher, TRAIN)
 
     def picture(self) -> dict[str, list[str]]:
-        return dict(self.bus.last_values[ALLOCATION]["occupied"])
+        return dict(occupying(self.bus.last_values[ALLOCATION]))
 
     def disputed(self) -> list[str]:
         return list(self.bus.last_values[DISPUTED]["blocks"])
@@ -668,7 +668,7 @@ def test_a_restart_holds_and_publishes_what_the_picture_says_a_train_occupies() 
     occupied = {train: occupied_by(dispatcher, train) for train in placed(dispatcher)}
     assert occupied == {"freight_1": [T1, "dn_w"], "express_2": ["up_e"]}
     assert kept(dispatcher) == {T1: TRAIN, "dn_w": TRAIN, "up_e": "express_2"}
-    assert bus.last_values[ALLOCATION]["occupied"] == occupied
+    assert occupying(bus.last_values[ALLOCATION]) == occupied
     assert broken(state.table) == []
 
 

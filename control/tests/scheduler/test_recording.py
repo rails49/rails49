@@ -90,8 +90,7 @@ def allocation(
         {
             "trains": STANDING if trains is None else trains,
             "crossing": {},
-            "occupied": {},
-            "locks": {},
+            "kept": {},
             "requests": [
                 {"id": request, "train": train, "depart": None, "dest": []}
                 for request, train in requests

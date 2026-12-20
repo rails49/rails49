@@ -276,8 +276,7 @@ def test_a_person_marks_a_train_split_and_the_allocation_lists_the_marks() -> No
         AT,
         "trains",
         "crossing",
-        "locks",
-        "occupied",
+        "kept",
         "requests",
         "split",
     )

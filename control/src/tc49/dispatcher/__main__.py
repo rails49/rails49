@@ -47,7 +47,7 @@ from collections.abc import Callable
 from bus.mqtt import MqttBus, address
 
 from tc49.dispatcher.dispatch import ALLOCATION, Dispatcher
-from tc49.dispatcher.locking import Incremental
+from tc49.dispatcher.strategy import Incremental
 from tc49.lib.documents import (
     Documents,
     adding_train,

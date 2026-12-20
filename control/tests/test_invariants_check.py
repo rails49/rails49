@@ -38,11 +38,11 @@ def bus(
 
 
 def placed(holder: str) -> Payload:
+    """t1 in w_main, with w_main kept for `holder`."""
     return {
         "trains": {"t1": "w_main"},
         "crossing": {},
-        "occupied": {"t1": ["w_main"]},
-        "locks": {"w_main": holder},
+        "kept": {holder: {"pieces": ["w_main"], "told": 1}},
     }
 
 
@@ -71,8 +71,7 @@ def test_two_blocks_ahead_is_not_asked_of_full_route() -> None:
     picture: Payload = {
         "trains": {"t1": "west_1"},
         "crossing": {},
-        "occupied": {"t1": ["west_1"]},
-        "locks": {resource: "t1" for resource in route},
+        "kept": {"t1": {"pieces": route, "told": len(route)}},
         "requests": [
             {
                 "id": "r1",

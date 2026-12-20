@@ -15,7 +15,7 @@ import pytest
 from tc49.bench.runner import assemble_live
 from tc49.dispatcher import Incremental
 from tc49.lib.scenario import TrainSpec
-from tests.harness import events, press, stock, ticks
+from tests.harness import events, kept_pieces, occupying, press, stock, ticks
 from tests.invariants import check
 from tests.system.test_far_sensor_stop import TRAIN, Railroad, line
 
@@ -78,8 +78,8 @@ def test_a_train_runs_from_a_to_d_with_no_stop_short_of_ds_far_sensor(
     assert railroad.stops() == 1
 
     picture = railroad.bus.last_values["tc49/dispatch/state/allocation"]
-    assert picture["locks"] == {"d": TRAIN}
-    assert picture["occupied"] == {TRAIN: ["d"]}
+    assert kept_pieces(picture) == {"d": TRAIN}
+    assert occupying(picture) == {TRAIN: ["d"]}
     assert picture["trains"] == {TRAIN: "d"}
 
 
@@ -113,5 +113,5 @@ def test_the_same_run_on_the_simulator() -> None:
     [completed] = events(assembly.trace, "request_completed")
     assert completed["time"] == read_at[("d.A", "clear")]
     picture = events(assembly.trace, "allocation")[-1]
-    assert picture["locks"] == {"d": TRAIN}
-    assert picture["occupied"] == {TRAIN: ["d"]}
+    assert kept_pieces(picture) == {"d": TRAIN}
+    assert occupying(picture) == {TRAIN: ["d"]}

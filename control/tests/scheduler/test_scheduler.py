@@ -284,8 +284,7 @@ def recorded(
         {
             "trains": {train: block},
             "crossing": {} if crossing is None else {train: crossing},
-            "occupied": {},
-            "locks": {},
+            "kept": {},
             "requests": [],
         },
     )
@@ -583,8 +582,7 @@ def test_a_restart_reads_the_kept_facing_off_a_retained_crossing() -> None:
             ALLOCATION: {
                 "trains": {"freight_1": "yard_w"},
                 "crossing": {"freight_1": "west_ladder.to_dn"},
-                "occupied": {},
-                "locks": {},
+                "kept": {},
                 "requests": [],
             },
         }
@@ -989,8 +987,7 @@ def test_a_restart_while_crossing_out_of_a_terminal_block_arrives_nose_first() -
             ALLOCATION: {
                 "trains": {"shunter": "yard_w"},
                 "crossing": {"shunter": "west_ladder.to_dn"},
-                "occupied": {},
-                "locks": {},
+                "kept": {},
                 "requests": [],
             },
         }

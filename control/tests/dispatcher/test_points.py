@@ -18,7 +18,7 @@ from bus.bus import Payload
 
 from tc49.bench.runner import Assembly, assemble_live
 from tc49.lib.layout import Layout
-from tests.harness import events, live, load, press, ticks
+from tests.harness import actives, events, live, load, press, ticks
 from tests.kept_track import kept_for
 
 POINT_WANTED = "tc49/dispatch/point_wanted"
@@ -35,7 +35,7 @@ def sent_off(assembly: Assembly, dest: str) -> Assembly:
     """`mover` launched towards `dest`, its route chosen and its first
     increment locked."""
     press(assembly, REQUEST_WANTED, {"train": "mover", "dest": [dest]})
-    assert assembly.dispatcher.state.active
+    assert actives(assembly.dispatcher.state)
     return assembly
 
 
@@ -134,7 +134,7 @@ def test_a_point_on_a_committed_transit_not_yet_locked_is_dropped() -> None:
     assembly = sent_off(railroad(), "C6.A")
     state = assembly.dispatcher.state
     assert kept_for(assembly.dispatcher, "j3.C3b_B__C6_A") is None
-    assert "j3.C3b_B__C6_A" in state.active["mover"].route.transits
+    assert "j3.C3b_B__C6_A" in actives(state)["mover"].route.transits
 
     throw(assembly, "113", "thrown")
 
@@ -162,7 +162,7 @@ def test_the_same_throw_goes_out_once_the_route_has_ended() -> None:
 
     ticks(assembly, 10)
     state = assembly.dispatcher.state
-    assert not state.active
+    assert not actives(state)
     assert kept_for(assembly.dispatcher, "j2.C4_A__CE2_A") is None
 
     throw(assembly, "110", "closed")

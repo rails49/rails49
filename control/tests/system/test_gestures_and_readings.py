@@ -38,8 +38,8 @@ from hypothesis.stateful import (
 )
 
 from tc49.dispatcher import Incremental
-from tc49.dispatcher.locking import state_view
-from tc49.dispatcher.table import broken
+from tc49.dispatcher.rules import broken
+from tc49.dispatcher.strategy import state_view
 from tc49.lib.layout import Layout
 from tc49.lib.roster import Roster
 from tc49.lib.scenario import TrainSpec
@@ -47,6 +47,7 @@ from tests.generate import ENDS, LAYOUTS, ROSTERS, fixture_yaml, scenarios
 from tests.harness import (
     Assembly,
     Store,
+    actives,
     assemble_live,
     events,
     press,
@@ -101,7 +102,7 @@ def assembled(
     def grant(topic: str, payload: Payload) -> None:
         state = assembly.dispatcher.state
         train = str(payload["train"])
-        if train in state.active:
+        if train in actives(state):
             _cur, rem, idle, _held = state_view(state)
             assert not set(rem[train]) & set(idle), f"after granting {payload}"
 

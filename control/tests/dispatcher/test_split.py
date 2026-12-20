@@ -19,7 +19,7 @@ from bus.inventory import OFF
 from tc49.bench.runner import DEFAULT_K, Assembly, assemble_live
 from tc49.dispatcher import Dispatcher, FullRoute, Incremental
 from tc49.lib.scenario import TrainSpec
-from tests.harness import events, load, power, press, settled, stock, ticks
+from tests.harness import events, kept_pieces, load, power, press, settled, stock, ticks
 from tests.invariants import check
 
 SPLIT_WANTED = "tc49/dispatch/split_wanted"
@@ -178,7 +178,7 @@ def test_a_marked_train_placed_in_another_block_leaves_a_new_train(
         ("train_placed", "freight_1 cars", "yard_w"),
     ]
     assert picture(off)["split"] == []
-    assert picture(off)["locks"] == {
+    assert kept_pieces(picture(off)) == {
         "dn_e": "leviathan",
         "up_w": "freight_1",
         "yard_w": "freight_1 cars",
@@ -216,7 +216,10 @@ def test_a_marked_train_removed_leaves_a_new_train(off: Assembly, cars: bool) ->
     ]
     assert picture(off)["split"] == []
     assert picture(off)["trains"] == {"freight_1 cars": "yard_w", "leviathan": "dn_e"}
-    assert picture(off)["locks"] == {"dn_e": "leviathan", "yard_w": "freight_1 cars"}
+    assert kept_pieces(picture(off)) == {
+        "dn_e": "leviathan",
+        "yard_w": "freight_1 cars",
+    }
 
 
 def run_out() -> Assembly:
@@ -245,7 +248,7 @@ def test_the_block_released_behind_a_marked_train_passes_to_a_new_train() -> Non
     assert placed["train"] == "freight_1 cars"
     after = next_line(assembly, placed, "allocation")
     assert after["trains"]["freight_1 cars"] == "yard_w"
-    assert after["locks"]["yard_w"] == "freight_1 cars"
+    assert kept_pieces(after)["yard_w"] == "freight_1 cars"
     assert after["split"] == []
 
 
@@ -275,7 +278,7 @@ def test_the_new_train_is_removed_like_any_train() -> None:
 
     assert events(assembly.trace, "train_removed")[-1]["train"] == "freight_1 cars"
     assert "freight_1 cars" not in picture(assembly)["trains"]
-    assert "yard_w" not in picture(assembly)["locks"]
+    assert "yard_w" not in kept_pieces(picture(assembly))
 
 
 def test_the_new_train_takes_the_first_name_no_train_has() -> None:
@@ -286,7 +289,7 @@ def test_the_new_train_takes_the_first_name_no_train_has() -> None:
 
     press(assembly, PLACEMENT_WANTED, {"train": "freight_1", "block": None})
 
-    assert picture(assembly)["locks"]["yard_w"] == "freight_1 cars (2)"
+    assert kept_pieces(picture(assembly))["yard_w"] == "freight_1 cars (2)"
 
 
 def with_store(
@@ -358,7 +361,7 @@ def test_cars_on_the_sensors_of_the_block_are_never_disputed() -> None:
     mark(assembly, "freight_1")
     press(assembly, REQUEST_WANTED, {"train": "freight_1", "dest": ["yard_e.A"]})
     ticks(assembly, 12)
-    assert picture(assembly)["locks"]["yard_w"] == "freight_1 cars"
+    assert kept_pieces(picture(assembly))["yard_w"] == "freight_1 cars"
 
     press(assembly, *settled("yard_w.B"))
 

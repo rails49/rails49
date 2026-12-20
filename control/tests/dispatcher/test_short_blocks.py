@@ -18,7 +18,7 @@ from bus.inventory import ON
 from tc49.bench.runner import DEFAULT_K
 from tc49.dispatcher import Dispatcher, Incremental
 from tc49.dispatcher.dispatch import SETTINGS
-from tc49.dispatcher.table import broken
+from tc49.dispatcher.rules import broken
 from tests.dispatcher.test_lock_rules import SET, a_bus_dispatcher, every_transit
 from tests.dispatcher.test_power import Reordering
 from tests.harness import POWER, load, retaining, settled

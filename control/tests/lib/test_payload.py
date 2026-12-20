@@ -23,6 +23,7 @@ from tc49.lib.payload import (
     Gesture,
     Grant,
     KeptAllocation,
+    KeptTrack,
     Ordering,
     Placement,
     Reorder,
@@ -1546,20 +1547,20 @@ def test_an_entry_that_cannot_be_read_loses_that_train_and_no_other() -> None:
 def test_a_retained_allocation_reads_as_the_two_maps_a_restart_takes() -> None:
     """The dispatcher's own last value, handed back at construction by a bus
     binding that outlived it: where each train stood, and which transit was
-    taking it out of there (#278). `locks` and `requests` are in the payload
-    and not in the answer — a restart rebuilds the table and comes up with an
-    empty queue, so nothing adopts them."""
+    taking it out of there (#278), and the track kept for each. `requests` is
+    in the payload and not in the answer — a restart comes up with an empty
+    queue, so nothing adopts it."""
     assert kept_allocation(
         {
             "trains": {"express_2": "up_w", "freight_1": "dn_e"},
             "crossing": {"freight_1": "crossover.dn_straight"},
-            "occupied": {},
-            "locks": {"up_w": "express_2"},
+            "kept": {"express_2": {"pieces": ["up_w"], "told": 1}},
             "requests": [{"id": "freight_1-1"}],
         }
     ) == KeptAllocation(
         {"express_2": "up_w", "freight_1": "dn_e"},
         {"freight_1": "crossover.dn_straight"},
+        {"express_2": KeptTrack(("up_w",), 1)},
     )
 
 
@@ -1570,8 +1571,8 @@ def test_an_allocation_that_states_three_empty_maps_is_still_an_allocation() -> 
     has to tell them apart — a value that says nothing about where the trains
     are is not the same claim as one that says nowhere."""
     assert kept_allocation(
-        {"trains": {}, "crossing": {}, "occupied": {}, "locks": {}, "requests": []}
-    ) == KeptAllocation({}, {})
+        {"trains": {}, "crossing": {}, "kept": {}, "requests": []}
+    ) == KeptAllocation({}, {}, {})
 
 
 def test_a_value_stating_no_allocation_reads_as_none() -> None:
@@ -1595,8 +1596,8 @@ def test_a_value_stating_no_allocation_reads_as_none() -> None:
         {"trains": "up_w", "crossing": {}},  # a value where a map belongs
         {"trains": ["express_2"], "crossing": {}},  # trains without blocks
         {"trains": {}, "crossing": ["freight_1"]},  # trains without transits
-        {"trains": {}, "crossing": {}},  # no occupied
-        {"trains": {}, "crossing": {}, "occupied": ["freight_1"]},
+        {"trains": {}, "crossing": {}},  # no kept
+        {"trains": {}, "crossing": {}, "kept": ["freight_1"]},
     ]
     for payload in refused:
         assert kept_allocation(payload) is None, payload
@@ -1605,12 +1606,12 @@ def test_a_value_stating_no_allocation_reads_as_none() -> None:
 def test_an_allocation_states_the_trains_marked_split() -> None:
     """A row with no `split` list, or an entry that is no string, marks
     nothing there."""
-    row: dict[str, object] = {"trains": {}, "crossing": {}, "occupied": {}}
+    row: dict[str, object] = {"trains": {}, "crossing": {}, "kept": {}}
     assert kept_allocation({**row, "split": ["freight_1", 7]}) == KeptAllocation(
-        {}, {}, split=frozenset({"freight_1"})
+        {}, {}, {}, split=frozenset({"freight_1"})
     )
-    assert kept_allocation({**row, "split": "freight_1"}) == KeptAllocation({}, {})
-    assert kept_allocation(row) == KeptAllocation({}, {})
+    assert kept_allocation({**row, "split": "freight_1"}) == KeptAllocation({}, {}, {})
+    assert kept_allocation(row) == KeptAllocation({}, {}, {})
 
 
 def test_a_train_an_allocation_names_unreadably_loses_itself_and_no_other() -> None:
@@ -1624,11 +1625,12 @@ def test_a_train_an_allocation_names_unreadably_loses_itself_and_no_other() -> N
         {
             "trains": {"express_2": "up_w", "freight_1": 7, "local_3": "station_c_2"},
             "crossing": {"express_2": None, "local_3": "crossover.up_straight"},
-            "occupied": {},
+            "kept": {},
         }
     ) == KeptAllocation(
         {"express_2": "up_w", "local_3": "station_c_2"},
         {"local_3": "crossover.up_straight"},
+        {},
     )
 
 
@@ -1782,20 +1784,29 @@ def test_a_settled_reading_is_read_or_dropped(
     assert settled_reading(payload) == expected
 
 
-def test_an_allocation_reads_what_each_train_occupies_an_entry_at_a_time() -> None:
+def test_an_allocation_reads_the_track_kept_for_each_train_an_entry_at_a_time() -> None:
+    """A train whose entry is not pieces, all strings, and a count of them
+    told is left out, and no other."""
     kept = kept_allocation(
         {
             "trains": {},
             "crossing": {},
-            "occupied": {"a": ["x", 3, "y"], "b": "x", 4: ["z"]},
+            "kept": {
+                "a": {"pieces": ["x", "a.b", "y"], "told": 2},
+                "b": {"pieces": ["x", 3], "told": 1},
+                "c": {"pieces": ["x"], "told": 2},
+                "d": {"pieces": ["x"], "told": True},
+                "e": "x",
+                "f": {"told": 0},
+            },
         }
     )
     assert kept is not None
-    assert kept.occupied == {"a": ("x", "y")}
+    assert kept.kept == {"a": KeptTrack(("x", "a.b", "y"), 2)}
 
 
-def test_an_allocation_with_no_occupied_map_states_no_allocation() -> None:
-    for stated in ({}, {"occupied": "x"}):
+def test_an_allocation_with_no_kept_map_states_no_allocation() -> None:
+    for stated in ({}, {"kept": "x"}):
         assert kept_allocation({"trains": {}, "crossing": {}, **stated}) is None
 
 

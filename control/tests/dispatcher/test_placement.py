@@ -30,7 +30,7 @@ from tc49.dispatcher import Dispatcher, FullRoute, Incremental
 from tc49.lib.rejection import PlacementRefusal
 from tc49.lib.roster import Roster
 from tc49.lib.scenario import TrainSpec
-from tests.harness import events, load, minted, power, press, stock, ticks
+from tests.harness import events, kept_pieces, load, minted, power, press, stock, ticks
 
 PLACEMENT_WANTED = "tc49/dispatch/placement_wanted"
 REQUEST_WANTED = "tc49/schedule/request_wanted"
@@ -92,7 +92,7 @@ def refusals(assembly: Assembly) -> list[tuple[str, str | None, str]]:
 
 
 def locks(assembly: Assembly) -> dict[str, str]:
-    return dict(last(assembly, "allocation")["locks"])
+    return dict(kept_pieces(last(assembly, "allocation")))
 
 
 def placements(assembly: Assembly) -> list[dict[str, Any]]:
@@ -120,7 +120,7 @@ def test_a_placement_moves_the_lock_and_redraws_the_picture(off: Assembly) -> No
     (GLOSSARY.md), so placing one is moving that lock; the picture is
     republished because a joining client draws from it and nothing else."""
     before = last(off, "allocation")
-    assert before["locks"]["yard_w"] == "freight_1"
+    assert kept_pieces(before)["yard_w"] == "freight_1"
 
     place(off, "freight_1", "up_w")
 
@@ -129,7 +129,7 @@ def test_a_placement_moves_the_lock_and_redraws_the_picture(off: Assembly) -> No
     ]
     picture = last(off, "allocation")
     assert picture["trains"]["freight_1"] == "up_w"
-    assert picture["locks"] == {"dn_e": "leviathan", "up_w": "freight_1"}
+    assert kept_pieces(picture) == {"dn_e": "leviathan", "up_w": "freight_1"}
 
 
 def test_the_scheduler_carries_facing_into_the_new_block(off: Assembly) -> None:
@@ -183,7 +183,9 @@ def test_a_placement_into_a_block_another_route_claims_is_refused_while_on() -> 
     press(on, REQUEST_WANTED, {"train": "freight_1", "dest": ["yard_e.A"]})
     route = last(on, "route_chosen")["route"]
     ahead = [
-        block for block in route[::2] if block not in last(on, "allocation")["locks"]
+        block
+        for block in route[::2]
+        if block not in kept_pieces(last(on, "allocation"))
     ]
     assert ahead, "the route has no block it has not locked yet"
 
@@ -311,7 +313,7 @@ def test_a_placement_over_an_outstanding_move_retires_the_request_at_once() -> N
     assert after["trains"]["freight_1"] == "up_w"
     assert after["crossing"] == {}
     assert after["requests"] == []
-    assert after["locks"] == {"up_w": "freight_1", "dn_e": "leviathan"}
+    assert kept_pieces(after) == {"up_w": "freight_1", "dn_e": "leviathan"}
 
     ticks(assembly, 4)  # the sensors of the move nobody is making any more
 
@@ -339,7 +341,7 @@ def test_a_placement_the_railroad_cannot_accept_changes_nothing(
         ("freight_1", "siding_9", PlacementRefusal.UNKNOWN_BLOCK),
     ]
     assert last(off, "allocation")["trains"]["freight_1"] == "yard_w"
-    assert last(off, "allocation")["locks"]["dn_e"] == "leviathan"
+    assert kept_pieces(last(off, "allocation"))["dn_e"] == "leviathan"
     assert last(off, "allocation")["requests"] == before
 
 
@@ -394,7 +396,7 @@ def test_a_crossing_train_put_back_where_it_stands_ends_its_requests(
     )
     assert placements(assembly)[-1]["block"] == "yard_w"
     after = last(assembly, "allocation")
-    assert after["locks"] == {"yard_w": "freight_1", "dn_e": "leviathan"}
+    assert kept_pieces(after) == {"yard_w": "freight_1", "dn_e": "leviathan"}
     assert after["trains"]["freight_1"] == "yard_w"
     assert after["crossing"] == {}
     assert after["requests"] == []
@@ -436,13 +438,13 @@ def test_a_placement_into_a_block_the_trains_own_route_holds_succeeds() -> None:
     route = last(assembly, "route_chosen")["route"]
     press(assembly, *power(OFF))
     ahead = route[2]  # the first block beyond the origin, locked by the launch
-    assert last(assembly, "allocation")["locks"][ahead] == "freight_1"
+    assert kept_pieces(last(assembly, "allocation"))[ahead] == "freight_1"
 
     place(assembly, "freight_1", ahead)
 
     assert last(assembly, "request_cancelled")["reason"] == "displaced"
     assert last(assembly, "train_placed")["block"] == ahead
-    assert last(assembly, "allocation")["locks"] == {
+    assert kept_pieces(last(assembly, "allocation")) == {
         ahead: "freight_1",
         "dn_e": "leviathan",
     }
@@ -548,8 +550,7 @@ def test_a_placement_clears_whatever_the_train_was_crossing(tmp_path: Path) -> N
                 "freight_1": "west_ladder.to_dn",
                 "leviathan": "east_ladder.from_dn",
             },
-            "occupied": {},
-            "locks": {},
+            "kept": {},
             "requests": [],
         }
     }
@@ -567,7 +568,7 @@ def test_a_placement_clears_whatever_the_train_was_crossing(tmp_path: Path) -> N
     after = last(assembly, "allocation")
     assert after["crossing"] == {"leviathan": "east_ladder.from_dn"}
     assert after["trains"] == {"freight_1": "up_w", "leviathan": "dn_e"}
-    assert after["locks"] == {"up_w": "freight_1", "dn_e": "leviathan"}
+    assert kept_pieces(after) == {"up_w": "freight_1", "dn_e": "leviathan"}
 
 
 def test_a_train_adoption_placed_nowhere_can_be_put_on_the_layout(
@@ -589,8 +590,7 @@ def test_a_train_adoption_placed_nowhere_can_be_put_on_the_layout(
         "tc49/dispatch/state/allocation": {
             "trains": {"freight_1": "dn_e", "railcar_3": "yard_w"},
             "crossing": {},
-            "occupied": {},
-            "locks": {},
+            "kept": {},
             "requests": [],
         }
     }
@@ -604,7 +604,7 @@ def test_a_train_adoption_placed_nowhere_can_be_put_on_the_layout(
     assembly.bus.drain()  # the opening statement, which no boundary has yet
     opening = last(assembly, "allocation")
     assert "freight_1" not in opening["trains"]
-    assert "freight_1" not in opening["locks"].values()
+    assert "freight_1" not in kept_pieces(opening).values()
 
     place(assembly, "freight_1", "up_w")
 
@@ -614,7 +614,7 @@ def test_a_train_adoption_placed_nowhere_can_be_put_on_the_layout(
         "railcar_3": "yard_w",
         "leviathan": "dn_e",
     }
-    assert after["locks"] == {
+    assert kept_pieces(after) == {
         "up_w": "freight_1",
         "yard_w": "railcar_3",
         "dn_e": "leviathan",
@@ -649,7 +649,7 @@ def test_a_placement_into_a_committed_block_is_dropped() -> None:
     picture = last(assembly, "allocation")
     [committed] = picture["requests"]
     ahead = [
-        block for block in committed["route"][::2] if block not in picture["locks"]
+        block for block in committed["route"][::2] if block not in kept_pieces(picture)
     ]
     assert ahead, "Incremental committed no block beyond its locks"
     target = ahead[0]
@@ -675,7 +675,7 @@ def test_a_removal_takes_the_train_out_of_the_picture_and_frees_what_it_held(
     """A hand lifting a locomotive out of a block. The block is free the
     moment it is gone, so the release is a ledger line of its own — that is
     what happened, and nothing took the block."""
-    assert last(off, "allocation")["locks"]["yard_w"] == "freight_1"
+    assert kept_pieces(last(off, "allocation"))["yard_w"] == "freight_1"
 
     remove(off, "freight_1")
 
@@ -690,7 +690,7 @@ def test_a_removal_takes_the_train_out_of_the_picture_and_frees_what_it_held(
     }
     picture = last(off, "allocation")
     assert "freight_1" not in picture["trains"]
-    assert picture["locks"] == {"dn_e": "leviathan"}
+    assert kept_pieces(picture) == {"dn_e": "leviathan"}
 
 
 def test_a_train_off_the_layout_has_no_facing(off: Assembly) -> None:
@@ -726,8 +726,7 @@ def test_a_removal_releases_everything_the_train_held(tmp_path: Path) -> None:
         "tc49/dispatch/state/allocation": {
             "trains": {"freight_1": "yard_w", "leviathan": "dn_e"},
             "crossing": {"freight_1": "west_ladder.to_dn"},
-            "occupied": {},
-            "locks": {},
+            "kept": {},
             "requests": [],
         }
     }
@@ -740,7 +739,7 @@ def test_a_removal_releases_everything_the_train_held(tmp_path: Path) -> None:
     after = last(assembly, "allocation")
     assert "freight_1" not in after["trains"]
     assert after["crossing"] == {}
-    assert "freight_1" not in after["locks"].values()
+    assert "freight_1" not in kept_pieces(after).values()
 
 
 def test_a_removal_cancels_the_request_in_flight_and_then_lifts_the_train(
@@ -850,7 +849,7 @@ def test_a_run_may_come_up_with_an_empty_layout_and_be_placed_into() -> None:
     assembly.bus.drain()
 
     opening = last(assembly, "allocation")
-    assert opening["trains"] == {} and opening["locks"] == {}
+    assert opening["trains"] == {} and kept_pieces(opening) == {}
     assert events(assembly.trace, "track_kept") == []
     assert last(assembly, "facing")["facing"] == {}
 
@@ -875,8 +874,7 @@ def test_a_hand_placed_train_no_document_placed_survives_a_restart(
         "tc49/dispatch/state/allocation": {
             "trains": {"shunter": "up_w"},
             "crossing": {},
-            "occupied": {},
-            "locks": {},
+            "kept": {},
             "requests": [],
         }
     }
@@ -886,7 +884,7 @@ def test_a_hand_placed_train_no_document_placed_survives_a_restart(
 
     picture = last(assembly, "allocation")
     assert picture["trains"] == {"shunter": "up_w"}
-    assert picture["locks"] == {"up_w": "shunter"}
+    assert kept_pieces(picture) == {"up_w": "shunter"}
 
 
 def test_a_picture_naming_stock_the_railroad_lacks_is_not_adopted(
@@ -898,8 +896,7 @@ def test_a_picture_naming_stock_the_railroad_lacks_is_not_adopted(
         "tc49/dispatch/state/allocation": {
             "trains": {"ghost": "up_w"},
             "crossing": {},
-            "occupied": {},
-            "locks": {},
+            "kept": {},
             "requests": [],
         }
     }

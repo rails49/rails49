@@ -388,8 +388,7 @@ def test_a_request_for_a_train_off_the_layout_is_answered() -> None:
         "tc49/dispatch/state/allocation": {
             "trains": {"freight_1": "dn_e", "railcar_3": "yard_w"},
             "crossing": {},
-            "occupied": {},
-            "locks": {},
+            "kept": {},
             "requests": [],
         }
     }
@@ -426,8 +425,7 @@ def test_a_request_for_a_train_a_restart_left_crossing_is_answered() -> None:
         "tc49/dispatch/state/allocation": {
             "trains": {"freight_1": "yard_w", "leviathan": "dn_e"},
             "crossing": {"freight_1": "west_ladder.to_dn"},
-            "occupied": {},
-            "locks": {},
+            "kept": {},
             "requests": [],
         }
     }

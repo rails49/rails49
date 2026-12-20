@@ -122,7 +122,7 @@ class Rig:
             {
                 "trains": {TRAIN: "w"},
                 "crossing": {},
-                "occupied": {},
+                "kept": {},
                 "requests": [{**request, "join_granted": True} if granted else request],
             },
         )

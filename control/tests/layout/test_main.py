@@ -302,7 +302,7 @@ def test_the_allocation_a_dispatcher_left_is_held_before_the_build(
     left = MqttBus(port=broker.port)
     assert left.wait_connected()
     left.publish(
-        ALLOCATION, {"trains": {"freight_1": BLOCK}, "crossing": {}, "occupied": {}}
+        ALLOCATION, {"trains": {"freight_1": BLOCK}, "crossing": {}, "kept": {}}
     )
     assert until(lambda: ALLOCATION in left.last_values)
     left.close()
@@ -389,7 +389,7 @@ def test_a_build_says_the_speeds_again_and_no_throttle_holds_a_train(
     store.start()
     witness, heard = watching(broker)
     witness.publish(
-        ALLOCATION, {"trains": {"freight_1": BLOCK}, "crossing": {}, "occupied": {}}
+        ALLOCATION, {"trains": {"freight_1": BLOCK}, "crossing": {}, "kept": {}}
     )
     app.start()
 

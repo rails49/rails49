@@ -47,8 +47,7 @@ REQUESTS = "tc49/dispatch/request_submitted"
 MOVED: dict[str, Any] = {
     "trains": {"express_2": "up_w", "freight_1": "dn_e"},
     "crossing": {},
-    "occupied": {},
-    "locks": {},
+    "kept": {},
     "requests": [],
 }
 """An evening's running: neither train is where the scenario placed it."""
@@ -157,12 +156,13 @@ def test_a_train_that_was_crossing_comes_back_crossing(tmp_path: Path) -> None:
 
 
 def test_the_locks_and_the_queue_are_left_behind(tmp_path: Path) -> None:
-    """Everything a restart does *not* restore, in one picture: a lock table
-    mid-route and a request in flight. The lock table comes back one block
-    per train and the queue comes back empty."""
+    """Everything a restart does *not* restore, in one picture: track kept
+    ahead that the train was not told onto, and a request in flight. The
+    kept track comes back as far as the train was told, here one block per
+    train, and the queue comes back empty."""
     running = {
         **MOVED,
-        "locks": {"dn_e": "freight_1", "east_ladder.from_dn": "freight_1"},
+        "kept": {"freight_1": {"pieces": ["dn_e", "east_ladder.from_dn"], "told": 1}},
         "requests": [
             {
                 "id": "freight_1-1",
@@ -177,7 +177,7 @@ def test_the_locks_and_the_queue_are_left_behind(tmp_path: Path) -> None:
 
     assert kept(dispatcher) == {"up_w": "express_2", "dn_e": "freight_1"}
     assert dispatcher.pending == ()
-    assert dispatcher.state.active == {}
+    assert all(chain.active is None for chain in dispatcher.state.table.chains.values())
 
 
 CANCELLED = "tc49/dispatch/request_cancelled"
