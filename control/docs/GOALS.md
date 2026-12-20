@@ -241,8 +241,10 @@ What the readings show:
 
 9. An `occupied` reading shows the nose at a sensor when it is the next sensor
    ahead of where the nose was last shown, on the track kept for the train.
-10. Where the entry sensor was `unknown` at some time in the move, the far
-    sensor's `occupied` shows the nose.
+10. A sensor on the track the train was placed on or told onto that is
+    `unknown`, or was `unknown` at some time since the nose was last shown,
+    is left out of the order of rule 9. The next sensor beyond it that reads
+    `occupied` shows the nose.
 11. The whole train is shown beyond a sensor that reads `clear` once a reading
     has shown the nose at a sensor further on. What the sensor read before
     does not matter.
@@ -253,7 +255,8 @@ What the readings show:
 
 A reversal and a placement:
 
-14. A train is told to reverse only at rest, with its last request ended.
+14. A train is told to reverse only at rest, with its last request ended,
+    and while no sensor on the track kept for it is `unknown`.
 15. A reversal, and the first telling after a placement, void what was shown
     of the nose. The sensor behind the new tail counts as passed.
 16. The sensors on the kept track that read `occupied` in an unbroken run from
@@ -290,8 +293,8 @@ checked against these twelve properties
    person's word that a placed train stands wholly in the block named: a
    placed train longer than its block is outside it. The train on a join's
    last move covers a block kept for the standing train, by design. Its known
-   hole: something on the entry sensor a nose is due at next, and two readings
-   no train made one after the other. A `clear` reading under a train opens
+   hole: something on the sensor a nose is due at next, and two readings no
+   train made one after the other. A `clear` reading under a train opens
    the block behind by rule 11
    ([#1956](https://github.com/rails49/rails49/issues/1956)).
 2. No piece is kept for two trains. No two transits that conflict are kept at
