@@ -44,9 +44,11 @@ def test_a_train_waiting_for_its_points_is_not_refused() -> None:
     bare = Bare()
     bare.wants_yard_e()
     bare.set(FIRST)
+    # Placed, its nose is shown first at yard_w.B, the sensor it leaves by
+    # (difference 12).
     for sensor, occupied in (
-        ("dn_w.A", True),
         ("yard_w.B", True),
+        ("dn_w.A", True),
         ("yard_w.B", False),
         ("dn_w.A", False),
     ):
