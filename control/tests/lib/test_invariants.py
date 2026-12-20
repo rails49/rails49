@@ -5175,3 +5175,12 @@ def test_a_train_let_go_of_on_a_joins_move_is_owed_a_0() -> None:
     assert breaches_over(adr_0101_release_in_automatic, BENCH, HELD, left_running) == [
         "single was released and ['3'] were never written 0"
     ]
+
+
+def test_a_train_let_go_of_after_its_join_is_cancelled_keeps_running() -> None:
+    """A join no longer granted on `state/allocation` ends the last move's
+    treatment of its train, as `layout` ends it: let go of in `automatic`, the
+    train runs on with its move outstanding (ADR-0101)."""
+    cancelled = (ALLOCATION, allocation({"single": "up_w"}))
+    left_running: Messages = [*JOIN_DRIVEN, cancelled, LET_GO]
+    assert breaches_over(adr_0101_release_in_automatic, BENCH, HELD, left_running) == []
