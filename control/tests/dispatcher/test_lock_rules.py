@@ -20,6 +20,8 @@ from tc49.dispatcher import Dispatcher, FullRoute, Incremental
 from tc49.dispatcher.dispatch import Request
 from tc49.dispatcher.locking import Move
 from tc49.dispatcher.routing import Route, candidates
+from tc49.dispatcher.rules import Table as RulesTable
+from tc49.dispatcher.rules import broken as rules_broken
 from tc49.dispatcher.table import Active, Table, broken
 from tc49.lib.layout import Layout
 from tests.harness import POWER, POWER_WANTED, load
@@ -239,17 +241,25 @@ def drains(said: list[tuple[str, Payload]]) -> list[object]:
     return [payload["power"] for topic, payload in said if topic == POWER_WANTED]
 
 
+def doubled(table: RulesTable) -> RulesTable:
+    """`table` broken by hand: `express_2` keeping `freight_1`'s track in
+    place of its own, so `yard_w` is kept for both."""
+    return replace(
+        table, chains={**table.chains, "express_2": table.chains["freight_1"]}
+    )
+
+
 def test_a_newly_broken_rule_drains_the_railroad_once(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """The table broken by hand — `express_2` standing in `up_e` with the
-    lock on it gone — and an event delivered: the dispatcher asks `layout`
-    for a drain, as a person's press would, grants nothing in the sweep that
-    found it, and the line names the train."""
+    """The rules' table broken by hand — `yard_w` kept for `express_2` as
+    well as `freight_1` — and an event delivered: the dispatcher asks
+    `layout` for a drain, as a person's press would, grants nothing in the
+    sweep that found it, and the line names the train."""
     bus, dispatcher, said = a_bus_dispatcher()
     capsys.readouterr()
 
-    dispatcher.state.table = unlocked(dispatcher.state.table, "up_e")
+    dispatcher.state.table = doubled(dispatcher.state.table)
     deliver(
         bus,
         REQUEST_SUBMITTED,
@@ -274,7 +284,7 @@ def test_nothing_is_granted_between_asking_for_a_drain_and_the_answer() -> None:
     pressing `on` ends a drain nobody answered, which acknowledges the fault
     (ADR-0078, decision 7)."""
     bus, dispatcher, said = a_bus_dispatcher()
-    dispatcher.state.table = unlocked(dispatcher.state.table, "up_e")
+    dispatcher.state.table = doubled(dispatcher.state.table)
     request: Payload = {
         "id": "r-1",
         "train": "freight_1",
@@ -297,18 +307,14 @@ def power_on_is_honoured(
     bus: InProcessBus, dispatcher: Dispatcher, said: list[tuple[str, Payload]]
 ) -> None:
     """The drain answered, and power turned on again over the same broken
-    rule: the dispatcher routes through the next sweep, because a rule still
-    broken from the last check does not drain again (#811)."""
+    rule: the dispatcher grants the request waiting since the drain in the
+    next sweep, because a rule still broken from the last check does not
+    drain again (#811)."""
     deliver(bus, POWER, {"power": DRAINING})
     deliver(bus, POWER, {"power": ON})
-    assert broken(dispatcher.state.table)  # still broken, and not drained for it
-    deliver(
-        bus,
-        REQUEST_SUBMITTED,
-        {"id": "r-2", "train": "express_2", "depart": "up_e.A", "dest": ["up_w.B"]},
-    )
-    assert crossing(dispatcher, "express_2") == "crossover.up_straight"
-    assert broken(dispatcher.state.table)
+    assert rules_broken(dispatcher.state.table)  # still broken, not drained for it
+    assert crossing(dispatcher, "freight_1") == "west_ladder.to_dn"
+    assert rules_broken(dispatcher.state.table)
     assert drains(said) == [DRAINING]
 
 
@@ -332,13 +338,14 @@ def test_the_broken_rules_are_published_and_cleared(
     del said[:]
     capsys.readouterr()
 
-    dispatcher.state.table = unlocked(dispatcher.state.table, "up_e")
+    own = dispatcher.state.table.chains["express_2"]
+    dispatcher.state.table = doubled(dispatcher.state.table)
     deliver(
         bus,
         REQUEST_SUBMITTED,
         {"id": "r-1", "train": "freight_1", "depart": "yard_w.B", "dest": ["dn_w.A"]},
     )
-    lines = broken(dispatcher.state.table)
+    lines = rules_broken(dispatcher.state.table)
     assert lines and rules(said) == [lines]
     assert capsys.readouterr().err.splitlines() == [
         f"dispatcher: lock table: {line}" for line in lines
@@ -347,7 +354,8 @@ def test_the_broken_rules_are_published_and_cleared(
     deliver(bus, POWER, {"power": DRAINING})
     assert rules(said) == [lines]
 
-    dispatcher.state.table = locked(dispatcher.state.table, up_e="express_2")
+    table = dispatcher.state.table
+    dispatcher.state.table = replace(table, chains={**table.chains, "express_2": own})
     deliver(bus, POWER, {"power": ON})
     assert rules(said) == [lines, []]
 
