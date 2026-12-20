@@ -1,12 +1,20 @@
-"""The rules' module: the track kept for each train and what the readings
-show, by the rules of `docs/dispatcher/RULES.md`.
+"""The rules' module: the track kept for each train, in the order the train
+runs, and what the readings show, by the rules of `docs/dispatcher/RULES.md`.
+
+Each rule is one function, `rule_<n>_...`, and no other code decides what it
+decides. A transition takes a table and returns a new table and its results,
+in order. Which blocks are disputed is worked out from the table
+(`disputed`) and stored nowhere, so a reading is judged for as long as it
+stands.
 
 It imports `tc49.lib` and nothing else of the dispatcher.
 """
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from typing import Any, NoReturn
+
+from tc49.lib.layout import Layout, block_of, is_block, piece_ends
 
 
 def _refused(*_: Any, **__: Any) -> NoReturn:
@@ -87,8 +95,7 @@ def frozen_lists[T](
 
 @dataclass(frozen=True)
 class Disputed:
-    """The blocks the sensors dispute once a reading is recorded
-    (`Table.disputed_blocks`), for `state/disputed`."""
+    """The blocks disputed, for `state/disputed`."""
 
     blocks: frozenset[str]
 
@@ -118,3 +125,290 @@ class Removed:
     """`train` is off the layout, for `train_removed`."""
 
     train: str
+
+
+# -- the state ------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Chain:
+    """The track kept for one train and what was shown of it. `sensors[i]` is
+    behind `pieces[i]` and `sensors[i + 1]` ahead of it, the way the train
+    runs."""
+
+    pieces: tuple[str, ...]  # kept track, tail to head
+    sensors: tuple[str, ...]
+    told: int = 0  # the train was placed on or told onto pieces[:told]
+    reached: int = 0  # the sensor its nose was last shown at
+    void: bool = True  # nothing was shown of its nose since a placement or reversal
+    under: frozenset[str] = frozenset()  # rule 16
+    beyond: bool = False  # the whole train was shown beyond sensors[0]
+    placed: bool = True  # placed, and told no move since
+
+
+@dataclass(frozen=True)
+class Table:
+    """The track kept for each train and the sensors' readings, frozen. Equal
+    tables compare and hash equal."""
+
+    layout: Layout = field(compare=False)
+    chains: Mapping[str, Chain] = field(default_factory=dict[str, Chain])
+    readings: Mapping[str, bool] = field(default_factory=dict[str, bool])
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "chains", frozen_map(self.chains))
+        object.__setattr__(self, "readings", frozen_map(self.readings))
+
+
+# -- what a transition returns -----------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Kept:
+    """`pieces` kept for `train`, in the order the train runs."""
+
+    train: str
+    pieces: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Opened:
+    """`pieces` kept for `train` that open, in the order the train runs."""
+
+    train: str
+    pieces: tuple[str, ...]
+
+
+type Result = Kept | Opened | Placed | Removed | Disputed
+
+
+def disputed(table: Table) -> frozenset[str]:
+    """The blocks with an `occupied` reading no train explains (rule 20)."""
+    return frozenset(
+        block_of(sensor)
+        for sensor, occupied in table.readings.items()
+        if occupied and not rule_20_explained(table, sensor)
+    )
+
+
+# -- the rules ------------------------------------------------------------------
+
+
+def rule_7_cancel(chain: Chain) -> tuple[Chain, tuple[str, ...]]:
+    """Rule 7, first sentence: on a cancel, a piece the train was not yet
+    told onto opens at once. Gives what stays kept and the pieces that
+    open."""
+    stays = replace(
+        chain,
+        pieces=chain.pieces[: chain.told],
+        sensors=chain.sensors[: chain.told + 1],
+    )
+    return stays, chain.pieces[chain.told :]
+
+
+def rule_8_placement(
+    layout: Layout, chain: Chain | None, block: str | None
+) -> tuple[Chain | None, tuple[str, ...]]:
+    """Rule 8: a placement keeps the named block for the train. A removal,
+    `block` None, opens everything kept for it, and so does a placement in
+    another block. Gives what is kept for the train after, None where
+    nothing is, and the pieces that open."""
+    had = () if chain is None else chain.pieces
+    if block is None:
+        return None, had
+    ends = piece_ends(layout, block, f"{block}.A")
+    assert ends is not None
+    return Chain((block,), ends, told=1), tuple(p for p in had if p != block)
+
+
+def rule_9_nose(chain: Chain, sensor: str, readings: Mapping[str, bool]) -> int | None:
+    """Rule 9: an `occupied` reading shows the nose at a sensor when it is the
+    next sensor ahead of where the nose was last shown, on the track kept for
+    the train. A sensor between that already reads `occupied`, or is taken as
+    under the train (rule 16), is passed over. Gives the index of the sensor
+    in `chain.sensors`, or None where the reading shows no nose."""
+    for i in range(chain.reached + 1, len(chain.sensors)):
+        at = chain.sensors[i]
+        if at == sensor and at not in chain.under:
+            return i
+        if not (readings.get(at) is True or at in chain.under):
+            return None
+    return None
+
+
+def rule_11_beyond(chain: Chain, i: int, readings: Mapping[str, bool]) -> bool:
+    """Rule 11: the whole train is shown beyond `chain.sensors[i]` when it
+    reads `clear` once a reading has shown the nose at a sensor further on."""
+    return i < chain.reached and readings.get(chain.sensors[i]) is False
+
+
+def rule_12_beyond_entry(chain: Chain, i: int, readings: Mapping[str, bool]) -> bool:
+    """Rule 12: the whole train is shown beyond an entry sensor, the sensor
+    behind a block, that reads `clear` after a reading showed the nose at it.
+    No such rule holds for a far sensor."""
+    return (
+        i == chain.reached
+        and i < len(chain.pieces)
+        and is_block(chain.pieces[i])
+        and readings.get(chain.sensors[i]) is False
+    )
+
+
+def rule_13_open(chain: Chain, i: int) -> tuple[Chain, tuple[str, ...]]:
+    """Rule 13: the whole train is shown beyond `chain.sensors[i]`, and every
+    piece kept for it behind that sensor opens. Gives what stays kept and the
+    pieces that open."""
+    stays = replace(
+        chain,
+        pieces=chain.pieces[i:],
+        sensors=chain.sensors[i:],
+        told=max(chain.told - i, 0),
+        reached=chain.reached - i,
+        beyond=True,
+    )
+    return stays, chain.pieces[:i]
+
+
+def rule_15_void(chain: Chain, readings: Mapping[str, bool]) -> Chain:
+    """Rule 15: a reversal, and the first telling after a placement, void
+    what was shown of the nose. The sensor behind the new tail,
+    `chain.sensors[0]`, counts as passed."""
+    return replace(
+        chain,
+        reached=0,
+        void=True,
+        beyond=False,
+        under=rule_16_under(chain, readings),
+        placed=False,
+    )
+
+
+def rule_16_under(chain: Chain, readings: Mapping[str, bool]) -> frozenset[str]:
+    """Rule 16: the sensors on the kept track that read `occupied` in an
+    unbroken run from the new tail are taken as under the train. The nose is
+    due next at the first sensor beyond them (rule 9)."""
+    under: set[str] = set()
+    for sensor in chain.sensors[1:]:
+        if readings.get(sensor) is not True:
+            break
+        under.add(sensor)
+    return frozenset(under)
+
+
+def rule_20_explained(table: Table, sensor: str) -> bool:
+    """Rule 20: an `occupied` reading on `sensor` is explained when its sensor
+    is one a train may be at: on track kept for that train, not ahead of where
+    its nose was last shown, and not a sensor the whole train has been shown
+    beyond. A reading that shows a nose is at the sensor the nose was last
+    shown at. Nothing shown of the nose, no sensor on the kept track is ahead
+    of it."""
+    return any(
+        at == sensor
+        and (chain.void or i <= chain.reached)
+        and not (i == 0 and chain.beyond)
+        for chain in table.chains.values()
+        for i, at in enumerate(chain.sensors)
+    )
+
+
+# -- the transitions --------------------------------------------------------------
+
+
+def _judged(
+    table: Table, new: Table, results: list[Result]
+) -> tuple[Table, list[Result]]:
+    """`new` and `results`, with `Disputed` last where the blocks disputed
+    differ from those of `table`."""
+    if disputed(new) != disputed(table):
+        results = [*results, Disputed(disputed(new))]
+    return new, results
+
+
+def _with(table: Table, train: str, chain: Chain) -> Table:
+    return replace(table, chains={**table.chains, train: chain})
+
+
+def placing(table: Table, train: str, block: str) -> tuple[Table, list[Result]]:
+    """`train` placed in `block` by a person."""
+    chain, opened = rule_8_placement(table.layout, table.chains.get(train), block)
+    assert chain is not None
+    results: list[Result] = [Opened(train, opened)] if opened else []
+    return _judged(table, _with(table, train, chain), [*results, Placed(train, block)])
+
+
+def removing(table: Table, train: str) -> tuple[Table, list[Result]]:
+    """`train` taken off the layout by a person."""
+    _, opened = rule_8_placement(table.layout, table.chains[train], None)
+    chains = {t: chain for t, chain in table.chains.items() if t != train}
+    new = replace(table, chains=chains)
+    return _judged(table, new, [Opened(train, opened), Removed(train)])
+
+
+def keeping(table: Table, train: str, piece: str) -> tuple[Table, list[Result]]:
+    """`piece` kept at the head of the track kept for `train`. The first
+    piece kept after a placement turns the placed block the way the train
+    runs. A piece that does not join the head raises `ValueError`."""
+    chain = table.chains[train]
+    sensors = chain.sensors
+    ends = piece_ends(table.layout, piece, sensors[-1])
+    if ends is None and chain.placed and len(chain.pieces) == 1:
+        sensors = sensors[::-1]
+        ends = piece_ends(table.layout, piece, sensors[-1])
+    if ends is None:
+        raise ValueError(f"{piece} does not join the head of the track of {train}")
+    kept = replace(chain, pieces=(*chain.pieces, piece), sensors=(*sensors, ends[1]))
+    return _judged(table, _with(table, train, kept), [Kept(train, (piece,))])
+
+
+def telling(table: Table, train: str, upto: str) -> tuple[Table, list[Result]]:
+    """`train` told it may run onto its kept track up to `upto`. The first
+    telling after a placement voids what was shown of its nose. A piece not
+    kept for it raises `ValueError`."""
+    chain = table.chains[train]
+    if upto not in chain.pieces:
+        raise ValueError(f"{upto} is not kept for {train}")
+    told = replace(chain, told=chain.pieces.index(upto) + 1)
+    if chain.placed:
+        told = rule_15_void(told, table.readings)
+    return _judged(table, _with(table, train, told), [])
+
+
+def cancelling(table: Table, train: str) -> tuple[Table, list[Result]]:
+    """The request of `train` cancelled."""
+    chain, opened = rule_7_cancel(table.chains[train])
+    if not opened:
+        return table, []
+    return _judged(table, _with(table, train, chain), [Opened(train, opened)])
+
+
+def reading(table: Table, sensor: str, occupied: bool) -> tuple[Table, list[Result]]:
+    """A sensor's settled reading. A reading that repeats the one held comes
+    back as the table given, with no result."""
+    if table.readings.get(sensor) == occupied:
+        return table, []
+    readings = {**table.readings, sensor: occupied}
+    chains: dict[str, Chain] = {}
+    results: list[Result] = []
+    for train, chain in table.chains.items():
+        at = rule_9_nose(chain, sensor, readings) if occupied else None
+        if at is not None:
+            chain = replace(chain, reached=at, void=False, under=frozenset())
+        for i in reversed(range(len(chain.sensors))):
+            if rule_11_beyond(chain, i, readings) or rule_12_beyond_entry(
+                chain, i, readings
+            ):
+                chain, opened = rule_13_open(chain, i)
+                if opened:
+                    results.append(Opened(train, opened))
+                break
+        chains[train] = chain
+    return _judged(table, replace(table, chains=chains, readings=readings), results)
+
+
+def turning(table: Table, train: str) -> tuple[Table, list[Result]]:
+    """`train` told to reverse: its kept track is turned the new way, and what
+    was shown of its nose is void."""
+    chain = table.chains[train]
+    turned = replace(chain, pieces=chain.pieces[::-1], sensors=chain.sensors[::-1])
+    turned = rule_15_void(turned, table.readings)
+    return _judged(table, _with(table, train, turned), [])
