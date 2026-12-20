@@ -25,6 +25,7 @@ from tc49.dispatcher.rules import (
     broken,
     cancelling,
     completing,
+    disputed,
     free,
     granting,
     in_order,
@@ -837,6 +838,38 @@ def test_a_train_is_moving_from_its_telling_until_the_move_ends() -> None:
     assert moving(stopped, nobody, frozenset({"t"}))  # a throttle holds it
 
 
+def test_a_train_left_on_a_cancelled_join_s_last_move_is_moving() -> None:
+    """Property 11 and ADR-0062: `t`, told over the transit into Y on its
+    join's last move, is not counted while the join is under way: a person
+    drives it (BUS.md). The join cancelled, `t` is still crossing, and so
+    moving. Both of Y's sensors `unknown` and no throttle holding `t`, it is
+    not. Placed again, it is at rest."""
+    told, _ = joining(joins_u(), "t")
+    cancelled, _ = cancelling(told, "t")
+    stopped, _ = not_reporting(cancelled, frozenset({"Y.A", "Y.B"}))
+    placed_again, _ = placing(cancelled, "t", "X")
+    nobody = frozenset[str]()
+
+    assert not moving(joins_u(), nobody, nobody)
+    assert not moving(told, nobody, nobody)
+    assert moving(cancelled, nobody, nobody)
+    assert not moving(stopped, nobody, nobody)
+    assert moving(stopped, nobody, frozenset({"t"}))
+    assert not moving(placed_again, nobody, nobody)
+
+
+def test_a_void_nose_explains_no_reading_beyond_a_kept_transit_at_the_head() -> None:
+    """Rule 20: while what was shown of `t`'s nose is void, every `occupied`
+    sensor on the track kept for it is explained. Y.A, ahead of the transit
+    kept at the head, is a sensor of Y, which is not kept for `t`."""
+    chain = Chain(("X", XY), ("X.A", "X.B", "Y.A"), told=2, void=True)
+    table = Table(line(), chains={"t": chain})
+
+    table, _ = read(clear(table), "Y.A occupied")
+
+    assert disputed(table) == {"Y"}
+
+
 def test_a_piece_kept_for_two_trains_breaks_the_table() -> None:
     def alone(block: str) -> Chain:
         return Chain((block,), (f"{block}.A", f"{block}.B"), told=1)
@@ -1056,6 +1089,21 @@ def test_a_restart_keeps_the_told_pieces_and_asks_each_told_move_back() -> None:
     assert table.chains["t"].pieces == ("X",)
 
 
+def test_a_restart_of_a_join_s_last_move_leaves_the_train_crossing_and_moving() -> None:
+    """Rule 19 and GLOSSARY.md's **Moving**: `t` was told over the transit
+    into Y on its join's last move, Y kept for `u`. Restarted, the request
+    is gone and `t` comes up in X crossing the transit: a restored
+    crossing, which counts as moving. No reading ends it."""
+    nobody = frozenset[str]()
+
+    table, _ = placing(clear(empty()), "u", "Y")
+    table, _ = restarting(table, {"t": Pictured("X", ("X", XY), 2)})
+    table, _ = read(table, "X.A clear", "X.B clear")
+
+    assert picture(table)["crossing"] == {"t": XY}
+    assert moving(table, nobody, nobody)
+
+
 def test_a_restart_with_a_pictured_piece_the_railroad_lacks_places_the_train() -> None:
     """Rule 19 and rule 8: the drawing lost the transit to Q."""
     pictured = Pictured("X", ("X", "xq.t", "Q"), 3)
@@ -1184,6 +1232,23 @@ def test_the_picture_gives_a_join_its_whole_route_and_marks_its_last_move() -> N
         {"t": "X", "u": "Y"},
         {"t": XY},
     )
+
+
+def test_a_train_turned_with_its_tail_over_the_transit_behind_is_not_crossing() -> None:
+    """`t` ran from X into Y and stopped at Y.B with its tail still over X.B.
+    Turned, the transit is still kept for it, now ahead in the way it runs,
+    but nothing told it over the transit: the picture names no crossing, and
+    `standing` is the index of Y (BUS.md, `crossing` runs from the grant
+    until the nose is in)."""
+    table, _ = set_listed(clear(placed()), frozenset({XY}))
+    table, _ = launching(table, "t", "r1", Route(("X", "Y"), (XY,)))
+    table, _ = granting(table, "t")
+    table, _ = read(table, "X.B occupied", "Y.A occupied", "Y.B occupied")
+    table, _ = completing(table, "t")
+    table, _ = turning(table, "t")
+
+    assert picture(table)["trains"] == {"t": "Y"}
+    assert picture(table)["crossing"] == {}
 
 
 def test_the_picture_lists_the_trains_marked_split() -> None:
