@@ -12,11 +12,13 @@ terminology follows [GLOSSARY.md](../../GLOSSARY.md). The seam decisions are
 Routing, queueing, keeping track and the safety check all sit behind the bus
 footprint of [SYSTEM.md](../SYSTEM.md#dispatcher), and the dispatcher holds no
 collaborators: it reads its layout and stock snapshot at startup and
-thereafter only consumes and publishes events. Its state is the list of
-waiting and started requests, and `State`: the roster, the rules' table, what
-it last read on `layout`'s state topics that the table does not hold (power,
-`overdue`, `taken`, `short_blocks`, ADR-0047), and two sets the launch and
-grant passes write for the strategies. Every other read goes to
+thereafter only consumes and publishes events. It is three modules: the bus
+code, `dispatch.py`; the rules' module, `rules.py`; and the strategies'
+module, `strategy.py`. Its state is the list of waiting and started requests,
+and `State`: the roster, the rules' table, what it last read on `layout`'s
+state topics that the table does not hold (power, `overdue`, `taken`,
+`short_blocks`, ADR-0047), and two sets the launch and grant passes write for
+the strategies. Every other read goes to
 `State.table` and the rules' module.
 
 `Request`, `Route`, `Move` and friends are internal dataclasses, the in-memory
@@ -71,7 +73,7 @@ given and one `Refused`.
 | `granting` | the train's next move told, and what that keeps |
 | `reaching` | the second block kept while a move runs |
 | `withdrawing` | `layout` took back the move; the train is at rest and the track told past its block opens |
-| `cancelling` | a person's cancel: the kept track not told opens, and a move outstanding is asked back |
+| `cancelling` | a person's cancel: the kept track not told opens, and a telling not ended is asked back |
 | `asking_back` | a move asked back for a reading (#1499) |
 | `turning` | a train turned in its block (rule 12) |
 | `completing` | a request ended at its route's last block |
@@ -151,9 +153,8 @@ dispatcher's answer, not the strategy's (DISPATCH.md, requests).
 the order the train crosses them; `Refused` carries the reason and one
 `{resource, holder}` obstacle per blocked candidate, the payload of
 `grant_refused`. `None` from `launch` means no candidate route exists (the
-request is rejected `unreachable`). `reach_ahead` answers, for a train with a
-move outstanding, the transit and block to keep past the block that move
-enters, or `[]`. A strategy asks rules 1 and 4 for each piece it asks for and
+request is rejected `unreachable`). `reach_ahead` answers, for a train told
+into a block, the transit and block to keep past it, or `[]`. A strategy asks rules 1 and 4 for each piece it asks for and
 rule 5 for the sensor a train leaves by, and tells the deadlock check what
 rule 6 says. It writes nothing: it is handed a `ReadOnlyState` and returns
 what to ask the rules' module for, which the dispatcher hands to

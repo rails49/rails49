@@ -415,7 +415,8 @@ A restart cancels every request by rule 7 and voids what was shown of every
 nose, as at a placement (rule 19). Track a train was told onto stays kept, the
 rest of what was kept ahead opens, and the dispatcher asks `layout` to take
 back each told move. A train whose kept track from before the restart does not
-fit the railroad comes up with its block alone, as a placement.
+fit the railroad comes up with its block alone, as a placement. A train whose
+nose was past the sensor it left by is for a person to place again.
 
 ### Driving
 
@@ -552,13 +553,13 @@ block ends, as the physical railroad does, and nothing else.
 
 A railroad whose sensors are not installed or not working runs no request:
 a block whose sensor does not report is out of use. A person drives each train
-by throttle and throws points by hand, and nothing is locked for a train.
+by throttle and throws points by hand, and nothing is kept for a train.
 
 ### What the app is assumed to be told
 
 Everything above assumes the layout interface tells the truth: that a detector
 reporting `occupied` is right, and that points told to throw have thrown.
-Collision safety rests on that, since the lock table keeps two trains apart
+Collision safety rests on that, since the kept track keeps two trains apart
 only if the track the dispatcher thinks it set is the track that is there. A
 physical railroad guarantees neither. Points fail to throw and report nothing,
 so a route that failed to set looks correct
@@ -574,8 +575,9 @@ it is the org's
 1. **On the railroad, observed:** a failure that is seen takes only what it
    names out of use and the rest runs, except that the station's link down, or a
    trip of the last powered district, takes everything out of use.
-2. **In control's own picture:** a broken lock-table rule or a software bug
-   drains the railroad, and a person turning power on acknowledges it.
+2. **In control's own picture:** a broken rule of the dispatcher's table or a
+   software bug drains the railroad, and a person turning power on
+   acknowledges it.
 3. **The controller silent:** when `layout`, the broker or the box stops,
    something off the box cuts track power.
 4. **Not observed:** a wrong reading, a point that did not throw or a hand that
@@ -633,14 +635,14 @@ Most of it it cannot see, and none of this is guarded:
 - A train whose entry sensor goes `unknown` as the train passes it, whose far
   sensor then goes `unknown`, and whose entry sensor returns `clear` having never
   read it. It is given its speed back, and nothing but the overdue stop stops
-  it: the far sensor returning is out of order, the nose not having been seen
-  in.
+  it: `layout` takes the far sensor's reading as out of order, the nose not
+  having been seen in. The dispatcher takes it as the nose (rule 10).
 - A sensor that reads `clear` between two cars of a passing train for the
   clear hold, which ends the move early. From the moment a train's nose
   reaches the point a sensor watches until its tail has left it, no `clear`
   lasts as long as the clear hold.
 - A train driven from a throttle the app does not know about.
-- Something on the entry sensor a train's nose is due at next. It reads as
+- Something on the sensor a train's nose is due at next. It reads as
   that train's nose, and can open track the train covers (rule 9). While the
   nose is due at the sensor the train leaves by, a reading on the next entry
   sensor is out of order and disputes its block.
@@ -659,7 +661,8 @@ Most of it it cannot see, and none of this is guarded:
 - An exit sensor report shorter than `layout`'s confirm time. `layout` counts
   it. The dispatcher, which reads only a level that has stood, does not: the train's
   reading at the next block's entry sensor is out of order and disputes that
-  block, and the move is asked back and not given
+  block, and the move is asked back. `layout`, which counted the train out of
+  its block, does not take it back
   ([#1492](https://github.com/rails49/control/issues/1492)).
 - A sensor that gives no report as a train passes it. Only the overdue stop
   stops the train
@@ -676,7 +679,7 @@ Asking for power off with a train in hand is a user error it does not guard
 What that costs is correctness, not liveness. A consumer never raises on what
 it reads (bus's [BUS.md](../../bus/docs/BUS.md), rule 4) and an unexplained
 reading is handled rather than
-thrown, so nothing here makes the app fall over. The lock table stops
+thrown, so nothing here makes the app fall over. The kept track stops
 describing the steel, and collision safety is the property that rests on it.
 
 Placing and lifting stock by hand is not the deviation. It is how stock joins
