@@ -110,6 +110,18 @@ class MoveEnded:
 
 
 @dataclass(frozen=True)
+class WithdrawWanted:
+    """`layout` is to be asked to take back the move `train` has outstanding,
+    over `transit` into `into`, for `withdraw_wanted`: a reading on the entry
+    or far sensor of `into` is unexplained, and the train's head is known to
+    be short of the sensor it leaves its block by (#1499)."""
+
+    train: str
+    transit: str
+    into: str
+
+
+@dataclass(frozen=True)
 class Placed:
     """`train` stands in `block` and holds its lock, for `train_placed`: the
     ledger line for a placement. A `track_opened` and a `track_kept` would

@@ -32,6 +32,7 @@ from tc49.dispatcher.rules import (
     Placed,
     Removed,
     Route,
+    WithdrawWanted,
     frozen_lists,
     frozen_map,
 )
@@ -665,18 +666,6 @@ class Opened:
 
     train: str
     resources: tuple[str, ...]
-
-
-@dataclass(frozen=True)
-class WithdrawWanted:
-    """`layout` is to be asked to take back the move `train` has outstanding,
-    over `transit` into `into`, for `withdraw_wanted`: a reading on the entry
-    or far sensor of `into` is unexplained, and the train's head is known to
-    be short of the sensor it leaves its block by (#1499)."""
-
-    train: str
-    transit: str
-    into: str
 
 
 Effect = (
