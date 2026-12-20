@@ -689,3 +689,12 @@ def test_a_placement_ends_the_request_and_keeps_the_end_the_train_leaves_by() ->
 
     assert table.chains["t"].active is None
     assert table.chains["t"].departure == "Z.A"
+
+
+def test_a_train_is_not_told_into_a_block_with_a_sensor_that_is_unknown() -> None:
+    """Rule 4: `unknown` is not `clear`."""
+    table, _ = not_reporting(clear(kept_to_y()), frozenset({"Y.B"}))
+
+    _, results = telling(table, "t", "Y")
+
+    assert results == [Refused("t", "held", [{"resource": "Y", "holder": ""}])]

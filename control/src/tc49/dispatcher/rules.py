@@ -3,7 +3,8 @@ runs, and what the readings show, by the rules of `docs/dispatcher/RULES.md`.
 
 Each rule is one function, `rule_<n>_...`, and no other code decides what it
 decides. A transition takes a table and returns a new table and its results,
-in order. Which blocks are disputed is worked out from the table
+in order. A transition a rule refuses returns the table given and one
+`Refused`. Which blocks are disputed is worked out from the table
 (`disputed`) and stored nowhere, so a reading is judged for as long as it
 stands.
 
@@ -120,10 +121,11 @@ class MoveEnded:
 
 @dataclass(frozen=True)
 class WithdrawWanted:
-    """`layout` is to be asked to take back the move `train` has outstanding,
-    over `transit` into `into`, for `withdraw_wanted`: a reading on the entry
-    or far sensor of `into` is unexplained, and the train's head is known to
-    be short of the sensor it leaves its block by (#1499)."""
+    """`layout` is to be asked to take back the move `train` was told, over
+    `transit` into `into`, for `withdraw_wanted`: at a cancel, or where a
+    reading on the entry or far sensor of `into` is unexplained and the
+    train's head is known to be short of the sensor it leaves its block by
+    (#1499)."""
 
     train: str
     transit: str
@@ -527,10 +529,10 @@ def rule_14_may_reverse(table: Table, train: str) -> Refused | None:
     why `train` is not, or None where it may be."""
     chain = table.chains[train]
     if not chain.ended or chain.active is not None:
-        return _refused(train, chain.pieces[_last_block(chain)])
+        return _held(train, chain.pieces[_last_block(chain)])
     for block in filter(is_block, chain.pieces):
         if {f"{block}.A", f"{block}.B"} & table.unknown_sensors:
-            return _refused(train, block)
+            return _held(train, block)
     return None
 
 
@@ -611,7 +613,7 @@ def _move_ended(chain: Chain) -> bool:
     return (not chain.void and chain.reached > block) or (block == 0 and chain.beyond)
 
 
-def _refused(train: str, block: str) -> Refused:
+def _held(train: str, block: str) -> Refused:
     """`held`, naming `block` and no train: a sensor stands in the way."""
     return Refused(train, Refusal.HELD, [{"resource": block, "holder": ""}])
 
@@ -641,9 +643,10 @@ def removing(table: Table, train: str) -> tuple[Table, list[Result]]:
 
 
 def keeping(table: Table, train: str, piece: str) -> tuple[Table, list[Result]]:
-    """`piece` kept at the head of the track kept for `train`. The first
-    piece kept after a placement turns the placed block the way the train
-    runs. A piece that does not join the head raises `ValueError`."""
+    """`piece` kept at the head of the track kept for `train`, where rule 1
+    allows it. A transit kept returns its `Align` (rule 3). The first piece
+    kept after a placement turns the placed block the way the train runs. A
+    piece that does not join the head raises `ValueError`."""
     chain = table.chains[train]
     sensors = chain.sensors
     ends = piece_ends(table.layout, piece, sensors[-1])
@@ -663,19 +666,20 @@ def keeping(table: Table, train: str, piece: str) -> tuple[Table, list[Result]]:
 
 
 def telling(table: Table, train: str, upto: str) -> tuple[Table, list[Result]]:
-    """`train` told it may run onto its kept track up to `upto`. The first
-    telling after a placement voids what was shown of its nose. A piece not
-    kept for it raises `ValueError`."""
+    """`train` told it may run onto its kept track up to `upto`, where rules
+    4 and 5 allow it. The first telling after a placement voids what was
+    shown of its nose. A piece not kept for it raises `ValueError` (rule
+    2)."""
     chain = table.chains[train]
     if not rule_2_kept(chain, upto):
         raise ValueError(f"{upto} is not kept for {train}")
     at = chain.pieces.index(upto)
     standing = _last_block(chain)
     if not rule_5_may_leave(table, chain.sensors[standing + 1]):
-        return table, [_refused(train, chain.pieces[standing])]
+        return table, [_held(train, chain.pieces[standing])]
     for block in filter(is_block, chain.pieces[chain.told : at + 1]):
         if not rule_4_clear(table, block):
-            return table, [_refused(train, block)]
+            return table, [_held(train, block)]
     told = replace(chain, told=at + 1, ended=False, asked_back=False)
     if chain.placed:
         told = rule_15_void(told, levels(table))
@@ -780,8 +784,10 @@ def _sensed(
 
 
 def turning(table: Table, train: str) -> tuple[Table, list[Result]]:
-    """`train` told to reverse: its kept track is turned the new way, and what
-    was shown of its nose is void."""
+    """`train` told to reverse, where rule 14 allows it: its kept track is
+    turned the new way, and what was shown of its nose is void. It is next
+    told from the last block it was told into, and every piece kept for it
+    stays kept."""
     refused = rule_14_may_reverse(table, train)
     if refused is not None:
         return table, [refused]
@@ -890,7 +896,7 @@ def _next_kept(table: Table, train: str) -> tuple[Table, list[Result]]:
             return table, results
         kept.append(piece)
     if not rule_4_clear(table, into):
-        return table, [_refused(train, into)]
+        return table, [_held(train, into)]
     out: list[Result] = [Kept(train, tuple(kept))] if kept else []
     return new, out + [Align(train, piece) for piece in kept if not is_block(piece)]
 
