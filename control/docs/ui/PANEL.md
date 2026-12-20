@@ -242,8 +242,7 @@ shaded with it.
   as in `B1.A, B2.A > D1.A`
   ([#2108](https://github.com/rails49/rails49/issues/2108)). It is empty
   where there are none.
-- **State** is the row's word, or "cancelling — stops in B7, or place the
-  train" while a cancel is held (below).
+- **State** is the row's word.
 - **The action** column has *joined*, where the row has it, or the cancel,
   then an entry's trash icon (below).
 
@@ -284,16 +283,11 @@ same second line, before any "waits for" sentence, for as long as
 
 Each row has a **cancel**, which publishes `tc49/dispatch/cancel_wanted`
 (`{id}`) naming that request, the requests chained after it ending with it.
-On a row underway the dispatcher may hold the cancel: the train runs on into
-the block its move enters and stops there, and only then does the request go
-([BUS.md](../../../bus/docs/BUS.md), `withdraw_wanted`). While the picture carries `cancelling` on the
-request, the row reads "cancelling — stops in B7, or place the train" in
-place of *underway*, the block being that value (a roster row dropped on the
-train's own block ends the request at once, #1440), and its cancel is
-disabled, so a second press is not sent and dropped
-([#1115](https://github.com/rails49/control/issues/1115)). The mark goes with
-the row, and a page opened after the press shows it, the picture being
-retained.
+The dispatcher ends the request at once, and the row goes with the next
+picture. Track the train was told onto stays kept until the train has passed
+it or `layout` has taken the move back, and is drawn as kept track is
+([BUS.md](../../../bus/docs/BUS.md), `cancel_wanted`,
+[#2197](https://github.com/rails49/rails49/issues/2197)).
 
 A join's row has **joined**
 ([#2138](https://github.com/rails49/rails49/issues/2138)) once the dispatcher
@@ -545,18 +539,16 @@ store's three calls in `ui/src/model/store.ts`, and the dialogs in
 `tc-timetable-dialog`.
 
 **A train's name is drawn in each block it occupies**, whatever the block's
-colour: every block on its list in the picture's `occupied`. A train passing
+colour: every block kept for it under or behind it (below). A train passing
 from one block to the next is named in the old block, then in both, then in
-the new one. With no block on its list, its tail having left one block before
-its head reached the next, it is named in the block `trains` gives, marked as
-crossing if `crossing` names it. The arrow shows only in the block the
+the new one. With no such block, crossing a transit with the block behind it
+opened, it is named in the block `trains` gives, marked as crossing if
+`crossing` names it. The arrow shows only in the block the
 scheduler's facing names
 ([#154](https://github.com/rails49/control/issues/154),
 [#897](https://github.com/rails49/control/issues/897),
-[#1172](https://github.com/rails49/control/issues/1172)). A train the run has
-taken off has no list and is named nowhere; what it leaves held stays locked
-track with no marker
-([ADR-0069](../adr/0069-a-train-comes-off-while-running-and-its-track-opens-when-it-reads-clear.md)).
+[#2215](https://github.com/rails49/rails49/issues/2215)). A train the run has
+taken off is named nowhere, and nothing is kept for it.
 
 **A block shows its train's photo in place of the name** where there is one:
 the photo of the model the route names as `photo`, the one the roster pane
@@ -612,15 +604,18 @@ sensors can be checked as they are installed.
 A train passing from one block to the next says it in both, and one crossing a
 transit in the block its name is in.
 
-**A block's colour comes from the picture**, `tc49/dispatch/state/allocation`,
-so a page opened at any moment draws what every other page draws. `occupied`
-gives each train's blocks and transits, tail to head: a block on a list is
-occupied, and stays so with both its sensors clear. A lock on no list is held
-ahead, or the residue of a train taken off, and draws locked. Where a train
-is, for the roster and for a drop, is `trains` less `crossing`. Between
-pictures, `track_opened` takes a resource off the train's list and
-`train_placed` sets the list to the one block
-([#1172](https://github.com/rails49/control/issues/1172)).
+**The panel reads kept track from the picture alone**,
+`tc49/dispatch/state/allocation`, so a page that connects later draws the
+same kept track as one that was open all along. `kept` gives each train's
+blocks and transits in the order it runs. Where the train is is the transit
+`crossing` names for it, or else the block `trains` names. A kept piece up
+to and including where the train is is under or behind it and drawn
+occupied, and stays so with both its sensors clear. A kept piece beyond it is
+ahead and drawn locked. The request's `route` beyond the kept track is
+committed. Where a train is, for the roster and for a drop, is `trains` less
+`crossing`. No event patches it: `track_kept`, `track_opened` and
+`train_placed` change nothing drawn until the next picture
+([#2215](https://github.com/rails49/rails49/issues/2215)).
 
 A request renders in three layers, each appearing when the bus first makes it
 true. **Requested** (from `request_submitted`): the train, its departure end,
@@ -636,9 +631,9 @@ from `via` on `request_admitted` or on the request's entry in
 chosen the markers go, and the route is drawn through the via as any route
 is.
 **Committed** (from `route_chosen`): the route ahead of its train lit as
-committed. **Held** (from `track_kept` / `track_opened`):
-the locked stretch of that route lit as locked, and the signals described
-below.
+committed. **Held** (from the picture's `kept`):
+the stretch of that route kept ahead of the train lit as locked, and the
+signals described below.
 
 **A committed route lights from where its train stands onward.** The route
 ahead is worked out from `standing`, the index in `route` that
@@ -648,10 +643,10 @@ block the train is in: a route may come to a block or a transit twice
 legs of the symbols its transits cross, and the wires those transits are
 drawn over light from `standing` to the arrival end it is committed to. A
 train crossing out of its block has left it, and its route lights from the
-first entry from `standing` on that is on its `occupied` list. The part the
+first entry from `standing` on that is kept under or behind it. The part the
 train has left is not lit as committed: the dispatcher counts only a train's
 remaining route, so that track is free for another train, and it draws as
-whatever else holds it — a lock, another train's route, or plain track and a
+whatever else holds it — kept track, another train's route, or plain track and a
 free block ([#1423](https://github.com/rails49/control/issues/1423)). A
 route `route_chosen` gives has no `standing` until the next picture, and the
 whole of it lights. Track the train still occupies and its route comes to
@@ -673,25 +668,24 @@ already emits lit legs last, so a crossing unlit wire cannot half hide one.
 
 **A route is drawn in its train's colour**, the train colour the roster keeps
 with the train (GLOSSARY.md, **Train colour**), read from the same
-`GET /rosters/<railroad>/trains` the photos come from. A lock whose train is
-not in that read, the residue of a train that is gone, is drawn in the hint
-grey. How far the dispatcher's claim has gone is read in the line's width,
+`GET /rosters/<railroad>/trains` the photos come from. Track kept for a
+train not in that read is drawn in the hint grey. How far the dispatcher's claim has gone is read in the line's width,
 against plain track `W` wide in the track colour:
 
-- **Occupied**, `2.2 W`, on each transit on a train's `occupied` list
+- **Occupied**, `2.2 W`, on each transit kept under or behind a train
   ([#1116](https://github.com/rails49/control/issues/1116),
-  [#1172](https://github.com/rails49/control/issues/1172)). Nothing detects
+  [#2215](https://github.com/rails49/rails49/issues/2215)). Nothing detects
   a train on a transit: between one block and the next it may be anywhere from
   inside the first to across the points, and a short one can stand on the
   points with both sensors reading clear
   ([ADR-0077](../adr/0077-a-train-is-not-sent-into-a-block-that-reads-occupied-and-a-move-ends-on-both-readings.md)). The
-  dispatcher holds the transit as occupied until the tail is seen to leave it
+  dispatcher keeps the transit until the tail has left it
   ([#1171](https://github.com/rails49/control/issues/1171)), and the page keeps
-  it lit until the picture drops it from the list.
-- **Locked**, `1.6 W`, where the dispatcher holds a **lock**. The train may
-  move here.
+  it lit until the picture opens it.
+- **Locked**, `1.6 W`, where the piece is kept for a train ahead of it. The
+  train may move here.
 - **Committed**, a `0.5 W` line along the middle of the plain track, where the
-  resource is on a committed route ahead of its train and is **not** locked.
+  resource is on a committed route ahead of its train and is **not** kept.
   The route is chosen; the claim has not been made yet.
 
 The weaker claims are drawn first, so a wider line is always over a thinner
@@ -707,7 +701,7 @@ Locking is incremental
 ([ADR-0026](../adr/0026-two-blocks-ahead-is-full-speed.md)), so the locked
 stretch creeps forward along the committed route as the train advances, and
 its length says how far the train may go. It agrees with the signal at the
-block end, which the dispatcher reads off the same locks.
+block end, which the dispatcher reads off the same kept track.
 
 A live run is the one that locks that way: the deployed dispatcher takes
 `Incremental`, so a page watching a railroad is watching an incremental run
@@ -717,17 +711,17 @@ against ([BENCHMARKS.md](../bench/BENCHMARKS.md)) and is not a discipline the
 panel ever draws: under it a route would come up locked end to end and the
 committed line would appear only as the locks release behind the train.
 
-Locked is read from the lock ledger alone, not from the committed route
-intersected with it, which is how the block view already works. A lock the
-dispatcher still holds after its request completes therefore stays locked
-until it is released: it really is still held, and the picture must never
+Occupied and locked are read from the picture's `kept` alone, not from the
+committed route intersected with it, which is how the block view already
+works. Track the dispatcher still keeps after its request completes therefore
+stays lit until it opens: it really is still kept, and the picture must never
 claim the railroad is freer than it is.
 
 Three precedence rules, written down rather than left to the rendering order:
 
-- **Occupancy outranks both.** A block on a train's `occupied` list is drawn
-  occupied and the locked route begins at the first block beyond the train.
-  An occupied block is locked too, so this is a choice rather than an
+- **Occupancy outranks both.** A block kept under or behind a train is drawn
+  occupied and the locked route begins at the first piece beyond the train.
+  An occupied block is kept too, so this is a choice rather than an
   oversight.
 - **Each leg and wire keeps its own claim and train.** Two routes through one
   junction symbol are each drawn in their own train's colour, leg by leg.
@@ -752,7 +746,7 @@ adds nothing and redraws nothing, and a change does both. The squares are always
 view. They are square and in ink rather than round, red or green, because the
 signals at the same ends are round red and green lamps. They are the readings,
 not the picture: a block's colour and the train in it come from the picture's
-`occupied`, never from a square. Direction is not derived
+`kept` and `trains`, never from a square. Direction is not derived
 here at all: it is the train's **facing**, read off
 `tc49/schedule/state/facing`, which the scheduler keeps from the entry end of
 each granted transit and from a committed route's departure end
@@ -1009,25 +1003,23 @@ not free*, from a wording table keyed by the generated
 removed, or when its row is picked up again
 ([#1011](https://github.com/rails49/control/issues/1011)).
 
-Placing is **live at any power**, and **only onto a free block**: no other
-train standing there (the block the train stands in is free to it, and a row
-dropped there ends its requests and leaves it standing, #1440), on no
-train's `occupied` list, since a train's tail is not a place to drop
-another, no other placed train's lock on it (a lock whose holder is not
-placed is residue of a removal, which the placement takes,
-[#2153](https://github.com/rails49/rails49/issues/2153)), and on no other
-train's remaining route, read from `tc49/dispatch/state/allocation` — the
-dispatcher's own rule, `DispatchState.free()`
+Placing is **live at any power**, and **only onto a free block**: kept for
+no other train (the block the train stands in is free to it, and a row
+dropped there ends its requests and leaves it standing, #1440), and on no
+other train's remaining route, read from `tc49/dispatch/state/allocation` —
+the dispatcher's own rule
 ([ADR-0080](../adr/0080-the-waiting-requests-are-a-list-a-person-orders.md),
-[BUS.md](../../../bus/docs/BUS.md) `placement_wanted`). The dragged train's own request and locks do not
-count, because the dispatcher cancels that request before it asks. A row let
+[BUS.md](../../../bus/docs/BUS.md) `placement_wanted`,
+[#2197](https://github.com/rails49/rails49/issues/2197)). The dragged train's
+own request and kept track do not count, because a placement ends its
+requests and opens the rest of its kept track. A row let
 go over a block that is not free writes nothing, since the dispatcher would
 drop it; this is a second pre-judgement beside the right-click's. With power
 `on` the drag comes before the cars go down, so the block does not read
 occupied with nothing claiming it. Taking a train off is live everywhere too:
-it only frees track, and the blocks the train reads occupied in stay held by
-it until they read clear
-([ADR-0069](../adr/0069-a-train-comes-off-while-running-and-its-track-opens-when-it-reads-clear.md)).
+it only frees track. The dispatcher opens everything kept for the train, and
+a block it still reads occupied in is disputed
+([#2197](https://github.com/rails49/rails49/issues/2197)).
 The rows are still only while no session is joined. The dispatcher accepts a
 block only while the run is held until
 [#822](https://github.com/rails49/control/issues/822).

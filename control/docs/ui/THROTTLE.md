@@ -132,7 +132,7 @@ in a monospace pill: *at* the block the train stands in, or *crossing a
 transit* while it stands in none; *next* the first block of its committed
 route past the one it stands in; *to* the last, the same block as *next* where
 there is one. *Next* and *to* are outlined in ink as the run view outlines a
-block: solid where the dispatcher holds the lock and the train may move,
+block: solid where it is kept for the train ahead of it and the train may move,
 dashed where the route is chosen and the claim has not been made yet. With no
 route ahead both read *—*. Neither claim is derived here; both are read off the
 same ledger the picture is lit from ([PANEL.md](PANEL.md)).
