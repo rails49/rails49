@@ -3753,7 +3753,7 @@ def test_a_release_under_a_proceed_names_the_end() -> None:
     """The old order: the track ahead of t1 released while west_1.B still
     shows `caution` onto it (#2195)."""
     assert breaches_over(adr_0093_stop_before_a_release, MEET, AHEAD, [GIVEN_UP]) == [
-        "west_1.B shows caution as ['west_throat.from_1', 'w_main'] opens for t1"
+        "west_1.B shows caution as t1's track ['west_throat.from_1', 'w_main'] opens"
     ]
 
 
@@ -3777,7 +3777,7 @@ def test_a_release_behind_is_judged_at_the_visit_ahead() -> None:
 
     assert breaches_over(released, LOOPS, rows | stopped, behind) == []
     assert breaches_over(released, LOOPS, rows | caution, behind) == [
-        "A1.B shows caution as ['CW'] opens for t1"
+        "A1.B shows caution as t1's track ['CW'] opens"
     ]
 
 
