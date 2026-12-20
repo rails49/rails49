@@ -35,9 +35,18 @@ are separate steps.
 
 Property 8 is checked in its two halves. A reading a train made is
 never unexplained. A reading that stands on a stray, on a sensor on track kept
-for no train, is unexplained. Property 1, property 8 and `Difference12` leave
-out a train placed with its nose beyond the sensor it leaves by: it stands
-outside the person's word.
+for no train, is unexplained. Property 8's first half is checked only in a
+case that allows no stray. `del-10`, `del-14-unknown` and `del-15-void` leave
+property 8 out of their check (`CheckEight = FALSE`). Property 1, property 8
+and `Difference12` leave out a train placed with its nose beyond the sensor it
+leaves by: it stands outside the person's word.
+
+Property 5 is checked with both its clauses on a move that leaves a block: by
+a sensor that is `unknown` and by one with an unexplained reading.
+
+Properties 3 and 9 leave out a train whose nose was past the sensor it left
+by when the dispatcher restarted, until a person places it again. Property 3
+also leaves out a train on a join's last move until the join ends.
 
 Property 3 is checked twice. `Property3` checks it against what the readings
 show. `OpensInTime` checks it against the world, as GOALS.md words it, and is
@@ -115,7 +124,7 @@ run are in [RULES.md](../docs/dispatcher/RULES.md#tla-cases).
 | `clear-under-long` | a sensor reads `clear` under a train once, a train of 5 cells | `Property1` |
 | `dispute` | one stray put on once, trains can be removed and placed | no error |
 | `del-20` | rule 20 deleted, one stray put on once | `Property8` |
-| `del-5-unexplained` | rule 5 for an unexplained reading deleted, one stray put on once | `Property1` |
+| `del-5-unexplained` | rule 5 for an unexplained reading deleted, one stray put on once | `Property5` |
 | `place-beyond` | trains can be placed with the nose beyond the sensor they leave by | no error |
 | `restart` | the dispatcher restarts once | no error |
 | `del-19` | rule 19 deleted, the dispatcher restarts once | `Property1` |
@@ -131,8 +140,7 @@ space.
 
 - Rules 2, 3 and 6, and the half of rule 1 on conflicting transits.
 - Properties 4, 6, 10 and 11, and of property 7 that the telling is taken
-  back before the piece opens. Of property 5, the clause on an unexplained
-  reading: rule 5's deletion is checked against property 1.
+  back before the piece opens.
 - Points, conflicting transits and a loop.
 - A join's last move is told from rest with no request under way, and is not
   cancelled. A split meets no cancel, removal or restart. A restart finds the
