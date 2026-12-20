@@ -16,7 +16,8 @@ Rules 1, 4, 5 and 7 to 20. Properties 1, 2, 3, 5, 8, 9 and 12, and of
 property 7 that a train is told only onto track kept for it. Each rule it
 covers has a constant that deletes it: `OnlyOpen` (rule 1), `BothClear` (4),
 `LeaveKnown` (5 for a sensor that is `unknown`), `LeaveExplained` (5 for an
-unexplained reading), `CancelOpens` (7, first sentence), `TakeBackOnly` (7,
+unexplained reading), `ReverseExplained` (5 asked before a reversal),
+`CancelOpens` (7, first sentence), `TakeBackOnly` (7,
 second sentence), `GivesBack` (8), `InOrder` (9), `DeadEntry` (10),
 `TailRule` (11), `OwnClear` (12), `Opens` (13), `RestOnly` (14),
 `ReverseKnown` (14, its clause on an `unknown` sensor), `ReversalVoids` (15),
@@ -42,7 +43,9 @@ and `Difference12` leave out a train placed with its nose beyond the sensor it
 leaves by: it stands outside the person's word.
 
 Property 5 is checked with both its clauses on a move that leaves a block: by
-a sensor that is `unknown` and by one with an unexplained reading.
+a sensor that is `unknown` and by one with an unexplained reading. Its clause
+on an unexplained reading is also checked at a reversal, for the sensor the
+train is next told out by, the new way.
 
 Properties 3 and 9 leave out a train whose nose was past the sensor it left
 by when the dispatcher restarted, until a person places it again. Property 3
@@ -125,6 +128,7 @@ run are in [RULES.md](../docs/dispatcher/RULES.md#tla-cases).
 | `dispute` | one stray put on once, trains can be removed and placed | no error |
 | `del-20` | rule 20 deleted, one stray put on once | `Property8` |
 | `del-5-unexplained` | rule 5 for an unexplained reading deleted, one stray put on once | `Property5` |
+| `del-5-reversal` | rule 5 asked before a reversal deleted, one stray put on once | `Property5` |
 | `place-beyond` | trains can be placed with the nose beyond the sensor they leave by | no error |
 | `restart` | the dispatcher restarts once | no error |
 | `del-19` | rule 19 deleted, the dispatcher restarts once | `Property1` |
@@ -142,6 +146,8 @@ space.
 - Properties 4, 6, 10 and 11, and of property 7 that the telling is taken
   back before the piece opens.
 - Points, conflicting transits and a loop.
+- No case shows a train running into stock, since stock in the specification
+  is a reading on a sensor and nothing a train can run into.
 - A join's last move is told from rest with no request under way, and is not
   cancelled. A split meets no cancel, removal or restart. A restart finds the
   railroad as it was: no piece is missing and no piece is another train's.

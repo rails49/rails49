@@ -229,7 +229,8 @@ train's kept track. Nothing records what explained a reading.
 - No rule names a train length.
 - Rule 14 is checked when a request starts: a reversing move is not told while
   a told move has not ended, or while a sensor on the track kept for the train
-  is `unknown`.
+  is `unknown`. For a reversing move rule 5 is asked before the train is told
+  to reverse, on the sensor the move leaves by.
 
 ## What the rules change
 
@@ -289,6 +290,7 @@ has its last result and date in its row.
 | `cancel`, `place`, `unknown`: a cancel and a move taken back, a removal and a placement, an `unknown` sensor | each feature of rules 7, 8 and 10 | no error | no error | 2026-12-20 |
 | `join`, `split`, `restart`, `dispute` | each feature of rules 17 to 20 | no error | no error | 2026-12-20 |
 | `del-17`, `del-18`, `del-19`, `del-20`, `del-5` on an unexplained reading | one for each rule's deletion | the property the rule names | `del-17`, `del-19` property 1; `del-18` the requirement in [GOALS.md](../GOALS.md#required-properties); `del-20` property 8; `del-5` on an unexplained reading property 5 | 2026-12-20 |
+| `del-5` before a reversal | rule 5 asked before a reversal, deleted | property 5 | property 5 | 2026-12-20 |
 | `place-beyond`: a train placed with its nose beyond the sensor it leaves by | difference 12 | no error; the next block is disputed | no error | 2026-12-20 |
 
 `del-10`, `del-14` on an `unknown` sensor and `del-15` leave property 8 out
