@@ -25,6 +25,7 @@ from tc49.dispatcher.rules import (
     Table,
     Told,
     completing,
+    disputed,
     granting,
     keeping,
     launching,
@@ -678,6 +679,24 @@ def test_a_train_in_a_disputed_block_leaves_by_the_other_end() -> None:
         Align("t", YZ),
         Told("t", "r2", YZ, "Z", "caution", True),
     ]
+
+
+def test_a_train_is_not_turned_onto_cars_behind_it() -> None:
+    """The run of #2204: cars are put on Y.A behind the train, which the
+    whole train was shown beyond, and Y is disputed. A request for a route
+    that leaves Y by Y.A is refused before the train is turned, and Y stays
+    disputed."""
+    strip = wholly_in_y()
+    strip.put("cars", 1350, 100)
+    strip.read("Y.A", True)
+    before = strip.table
+
+    launched = strip.launch("t", "r2", Route(("Y", "X"), (XY,)))
+
+    assert launched == [Refused("t", "held", [{"resource": "Y", "holder": ""}])]
+    assert strip.table == before
+    assert strip.table.chains["t"].sensors == ("Y.A", "Y.B")
+    assert disputed(strip.table) == {"Y"}
 
 
 def test_a_train_with_an_unknown_sensor_behind_it_is_told_out() -> None:
