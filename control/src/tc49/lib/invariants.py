@@ -1506,7 +1506,8 @@ class Record:
            far sensor, and the order the train reaches them in allows the
            reading (`_Move.out_of_order`). The exit sensor counts only while
            the train occupies the block it leaves;
-        2. `state/taken` names a train that occupies B;
+        2. `state/taken` names a train that occupies B, and the sensor is not
+           the entry sensor its tail has been seen past;
         3. a train occupies B, a move brought it in, and the sensor is that
            move's far sensor;
         4. a train occupies B, a move brought it in, the sensor is that
@@ -1541,8 +1542,11 @@ class Record:
         throttled = taken(self.rows.get(TAKEN))
         for train in occupying:
             came = self.came.get(train, {}).get(block)
+            # A throttle does not explain the entry sensor the whole train
+            # has been seen past (difference 16).
+            beyond = came is not None and sensor == came.entry and came.tail_in
             if (
-                train in throttled
+                (train in throttled and not beyond)
                 or came is None
                 or sensor == came.far
                 or (sensor == came.entry and not came.tail_in)
@@ -1707,7 +1711,10 @@ class Record:
                 and (move.id in self.cancelled or move.asked_back)
             ):
                 train = withdrawn.train
-                self.moves[train] = self.moves[train][:-1]
+                # The dispatcher takes the train as at rest after a move
+                # taken back (difference 18), so no earlier move is under
+                # way either.
+                self.moves[train] = []
                 self.crossing.pop(train, None)
                 commanded = self.commanded.pop(train, None)
                 started = self.started.pop(train, None)

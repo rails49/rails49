@@ -27,6 +27,7 @@ from bus.inventory import AT, DRAINING, OFF, ON
 
 from tc49.bench.runner import Assembly, assemble_live
 from tc49.dispatcher import FullRoute, Incremental
+from tc49.dispatcher.strategy import _obstacle  # pyright: ignore[reportPrivateUsage]
 from tc49.lib.scenario import TrainSpec
 from tests.harness import (
     POWER,
@@ -93,6 +94,13 @@ def ask(assembly: Assembly, train: str, dest: str) -> None:
     press(assembly, REQUEST_WANTED, {"train": train, "dest": [dest]})
 
 
+def telling(assembly: Assembly) -> int | None:
+    """How far `freight_1` was told along its kept track, while that telling
+    has not ended."""
+    chain = assembly.dispatcher.state.table.chains["freight_1"]
+    return None if chain.ended else chain.told
+
+
 def granted(assembly: Assembly) -> list[tuple[str, str]]:
     """Each move granted so far: the train and the block it was sent into."""
     return [
@@ -153,20 +161,20 @@ def test_a_train_in_a_block_reading_clear_is_granted(
 def test_a_move_out_of_a_block_reading_clear_ends_on_its_entry_sensor(
     standing: Assembly,
 ) -> None:
-    """A train placed beyond its exit sensor never reads occupied on it, so the
-    entry sensor clearing is the last reading the move hears, and it releases the
-    origin with the transit (#1164, #1171)."""
+    """A train placed beyond its exit sensor never reads occupied on it, so its
+    first reading is out of order: the nose is not shown, and the block stays
+    kept until a person places the train again (difference 12)."""
     reading(standing, VACATED, "yard_w")
     ask(standing, "freight_1", "dn_w.A")
 
     reading(standing, OCCUPIED, "dn_w")
 
-    assert crossing(standing.dispatcher, "freight_1") is None
+    assert crossing(standing.dispatcher, "freight_1") == "west_ladder.to_dn"
     assert kept_for(standing.dispatcher, "yard_w") == "freight_1"
 
     reading(standing, VACATED, "dn_w")
 
-    assert kept_for(standing.dispatcher, "yard_w") is None
+    assert kept_for(standing.dispatcher, "yard_w") == "freight_1"
 
 
 def test_a_short_train_passing_its_exit_sensor_ends_the_move_when_it_clears(
@@ -227,7 +235,9 @@ def test_an_active_train_whose_block_reads_clear_goes_on(
     assembly = assemble_live(layout, roster, STOOD, strategy)
     ask(assembly, "freight_1", "yard_e.A")
     press(assembly, *power(DRAINING))
+    press(assembly, *settled("yard_w.B"))
     reading(assembly, OCCUPIED, "dn_w")
+    press(assembly, *settled("yard_w.B", False))
     state = assembly.dispatcher.state
     assert placed_in(assembly.dispatcher, "freight_1") == "dn_w"
     assert crossing(assembly.dispatcher, "freight_1") is None
@@ -252,6 +262,7 @@ def test_a_block_held_ahead_reading_occupied_is_disputed(
     assembly = assemble_live(layout, roster, STOOD, strategy)
     ask(assembly, "freight_1", "yard_e.A")
     assert kept_for(assembly.dispatcher, "dn_e") == "freight_1"
+    press(assembly, *settled("yard_w.B"))
 
     reading(assembly, OCCUPIED, "dn_e")
 
@@ -277,13 +288,13 @@ def test_the_origin_and_the_arrival_of_a_move_are_explained(
     standing: Assembly,
 ) -> None:
     """Both blocks of the move outstanding read occupied, and neither is
-    disputed. `yard_w.A` is explained by line 5: the train was placed in
-    `yard_w` and occupies it still. `dn_w.A` is explained by line 1: it is the
-    move's entry sensor."""
+    disputed. `yard_w.B` is explained: the train was placed in `yard_w`, and
+    the sensor it leaves by counts as under it (difference 12). `dn_w.A` is
+    explained: it shows the nose."""
     reading(standing, VACATED, "dn_w")
     ask(standing, "freight_1", "dn_w.A")
-    reading(standing, VACATED, "yard_w")
-    reading(standing, OCCUPIED, "yard_w")
+    press(standing, *settled("yard_w.B", False))
+    press(standing, *settled("yard_w.B"))
     assert disputed(standing) == {"blocks": []}
 
     reading(standing, OCCUPIED, "dn_w")
@@ -322,6 +333,8 @@ def run_in() -> Assembly:
     check(assembly)
     press(assembly, *settled("dn_w.B", False))
     ask(assembly, "freight_1", "dn_w.A")
+    press(assembly, *settled("yard_w.B"))
+    press(assembly, *settled("yard_w.B", False))
     press(assembly, *settled("dn_w.A"))
     press(assembly, *settled("dn_w.A", False))
     assert occupied_by(assembly.dispatcher, "freight_1") == ["dn_w"]
@@ -369,6 +382,7 @@ def running_on() -> Assembly:
     for sensor in ("dn_w.B", "dn_e.A", "dn_e.B"):
         press(assembly, *settled(sensor, False))
     ask(assembly, "freight_1", "yard_e.A")
+    press(assembly, *settled("yard_w.B"))
     press(assembly, *settled("dn_w.A"))
     assert granted(assembly) == [("freight_1", "dn_w"), ("freight_1", "dn_e")]
     return assembly
@@ -385,7 +399,7 @@ def test_a_reading_ahead_of_a_train_short_of_its_exit_sensor_is_not_the_train() 
     assembly = running_on()
     state = assembly.dispatcher.state
     held = kept(assembly.dispatcher)
-    move = actives(state)["freight_1"].outstanding
+    move = telling(assembly)
     assert move is not None
 
     press(assembly, *settled("dn_e.A"))
@@ -394,14 +408,14 @@ def test_a_reading_ahead_of_a_train_short_of_its_exit_sensor_is_not_the_train() 
     assert placed_in(assembly.dispatcher, "freight_1") == "dn_w"
     assert kept(assembly.dispatcher) == held
     assert drains(assembly) == []
-    assert actives(state)["freight_1"].outstanding == move
+    assert telling(assembly) == move
 
     press(assembly, *settled("dn_e.A", False))
 
     assert disputed(assembly) == {"blocks": []}
     assert placed_in(assembly.dispatcher, "freight_1") == "dn_w"
     assert kept(assembly.dispatcher) == held
-    assert actives(state)["freight_1"].outstanding == move
+    assert telling(assembly) == move
     assert granted(assembly) == [("freight_1", "dn_w"), ("freight_1", "dn_e")]
 
     press(assembly, *settled("dn_w.B"))
@@ -465,8 +479,8 @@ def test_no_move_is_asked_back_once_the_exit_sensor_has_read() -> None:
 
 def test_a_move_taken_back_leaves_the_train_in_its_block_with_its_run() -> None:
     """`layout` answers the ask: `freight_1` is recorded in `dn_w` with no
-    move, its request still listed with its route and not cancelled, and
-    every lock it held still held (#1499)."""
+    move, its request still listed with its route and not cancelled. The
+    pieces ahead of `dn_w` open, and the rest stays kept (difference 18)."""
     assembly = running_on()
     request = events(assembly.trace, "move_granted")[-1]["id"]
     press(assembly, *settled("dn_e.A"))
@@ -478,13 +492,15 @@ def test_a_move_taken_back_leaves_the_train_in_its_block_with_its_run() -> None:
     assert picture["trains"]["freight_1"] == "dn_w"
     assert "freight_1" not in picture["crossing"]
     assert occupying(picture)["freight_1"][-1] == "dn_w"
-    assert kept_pieces(picture) == held
+    ahead = ("crossover.dn_straight", "dn_e", "east_ladder.from_dn", "yard_e")
+    assert kept_pieces(picture) == {
+        piece: train for piece, train in held.items() if piece not in ahead
+    }
     [listed] = [each for each in picture["requests"] if each["id"] == request]
     assert listed["route"][-1] == "yard_e"
     assert "cancelling" not in listed
     assert events(assembly.trace, "request_cancelled") == []
-    state = assembly.dispatcher.state
-    assert actives(state)["freight_1"].outstanding is None
+    assert telling(assembly) is None
 
 
 def test_a_move_taken_back_is_granted_again_when_the_sensor_reads_clear() -> None:
@@ -516,9 +532,9 @@ def test_a_move_taken_back_is_granted_again_when_the_sensor_reads_clear() -> Non
     assert placed_in(assembly.dispatcher, "freight_1") == "dn_e"
 
 
-def test_the_move_granted_again_locks_nothing_a_second_time() -> None:
-    """`freight_1` kept every lock, the increment it held ahead among them,
-    so the second grant publishes no `track_kept`."""
+def test_the_move_granted_again_keeps_its_pieces_again() -> None:
+    """The move taken back opened the pieces ahead, so the second grant keeps
+    them again and publishes `track_kept` (difference 18)."""
     assembly = running_on()
     press(assembly, *settled("dn_e.A"))
     press(assembly, MOVE_WITHDRAWN, INTO_DN_E)
@@ -528,7 +544,10 @@ def test_the_move_granted_again_locks_nothing_a_second_time() -> None:
 
     after = events(assembly.trace)[before:]
     assert [line["event"] for line in after if line["event"] == "move_granted"]
-    assert [line for line in after if line["event"] == "track_kept"] == []
+    assert [line["pieces"] for line in after if line["event"] == "track_kept"] == [
+        ["crossover.dn_straight", "dn_e"],
+        ["east_ladder.from_dn", "yard_e"],
+    ]
     assert assembly.bus.last_values[ASPECTS]["aspects"]["dn_w.B"] == "clear"
 
 
@@ -541,9 +560,10 @@ def aligned(assembly: Assembly, transit: str) -> int:
 
 
 def test_the_move_granted_again_sends_its_transits_align_again_once() -> None:
-    """The first grant spent the `align` sent when the transit was locked,
-    and `freight_1` kept the lock. The second grant sends one more, before
-    its `move_granted`, and the rest of the run sends none (#1499)."""
+    """The move taken back opened the transit, so the second grant keeps it
+    again and sends one more `align`, before its `move_granted`, and the
+    rest of the run sends none (difference 18). The second block's transit
+    is kept again after it, with its own `align`."""
     assembly = running_on()
     press(assembly, *settled("dn_e.A"))
     press(assembly, MOVE_WITHDRAWN, INTO_DN_E)
@@ -557,7 +577,7 @@ def test_the_move_granted_again_sends_its_transits_align_again_once() -> None:
         for line in events(assembly.trace)[before:]
         if line["event"] in ("align", "move_granted")
     ]
-    assert after == ["align", "move_granted"]
+    assert after == ["align", "move_granted", "align"]
     assert aligned(assembly, INTO_DN_E["transit"]) == 2
 
     press(assembly, *settled("dn_w.B"))
@@ -611,7 +631,7 @@ def test_a_second_answer_for_a_move_asked_back_once_is_dropped() -> None:
     assert [line["event"] for line in events(assembly.trace)[before:]] == [
         "move_withdrawn"
     ]
-    assert actives(assembly.dispatcher.state)["freight_1"].outstanding is not None
+    assert telling(assembly) is not None
 
 
 def test_a_reading_on_the_far_sensor_ahead_of_a_train_is_not_the_train() -> None:
@@ -642,10 +662,12 @@ def test_a_hand_over_the_far_sensor_of_a_trains_last_block_ends_no_request(
 ) -> None:
     """Line 1, the order: the far sensor of the last block of `freight_1`'s
     route reads occupied with the train still short of that block. Its
-    request does not complete, and the block is disputed."""
+    request does not complete, and the block is disputed. The placed train
+    has read the sensor it leaves by (difference 12)."""
     check(standing)
     press(standing, *settled("dn_w.B", False))
     ask(standing, "freight_1", "dn_w.A")
+    press(standing, *settled("yard_w.B"))
 
     press(standing, *settled("dn_w.B"))
 
@@ -679,16 +701,19 @@ def test_a_reading_on_the_sensor_a_train_leaves_by_releases_nothing(
     assert placed_in(standing.dispatcher, "freight_1") == "dn_w"
 
 
-@pytest.mark.parametrize("end", ["A", "B"])
-def test_a_train_a_throttle_holds_disputes_nothing_in_its_block(end: str) -> None:
-    """Line 2: a person backing a train at a platform. The dispatcher tells
-    the table who `state/taken` names."""
+@pytest.mark.parametrize(("end", "blocks"), [("A", ["dn_w"]), ("B", [])])
+def test_a_train_a_throttle_holds_disputes_nothing_in_its_block(
+    end: str, blocks: list[str]
+) -> None:
+    """A person backing a train at a platform. A throttle does not explain a
+    reading on `dn_w.A`, which the whole train has been shown beyond: the
+    block is disputed (difference 16)."""
     assembly = run_in()
     press(assembly, TAKEN, {"taken": {"freight_1": "a-throttle"}})
 
     press(assembly, *settled(f"dn_w.{end}"))
 
-    assert disputed(assembly) == {"blocks": []}
+    assert disputed(assembly) == {"blocks": blocks}
 
 
 def test_a_train_let_go_of_no_longer_explains_its_entry_sensor() -> None:
@@ -725,7 +750,7 @@ def test_a_block_a_train_explains_keeps_its_holder_in_a_refusal(
     `freight_1` waits for (#1164)."""
     reading(standing, OCCUPIED, "up_e")
 
-    obstacle = standing.dispatcher.state.obstacle("up_e", "freight_1")
+    obstacle = _obstacle(standing.dispatcher.state.table, "freight_1", "up_e")
 
     assert obstacle == ("held", "up_e", "express_2")
 
