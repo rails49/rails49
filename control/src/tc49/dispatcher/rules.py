@@ -158,16 +158,23 @@ class Chain:
     under: frozenset[str] = frozenset()  # rule 16
     beyond: bool = False  # the whole train was shown beyond sensors[0]
     placed: bool = True  # placed, and told no move since
+    # The sensors `unknown` at some time since its nose was last shown (rule 10).
+    unknown: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
 class Table:
-    """The track kept for each train and the sensors' readings, frozen. Equal
-    tables compare and hash equal."""
+    """The track kept for each train, the sensors' readings, the sensors not
+    reporting and the transits set, frozen. Equal tables compare and hash
+    equal."""
 
     layout: Layout = field(compare=False)
     chains: Mapping[str, Chain] = field(default_factory=dict[str, Chain])
+    # The level each sensor last settled at. One not reporting keeps the level
+    # it settled at last, and `levels` leaves it out.
     readings: Mapping[str, bool] = field(default_factory=dict[str, bool])
+    # The sensors `state/unknown_sensors` lists: each reads `unknown`.
+    unknown_sensors: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "chains", frozen_map(self.chains))
@@ -218,11 +225,19 @@ class Align:
 type Result = Kept | Opened | Placed | Removed | Disputed | Refused | Align
 
 
+def levels(table: Table) -> Mapping[str, bool]:
+    """What each sensor reads, `occupied` true and `clear` false. A sensor
+    that is `unknown`, or has never settled, is left out."""
+    if not table.unknown_sensors:
+        return table.readings
+    return {s: v for s, v in table.readings.items() if s not in table.unknown_sensors}
+
+
 def disputed(table: Table) -> frozenset[str]:
     """The blocks with an `occupied` reading no train explains (rule 20)."""
     return frozenset(
         block_of(sensor)
-        for sensor, occupied in table.readings.items()
+        for sensor, occupied in levels(table).items()
         if occupied and not rule_20_explained(table, sensor)
     )
 
@@ -257,7 +272,18 @@ def rule_1_open(table: Table, train: str, piece: str) -> Refused | None:
 def rule_4_clear(table: Table, block: str) -> bool:
     """Rule 4: a train is told into a block only while both its sensors read
     `clear`."""
-    return all(table.readings.get(f"{block}.{end}") is False for end in "AB")
+    return all(levels(table).get(f"{block}.{end}") is False for end in "AB")
+
+
+def rule_5_may_leave(table: Table, sensor: str) -> bool:
+    """Rule 5: a train is told no move that leaves by a sensor that is
+    `unknown` or has an unexplained reading. A train standing in its block is
+    judged by the sensor it leaves by, whatever its other sensor reads."""
+    if sensor in table.unknown_sensors:
+        return False
+    return not (
+        levels(table).get(sensor) is True and not rule_20_explained(table, sensor)
+    )
 
 
 def rule_7_cancel(chain: Chain) -> tuple[Chain, tuple[str, ...]]:
@@ -287,19 +313,37 @@ def rule_8_placement(
     return Chain((block,), ends, told=1), tuple(p for p in had if p != block)
 
 
-def rule_9_nose(chain: Chain, sensor: str, readings: Mapping[str, bool]) -> int | None:
+def rule_9_nose(
+    table: Table, chain: Chain, sensor: str, now: Mapping[str, bool]
+) -> int | None:
     """Rule 9: an `occupied` reading shows the nose at a sensor when it is the
     next sensor ahead of where the nose was last shown, on the track kept for
-    the train. A sensor between that already reads `occupied`, or is taken as
-    under the train (rule 16), is passed over. Gives the index of the sensor
-    in `chain.sensors`, or None where the reading shows no nose."""
+    the train. A sensor between that already reads `occupied`, is taken as
+    under the train (rule 16), or is left out (rule 10), is passed over.
+    `now` is what each sensor reads. Gives the index of the sensor in
+    `chain.sensors`, or None where the reading shows no nose."""
     for i in range(chain.reached + 1, len(chain.sensors)):
         at = chain.sensors[i]
         if at == sensor and at not in chain.under:
             return i
-        if not (readings.get(at) is True or at in chain.under):
+        if not (
+            now.get(at) is True
+            or at in chain.under
+            or rule_10_left_out(table, chain, i)
+        ):
             return None
     return None
+
+
+def rule_10_left_out(table: Table, chain: Chain, i: int) -> bool:
+    """Rule 10: a sensor on the track the train was placed on or told onto
+    that is `unknown`, or was `unknown` at some time since the nose was last
+    shown, is left out of the order of rule 9. The next sensor beyond it that
+    reads `occupied` shows the nose."""
+    sensor = chain.sensors[i]
+    return i <= _last_block(chain) + 1 and (
+        sensor in table.unknown_sensors or sensor in chain.unknown
+    )
 
 
 def rule_11_beyond(chain: Chain, i: int, readings: Mapping[str, bool]) -> bool:
@@ -390,6 +434,13 @@ def _judged(
     return new, results
 
 
+def _last_block(chain: Chain) -> int:
+    """The index in `chain.pieces` of the last block the train was placed in
+    or told into. Its far sensor, `chain.sensors[i + 1]`, is the one the
+    train's next move leaves by."""
+    return max((i for i in range(chain.told) if is_block(chain.pieces[i])), default=0)
+
+
 def _refused(train: str, block: str) -> Refused:
     """`held`, naming `block` and no train: a sensor stands in the way."""
     return Refused(train, Refusal.HELD, [{"resource": block, "holder": ""}])
@@ -403,6 +454,7 @@ def placing(table: Table, train: str, block: str) -> tuple[Table, list[Result]]:
     """`train` placed in `block` by a person."""
     chain, opened = rule_8_placement(table.layout, table.chains.get(train), block)
     assert chain is not None
+    chain = replace(chain, unknown=table.unknown_sensors)
     results: list[Result] = [Opened(train, opened)] if opened else []
     return _judged(table, _with(table, train, chain), [*results, Placed(train, block)])
 
@@ -445,12 +497,15 @@ def telling(table: Table, train: str, upto: str) -> tuple[Table, list[Result]]:
     if upto not in chain.pieces:
         raise ValueError(f"{upto} is not kept for {train}")
     at = chain.pieces.index(upto)
+    standing = _last_block(chain)
+    if not rule_5_may_leave(table, chain.sensors[standing + 1]):
+        return table, [_refused(train, chain.pieces[standing])]
     for block in filter(is_block, chain.pieces[chain.told : at + 1]):
         if not rule_4_clear(table, block):
             return table, [_refused(train, block)]
     told = replace(chain, told=at + 1)
     if chain.placed:
-        told = rule_15_void(told, table.readings)
+        told = rule_15_void(told, levels(table))
     return _judged(table, _with(table, train, told), [])
 
 
@@ -464,26 +519,57 @@ def cancelling(table: Table, train: str) -> tuple[Table, list[Result]]:
 
 def reading(table: Table, sensor: str, occupied: bool) -> tuple[Table, list[Result]]:
     """A sensor's settled reading. A reading that repeats the one held comes
-    back as the table given, with no result."""
+    back as the table given, with no result. The reading of a sensor that is
+    `unknown` is held, and judged when the sensor reports again."""
     if table.readings.get(sensor) == occupied:
         return table, []
-    readings = {**table.readings, sensor: occupied}
+    new = replace(table, readings={**table.readings, sensor: occupied})
+    return _sensed(table, new, frozenset({sensor}) - table.unknown_sensors)
+
+
+def not_reporting(table: Table, sensors: frozenset[str]) -> tuple[Table, list[Result]]:
+    """The sensors `layout` lists as not reporting (`state/unknown_sensors`).
+    A sensor that reports again is judged at the level it last settled at. A
+    list equal to the one held comes back as the table given, with no
+    result."""
+    if sensors == table.unknown_sensors:
+        return table, []
+    failed = sensors - table.unknown_sensors
+    chains = {
+        train: replace(chain, unknown=chain.unknown | failed)
+        for train, chain in table.chains.items()
+    }
+    new = replace(table, chains=chains, unknown_sensors=sensors)
+    return _sensed(table, new, sensors ^ table.unknown_sensors)
+
+
+def _sensed(
+    table: Table, new: Table, changed: frozenset[str]
+) -> tuple[Table, list[Result]]:
+    """`new`, whose `changed` sensors read other than in `table`, with what
+    the readings now show for each train."""
+    now = levels(new)
     chains: dict[str, Chain] = {}
     results: list[Result] = []
-    for train, chain in table.chains.items():
-        at = rule_9_nose(chain, sensor, readings) if occupied else None
-        if at is not None:
-            chain = replace(chain, reached=at, void=False, under=frozenset())
+    for train, chain in new.chains.items():
+        for sensor in sorted(changed):
+            at = rule_9_nose(new, chain, sensor, now) if now.get(sensor) else None
+            if at is not None:
+                chain = replace(
+                    chain,
+                    reached=at,
+                    void=False,
+                    under=frozenset(),
+                    unknown=new.unknown_sensors,
+                )
         for i in reversed(range(len(chain.sensors))):
-            if rule_11_beyond(chain, i, readings) or rule_12_beyond_entry(
-                chain, i, readings
-            ):
+            if rule_11_beyond(chain, i, now) or rule_12_beyond_entry(chain, i, now):
                 chain, opened = rule_13_open(chain, i)
                 if opened:
                     results.append(Opened(train, opened))
                 break
         chains[train] = chain
-    return _judged(table, replace(table, chains=chains, readings=readings), results)
+    return _judged(table, replace(new, chains=chains), results)
 
 
 def turning(table: Table, train: str) -> tuple[Table, list[Result]]:
@@ -491,5 +577,5 @@ def turning(table: Table, train: str) -> tuple[Table, list[Result]]:
     was shown of its nose is void."""
     chain = table.chains[train]
     turned = replace(chain, pieces=chain.pieces[::-1], sensors=chain.sensors[::-1])
-    turned = rule_15_void(turned, table.readings)
+    turned = replace(rule_15_void(turned, levels(table)), unknown=table.unknown_sensors)
     return _judged(table, _with(table, train, turned), [])
