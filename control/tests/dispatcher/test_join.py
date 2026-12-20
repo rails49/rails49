@@ -417,7 +417,8 @@ def test_a_join_that_names_no_train_standing_there_is_rejected(
 
 
 def test_a_join_of_a_crossing_train_is_rejected() -> None:
-    """`ore` comes up listed crossing, as a restart leaves it (#1326)."""
+    """`ore` comes up listed crossing, as a restart leaves it (#1326). The
+    picture states the track it was told onto (the picture's new form)."""
     layout, _, _ = load("crossover-yard/meet")
     assembly = assemble_live(
         layout,
@@ -426,7 +427,12 @@ def test_a_join_of_a_crossing_train_is_rejected() -> None:
             ALLOCATION: {
                 "trains": {"ore": "yard_w", "goods": "up_e"},
                 "crossing": {"ore": "west_ladder.to_dn"},
-                "kept": {},
+                "kept": {
+                    "ore": {
+                        "pieces": ["yard_w", "west_ladder.to_dn", "dn_w"],
+                        "told": 3,
+                    }
+                },
                 "requests": [],
             }
         },
