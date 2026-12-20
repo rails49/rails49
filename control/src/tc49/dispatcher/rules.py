@@ -178,6 +178,7 @@ class Chain:
     # Its last telling has ended, or it was told none since a placement or a
     # reversal: it is at rest.
     ended: bool = True
+    asked_back: bool = False  # its last telling, not ended, was asked back
     active: Active | None = None  # the request under way
     departure: str | None = None  # the end it leaves by after its last route
     # The sensors `unknown` at some time since its nose was last shown (rule 10).
@@ -261,7 +262,16 @@ class Told:
 
 
 type Result = (
-    Kept | Opened | Placed | Removed | Disputed | Refused | Align | Told | MoveEnded
+    Kept
+    | Opened
+    | Placed
+    | Removed
+    | Disputed
+    | Refused
+    | Align
+    | Told
+    | WithdrawWanted
+    | MoveEnded
 )
 
 
@@ -352,6 +362,24 @@ def rule_7_cancel(chain: Chain) -> tuple[Chain, tuple[str, ...]]:
         sensors=chain.sensors[: chain.told + 1],
     )
     return stays, chain.pieces[chain.told :]
+
+
+def rule_7_taken_back(chain: Chain) -> tuple[Chain, tuple[str, ...]]:
+    """Rule 7, second sentence: a piece the train was told onto opens only
+    when `layout` says it took the move back with the train still in its
+    block. Every piece beyond the block the last telling left opens, the
+    pieces not told by the first sentence. Gives what stays kept and the
+    pieces that open."""
+    left = _last_block(chain) - 2
+    stays = replace(
+        chain,
+        pieces=chain.pieces[: left + 1],
+        sensors=chain.sensors[: left + 2],
+        told=left + 1,
+        ended=True,
+        asked_back=False,
+    )
+    return stays, chain.pieces[left + 1 :]
 
 
 def rule_8_placement(
@@ -579,18 +607,49 @@ def telling(table: Table, train: str, upto: str) -> tuple[Table, list[Result]]:
     for block in filter(is_block, chain.pieces[chain.told : at + 1]):
         if not rule_4_clear(table, block):
             return table, [_refused(train, block)]
-    told = replace(chain, told=at + 1, ended=False)
+    told = replace(chain, told=at + 1, ended=False, asked_back=False)
     if chain.placed:
         told = rule_15_void(told, levels(table))
     return _judged(table, _with(table, train, told), [])
 
 
 def cancelling(table: Table, train: str) -> tuple[Table, list[Result]]:
-    """The request of `train` cancelled."""
-    chain, opened = rule_7_cancel(table.chains[train])
-    if not opened:
+    """The request of `train` cancelled: it ends at once, the pieces the
+    train was not told onto open (rule 7), and a telling that has not ended
+    is asked back (`asking_back`)."""
+    asked, results = asking_back(table, train)
+    chain, opened = rule_7_cancel(asked.chains[train])
+    out = [*results, Opened(train, opened)] if opened else results
+    return _judged(table, _with(asked, train, replace(chain, active=None)), out)
+
+
+def withdrawing(
+    table: Table, train: str, transit: str, into: str
+) -> tuple[Table, list[Result]]:
+    """`layout` took back the move of `train` over `transit` into `into`, with
+    the train still in the block it left (`move_withdrawn`). Taken only for
+    the last telling of the train, asked back, whether or not the train has
+    a request; anything else comes back as the table given, with no result.
+    A request under way is told that move again at its next grant."""
+    chain = table.chains[train]
+    at = _last_block(chain)
+    if not chain.asked_back or chain.pieces[at - 1 : at + 1] != (transit, into):
         return table, []
-    return _judged(table, _with(table, train, chain), [Opened(train, opened)])
+    back, opened = rule_7_taken_back(chain)
+    if back.active is not None:
+        back = replace(back, active=replace(back.active, at=back.active.at - 1))
+    return _judged(table, _with(table, train, back), [Opened(train, opened)])
+
+
+def asking_back(table: Table, train: str) -> tuple[Table, list[Result]]:
+    """`layout` asked to take back the last telling of `train`, where it has
+    not ended and was not asked back already."""
+    chain = table.chains[train]
+    if chain.ended or chain.asked_back:
+        return table, []
+    into = _last_block(chain)
+    wanted = WithdrawWanted(train, chain.pieces[into - 1], chain.pieces[into])
+    return _with(table, train, replace(chain, asked_back=True)), [wanted]
 
 
 def reading(table: Table, sensor: str, occupied: bool) -> tuple[Table, list[Result]]:

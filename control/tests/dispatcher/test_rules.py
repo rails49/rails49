@@ -16,6 +16,8 @@ from tc49.dispatcher.rules import (
     Route,
     Table,
     Told,
+    WithdrawWanted,
+    asking_back,
     cancelling,
     completing,
     granting,
@@ -29,6 +31,7 @@ from tc49.dispatcher.rules import (
     set_listed,
     telling,
     turning,
+    withdrawing,
 )
 from tc49.lib.layout import Layout
 
@@ -146,7 +149,7 @@ def test_a_cancel_opens_at_once_the_pieces_the_train_was_not_told_onto() -> None
 
     table, results = cancelling(table, "t")
 
-    assert results == [Opened("t", (YZ, "Z"))]
+    assert results == [WithdrawWanted("t", XY, "Y"), Opened("t", (YZ, "Z"))]
     assert table.chains["t"].pieces == ("X", XY, "Y")
     assert table.chains["t"].sensors == ("X.A", "X.B", "Y.A", "Y.B")
 
@@ -154,7 +157,10 @@ def test_a_cancel_opens_at_once_the_pieces_the_train_was_not_told_onto() -> None
 def test_a_cancel_opens_nothing_the_train_was_told_onto() -> None:
     table, _ = telling(clear(kept_to_y()), "t", "Y")
 
-    assert cancelling(table, "t") == (table, [])
+    after, results = cancelling(table, "t")
+
+    assert results == [WithdrawWanted("t", XY, "Y")]
+    assert after.chains["t"].pieces == ("X", XY, "Y")
 
 
 def read(table: Table, *readings: str) -> tuple[Table, list[list[object]]]:
@@ -550,3 +556,72 @@ def test_one_request_from_its_launch_to_its_end_by_arrival() -> None:
     assert table.chains["t"].pieces == ("Z",)
     assert table.chains["t"].active is None
     assert table.chains["t"].departure == "Z.A"  # Z is a terminal block
+
+
+def told_on_request() -> Table:
+    """`t` on request r1 to Z, told into Y, with the transit to Z and Z kept
+    ahead."""
+    table, _ = set_listed(clear(placed()), frozenset({XY, YZ}))
+    table, _ = launching(table, "t", "r1", to_z())
+    table, _ = granting(table, "t")
+    table, _ = reaching(table, "t")
+    return table
+
+
+def test_a_cancel_ends_the_request_and_asks_the_told_move_back() -> None:
+    """Rule 7, first sentence: the pieces not told open at once, and the
+    told ones stay kept."""
+    table, results = cancelling(told_on_request(), "t")
+
+    assert results == [WithdrawWanted("t", XY, "Y"), Opened("t", (YZ, "Z"))]
+    assert table.chains["t"].pieces == ("X", XY, "Y")
+    assert table.chains["t"].active is None
+
+
+def test_the_told_pieces_of_a_cancel_open_at_the_move_taken_back() -> None:
+    """Rule 7, second sentence. The train has no request by then."""
+    table, _ = cancelling(told_on_request(), "t")
+
+    table, results = withdrawing(table, "t", XY, "Y")
+
+    assert results == [Opened("t", (XY, "Y"))]
+    assert table.chains["t"].pieces == ("X",)
+
+
+def test_a_move_taken_back_that_was_not_asked_back_opens_nothing() -> None:
+    table = told_on_request()
+
+    assert withdrawing(table, "t", XY, "Y") == (table, [])
+
+
+def test_a_move_is_asked_back_once() -> None:
+    table, first = asking_back(told_on_request(), "t")
+
+    assert first == [WithdrawWanted("t", XY, "Y")]
+    assert asking_back(table, "t") == (table, [])
+
+
+def test_a_move_taken_back_is_kept_and_aligned_again_at_its_next_telling() -> None:
+    """Difference 18."""
+    table, _ = asking_back(told_on_request(), "t")
+    table, taken = withdrawing(table, "t", XY, "Y")
+
+    table, again = granting(table, "t")
+
+    assert taken == [Opened("t", (XY, "Y", YZ, "Z"))]
+    assert again == [
+        Kept("t", (XY, "Y")),
+        Align("t", XY),
+        Told("t", "r1", XY, "Y", "caution", False),
+    ]
+
+
+def test_a_reversing_request_is_refused_while_a_told_move_has_not_ended() -> None:
+    """Rule 14, checked at the launch: the request to Z was cancelled with
+    `t` still running into Y."""
+    table, _ = cancelling(told_on_request(), "t")
+
+    after, results = launching(table, "t", "r2", Route(("Y", "X"), (XY,)))
+
+    assert results == [Refused("t", "held", [{"resource": "Y", "holder": ""}])]
+    assert after == table
