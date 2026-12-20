@@ -18,7 +18,9 @@ from tc49.lib.layout import (
     end_letter,
     facing_ends,
     facing_towards,
+    is_block,
     opposite_end,
+    piece_ends,
     transit_ends,
 )
 from tc49.store import AssetStore
@@ -398,3 +400,32 @@ def test_reported_is_written_true_or_left_out(value: Any) -> None:
     }
     with pytest.raises(ValueError, match="reported"):
         Layout.from_document(doc)
+
+
+def test_a_piece_name_with_no_dot_is_a_block() -> None:
+    assert is_block("yard_w")
+    assert not is_block("west_ladder.to_dn")
+
+
+def test_a_piece_s_ends_come_in_the_order_a_train_runs_over_it() -> None:
+    """The sensor the train comes onto the piece over first, the one ahead
+    second, for a block and for a transit, either way."""
+    layout, _roster, _ = load("crossover-yard/meet")
+
+    assert piece_ends(layout, "dn_w", "dn_w.A") == ("dn_w.A", "dn_w.B")
+    assert piece_ends(layout, "dn_w", "dn_w.B") == ("dn_w.B", "dn_w.A")
+    assert piece_ends(layout, "west_ladder.to_dn", "yard_w.B") == (
+        "yard_w.B",
+        "dn_w.A",
+    )
+    assert piece_ends(layout, "west_ladder.to_dn", "dn_w.A") == (
+        "dn_w.A",
+        "yard_w.B",
+    )
+
+
+def test_a_piece_has_no_ends_from_a_sensor_at_neither_of_its_ends() -> None:
+    layout, _roster, _ = load("crossover-yard/meet")
+
+    assert piece_ends(layout, "dn_w", "dn_e.A") is None
+    assert piece_ends(layout, "west_ladder.to_dn", "dn_e.A") is None

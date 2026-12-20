@@ -18,7 +18,9 @@ The ``check_*`` helpers are shared with the scenario validation in
 ``store.py``. The ``<block>.<A|B>`` end form is parsed here and nowhere else:
 ``check_end`` validates one, ``block_of``, ``end_letter`` and ``opposite_end``
 take one apart, ``transit_ends`` reads both ends off a transit, the one on a
-given block first and the one across it second, ``connected_end`` says which
+given block first and the one across it second, ``piece_ends`` reads both
+sensors of a block or a transit in the order a train runs over it,
+``is_block`` tells a block's name from a transit's, ``connected_end`` says which
 end of a block a connection holds, and ``departure_end`` composes that over
 ``opposite_end`` into the end a train leaves a block by. The
 ``<block>.<A-to-B|B-to-A>`` **facing** form is
@@ -424,6 +426,22 @@ def block_of(end: str) -> str:
     bare block name unchanged: partitioning on a dot that is not there gives
     the whole string back, so a caller reading either says it the one way."""
     return end.partition(".")[0]
+
+
+def is_block(piece: str) -> bool:
+    """Whether a piece name names a block. A transit is named
+    `<connection>.<transit>`, and a block name holds no dot."""
+    return "." not in piece
+
+
+def piece_ends(layout: Layout, piece: str, behind: str) -> tuple[str, str] | None:
+    """The sensors at the two ends of `piece` for a train that runs onto it
+    over the sensor `behind`: `behind` first and the one ahead second. None
+    where `behind` is at neither end of `piece`."""
+    if is_block(piece):
+        return (behind, opposite_end(behind)) if block_of(behind) == piece else None
+    ends = transit_ends(layout, block_of(behind), piece)
+    return ends if ends is not None and ends[0] == behind else None
 
 
 def end_letter(end: str) -> str:
