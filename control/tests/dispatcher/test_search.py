@@ -2398,12 +2398,12 @@ def _none(*_: object) -> None:
 
 
 def _gives_nothing_back(
-    layout: Layout, chain: Chain | None, block: str | None
+    layout: Layout, chain: Chain | None, block: str | None, facing: str | None = None
 ) -> tuple[Chain | None, tuple[str, ...]]:
     """A removal opens nothing, and the train keeps what was kept for it."""
     if block is None:
         return chain, ()
-    return _rule_8_placement(layout, chain, block)
+    return _rule_8_placement(layout, chain, block, facing)
 
 
 def _tells_no_join(chain: Chain, join: rules.Join) -> Chain:

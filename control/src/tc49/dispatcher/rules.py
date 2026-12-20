@@ -23,6 +23,7 @@ from tc49.lib.layout import (
     Layout,
     block_of,
     departure_end,
+    facing_ends,
     is_block,
     piece_ends,
     transit_ends,
@@ -512,17 +513,21 @@ def rule_7_taken_back(chain: Chain) -> tuple[Chain, tuple[str, ...]]:
 
 
 def rule_8_placement(
-    layout: Layout, chain: Chain | None, block: str | None
+    layout: Layout, chain: Chain | None, block: str | None, facing: str | None = None
 ) -> tuple[Chain | None, tuple[str, ...]]:
-    """Rule 8: a placement keeps the named block for the train. A removal,
-    `block` None, opens everything kept for it, and so does a placement in
-    another block. Gives what is kept for the train after, None where
-    nothing is, and the pieces that open."""
+    """Rule 8: a placement keeps the named block for the train, its sensors
+    in the order `facing` runs where it names the block, and A to B where it
+    does not. A removal, `block` None, opens everything kept for it, and so
+    does a placement in another block. Gives what is kept for the train
+    after, None where nothing is, and the pieces that open."""
     had = () if chain is None else chain.pieces
     if block is None:
         return None, had
-    ends = piece_ends(layout, block, f"{block}.A")
-    assert ends is not None
+    if facing is not None and block_of(facing) == block:
+        ends = facing_ends(facing)
+    else:
+        ends = piece_ends(layout, block, f"{block}.A")
+        assert ends is not None
     return Chain((block,), ends, told=1), tuple(p for p in had if p != block)
 
 
@@ -837,16 +842,35 @@ def _with(table: Table, train: str, chain: Chain) -> Table:
 
 
 @_returns_in_order
-def placing(table: Table, train: str, block: str) -> tuple[Table, list[Result]]:
-    """`train` placed in `block` by a person. Its request has ended, and it
-    keeps the end it leaves by after its last route."""
+def placing(
+    table: Table, train: str, block: str, facing: str | None = None
+) -> tuple[Table, list[Result]]:
+    """`train` placed in `block` by a person, facing as `facing` says where
+    it names the block (rule 8). Its request has ended, and it keeps the end
+    it leaves by after its last route."""
     had = table.chains.get(train)
-    chain, opened = rule_8_placement(table.layout, had, block)
+    chain, opened = rule_8_placement(table.layout, had, block, facing)
     assert chain is not None
     departure = None if had is None else had.departure
     chain = replace(chain, unknown=table.unknown_sensors, departure=departure)
     results: list[Result] = [Opened(train, opened)] if opened else []
     return _judged(table, _with(table, train, chain), [*results, Placed(train, block)])
+
+
+def faced(table: Table, train: str, facing: str) -> tuple[Table, list[Result]]:
+    """The scheduler's `facing` for `train`, which comes after its placement.
+    A placed train nothing was shown of, standing in the block `facing`
+    names, takes its sensors in the order `facing` runs (rule 8). Any other
+    train is left as it is."""
+    chain = table.chains.get(train)
+    if (
+        chain is None
+        or not (chain.placed and chain.void and len(chain.pieces) == 1)
+        or chain.pieces[0] != block_of(facing)
+        or chain.sensors == facing_ends(facing)
+    ):
+        return table, []
+    return _with(table, train, replace(chain, sensors=facing_ends(facing))), []
 
 
 @_returns_in_order
@@ -864,7 +888,8 @@ def removing(table: Table, train: str) -> tuple[Table, list[Result]]:
 def keeping(table: Table, train: str, piece: str) -> tuple[Table, list[Result]]:
     """`piece` kept at the head of the track kept for `train`, where rule 1
     allows it. A transit kept returns its `Align` (rule 3). The first piece
-    kept after a placement turns the placed block the way the train runs. A
+    kept after a placement turns the placed block the way the train runs,
+    and voids what was shown of its nose as a reversal does (rule 15). A
     piece rule 1 allows that does not join the head raises `ValueError`."""
     refused = rule_1_open(table, train, piece)
     if refused is not None:
@@ -872,12 +897,15 @@ def keeping(table: Table, train: str, piece: str) -> tuple[Table, list[Result]]:
     chain = table.chains[train]
     sensors = chain.sensors
     ends = piece_ends(table.layout, piece, sensors[-1])
-    if ends is None and chain.placed and len(chain.pieces) == 1:
+    turned = ends is None and chain.placed and len(chain.pieces) == 1
+    if turned:
         sensors = sensors[::-1]
         ends = piece_ends(table.layout, piece, sensors[-1])
     if ends is None:
         raise ValueError(f"{piece} does not join the head of the track of {train}")
     kept = replace(chain, pieces=(*chain.pieces, piece), sensors=(*sensors, ends[1]))
+    if turned:
+        kept = replace(rule_15_void(kept, levels(table)), placed=True)
     results: list[Result] = [Kept(train, (piece,))]
     if not is_block(piece):
         results.append(Align(train, piece))

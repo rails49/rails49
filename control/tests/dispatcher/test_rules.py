@@ -26,6 +26,7 @@ from tc49.dispatcher.rules import (
     cancelling,
     completing,
     disputed,
+    faced,
     free,
     granting,
     in_order,
@@ -84,6 +85,35 @@ def placed(block: str = "X") -> Table:
     return placing(empty(), "t", block)[0]
 
 
+def test_a_placement_runs_the_way_its_facing_points() -> None:
+    """Rule 8 and KeptTrack.tla's `Place`: `t` placed in X facing B-to-A
+    keeps X with its sensors in that order. X.B reads `occupied` under the
+    train, then X.A shows its nose, and nothing is disputed."""
+    table, _ = placing(empty(), "t", "X", "X.B-to-A")
+    _, each = read(table, "X.B occupied", "X.A occupied")
+
+    assert table.chains["t"].sensors == ("X.B", "X.A")
+    assert each == [[], []]
+
+
+def test_a_facing_row_turns_a_placed_train_nothing_was_shown_of() -> None:
+    """The scheduler's facing comes after the placement: a placed train
+    nothing was shown of runs the way it says."""
+    table, results = faced(placed(), "t", "X.B-to-A")
+    _, each = read(table, "X.B occupied", "X.A occupied")
+
+    assert results == []
+    assert table.chains["t"].sensors == ("X.B", "X.A")
+    assert each == [[], []]
+
+
+def test_a_facing_row_leaves_a_train_whose_nose_was_shown() -> None:
+    table, _ = read(placed(), "X.B occupied")
+    turned, _ = faced(table, "t", "X.B-to-A")
+
+    assert turned == table
+
+
 def test_a_piece_is_kept_at_the_head_of_the_train_s_track() -> None:
     table, results = keeping(placed(), "t", XY)
     table, more = keeping(table, "t", "Y")
@@ -98,6 +128,19 @@ def test_the_first_piece_kept_turns_a_placed_block_the_way_the_train_runs() -> N
 
     assert table.chains["t"].pieces == ("X", UX)
     assert table.chains["t"].sensors == ("X.B", "X.A", "U.B")
+
+
+def test_a_placed_block_turned_by_its_first_piece_voids_what_was_shown() -> None:
+    """Rule 15: `t` placed in X facing B-to-A, its nose shown at X.A, keeps
+    XY, which leaves by X.B. The block turns as at a reversal: nothing is
+    shown of the nose, and X.A, still `occupied`, is no dispute."""
+    table, _ = read(placing(empty(), "t", "X", "X.B-to-A")[0], "X.A occupied")
+    table, results = keeping(table, "t", XY)
+
+    assert results == [Kept("t", (XY,)), Align("t", XY)]
+    chain = table.chains["t"]
+    assert chain.sensors == ("X.A", "X.B", "Y.A")
+    assert (chain.reached, chain.void, chain.beyond) == (0, True, False)
 
 
 def test_a_piece_that_does_not_join_the_head_is_not_kept() -> None:
