@@ -318,12 +318,13 @@ by hand has its last result and date in its row.
 | A train longer than the loop meets its own tail on the turnout | loop, with a long `stub` | property 2 for one train; a past fault: today's property 6 fault at `src/tc49/dispatcher/table.py:369` | yes | | |
 | A train longer than one block and a short train | line | property 2 at a long train's tail | by hand | no fault, 732,005 states, 76 s | 2026-12-20 |
 | One switch on, a train that fits between two sensors: the false reading, an `unknown` sensor, a cancel and a move taken back, a removal and a placement, a restart | loop | each step against every position and move of one train | yes | | |
-| The same switches, a train longer than its block | line | the same, with track kept behind the train | if it fits | | |
-| A join; a split: two trains, one switch | loop | rules 17 and 18 | if it fits | | |
+| A cancel and a move taken back, a removal and a placement, a restart, a train longer than its block | line | the same, with track kept behind the train | yes | | |
+| An unknown sensor, a train longer than its block | line | the same, with track kept behind the train | by hand | no fault, 141,142 states, 12 s | 2026-12-20 |
+| A join: two short trains; a split: a long train and the cars it leaves | loop | rules 17 and 18 | yes | | |
 | The closing check on the two false-reading cases | as the case | a false reading changes nothing for good | yes | | |
 | A deletion test for each of rules 1 (another train's piece; the train's own piece and a conflict), 2, 3, 4, 5, 7 (each sentence) and 8 to 20 | the smallest that fails | one for each rule's deletion. They replace today's four tests on a changed table (`test_exhaustive.py:1040-1170`) | yes | | |
 | Rule 11 deleted with a train longer than its block; rule 16 deleted on the long transit; rule 2 deleted for the order of what the module returns | line; line; loop | past faults put back: #2155, the long transit, today's property 7 fault at `src/tc49/dispatcher/dispatch.py:2536` | yes | | |
-| Two trains with one switch on | loop | a step against a second train's kept track. Two short trains with the false reading are 2.7 million states, 250 s and 7 GB today | by hand | | |
+| Two trains with one switch on | loop | a step against a second train's kept track. Two short trains with the false reading are 2.7 million states, 250 s and 7 GB today | by hand | not run | |
 
 The loop is today's railroad of the search, seven cells to a block. The line
 is one long block of 17 cells, three short blocks of 6 and one transit of 3
