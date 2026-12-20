@@ -1009,7 +1009,9 @@ def launching(
     other way turns the train first (`turning`), and is refused where rule
     5 refuses a move out by the sensor the route leaves by, asked before the
     turn, where rule 14 refuses the turn, or where the route does not run on
-    beyond the track kept for the train (`_along`). The end the train leaves by after the route, or
+    beyond the track kept for the train (`_along`). A join with no route
+    before its last move turns the train where that move leaves the other
+    way. The end the train leaves by after the route, or
     after the join, is settled here. A train with a request under way, or a
     route from another block, raises `ValueError`."""
     chain = table.chains[train]
@@ -1018,8 +1020,12 @@ def launching(
     if chain.pieces[_last_block(chain)] != route.blocks[0]:
         raise ValueError(f"{route.blocks[0]} is not where {train} stands")
     new, at = table, 0
-    if route.transits and _reverses(table, chain, route):
-        ends = transit_ends(table.layout, route.blocks[0], route.transits[0])
+    # The first move: the route's, or with none the join's last move.
+    first = route
+    if not route.transits and join is not None:
+        first = Route((route.blocks[0], join.held), (join.transit,))
+    if first.transits and _reverses(table, chain, first):
+        ends = transit_ends(table.layout, first.blocks[0], first.transits[0])
         assert ends is not None  # a route's transits reach its blocks
         if not rule_5_may_leave(table, ends[0]):
             return table, [_held(train, route.blocks[0])]
@@ -1027,7 +1033,7 @@ def launching(
         if results and isinstance(results[0], Refused):
             return table, results
         chain = new.chains[train]
-        along = _along(train, chain, route)
+        along = _along(train, chain, first)
         if isinstance(along, Refused):
             return table, [along]
         at = along
