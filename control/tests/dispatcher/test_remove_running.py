@@ -13,7 +13,7 @@ gesture made before the hand is a train standing on a reading the simulator
 never made, which nothing lifts until the test says so.
 """
 
-from typing import Any, cast
+from typing import Any
 
 from bus.inventory import OFF, ON
 
@@ -61,7 +61,7 @@ def disputes(assembly: Assembly) -> dict[str, Any]:
 
 
 def locks(assembly: Assembly) -> dict[str, str]:
-    return cast(dict[str, str], kept_pieces(last(assembly, "allocation")))
+    return kept_pieces(last(assembly, "allocation"))
 
 
 def released(assembly: Assembly) -> list[list[str]]:
