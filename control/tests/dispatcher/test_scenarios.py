@@ -13,6 +13,7 @@ from tc49.dispatcher.rules import (
     Result,
     Table,
     keeping,
+    not_reporting,
     placing,
     reading,
     removing,
@@ -127,6 +128,18 @@ class Strip:
         said = self.advance(name, to)
         stock.head, stock.direction = stock.tail, -stock.direction
         return said
+
+    def fail(self, sensor: str) -> None:
+        """`sensor` stops reporting. It goes on settling, and the rules'
+        module holds what it settles at."""
+        unknown = self.table.unknown_sensors | {sensor}
+        self.table, _ = not_reporting(self.table, unknown)
+
+    def report(self, sensor: str) -> list[Result]:
+        """`sensor` reports again."""
+        unknown = self.table.unknown_sensors - {sensor}
+        self.table, results = not_reporting(self.table, unknown)
+        return results
 
     def lift(self, name: str) -> list[tuple[str, list[Result]]]:
         """A hand lifts the stock off the rails. Each sensor it covered reads
@@ -448,3 +461,23 @@ def test_backing_onto_a_sensor_wholly_passed_disputes_the_block() -> None:
 
     assert backed == [("Y.A occupied", [Disputed(frozenset({"Y"}))])]
     assert strip.place("t", "Y") == [Placed("t", "Y"), Disputed(frozenset())]
+
+
+def test_a_transit_passed_over_an_unknown_entry_sensor_opens_at_its_clear() -> None:
+    """Scenario 9, difference 3: Y.A stops reporting before a 450 mm train
+    reaches it. Y.B's `occupied` shows the nose, and X opens at it, X.B
+    reading `clear`. The transit opens when Y.A reports again, `clear`."""
+    strip = Strip(line(), [("X", 1000, "A"), (XY, 300, ""), ("Y", 1000, "A")])
+    strip.put("t", 700, 450)
+    strip.start()
+    strip.place("t", "X")
+    strip.keep("t", XY, "Y")
+    strip.tell("t", "Y")
+    strip.fail("Y.A")
+
+    said = strip.advance("t", 2310)
+    reported = strip.report("Y.A")
+
+    assert opens(said) == [("Y.B occupied", ("X",))]
+    assert opens([("Y.A reports", reported)]) == [("Y.A reports", (XY,))]
+    assert strip.table.chains["t"].pieces == ("Y",)

@@ -14,6 +14,7 @@ from tc49.dispatcher.rules import (
     Table,
     cancelling,
     keeping,
+    not_reporting,
     placing,
     reading,
     removing,
@@ -370,3 +371,68 @@ def test_a_train_is_not_told_into_a_block_unless_both_its_sensors_read_clear() -
 
     assert results == [Refused("t", "held", [{"resource": "Y", "holder": ""}])]
     assert after == table
+
+
+def in_y_with_stock_on_y_b() -> Table:
+    """`t` ran wholly into Y, its nose shown at Y.A and no further, with
+    something on Y.B since before its nose came in. Y.B is unexplained."""
+    table, _ = read(
+        told_to_y(),
+        "X.B occupied",
+        "Y.B occupied",
+        "Y.A occupied",
+        "X.B clear",
+        "Y.A clear",
+    )
+    table = kept(table, YZ, "Z")
+    return read(table, "Z.A clear", "Z.B clear")[0]
+
+
+def test_no_move_leaves_by_a_sensor_with_an_unexplained_reading() -> None:
+    """Rule 5."""
+    table = in_y_with_stock_on_y_b()
+
+    after, results = telling(table, "t", "Z")
+
+    assert results == [Refused("t", "held", [{"resource": "Y", "holder": ""}])]
+    assert after == table
+
+
+def in_y() -> Table:
+    """`t` ran from X into Y and stands with its nose at Y.B, X and the
+    transit open behind it, Z and the transit to it kept ahead, Z `clear`."""
+    table, _ = read(
+        told_to_y(),
+        "X.B occupied",
+        "Y.A occupied",
+        "X.B clear",
+        "Y.A clear",
+        "Y.B occupied",
+    )
+    table = kept(table, YZ, "Z")
+    return read(table, "Z.A clear", "Z.B clear")[0]
+
+
+def test_no_move_leaves_by_a_sensor_that_is_unknown() -> None:
+    """Rule 5."""
+    table, _ = not_reporting(in_y(), frozenset({"Y.B"}))
+
+    after, results = telling(table, "t", "Z")
+
+    assert results == [Refused("t", "held", [{"resource": "Y", "holder": ""}])]
+    assert after == table
+
+
+def test_a_sensor_unknown_since_the_nose_was_shown_is_left_out_of_the_order() -> None:
+    """Rule 10: a short train coasts past Y.A while Y.A is `unknown`. Y.A
+    reports again reading `clear`, and Y.B's `occupied` shows the nose."""
+    table, _ = read(told_to_y(), "X.B occupied")
+    table, _ = not_reporting(table, frozenset({"Y.A"}))
+    table, _ = read(table, "Y.A occupied", "X.B clear", "Y.A clear")
+    table, back = not_reporting(table, frozenset())
+
+    table, each = read(table, "Y.B occupied")
+
+    assert back == []
+    assert each == [[Opened("t", ("X", XY))]]
+    assert table.chains["t"].pieces == ("Y",)
