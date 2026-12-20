@@ -71,9 +71,11 @@ points that a front just past it fouls nothing.
 5. A train is told no move that leaves by a sensor that is `unknown` or has an
    unexplained reading.
 
-   Without it: something on the next entry sensor reads as its nose from the
-   telling on, property 1; or it backs into the stock, against the
-   requirement in [GOALS.md](../GOALS.md#required-properties).
+   Without it, for a sensor that is `unknown`: the train is told a move that
+   leaves by that sensor, property 5. For an unexplained reading: something
+   on the next entry sensor reads as its nose from the telling on, property 1;
+   or it backs into the stock, against the requirement in
+   [GOALS.md](../GOALS.md#required-properties).
 
 6. The deadlock check is told every piece kept for each train.
 
@@ -106,11 +108,14 @@ points that a front just past it fouls nothing.
    entry sensor is taken for its nose, and its block opens under it,
    property 1.
 
-10. Where the entry sensor was `unknown` at some time in the move, the far
-    sensor's `occupied` shows the nose.
+10. A sensor on the track the train was placed on or told onto that is
+    `unknown`, or was `unknown` at some time since the nose was last shown,
+    is left out of the order of rule 9. The next sensor beyond it that reads
+    `occupied` shows the nose.
 
-    Without it: a short train coasts past the dead sensor and its request
-    never ends, property 9.
+    Without it: a short train coasts past a dead sensor, the entry sensor of
+    its move or the sensor it leaves by, and its request never ends,
+    property 9.
 
 11. The whole train is shown beyond a sensor that reads `clear` once a reading
     has shown the nose at a sensor further on. What the sensor read before
@@ -133,10 +138,15 @@ points that a front just past it fouls nothing.
 
 ### A reversal and a placement
 
-14. A train is told to reverse only at rest, with its last request ended.
+14. A train is told to reverse only at rest, with its last request ended,
+    and while no sensor on the track kept for it is `unknown`.
 
     Without it: a train told on and then turned keeps the track ahead of its
-    old nose, and nothing opens it, property 3.
+    old nose, and nothing opens it, property 3. Without the clause on an
+    `unknown` sensor: a sensor goes `unknown` under a train, so the piece
+    behind it does not open. The train reverses twice and is told on, a
+    sensor it has left reads `clear`, and the nose is not shown again,
+    property 9.
 
 15. A reversal, and the first telling after a placement, void what was shown
     of the nose. The sensor behind the new tail counts as passed.
@@ -217,7 +227,8 @@ train's kept track. Nothing records what explained a reading.
   track, the new way. A piece already kept for it stays kept.
 - No rule names a train length.
 - Rule 14 is checked when a request starts: a reversing move is not told while
-  a told move has not ended.
+  a told move has not ended, or while a sensor on the track kept for the train
+  is `unknown`.
 
 ## What the rules change
 
@@ -374,8 +385,11 @@ No property is without a check.
 
 ### What the list leaves out
 
-- A reading no train made on the entry sensor a nose is due at next, and two
-  such readings one after the other. TLC shows both.
+- Something on the sensor a nose is due at next, and two readings no train
+  made one after the other. TLC shows both.
+- Stock and an `unknown` sensor together. Stock on the sensor that is next
+  once a dead one is left out is taken for the nose, and a telling can rest
+  on a `clear` whose `occupied` is still on its way. No TLC case has both.
 - A `clear` reading under a train. TLC shows it.
 - A route that ends in a block shorter than the train: scenario 3 of
   [#2174](https://github.com/rails49/rails49/issues/2174).
