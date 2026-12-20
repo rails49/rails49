@@ -1240,12 +1240,14 @@ def test_how_far_ahead_the_aspect_says_counts_only_blocks_over_a_set_transit() -
 
 
 def test_a_signal_shows_stop_at_an_end_no_move_may_leave_by() -> None:
-    """Rule 5, judged by the sensor the train leaves by: X.B is `unknown`.
-    X.A behind it `unknown`, the signal at X.B still shows `clear`."""
+    """Rule 5, judged by the sensor the train leaves by: X.B is `unknown`, so
+    X.B shows `stop`, and so does every signal over the track kept ahead of
+    the train, which it may not reach (ADR-0093). X.A behind it `unknown`,
+    the signal at X.B still shows `clear`."""
     blind_ahead, _ = not_reporting(told_on_request(), frozenset({"X.B"}))
     blind_behind, _ = not_reporting(told_on_request(), frozenset({"X.A"}))
 
-    assert aspects(blind_ahead, "on", frozenset()) == {**STOP, "Y.B": "caution"}
+    assert aspects(blind_ahead, "on", frozenset()) == STOP
     assert aspects(blind_behind, "on", frozenset()) == {
         **STOP,
         "X.B": "clear",

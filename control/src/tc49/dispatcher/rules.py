@@ -1285,7 +1285,7 @@ def aspects(table: Table, power: str, refused: AbstractSet[str]) -> dict[str, st
     it, up to the first that is disputed or has a sensor `unknown`: `clear`
     where two blocks or more past it are kept with the transit into them set
     (`_depth`), `caution` where one is, and `stop` where rule 5 refuses a
-    move out by that end. A join's last move shows `caution` at the exit of
+    move out by that end, and at every end beyond it (ADR-0093). A join's last move shows `caution` at the exit of
     the block before while `state/set` lists its transit."""
     shown: dict[str, str] = {
         end: Aspect.STOP for end in sorted(table.layout.end_connection)
@@ -1302,8 +1302,9 @@ def aspects(table: Table, power: str, refused: AbstractSet[str]) -> dict[str, st
                 break
             ends = transit_ends(table.layout, chain.pieces[i], chain.pieces[i + 1])
             assert ends is not None  # a kept transit leaves the block before it
-            may_leave = rule_5_may_leave(table, ends[0])
-            shown[ends[0]] = _aspect(_depth(table, chain, i) if may_leave else 0)
+            if not rule_5_may_leave(table, ends[0]):
+                break
+            shown[ends[0]] = _aspect(_depth(table, chain, i))
     for chain in table.chains.values():
         active = chain.active
         if chain.joining is None or active is None or active.join is None:
