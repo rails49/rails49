@@ -14,9 +14,16 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, NoReturn
 
-from bus.inventory import Refusal
+from bus.inventory import Aspect, Refusal
 
-from tc49.lib.layout import Layout, block_of, is_block, piece_ends
+from tc49.lib.layout import (
+    Layout,
+    block_of,
+    departure_end,
+    is_block,
+    piece_ends,
+    transit_ends,
+)
 
 
 def _refused(*_: Any, **__: Any) -> NoReturn:
@@ -172,6 +179,7 @@ class Chain:
     # reversal: it is at rest.
     ended: bool = True
     active: Active | None = None  # the request under way
+    departure: str | None = None  # the end it leaves by after its last route
     # The sensors `unknown` at some time since its nose was last shown (rule 10).
     unknown: frozenset[str] = frozenset()
 
@@ -189,6 +197,8 @@ class Table:
     readings: Mapping[str, bool] = field(default_factory=dict[str, bool])
     # The sensors `state/unknown_sensors` lists: each reads `unknown`.
     unknown_sensors: frozenset[str] = frozenset()
+    # The transits `state/set` lists: those whose points are set.
+    set_transits: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "chains", frozen_map(self.chains))
@@ -236,7 +246,23 @@ class Align:
     transit: str
 
 
-type Result = Kept | Opened | Placed | Removed | Disputed | Refused | Align | MoveEnded
+@dataclass(frozen=True)
+class Told:
+    """`train` told it may run over `transit` into `into` on request
+    `request_id`, for `move_granted` with `aspect` and for `move` with
+    `last`: whether `into` is the last block of the request's route."""
+
+    train: str
+    request_id: str
+    transit: str
+    into: str
+    aspect: str
+    last: bool
+
+
+type Result = (
+    Kept | Opened | Placed | Removed | Disputed | Refused | Align | Told | MoveEnded
+)
 
 
 def levels(table: Table) -> Mapping[str, bool]:
@@ -281,6 +307,22 @@ def rule_1_open(table: Table, train: str, piece: str) -> Refused | None:
                 if not is_block(kept) and table.layout.conflicts(piece, kept):
                     return refused(Refusal.TRANSIT_CONFLICT, kept, other)
     return None
+
+
+def rule_2_kept(chain: Chain, upto: str) -> bool:
+    """Rule 2: a train is told it may run only onto track kept for it: kept
+    before the telling, and the telling taken back before the piece opens.
+    Rule 7 opens no piece the train was told onto but at a move taken back,
+    so this asks only that `upto` is kept for the train."""
+    return upto in chain.pieces
+
+
+def rule_3_set(table: Table, transit: str) -> bool:
+    """Rule 3: a point moves only to set a transit kept for a train, and only
+    before that train is told onto it. A transit returns its `Align` when it
+    is kept, and the train is told over it only once `state/set` lists
+    it."""
+    return transit in table.set_transits
 
 
 def rule_4_clear(table: Table, block: str) -> bool:
@@ -528,7 +570,7 @@ def telling(table: Table, train: str, upto: str) -> tuple[Table, list[Result]]:
     telling after a placement voids what was shown of its nose. A piece not
     kept for it raises `ValueError`."""
     chain = table.chains[train]
-    if upto not in chain.pieces:
+    if not rule_2_kept(chain, upto):
         raise ValueError(f"{upto} is not kept for {train}")
     at = chain.pieces.index(upto)
     standing = _last_block(chain)
@@ -619,3 +661,132 @@ def turning(table: Table, train: str) -> tuple[Table, list[Result]]:
     turned = replace(chain, pieces=chain.pieces[::-1], sensors=chain.sensors[::-1])
     turned = replace(rule_15_void(turned, levels(table)), unknown=table.unknown_sensors)
     return _judged(table, _with(table, train, turned), [])
+
+
+def set_listed(table: Table, transits: frozenset[str]) -> tuple[Table, list[Result]]:
+    """The transits `layout` lists as set (`state/set`). A train waiting for
+    one is told at its next grant (`granting`)."""
+    return replace(table, set_transits=transits), []
+
+
+def launching(
+    table: Table, train: str, request_id: str, route: Route
+) -> tuple[Table, list[Result]]:
+    """The request `request_id` of `train` under way on `route`, from the
+    last block the train was placed in or told into. A route that leaves
+    that block the other way turns the train first (`turning`), and is
+    refused where rule 14 refuses that. The end the train leaves by after
+    the route is settled here. A train with a request under way, or a route
+    from another block, raises `ValueError`."""
+    chain = table.chains[train]
+    if chain.active is not None:
+        raise ValueError(f"{train} has a request under way")
+    new = table
+    if route.transits and _reverses(table, chain, route):
+        new, results = turning(table, train)
+        if results and isinstance(results[0], Refused):
+            return table, results
+        chain = new.chains[train]
+    if chain.pieces[_last_block(chain)] != route.blocks[0]:
+        raise ValueError(f"{route.blocks[0]} is not where {train} stands")
+    departure = chain.departure
+    if route.transits:
+        ends = transit_ends(table.layout, route.arrival_block, route.transits[-1])
+        assert ends is not None  # a route's transits reach its blocks
+        departure = departure_end(table.layout, ends[0])
+    launched = replace(chain, active=Active(request_id, route), departure=departure)
+    return _judged(table, _with(new, train, launched), [])
+
+
+def _reverses(table: Table, chain: Chain, route: Route) -> bool:
+    """Whether `route` leaves its first block by the end behind the train."""
+    if chain.placed and len(chain.pieces) == 1:
+        return False
+    ends = transit_ends(table.layout, route.blocks[0], route.transits[0])
+    assert ends is not None  # a route's transits reach its blocks
+    return ends[0] != chain.sensors[_last_block(chain) + 1]
+
+
+def reaching(table: Table, train: str) -> tuple[Table, list[Result]]:
+    """The next move of `train` on the route of its request kept ahead of it
+    and not told: the transit and the block after the last block it was told
+    into, each kept where it is not kept for it already (`keeping`). Refused
+    where rule 1 refuses either, or rule 4 the block."""
+    new, out = _next_kept(table, train)
+    if out and isinstance(out[0], Refused):
+        return table, out
+    return _judged(table, new, out)
+
+
+def granting(table: Table, train: str) -> tuple[Table, list[Result]]:
+    """The next move of `train` on the route of its request: kept as
+    `reaching` keeps it, and the train told over the transit into the block
+    once `state/set` lists the transit (rule 3). Refused where rule 1, 4 or 5
+    refuses."""
+    new, out = _next_kept(table, train)
+    if out and isinstance(out[0], Refused):
+        return table, out
+    chain = table.chains[train]
+    active = chain.active
+    assert active is not None  # `_next_kept` asks
+    transit, into = active.route.transits[active.at], active.route.blocks[active.at + 1]
+    standing = _last_block(chain)
+    told, results = telling(new, train, into)
+    if results and isinstance(results[0], Refused):
+        return table, results
+    if not rule_3_set(table, transit):
+        return _judged(table, new, out)
+    moved = replace(told.chains[train], active=replace(active, at=active.at + 1))
+    depth = _depth(told, moved, standing)
+    aspect = Aspect.CLEAR if depth >= 2 else Aspect.CAUTION
+    last = active.at + 2 == len(active.route.blocks)
+    out.append(Told(train, active.request_id, transit, into, aspect, last))
+    return _judged(table, _with(told, train, moved), out)
+
+
+def _next_kept(table: Table, train: str) -> tuple[Table, list[Result]]:
+    """The table with the next move of `train` kept, and the `Kept` and
+    `Align` for what it newly keeps; or the table given and a `Refused`."""
+    chain = table.chains[train]
+    active = chain.active
+    if active is None:
+        raise ValueError(f"{train} has no request under way")
+    transit, into = active.route.transits[active.at], active.route.blocks[active.at + 1]
+    ahead = chain.pieces[_last_block(chain) + 1 :]
+    new, kept = table, list[str]()
+    for i, piece in enumerate((transit, into)):
+        if ahead[i : i + 1] == (piece,):
+            continue
+        new, results = keeping(new, train, piece)
+        if results and isinstance(results[0], Refused):
+            return table, results
+        kept.append(piece)
+    if not rule_4_clear(table, into):
+        return table, [_refused(train, into)]
+    out: list[Result] = [Kept(train, tuple(kept))] if kept else []
+    return new, out + [Align(train, piece) for piece in kept if not is_block(piece)]
+
+
+def completing(table: Table, train: str) -> tuple[Table, list[Result]]:
+    """The request of `train` ended by arrival: its last move has ended in the
+    last block of its route (property 9). It keeps the end it leaves by. A
+    train whose request has not arrived raises `ValueError`."""
+    chain = table.chains[train]
+    active = chain.active
+    if active is None or not chain.ended or active.at + 1 != len(active.route.blocks):
+        raise ValueError(f"the request of {train} has not arrived")
+    return _with(table, train, replace(chain, active=None)), []
+
+
+def _depth(table: Table, chain: Chain, standing: int) -> int:
+    """How many blocks of `chain` past `chain.pieces[standing]` are kept with
+    the transit into them set, counted until the first that is not, or that
+    is disputed or has a sensor `unknown`."""
+    stuck = disputed(table) | {block_of(s) for s in table.unknown_sensors}
+    depth = 0
+    for i in range(standing + 1, len(chain.pieces) - 1, 2):
+        transit, block = chain.pieces[i], chain.pieces[i + 1]
+        if transit not in table.set_transits or block in stuck:
+            break
+        depth += 1
+    return depth
