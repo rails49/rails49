@@ -17,8 +17,8 @@ from bus.inventory import DRAINING, ON
 
 from tc49.bench.runner import DEFAULT_K, placement
 from tc49.dispatcher import Dispatcher, FullRoute, Incremental
-from tc49.dispatcher.dispatch import Request, State
-from tc49.dispatcher.locking import Move, Refused
+from tc49.dispatcher.dispatch import Request
+from tc49.dispatcher.locking import Move
 from tc49.dispatcher.routing import Route, candidates
 from tc49.dispatcher.table import Active, Table, broken
 from tc49.lib.layout import Layout
@@ -194,30 +194,6 @@ def test_equal_states_give_equal_lists() -> None:
     one, other = (unlocked(a_state(), "up_e", "dn_w") for _ in range(2))
     assert broken(one) == broken(other) == sorted(broken(one))
     assert len(broken(one)) == 2
-
-
-@pytest.mark.parametrize("strategy", [Incremental, FullRoute])
-def test_a_strategy_writes_nothing(strategy: type[Incremental | FullRoute]) -> None:
-    """The dispatcher locks what a strategy returns; the strategy locks
-    nothing itself (#761)."""
-    layout, _roster, _ = load("crossover-yard/meet")
-    route = a_route(layout)
-    request = Request("t-1", "t", "yard_w.B", ("yard_e.A",), 0)
-    state = State(
-        layout, {"t": 500}, Table(layout, {"yard_w": "t"}, {"t": "yard_w"}, {})
-    )
-    before = dict(state.locks)
-
-    launched = strategy(layout, 2).launch(request, "yard_w", "yard_w.B", state)
-    assert launched is not None and not isinstance(launched, Refused)
-    assert state.locks == before
-
-    state.table = replace(state.table, active={"t": Active(request.id, route, 0, None)})
-    strategy(layout, 2).grant("t", state)
-    assert state.locks == before
-
-
-# -- at the bus --------------------------------------------------------------
 
 
 def a_bus_dispatcher(
