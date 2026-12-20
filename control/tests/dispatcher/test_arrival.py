@@ -21,6 +21,7 @@ from bus.bus import Payload
 
 from tc49.dispatcher import FullRoute, Incremental
 from tc49.dispatcher.rules import broken
+from tc49.lib.layout import block_of
 from tests.dispatcher.test_lock_rules import a_bus_dispatcher, deliver, drains
 from tests.harness import POWER, actives, settled
 from tests.kept_track import crossing, kept, kept_for, placed, placed_in
@@ -50,14 +51,17 @@ class Railroad:
 
     def answer(self) -> None:
         while len(self.granted()) > self.answered:
-            train = self.granted()[self.answered]["train"]
+            granted = self.granted()[self.answered]
             self.answered += 1
-            move = self.dispatcher.state.following[train][-1]
+            connection, _, transit = str(granted["transit"]).partition(".")
+            layout = self.dispatcher.state.layout
+            a, b = layout.connections[connection].transits[transit]
+            entry, leave = (a, b) if block_of(a) == granted["into"] else (b, a)
             for reading in (
-                settled(move.exit),
-                settled(move.entry),
-                settled(move.exit, False),
-                settled(move.entry, False),
+                settled(leave),
+                settled(entry),
+                settled(leave, False),
+                settled(entry, False),
             ):
                 self.deliver(*reading, answer=False)
 
@@ -204,8 +208,11 @@ def test_a_repeat_reading_changes_nothing() -> None:
 
 
 def test_a_request_completes_when_its_entry_sensor_clears() -> None:
+    """The placed train reads the sensor it leaves by first (difference
+    12)."""
     railroad = Railroad()
     railroad.request("r-1", "yard_w.B", "dn_w.A", answer=False)
+    railroad.deliver(*settled("yard_w.B"), answer=False)
 
     railroad.deliver(*settled("dn_w.A"), answer=False)
     assert not railroad.leaf("request_completed")
@@ -226,6 +233,7 @@ def test_arrived_for_a_request_that_is_not_a_join_is_dropped() -> None:
 
     assert railroad.said[said:] == [(ARRIVAL_WANTED, {"id": "r-1"})]
     assert actives(railroad.dispatcher.state)["freight_1"].request_id == "r-1"
+    railroad.deliver(*settled("yard_w.B"), answer=False)  # difference 12
     railroad.deliver(*settled("dn_w.A"), answer=False)
     railroad.deliver(*settled("dn_w.A", False), answer=False)
     assert railroad.leaf("request_completed") == [{"id": "r-1"}]
@@ -254,9 +262,11 @@ def recorded_before_granted(railroad: Railroad, block: str, into: str) -> bool:
 def test_the_head_in_is_recorded_before_the_next_grant() -> None:
     """The scheduler moves facing on the allocation, and `layout` reads that
     facing for the next `move`, so the allocation recording the head in goes
-    out first (#1038, #1025, ADR-0052)."""
+    out first (#1038, #1025, ADR-0052). The placed train reads the sensor it
+    leaves by first (difference 12)."""
     railroad = Railroad()
     railroad.request("r-1", "yard_w.B", "yard_e.A", answer=False)
+    railroad.deliver(*settled("yard_w.B"), answer=False)
     railroad.deliver(*settled("dn_w.A"), answer=False)
 
     assert recorded_before_granted(railroad, "dn_w", "dn_e")
@@ -272,6 +282,7 @@ def test_a_request_ending_is_recorded_before_the_next_ones_grant() -> None:
         {"id": "r-2", "train": "freight_1", "dest": ["yard_e.A"], "after": "r-1"},
         answer=False,
     )
+    railroad.deliver(*settled("yard_w.B"), answer=False)  # difference 12
     railroad.deliver(*settled("dn_w.A"), answer=False)
     railroad.deliver(*settled("dn_w.A", False), answer=False)
 
