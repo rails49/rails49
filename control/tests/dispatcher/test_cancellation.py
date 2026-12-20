@@ -80,7 +80,7 @@ def cancellations(assembly: Assembly) -> list[dict[str, Any]]:
 
 
 def locks(assembly: Assembly) -> dict[str, str]:
-    return cast(dict[str, str], kept_pieces(last(assembly, "allocation")))
+    return kept_pieces(last(assembly, "allocation"))
 
 
 def test_a_request_still_queued_is_revoked_and_never_launches() -> None:

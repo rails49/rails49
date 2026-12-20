@@ -397,7 +397,6 @@ def test_a_reading_ahead_of_a_train_short_of_its_exit_sensor_is_not_the_train() 
     once the sensor it leaves by has read. `layout` does not answer the ask
     for the move back, so the move stays outstanding throughout (#1499)."""
     assembly = running_on()
-    state = assembly.dispatcher.state
     held = kept(assembly.dispatcher)
     move = telling(assembly)
     assert move is not None
