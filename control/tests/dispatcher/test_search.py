@@ -838,7 +838,7 @@ def _outcome(
                 replace(each, removed=False),
                 table.chains[train].pieces[0],
             )
-            if each.removed and train in table.chains
+            if each.removed and train in case.spare and train in table.chains
             else each
         )
         for train, each in zip(sorted(case.placed), steel)
@@ -1510,6 +1510,7 @@ def property_1(case: Case, state: State) -> list[Fault]:
             chain.joining is not None
             and active is not None
             and active.join is not None
+            and active.join.standing in table.chains
             and chain.joining in table.chains[active.join.standing].pieces
         ):
             kept.add(chain.joining)
@@ -1749,6 +1750,7 @@ def _join_ends(railroad: Railroad, table: Table) -> dict[str, bool]:
         found[ends[0]] = (
             join.transit in chain.pieces
             and join.transit in table.set_transits
+            and join.standing in table.chains
             and join.held in table.chains[join.standing].pieces
         )
     return found
