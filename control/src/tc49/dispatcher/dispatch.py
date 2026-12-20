@@ -1417,7 +1417,10 @@ class Dispatcher:
                 case Align(_, transit):
                     self._align(transit)
                 case Told():
-                    self._told(each)
+                    if self._tellings is None:
+                        self._told(each)
+                    else:
+                        self._tellings.append(each)
                 case WithdrawWanted(train, transit, into):
                     self._bus.publish(
                         WITHDRAW_WANTED,
@@ -2056,7 +2059,21 @@ class Dispatcher:
         """Offer each active train whose nose is in the block it was last
         told into its next move, then launch the waiting requests in list
         order, then tell joins their last moves (`_last_moves`), then give
-        second blocks (`_second_blocks`)."""
+        second blocks (`_second_blocks`). The pass's tellings go out at its
+        end, each at the aspect the table then shows at the end the move
+        leaves by, so a grant whose second block was kept in the same pass
+        goes out at `clear`."""
+        self._tellings = []
+        self._granting()
+        tellings, self._tellings = self._tellings, None
+        shown = aspects(self._state.table, self._state.power, self._refused())
+        for told in tellings:
+            ends = transit_ends(self._state.layout, told.into, told.transit)
+            aspect = told.aspect if ends is None else shown.get(ends[1], told.aspect)
+            self._told(replace(told, aspect=aspect))
+
+    def _granting(self) -> None:
+        """The grant pass itself (`_grant`)."""
         state = self._state
         state.named_by_join = frozenset(
             req.join for req in self._requests if req.join is not None
