@@ -12,13 +12,21 @@ from tc49.dispatcher.rules import (
     Placed,
     Refused,
     Removed,
+    Result,
+    Route,
     Table,
+    Told,
     cancelling,
+    completing,
+    granting,
     keeping,
+    launching,
     not_reporting,
     placing,
+    reaching,
     reading,
     removing,
+    set_listed,
     telling,
     turning,
 )
@@ -471,3 +479,74 @@ def test_a_train_is_not_told_to_reverse_while_a_sensor_on_its_track_is_unknown()
 
     assert results == [Refused("t", "held", [{"resource": "Y", "holder": ""}])]
     assert after == table
+
+
+def to_z() -> Route:
+    return Route(("X", "Y", "Z"), (XY, YZ))
+
+
+def test_a_move_is_kept_and_aligned_and_told_once_its_transit_is_set() -> None:
+    """Rules 1, 2 and 3."""
+    table, _ = launching(clear(placed()), "t", "r1", to_z())
+    table, kept = granting(table, "t")
+    table, waits = granting(table, "t")
+    table, _ = set_listed(table, frozenset({XY}))
+
+    table, told = granting(table, "t")
+
+    assert kept == [Kept("t", (XY, "Y")), Align("t", XY)]
+    assert waits == []
+    assert told == [Told("t", "r1", XY, "Y", "caution", False)]
+    assert table.chains["t"].told == 3
+
+
+def test_one_request_from_its_launch_to_its_end_by_arrival() -> None:
+    """Every piece is kept before the train is told onto it, every transit
+    is aligned before the telling over it, and each piece opens at the
+    reading rule 13 names."""
+    table, _ = set_listed(clear(placed()), frozenset({XY, YZ}))
+    table, launched = launching(table, "t", "r1", to_z())
+    steps: list[tuple[str, list[object]]] = [("launch", list(launched))]
+
+    def step(name: str, result: tuple[Table, list[Result]]) -> Table:
+        steps.append((name, list(result[1])))
+        return result[0]
+
+    table = step("grant", granting(table, "t"))
+    table = step("X.B occupied", reading(table, "X.B", True))
+    table = step("Y.A occupied", reading(table, "Y.A", True))
+    table = step("reach", reaching(table, "t"))
+    table = step("X.B clear", reading(table, "X.B", False))
+    table = step("grant", granting(table, "t"))
+    table = step("Y.A clear", reading(table, "Y.A", False))
+    table = step("Y.B occupied", reading(table, "Y.B", True))
+    table = step("Z.A occupied", reading(table, "Z.A", True))
+    table = step("Y.B clear", reading(table, "Y.B", False))
+    table = step("Z.A clear", reading(table, "Z.A", False))
+    table = step("end", completing(table, "t"))
+
+    assert steps == [
+        ("launch", []),
+        (
+            "grant",
+            [
+                Kept("t", (XY, "Y")),
+                Align("t", XY),
+                Told("t", "r1", XY, "Y", "caution", False),
+            ],
+        ),
+        ("X.B occupied", []),
+        ("Y.A occupied", []),
+        ("reach", [Kept("t", (YZ, "Z")), Align("t", YZ)]),
+        ("X.B clear", [Opened("t", ("X",))]),
+        ("grant", [Told("t", "r1", YZ, "Z", "caution", True)]),
+        ("Y.A clear", [Opened("t", (XY,))]),
+        ("Y.B occupied", []),
+        ("Z.A occupied", []),
+        ("Y.B clear", [Opened("t", ("Y",))]),
+        ("Z.A clear", [Opened("t", (YZ,)), MoveEnded("t")]),
+        ("end", []),
+    ]
+    assert table.chains["t"].pieces == ("Z",)
+    assert table.chains["t"].active is None
+    assert table.chains["t"].departure == "Z.A"  # Z is a terminal block
