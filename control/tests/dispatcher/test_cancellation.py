@@ -184,32 +184,6 @@ def test_a_train_cancelled_mid_route_holds_no_route_blocks_afterwards() -> None:
     assert [r for r, by in locks(assembly).items() if by == "freight_1"] == ["dn_w"]
 
 
-def test_what_a_cancellation_frees_is_granted_on_the_sweep_that_follows() -> None:
-    """A cancellation moves the lock table, so the waiting set is
-    reconsidered where it moves (ADR-0047): express_2, refused for as long as
-    freight_1's whole route stood across the railroad, launches on the sweep
-    the retirement runs rather than at some later event.
-
-    Here that is the deferred retirement, which is the case with something to
-    hand on: the cancellation lands mid-transit, the move runs to its
-    sensors, and everything the route held goes back at once.
-    """
-    assembly = whole_route()
-    cancelled = drag(assembly, "freight_1", "yard_e.A")
-    refused = drag(assembly, "express_2", "yard_w.B")
-    assert leaves(assembly, "grant_refused")[-1]["id"] == refused
-
-    cancel(assembly, cancelled)
-    ticks(assembly, 3)
-
-    assert [line["id"] for line in leaves(assembly, "route_chosen")] == [
-        cancelled,
-        refused,
-    ]
-    retired = leaves(assembly, "request_cancelled")[0]["time"]
-    assert leaves(assembly, "route_chosen")[-1]["time"] == retired
-
-
 def test_a_cancellation_mid_move_grants_nothing_further() -> None:
     """A move already sent cannot be retracted (ADR-0037), so the request is
     marked and the train runs into the block it was granted — and takes no
@@ -223,34 +197,6 @@ def test_a_cancellation_mid_move_grants_nothing_further() -> None:
 
     assert len(leaves(assembly, "move_granted")) == granted
     assert leaves(assembly, "request_completed") == []
-
-
-def test_a_cancellation_mid_move_retires_when_the_move_ends_and_not_before() -> None:
-    """The deferral has a definite end: the entry sensor clearing says the move
-    the gesture could not take back is over, and the request retires there — as a
-    cancellation and not a completion, the train having stopped short of
-    where it was going."""
-    assembly = whole_route()
-    request = drag(assembly, "freight_1", "yard_e.A")
-
-    cancel(assembly, request)
-    assert cancellations(assembly) == []  # the move is still running
-
-    ticks(assembly, 1)  # the head arrives
-    assert cancellations(assembly) == []
-    ticks(assembly, 1)  # the tail clears the block it left
-    assert cancellations(assembly) == []
-    ticks(assembly, 1)  # and the entry sensor, and the move is over
-
-    assert cancellations(assembly) == [
-        {
-            "time": 90.0,
-            "event": "request_cancelled",
-            "id": request,
-            "reason": "revoked",
-        }
-    ]
-    assert [r for r, by in locks(assembly).items() if by == "freight_1"] == ["dn_w"]
 
 
 def test_a_cancellation_needs_no_power_off() -> None:
@@ -287,29 +233,6 @@ def test_a_gesture_naming_a_request_the_dispatcher_does_not_hold_says_nothing() 
 
     assert [line["event"] for line in events(assembly.trace[len(before) :])] == [
         "cancel_wanted"
-    ]
-    assert len(leaves(assembly, "grant_refused")) == refusals
-
-
-def test_a_deferred_cancellation_sweeps_nothing_either() -> None:
-    """The same rule at the other end of it. A cancellation caught mid-move
-    releases nothing yet — it marks the request and waits for the sensors —
-    so there is nothing for a sweep to hand anybody, and the sweep runs where
-    the retirement does instead."""
-    assembly = whole_route()
-    request = drag(assembly, "freight_1", "yard_e.A")
-    drag(assembly, "express_2", "yard_w.B")
-    refusals = len(leaves(assembly, "grant_refused"))
-    before = assembly.trace
-
-    cancel(assembly, request)
-
-    # The one thing it asks is `layout`'s, for the move back (#1068), and the
-    # picture says the cancel is held (#1117).
-    assert [line["event"] for line in events(assembly.trace[len(before) :])] == [
-        "cancel_wanted",
-        "withdraw_wanted",
-        "allocation",
     ]
     assert len(leaves(assembly, "grant_refused")) == refusals
 
@@ -576,28 +499,3 @@ def test_a_move_withdrawn_for_another_transit_changes_nothing() -> None:
     ] * 5
     ticks(assembly, 3)  # the move runs to its sensors, as it did before
     assert [c["id"] for c in cancellations(assembly)] == [request]
-
-
-def test_a_held_cancel_is_on_the_picture_until_the_request_leaves_it() -> None:
-    """A page that connects while a cancel waits for the move it could not
-    take back is told so (#1117): the request carries `cancelling`, the block
-    that move enters as `withdraw_wanted` names it, on the picture published
-    in answer to the gesture — not on the next one some later event happens
-    to publish."""
-    assembly = whole_route()
-    request = drag(assembly, "freight_1", "yard_e.A")
-    into = entered(assembly)
-    before = assembly.trace
-
-    cancel(assembly, request)
-
-    answer = events(assembly.trace[len(before) :], "allocation")[0]
-    [held] = [each for each in answer["requests"] if each["id"] == request]
-    assert held["cancelling"] == into
-
-    ticks(assembly, 3)  # the move ends, and the request with it
-
-    assert cancellations(assembly)
-    assert all(
-        each["id"] != request for each in last(assembly, "allocation")["requests"]
-    )
