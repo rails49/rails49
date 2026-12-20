@@ -305,7 +305,9 @@ checked against these twelve properties
    has reached, or the nose has reached a sensor further on, in both cases
    since the train was placed or last told to reverse, no piece behind that
    sensor is kept for the train. A split passes the marked block to the new
-   train instead.
+   train instead. A train on a join's last move is outside it until the join
+   ends. A train whose nose was past the sensor it left by when the
+   dispatcher restarted is outside it until a person places it again.
 4. The guarantee [SAFETY.md](dispatcher/SAFETY.md) states.
 5. No train is told it may run into a block while one of its sensors reads
    `occupied` or `unknown`, or while the block is disputed. No train is told
@@ -321,14 +323,16 @@ checked against these twelve properties
    counts only such blocks. The signal shows `stop` no later than the track it
    leads onto opens. A join's last move shows `caution` into a block kept for
    the standing train, by design.
-8. An `occupied` reading that a train on the railroad makes, moving as it was
-   told, never disputes a block. An `occupied` reading that no train on the
-   railroad could make disputes its block, until the sensor reads `clear` or a
-   train is placed in the block. A reading a train could make but did not is
-   unguarded.
+8. With nothing but trains on a sensor, an `occupied` reading that a train on
+   the railroad makes, moving as it was told, never disputes a block. An
+   `occupied` reading that no train on the railroad could make disputes its
+   block, until the sensor reads `clear` or a train is placed in the block. A
+   reading a train could make but did not is unguarded.
 9. A request ends by arrival at the first of two readings: the last block's
    entry sensor reads `clear` after the nose came in, or its far sensor reads
    `occupied`. Not before. The other ways a request ends are not arrival.
+   The request of a train whose nose was past the sensor it left by at a
+   restart does not end by arrival until a person places the train again.
 10. A train is placed only in a block that is kept for no other train and is
     on no other train's remaining route. Sensor readings do not enter, and a
     placement in a disputed block ends the dispute. The route clause is there
