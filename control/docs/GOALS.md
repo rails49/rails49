@@ -275,7 +275,9 @@ Joins, splits, a restart and disputes:
 20. An `occupied` reading is explained when it shows a nose (rules 9 and 10),
     or when its sensor is one the train may be at: on track kept for that
     train, not ahead of where its nose was last shown, and not a sensor the
-    whole train has been shown beyond. Any other reading is unexplained, and
+    whole train has been shown beyond. While what was shown of a train's nose
+    is void, every `occupied` sensor on the track kept for it is explained.
+    Any other reading is unexplained, and
     its block is disputed until the sensor reads `clear` or a train is placed
     in the block. A reading is judged for as long as it stands.
 
@@ -588,11 +590,13 @@ sees. A reading is judged for as long as it stands (rule 20). An `occupied`
 reading is explained when it shows a nose (rules 9 and 10), or when its sensor
 is one the train may be at: on track kept for that train, not ahead of where
 its nose was last shown, and not a sensor the whole train has been shown
-beyond. The readings a train on a join's last move makes on the sensors of the
-block it enters are explained too (rule 17). Because a reading is judged while
-it stands, cars left on a sensor after a removal dispute their block at the
-removal, and a reading that is already `occupied` when the dispatcher starts,
-or when a sensor returns from `unknown`, is judged as any other.
+beyond. While what was shown of a train's nose is void, every `occupied`
+sensor on the track kept for it is explained. The readings a train on a join's
+last move makes on the sensors of the block it enters are explained too
+(rule 17). Because a reading is judged while it stands, cars left on a sensor
+after a removal dispute their block at the removal, and a reading that is
+already `occupied` when the dispatcher starts, or when a sensor returns from
+`unknown`, is judged as any other.
 
 Any other reading is unexplained, and its block is **disputed** until that
 sensor reads `clear` or a train is placed in the block. A disputed block is

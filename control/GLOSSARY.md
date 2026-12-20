@@ -672,10 +672,11 @@ layout, each with its block and why: the block is gone or too short
 _Avoid_: invalid, orphaned, disputed (a placement against the detectors)
 
 **Unexplained reading**:
-A sensor reading `occupied` that no train explained when the reading came. It
-stays unexplained until the sensor reads `clear`, or until a train is placed in
-its block. It puts the block on **Disputed** for a person, and the rest keeps
-running. A `clear` reading is never one. What explains a reading is in
+A sensor reading `occupied` that no train explains, judged for as long as it
+stands. It stays unexplained until the sensor reads `clear`, or until a train
+is placed in its block. It puts the block on **Disputed** for a person, and
+the rest keeps running. A `clear` reading is never one. What explains a
+reading is in
 [GOALS.md](docs/GOALS.md#what-the-app-is-assumed-to-be-told).
 _Avoid_: unexpected sensor, stray reading, phantom occupancy, false positive
 (one cause of such a reading)

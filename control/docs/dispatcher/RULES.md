@@ -198,7 +198,9 @@ block is disputed, and its block stays kept until a person places it again.
 20. An `occupied` reading is explained when it shows a nose (rules 9 and 10),
     or when its sensor is one the train may be at: on track kept for that
     train, not ahead of where its nose was last shown, and not a sensor the
-    whole train has been shown beyond. Any other reading is unexplained, and
+    whole train has been shown beyond. While what was shown of a train's nose
+    is void, every `occupied` sensor on the track kept for it is explained.
+    Any other reading is unexplained, and
     its block is disputed until the sensor reads `clear` or a train is placed
     in the block. A reading is judged for as long as it stands.
 
@@ -214,8 +216,9 @@ is kept for it stays kept until then.
 
 Because a reading is judged while it stands, cars left on a sensor after a
 removal dispute their block at the removal. A reversal voids what was shown of
-the nose, so from then on rule 20 explains every `occupied` sensor on the
-train's kept track. Nothing records what explained a reading.
+the nose, so until a reading shows the nose again rule 20 explains every
+`occupied` sensor on the train's kept track. Nothing records what explained a
+reading.
 
 ### Notes
 
@@ -407,6 +410,10 @@ No property is without a check.
 - Stock on a sensor ahead of a train, on track it was told onto. The train's
   own reading there does not come, its next reading is out of order and
   disputes the block, and a person places the train again.
+- Cars put on the sensor behind a train's new tail after a reversal, before
+  its nose is next shown. The reading is explained until then, so the block
+  is not disputed until then, and a second reversal in that time is told out
+  by that sensor. TLC's `two-false` shows the second reversal.
 - A train moved other than as it was told.
 - A reading that reaches the dispatcher later than the track gave it.
 - Two switches of the search at once, bar the one exception: a move taken
