@@ -102,7 +102,8 @@ def under_way(heard: Heard) -> None:
 
 def test_a_cancel_with_locks_ahead_shows_stop_before_the_release() -> None:
     """`FullRoute` locks freight_1's whole route. `SECOND` is not set, so with
-    its head in dn_w and its far sensor read the train waits for its points,
+    its head in dn_w and its far sensor read (after `yard_w.B`, the sensor
+    it leaves by, difference 12) the train waits for its points,
     with no move outstanding, and dn_e.B shows `caution` over yard_e.
     express_2 in up_e waits for yard_e. The cancel releases dn_e and yard_e,
     and the sweep locks yard_e for express_2 and aligns its transit: dn_w.B
@@ -111,6 +112,7 @@ def test_a_cancel_with_locks_ahead_shows_stop_before_the_release() -> None:
     heard.deliver(SET, {"transits": [FIRST, THIRD, "east_ladder.from_up"]})
     heard.wants("freight_1-1", "freight_1", "yard_w.B", "yard_e.A")
     heard.wants("express_2-1", "express_2", "up_e.B", "yard_e.A")
+    heard.deliver(*settled("yard_w.B"))  # placed: the nose shown first here
     heard.deliver(*settled("dn_w.A"))
     heard.deliver(*settled("dn_w.B"))
     assert proceeding(heard.bus.last_values[ASPECTS]["aspects"]) == {
@@ -134,13 +136,16 @@ def test_a_cancel_with_locks_ahead_shows_stop_before_the_release() -> None:
 
 
 def test_a_cancel_ended_by_a_withdrawal_shows_stop_before_the_release() -> None:
-    """The cancel is held for the move into dn_w, and ends when `layout`
-    takes the move back."""
+    """The cancel opens the transit into dn_e and dn_e, kept and not told,
+    at once, and dn_w and its transit, told, stay until `layout` takes the move back (difference 19).
+    Each opening comes after the aspects row that shows `stop`."""
     heard = Heard()
     under_way(heard)
-    heard.deliver(CANCEL_WANTED, {"id": "freight_1-1"})
-    assert TRACK_OPENED not in heard.since(0)
     start = len(heard.messages)
+    heard.deliver(CANCEL_WANTED, {"id": "freight_1-1"})
+    assert [p["pieces"] for t, p in heard.messages[start:] if t == TRACK_OPENED] == [
+        ["crossover.dn_straight", "dn_e"]
+    ]
 
     heard.deliver(
         MOVE_WITHDRAWN, {"train": "freight_1", "transit": FIRST, "into": "dn_w"}
