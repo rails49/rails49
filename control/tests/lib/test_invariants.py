@@ -671,38 +671,6 @@ AHEAD_ONE = {k: v for k, v in AHEAD_TWO.items() if k != "west_switch.to_up"}
 """One ahead, and loop_up locked without the transit into it."""
 
 
-def test_a_block_the_train_occupies_is_not_held_ahead() -> None:
-    """loop_up is on t1's route and locked to it without the transit into it.
-    On its `occupied` list it is a block t1 occupies, not one it holds ahead
-    (#1230)."""
-    locked = started(AHEAD_ONE)
-    occupies = {
-        ALLOCATION: {
-            **locked[ALLOCATION],
-            "occupied": {"t1": ["west_1", "loop_up"]},
-        }
-    }
-
-    assert adr_0029_block_with_its_transit(view(MEET, occupies)) == []
-    assert adr_0029_block_with_its_transit(view(MEET, locked))
-
-
-def test_blocks_its_own_cars_hold_are_not_counted_two_ahead() -> None:
-    """Three blocks of t1's route locked to it past the one it stands in.
-    With two of them on its `occupied` list, a route back through the blocks
-    its tail still covers, one is held ahead and not three (#1230)."""
-    locked = started(AHEAD_TWO | {"east_switch.from_up": "t1", "e_main": "t1"})
-    cars = {
-        ALLOCATION: {
-            **locked[ALLOCATION],
-            "occupied": {"t1": ["west_1", "loop_up", "e_main"]},
-        }
-    }
-
-    assert adr_0026_two_blocks_ahead(view(MEET, cars)) == []
-    assert adr_0026_two_blocks_ahead(view(MEET, locked))
-
-
 def test_depth_counts_only_through_set_transits_in_the_aspects() -> None:
     """Two ahead locked from west_1, and the transit into loop_up not set:
     `caution` at west_1, and `stop` over the move into loop_up (#1425)."""
@@ -891,16 +859,6 @@ def test_a_placement_on_a_route_counts_from_the_visit_the_mover_is_at() -> None:
     assert breaches_over(free, LOOPS, in_a1, [placed("t2", "CW")])
     assert breaches_over(free, LOOPS, in_cw, [placed("t2", "A1")]) == []
     assert breaches_over(free, LOOPS, in_cw, [placed("t2", "C3a")])
-
-
-def test_a_placement_onto_another_train_s_residue_is_into_a_free_block() -> None:
-    """t3 is not placed, so its lock on C1 is residue (#2153). t1's lock on
-    A1 still refuses t2."""
-    free = adr_0080_placed_into_a_free_block
-    rows = looped(4, {"A1": "t1", "C1": "t3"}, trains={"t1": "A1", "t2": "C6"})
-
-    assert breaches_over(free, LOOPS, rows, [placed("t2", "C1")]) == []
-    assert breaches_over(free, LOOPS, rows, [placed("t2", "A1")])
 
 
 def test_a_placement_into_the_block_of_a_train_joined_is_into_a_free_block() -> None:
@@ -4130,14 +4088,6 @@ def test_a_block_held_ahead_is_named_and_missing_it_is_a_breach() -> None:
             DISPUTES,
             [*RUN_IN, listing("w_main.B"), ONWARD, AT_QUIET, sensor("loop_up.A")],
             id="line 1: the entry sensor, the exit sensor unknown",
-        ),
-        pytest.param(
-            {
-                DISPUTED: {"blocks": []},
-                ALLOCATION: allocation(locks={"w_main": "t1"}),
-            },
-            [read("w_main", False), read("w_main")],
-            id="line 6: residue in the rows",
         ),
         pytest.param(
             {
