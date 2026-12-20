@@ -29,6 +29,7 @@ from tc49.dispatcher.rules import (
     joining,
     keeping,
     launching,
+    marking,
     moving,
     not_reporting,
     placing,
@@ -801,3 +802,49 @@ def test_a_join_s_last_move_is_told_only_once_state_set_lists_its_transit() -> N
     assert first == [Kept("t", (XY,)), Align("t", XY)]
     assert again == []
     assert told == [Told("t", "r1", XY, "Y", "caution", True)]
+
+
+def marked_and_told(table: Table) -> Table:
+    """`t` placed in X of `table`, marked "Split" there, and told into Y."""
+    table, _ = placing(clear(table), "t", "X")
+    table = kept(table, XY, "Y")
+    table, _ = marking(table, "t", True)
+    return telling(table, "t", "Y")[0]
+
+
+def test_a_marked_block_that_would_open_is_kept_for_a_new_train() -> None:
+    """Rule 18: X would open at X.B's `clear` with the nose in Y."""
+    table, each = read(
+        marked_and_told(empty()), "X.B occupied", "Y.A occupied", "X.B clear"
+    )
+
+    assert each == [[], [], [Placed("t cars", "X")]]
+    assert table.chains["t cars"].pieces == ("X",)
+    assert table.chains["t"].pieces == (XY, "Y")
+
+
+def test_a_split_s_new_train_takes_the_first_name_not_in_use() -> None:
+    """Rule 18 at a removal: "t cars" is on the roster."""
+    table, _ = placing(Table(line(), names=frozenset({"t cars"})), "t", "X")
+    table, _ = marking(table, "t", True)
+
+    table, results = removing(table, "t")
+
+    assert results == [Removed("t"), Placed("t cars (2)", "X")]
+    assert table.split == {}
+
+
+def test_only_a_train_at_rest_is_marked() -> None:
+    table = told_to_y()
+
+    assert marking(table, "t", True) == (table, [])
+
+
+def test_joined_drops_the_split_mark_of_the_train_joined() -> None:
+    table, _ = marking(joins_u(), "u", True)
+    table, _ = joining(table, "t")
+
+    table, results = joined(table, "t")
+
+    assert results == [Removed("u"), Opened("t", ("X", XY)), Placed("t", "Y")]
+    assert table.split == {}
