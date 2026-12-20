@@ -43,8 +43,9 @@ cases=(
   "del-16-run|OpensInTime|TransitCells = 3;Lengths = {1, 2, 3, 4, 6};Blocks = 4;ReversalMode = \"strict\""
   "unknown|no error|MaxUnknown = 1"
   "del-4|Property5|BothClear = FALSE;MaxStray = 1;MaxPuts = 1"
-  "del-5|Property1|LeaveKnown = FALSE;MaxUnknown = 1"
+  "del-5|Property5|LeaveKnown = FALSE;MaxUnknown = 1"
   "del-10|Property9|DeadEntry = FALSE;MaxUnknown = 1"
+  "del-14-unknown|Property9|ReverseKnown = FALSE;MaxUnknown = 1"
   "cancel|no error|Cancels = TRUE"
   "del-7-not-told|Property12|Cancels = TRUE;CancelOpens = FALSE"
   "del-7-told|Property1|Cancels = TRUE;TakeBackOnly = FALSE"
@@ -70,6 +71,7 @@ TailRule = TRUE
 OwnClear = TRUE
 Opens = TRUE
 RestOnly = TRUE
+ReverseKnown = TRUE
 OnlyOpen = TRUE
 BothClear = TRUE
 LeaveKnown = TRUE

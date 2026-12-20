@@ -30,6 +30,7 @@ CONSTANTS
   OwnClear,         \* rule 12, FALSE deletes it
   Opens,            \* rule 13, FALSE deletes it
   RestOnly,         \* rule 14, FALSE deletes it
+  ReverseKnown,     \* rule 14, its clause on an unknown sensor, FALSE deletes it
   OnlyOpen,         \* rule 1, FALSE deletes it
   BothClear,        \* rule 4, FALSE deletes it
   LeaveKnown,       \* rule 5 for a sensor that is unknown, FALSE deletes it
@@ -66,8 +67,8 @@ VARIABLES
   req,              \* each train's request: "none", "running", "arrived", "cancelled"
   dest,             \* the last block of each train's request
   origin,           \* the block each train's request started from
-  unk               \* the entry sensors of blocks each train was told into
-                    \* that read unknown since that telling
+  unk               \* the sensors that read unknown at some time since each
+                    \* train's nose was last shown
 
 world      == <<len, nose, dir, limit, dim, stray, puts, turnedAt, on, dead, fails, hole, holes>>
 dispatcher == <<read, kept, goal, reached, turned, under, req, dest, origin, unk>>
@@ -147,11 +148,18 @@ Wake(t) ==
   /\ dim' = [dim EXCEPT ![t] = 0]
   /\ UNCHANGED <<len, nose, dir, limit, stray, puts, turnedAt, on, dead, fails, hole, holes, dispatcher>>
 
-\* The sensor a nose is due at next. A stray on the entry sensor there is the
-\* known hole of property 1.
+\* Rule 10. A sensor on the track the train was placed on or told onto that
+\* reads unknown, or read unknown at some time since the nose was last shown,
+\* is left out of the order of rule 9. The next sensor beyond it that reads
+\* occupied shows the nose.
+OnTold(t, c) == PieceOf(c) \in kept[t] /\ ~Before(Far(goal[t], dir[t]), c, dir[t])
+Out(t, c, rd) == DeadEntry /\ OnTold(t, c) /\ (rd[c] = "unknown" \/ c \in unk[t])
+
+\* The sensor a nose is due at next, in the order of rule 9 with rule 10.
+\* Something on it is the known hole of property 1.
 DueNext(s, t) ==
   /\ Before(nose[t], s, dir[t])
-  /\ \A c \in Sensors : Before(nose[t], c, dir[t]) => ~Before(c, s, dir[t])
+  /\ \A c \in Sensors : Before(nose[t], c, dir[t]) /\ Before(c, s, dir[t]) => Out(t, c, read)
 Allowed(s) ==
   \/ Strays = "any"
   \/ \A t \in Trains : DueNext(s, t) => Strays = "far" /\ ~IsEntry(s, dir[t])
@@ -212,20 +220,14 @@ Adj(s) == IF s = Lo(PieceOf(s)) THEN PieceOf(s) - 1 ELSE PieceOf(s) + 1
 
 \* Rule 9. An occupied reading shows the nose at a sensor only if it is one
 \* the train can make next: the first sensor ahead of where its nose was last
-\* shown that did not already read occupied.
-\* Rule 10. Where the entry sensor of a block the train was told into was
-\* unknown at some time since that telling, the far sensor's occupied shows
-\* the nose.
+\* shown that did not already read occupied. Rule 10 leaves sensors out of
+\* that order.
 Due(t, s, rd) ==
   /\ s \in ListSensors(t)
   /\ Before(reached[t], s, dir[t])
-  /\ InOrder =>
-       \/ \A c \in ListSensors(t) :
-            Before(reached[t], c, dir[t]) /\ Before(c, s, dir[t]) => (rd[c] = "occupied" \/ c \in under[t])
-       \/ /\ DeadEntry
-          /\ s = Far(PieceOf(s), dir[t])
-          /\ ~Before(Far(goal[t], dir[t]), s, dir[t])
-          /\ Entry(PieceOf(s), dir[t]) \in unk[t]
+  /\ InOrder => \A c \in ListSensors(t) :
+       Before(reached[t], c, dir[t]) /\ Before(c, s, dir[t]) =>
+         (rd[c] = "occupied" \/ c \in under[t] \/ Out(t, c, rd))
 
 \* The whole train is shown beyond a sensor when that sensor reads clear and
 \* the nose was shown at a sensor further on, or at this one where it is an
@@ -266,12 +268,8 @@ Deliver(s) ==
         /\ kept' = [t \in Trains |-> kept[t] \ Opened(t, rd, at[t], dir[t])]
         /\ req' = [t \in Trains |-> IF Arrives(t, rd, at[t]) THEN "arrived" ELSE req[t]]
         /\ unk' = [t \in Trains |->
-                    IF /\ Level(s) = "unknown"
-                       /\ s \in ListSensors(t)
-                       /\ IsEntry(s, dir[t])
-                       /\ Before(reached[t], s, dir[t])
-                       /\ ~Before(Far(goal[t], dir[t]), s, dir[t])
-                    THEN unk[t] \cup {s} ELSE unk[t]]
+                    IF at[t] # reached[t] THEN {c \in Sensors : rd[c] = "unknown"}
+                    ELSE IF Level(s) = "unknown" THEN unk[t] \cup {s} ELSE unk[t]]
   /\ UNCHANGED <<world, goal, turned, dest, origin>>
 
 \* A request is made: the train is to run on to a block ahead of the last
@@ -342,7 +340,7 @@ Cancel(t) ==
 
 \* Rule 14. A train is told to reverse only at rest, with its last request
 \* ended: its nose was shown at the far sensor of its last block, or its tail
-\* was shown in.
+\* was shown in. And only while no sensor on the track kept for it is unknown.
 \* Rules 15 and 16. What the readings showed about its nose no longer counts. The old
 \* tail is the new nose, and every piece kept for it stays kept, but one the
 \* readings now show the whole train beyond.
@@ -356,9 +354,10 @@ Reverse(t) ==
            \/ reached[t] = Entry(G, d) /\ read[Entry(G, d)] = "clear"
            \/ turned[t]
      \/ ~RestOnly
+  /\ ReverseKnown => \A c \in ListSensors(t) : read[c] # "unknown"
   /\ turned' = [turned EXCEPT ![t] = TRUE]
   /\ req' = [req EXCEPT ![t] = "none"]
-  /\ unk' = [unk EXCEPT ![t] = {}]
+  /\ unk' = [unk EXCEPT ![t] = {c \in Sensors : read[c] = "unknown"}]
   \* The train is next told from the first block of its kept track, the new way.
   /\ goal' = [goal EXCEPT ![t] = CHOOSE p \in kept[t] :
        IsBlock(p) /\ \A q \in kept[t] : IsBlock(q) => d * p <= d * q]
@@ -416,7 +415,7 @@ Place(t, b) ==
   /\ goal' = [goal EXCEPT ![t] = b]
   /\ turned' = [turned EXCEPT ![t] = FALSE]
   /\ req' = [req EXCEPT ![t] = "none"]
-  /\ unk' = [unk EXCEPT ![t] = {}]
+  /\ unk' = [unk EXCEPT ![t] = {c \in Sensors : read[c] = "unknown"}]
   /\ UNCHANGED <<len, stray, puts, dead, fails, hole, holes, read, dest, origin>>
 
 ----------------------------------------------------------------------------
