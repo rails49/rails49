@@ -126,7 +126,9 @@ def assert_quiescence_is_a_permanent_obstacle(assembly: Assembly) -> None:
         # A train's first waiting request follows none still in the list.
         assert req.depart is not None, f"{req.id} is first and waits on another"
         origin = placed(assembly.dispatcher)[req.train]
-        depart = effective_departure(origin, req.depart, state.departure.get(req.train))
+        chain = state.table.chains.get(req.train)
+        remembered = None if chain is None else chain.departure
+        depart = effective_departure(origin, req.depart, remembered)
         assert depart is not None, f"{req.id} is pending though its end is stale"
         routes = candidates(
             assembly.layout,
