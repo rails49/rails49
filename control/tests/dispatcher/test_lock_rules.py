@@ -100,7 +100,7 @@ def test_a_newly_broken_rule_drains_the_railroad_once(
     assert crossings(dispatcher) == {}
     errors = capsys.readouterr().err
     assert any(
-        line.startswith("dispatcher: lock table:") and "express_2" in line
+        line.startswith("dispatcher: broken rule:") and "express_2" in line
         for line in errors.splitlines()
     ), errors
 
@@ -178,7 +178,7 @@ def test_the_broken_rules_are_published_and_cleared(
     lines = rules_broken(dispatcher.state.table)
     assert lines and rules(said) == [lines]
     assert capsys.readouterr().err.splitlines() == [
-        f"dispatcher: lock table: {line}" for line in lines
+        f"dispatcher: broken rule: {line}" for line in lines
     ]
 
     deliver(bus, POWER, {"power": DRAINING})

@@ -2017,7 +2017,7 @@ event and before every grant pass the dispatcher checks the rules its maps
 keep between them, such as a placed train holding the lock on its block; a
 rule broken now and not at the last check publishes
 `tc49/layout/power_wanted` `{power: draining}`, as a person's press would, and
-is written to the dispatcher's stderr as `dispatcher: lock table: …`. It grants
+is written to the dispatcher's stderr as `dispatcher: broken rule: …`. It grants
 nothing from that moment: power still reads `on` until `layout` answers, and the
 hold lasts until `state/power` reads anything else or a person presses `on`
 ([#1087](https://github.com/rails49/control/issues/1087)). A rule still broken

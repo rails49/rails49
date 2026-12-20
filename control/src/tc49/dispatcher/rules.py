@@ -31,7 +31,7 @@ from tc49.lib.layout import (
 
 
 def _refused(*_: Any, **__: Any) -> NoReturn:
-    raise TypeError("a lock table is not changed in place")
+    raise TypeError("a table is not changed in place")
 
 
 class FrozenDict[K, V](dict[K, V]):
@@ -82,7 +82,7 @@ class Move:
     from_block: str
     transit: str
     into: str
-    kept: Sequence[str]  # resources newly locked for this move; [] under FullRoute
+    kept: Sequence[str]  # pieces newly kept for this move; [] under FullRoute
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "kept", frozen_list(self.kept))
@@ -137,7 +137,7 @@ class WithdrawWanted:
 
 @dataclass(frozen=True)
 class Placed:
-    """`train` stands in `block` and holds its lock, for `train_placed`: the
+    """`train` stands in `block`, kept for it, for `train_placed`: the
     ledger line for a placement. A `track_opened` and a `track_kept` would
     say a route gave a block up and took another, which is not what happened:
     a hand lifted a locomotive."""

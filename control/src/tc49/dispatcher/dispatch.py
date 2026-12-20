@@ -1237,7 +1237,7 @@ class Dispatcher:
         The reason says which direction the gesture pointed — `removed` off
         the layout, `displaced` into a block.
 
-        The block is judged first (`_judged`): it has to exist and be free of every claim but those the cancellation would release.
+        The block is judged first (`_judged`): it has to exist and be free of every claim but those the cancellation would open.
         Leaving those out is what makes the placement possible at all rather
         than merely permitted: the train's own route holds the blocks it was
         going to run through, so a person standing it in one of them would
@@ -1885,7 +1885,7 @@ class Dispatcher:
             self._publish("state/broken", {"rules": lines})
         self._broken = lines
         for line in new:
-            print(f"dispatcher: lock table: {line}", file=sys.stderr, flush=True)
+            print(f"dispatcher: broken rule: {line}", file=sys.stderr, flush=True)
         if new:
             self._drain()
         return bool(new)
@@ -1920,7 +1920,7 @@ class Dispatcher:
         `draining` or `off` (ADR-0078).
 
         Anything but `on` **routes nothing**: no route is chosen, no move
-        granted and no lock taken, and every signalled end shows `stop`
+        told and no track kept, and every signalled end shows `stop`
         rather than going on showing `clear` over a train that will not be
         let past it (ADR-0041). Which of the others it is changes nothing here:
         `layout` switches a drain off once `state/moving` reads false, and the
@@ -1936,9 +1936,9 @@ class Dispatcher:
         cut or a fault alike, and every train carries on with what it was
         granted while the waiting requests are routed.
 
-        What it cannot do is undo the cut. A train granted a move that no
-        sensor will ever answer keeps its locks and its `crossing` entry, and
-        every train waiting on those resources waits with it, until somebody
+        What it cannot do is undo the cut. A train told a move that no
+        sensor will ever answer keeps its track, and every train waiting on
+        those pieces waits with it, until somebody
         takes that train off or places it again, which cancels its request
         (ADR-0049) — nothing on the bus retracts a `move` already sent.
         """
