@@ -4393,6 +4393,39 @@ def test_the_entry_sensor_of_a_train_whose_tail_is_in_is_a_dispute() -> None:
     )
 
 
+def test_the_sensor_behind_a_placed_train_a_throttle_holds_is_a_dispute() -> None:
+    """t1 is placed in west_1 facing A to B, and a throttle holds it. Its nose
+    is shown at west_1.B while west_1.A reads clear, so the whole train is
+    past west_1.A (rules 11 and 15). A throttle does not explain a reading on
+    a sensor the whole train has been shown beyond (rule 20, difference 16).
+    Found by the layout state machine."""
+    rows: Rows = {
+        DISPUTED: NONE_DISPUTED,
+        ALLOCATION: allocation({"t1": "west_1"}, kept={"t1": (["west_1"], 1)}),
+        FACING: {"facing": {"t1": "west_1.A-to-B"}, "leading": {"t1": "head"}},
+        TAKEN: {"taken": {"t1": "throttle-1"}},
+    }
+    behind: Messages = [
+        placed("t1", "west_1"),
+        (ALLOCATION, rows[ALLOCATION]),
+        sensor("west_1.B"),
+        sensor("west_1.A"),
+    ]
+
+    assert breaches_over(
+        adr_0048_disputed_lists_contradictions, MEET, rows, behind
+    ) == ["disputed lists [], not ['west_1']"]
+    assert (
+        breaches_over(
+            adr_0048_disputed_lists_contradictions,
+            MEET,
+            rows,
+            [*behind, (DISPUTED, {"blocks": ["west_1"]})],
+        )
+        == []
+    )
+
+
 def test_the_exit_sensor_of_a_block_the_train_has_left_is_a_dispute() -> None:
     """Line 1 holds for a move's exit sensor only while its train occupies the
     block it leaves. t1 is a long train: its head is at w_main.B and its tail
