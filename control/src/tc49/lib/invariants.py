@@ -3858,7 +3858,7 @@ def adr_0093_stop_before_a_release(
             counted = route[i + 1 : i + 1 + reach]
             hit = [each for each in counted if each in released]
             if hit:
-                lines.append(f"{ends[0]} shows {aspect} as {hit} opens for {train}")
+                lines.append(f"{ends[0]} shows {aspect} as {train}'s track {hit} opens")
     return lines
 
 
