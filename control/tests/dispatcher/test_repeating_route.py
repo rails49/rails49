@@ -12,7 +12,6 @@ from bus.bus import InProcessBus, Payload
 from bus.clock import Clock
 from bus.inventory import ON
 
-from tc49.bench.runner import reported
 from tc49.dispatcher import Dispatcher, Incremental
 from tc49.dispatcher.dispatch import Request
 from tc49.dispatcher.rules import (
@@ -134,7 +133,7 @@ def started(
     everything it publishes with each `align` and `move`. `points` is the
     transits that are set, by default every one."""
     layout, _, _ = load("reversing-loops/positions")
-    bus = reported(InProcessBus(Clock()), layout)
+    bus = InProcessBus(Clock())
     said: list[tuple[str, Payload]] = []
     Dispatcher(bus, layout, stock(t=250), {"t": "A1"}, Looping(layout, 2))
     for topic in ("tc49/dispatch/#", ALIGN, MOVE):

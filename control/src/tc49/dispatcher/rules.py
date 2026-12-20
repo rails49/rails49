@@ -336,10 +336,12 @@ def in_order(results: Sequence[Result]) -> list[Result]:
 
 def levels(table: Table) -> Mapping[str, bool]:
     """What each sensor reads, `occupied` true and `clear` false. A sensor
-    that is `unknown`, or has never settled, is left out."""
-    if not table.unknown_sensors:
-        return table.readings
-    return {s: v for s, v in table.readings.items() if s not in table.unknown_sensors}
+    of the railroad that has settled no level counts as `clear`. A sensor
+    that is `unknown` is left out: one that does not report is on that
+    list."""
+    now = {f"{block}.{end}": False for block in table.layout.blocks for end in "AB"}
+    now.update(table.readings)
+    return {s: v for s, v in now.items() if s not in table.unknown_sensors}
 
 
 def disputed(table: Table) -> frozenset[str]:

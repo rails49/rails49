@@ -23,7 +23,7 @@ from typing import Any
 
 from bus.bus import InProcessBus, Payload
 
-from tc49.bench.runner import DEFAULT_K, placement, reported
+from tc49.bench.runner import DEFAULT_K, placement
 from tc49.dispatcher import Dispatcher, FullRoute
 from tc49.dispatcher.dispatch import (
     ALLOCATION,
@@ -107,7 +107,7 @@ def restarted(
                 },
             },
         )
-    bus = reported(retaining(kept), layout)
+    bus = retaining(kept)
     dispatcher = Dispatcher(
         bus, layout, roster, placement(scenario.trains), FullRoute(layout, DEFAULT_K)
     )

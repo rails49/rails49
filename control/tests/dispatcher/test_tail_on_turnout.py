@@ -14,7 +14,7 @@ from bus.bus import InProcessBus, Payload
 from bus.clock import Clock
 from bus.inventory import ON
 
-from tc49.bench.runner import DEFAULT_K, reported
+from tc49.bench.runner import DEFAULT_K
 from tc49.dispatcher import Dispatcher, FullRoute, Incremental
 from tests.dispatcher.test_aspects import each_strategy
 from tests.dispatcher.test_exhaustive import RAILROAD
@@ -32,7 +32,7 @@ class Stopped:
     submitted, and everything the dispatcher has published."""
 
     def __init__(self, strategy: Strategy) -> None:
-        self.bus = reported(InProcessBus(Clock()), RAILROAD)
+        self.bus = InProcessBus(Clock())
         self._said: list[tuple[str, Payload]] = []
         self.dispatcher = Dispatcher(
             self.bus,

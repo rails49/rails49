@@ -15,7 +15,7 @@ from bus.bus import InProcessBus, Payload
 from bus.clock import Clock
 from bus.inventory import DRAINING, ON
 
-from tc49.bench.runner import DEFAULT_K, placement, reported
+from tc49.bench.runner import DEFAULT_K, placement
 from tc49.dispatcher import Dispatcher, FullRoute, Incremental
 from tc49.dispatcher.dispatch import Request
 from tc49.dispatcher.locking import Move
@@ -206,7 +206,7 @@ def a_bus_dispatcher(
     everything it publishes: its own topics, and every drain it asks
     `layout` for."""
     layout, roster, scenario = load("crossover-yard/meet")
-    bus = reported(InProcessBus(Clock()), layout)
+    bus = InProcessBus(Clock())
     said: list[tuple[str, Payload]] = []
     dispatcher = Dispatcher(
         bus,
