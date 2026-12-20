@@ -7,23 +7,41 @@ reachable from a case's placements once, keyed on the table together with
 the model, and checks at each one the required properties of GOALS.md that
 the module answers for.
 
-**The railroad.** `stub` is a terminal track: its A end is a buffer stop.
-Its B end meets a turnout, whose two ways lead into `up` and `down` by their
-A ends, and the B ends of `up` and `down` are joined, so the two make a loop.
+**The railroads.** Two, each cut into cells (`Railroad`). A block is cut
+from A to B into the stretch beyond the sensor at A, the sensor at A, the
+cells between the sensors, the sensor at B and the stretch beyond it; its
+count of cells counts them all. A transit is one cell unless its count is
+given. A front on the stretch beyond a sensor is just past it and fouls no
+point (RULES.md, Words).
+
+The loop (`LOOP`): `stub` is a terminal track, its A end a buffer stop. Its B
+end meets a turnout, whose two ways lead into `up` and `down` by their A
+ends, and the B ends of `up` and `down` are joined, so the two make a loop.
+Each block is seven cells, three between the sensors. The loop with a long
+stub (`LONG_STUB`) is the same with `stub` twenty cells.
 
         |[ stub ]=< points >=[ up   ]=\\
                             =[ down ]=/  loop
 
-**The steel.** Each block is cut into seven cells from A to B: the stretch
-beyond the sensor at A, the sensor at A, three cells between the sensors, the
-sensor at B and the stretch beyond it. Each transit is one cell. A front on
-the stretch beyond a sensor is just past it and fouls no point (RULES.md,
-Words). A sensor reads `occupied` while a train covers its cell. A train is
-the stretch of cells it covers, tail to head, and moves head first, one end
-one cell at a time, covering between `lo` and `hi` cells. A short train
-covers one or two cells, so it fits between a block's sensors; a long one
-covers four or five, so it cannot, and it is still no longer than its block,
-sensor to sensor.
+The line (`LINE`): one long block, `long`, of seventeen cells, then three
+short blocks of six, two between the sensors. The transit between `s1` and
+`s2` is three cells, the others one.
+
+        [ long ]=c1=[ s1 ]==c2==[ s2 ]=c3=[ s3 ]
+
+**The steel.** A sensor reads `occupied` while a train covers its cell. A
+train is the stretch of cells it covers, tail to head, and moves head first,
+one end one cell at a time, covering between `lo` and `hi` cells. On the
+loop a short train covers one or two cells, so it fits between a block's
+sensors; a long one covers four or five, so it cannot, and it is still no
+longer than its block, sensor to sensor. On the line a short train covers
+one or two cells. A train longer than one block covers five or six, more
+than a short block from sensor to sensor; one longer than two blocks covers
+fourteen or fifteen, more than any two short blocks and the transit between;
+one longer than the long transit covers six or seven, more than that
+transit and the stretches beyond the sensors at its ends. On the loop with a
+long stub a train covers seventeen or eighteen cells, more than the loop
+from the points round to the points.
 
 A train runs as it was told: its head goes as far as the far sensor of the
 last block it was told into, where `layout` stops it, and onto the stretch
@@ -31,7 +49,9 @@ beyond only with a telling beyond. It may stop anywhere short of that, so
 every relative speed of the trains is tried. A train given a route back out
 by the end its tail is towards runs on the way it was going until it stops
 and turns, which is a step of its own: `layout` holds such a move until the
-train has stopped.
+train has stopped. A train turned with track kept behind it is told from
+the furthest block of that track the new way, so its first telling can name
+a block past the route's second.
 
 **The steps.** From each state: a train's head or tail moving one cell on,
 with the reading it causes taken by the module at once, and a request whose
@@ -61,15 +81,16 @@ goes no further than that sensor until it is told the move again.
 1, 2 (both halves), 8 and 12; 3 and 9, which hold with nothing but trains on
 a sensor, in a search without the false reading; 5 at each telling; 9 at each
 request that ends; 10 at each placement, that the block is kept for no other
-train. Two trains never cover one cell (`requirement`), and the search goes
-no further from a state where they do.
+train; 6 and 7 at each transition of the module, on the table it returns and
+the order of its results. Two trains never cover one cell (`requirement`),
+and the search goes no further from a state where they do.
 
 A train placed with its head beyond the sensor it leaves by is outside the
 person's word until it is placed again: properties 1 and 8 leave it out, as
 the TLA+ specification does, and so do 3 and 9: its first reading is out of
-order and its block stays kept until a person places it again (RULES.md). While it covers a sensor of a block not kept
-for it, that block is disputed and the block it was placed in stays kept
-(difference 12, `difference_12`).
+order and its block stays kept until a person places it again (RULES.md).
+While it covers a sensor of a block not kept for it, that block is disputed
+and the block it was placed in stays kept (difference 12, `difference_12`).
 
 **The closing check.** A false reading changes nothing for good. From every
 state the search with the false reading visits with no false reading
@@ -89,6 +110,11 @@ the placements.
 - A long train placed in `up` with its head on `down.B`: `down` is disputed
   and `up` stays kept (difference 12).
 - One short train and one long train, each with the false reading.
+- On the line: one train longer than one block; one train longer than two
+  blocks; a short train; a train longer than the long transit; a train
+  longer than one block and a short train.
+- On the loop with a long stub: a train longer than the loop. It meets its
+  own tail on the turnout, and is refused the transit there.
 
 Each case asserts its count of states visited. A case that visits more than
 about 160,000 states is marked `by_hand`, and `scripts/check.sh` leaves it
@@ -96,8 +122,8 @@ out; its last result and date are in RULES.md's table of search cases.
 
 **Left out:** what RULES.md lists as left out; the deadlock check; readings
 reaching the dispatcher later than the steel gave them; and, in this file, a
-sensor that is `unknown`, a cancel, a removal, a restart, a join, a split and
-properties 6 and 7.
+sensor that is `unknown`, a cancel, a removal, a restart, a join and a
+split.
 """
 
 from collections import deque

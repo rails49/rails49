@@ -316,7 +316,7 @@ by hand has its last result and date in its row.
 | One train longer than one block; one train longer than two | line | each train length on the map, property 3 | yes | | |
 | A short train, and a train longer than the long transit | line | a transit shorter than the train and one longer | yes | | |
 | A train longer than the loop meets its own tail on the turnout | loop, with a long `stub` | property 2 for one train; a past fault: today's property 6 fault at `src/tc49/dispatcher/table.py:369` | yes | | |
-| A train longer than one block and a short train | line | property 2 at a long train's tail | if it fits | | |
+| A train longer than one block and a short train | line | property 2 at a long train's tail | by hand | no fault, 732,005 states, 76 s | 2026-12-20 |
 | One switch on, a train that fits between two sensors: the false reading, an `unknown` sensor, a cancel and a move taken back, a removal and a placement, a restart | loop | each step against every position and move of one train | yes | | |
 | The same switches, a train longer than its block | line | the same, with track kept behind the train | if it fits | | |
 | A join; a split: two trains, one switch | loop | rules 17 and 18 | if it fits | | |
@@ -325,9 +325,10 @@ by hand has its last result and date in its row.
 | Rule 11 deleted with a train longer than its block; rule 16 deleted on the long transit; rule 2 deleted for the order of what the module returns | line; line; loop | past faults put back: #2155, the long transit, today's property 7 fault at `src/tc49/dispatcher/dispatch.py:2536` | yes | | |
 | Two trains with one switch on | loop | a step against a second train's kept track. Two short trains with the false reading are 2.7 million states, 250 s and 7 GB today | by hand | | |
 
-The loop is today's railroad of the search. The line is one long block, short
-blocks and one long transit, with a cell count for each block. The long block
-holds the longest train.
+The loop is today's railroad of the search, seven cells to a block. The line
+is one long block of 17 cells, three short blocks of 6 and one transit of 3
+cells between two short blocks. The long block holds the longest train. The
+loop with a long `stub` gives `stub` 20 cells.
 
 ### Named scenario tests
 
