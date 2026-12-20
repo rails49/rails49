@@ -1281,10 +1281,13 @@ def _track(railroad: Railroad, chain: Chain) -> tuple[str, ...]:
 
 def _past_left(railroad: Railroad, chain: Chain, each: Steel) -> bool:
     """Whether the train's nose, the way its kept track runs, is past the
-    far sensor of the first block of that track."""
+    far sensor of the first block of that track. A nose off that track is
+    not: property 1 finds it."""
     first = next(i for i, piece in enumerate(chain.pieces) if is_block(piece))
     track = _track(railroad, chain)
     nose = each.stretch[0] if each.turning else each.stretch[-1]
+    if nose not in track:
+        return False
     return track.index(nose) > track.index(chain.sensors[first + 1])
 
 
