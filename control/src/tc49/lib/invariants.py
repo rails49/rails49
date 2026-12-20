@@ -3609,7 +3609,14 @@ def adr_0080_placed_into_a_free_block(
     nothing kept for it (rule 8). Its own kept track is no claim: its route
     (ADR-0049) and the block it stands in (#1440). Nor is the kept track or
     the route of a train marked split in that block: the block passes to
-    the new train. Nor is the block a join's route ends in a claim: it is
+    the new train. Nor is any route a claim on a block marked split: the
+    block is kept for the new train instead of opening (rule 18), and only
+    an open block is kept for a train (rule 1). A placement the last
+    allocation already shows, the block kept for the train standing in it,
+    keeps nothing new and is no claim on any route: where a reading's sweep
+    places a split's new train, the allocation goes out before its
+    `train_placed` (#1025). Nor is the block a join's
+    route ends in a claim: it is
     kept for the train the join names, and another train is placed there
     only as that train leaves it, which ends the join. So the block of a
     train joined passes to the joining train."""
@@ -3626,6 +3633,10 @@ def adr_0080_placed_into_a_free_block(
         and record.split.get(holder) != block
     ):
         lines.append(f"{train} placed into {block}, which is kept for {holder}")
+    if block in record.split.values() or (
+        record.trains.get(train) == block and record.keeping(block) == train
+    ):
+        return lines
     for rid, route in sorted(record.routes.items()):
         mover = record.requests.get(rid)
         if mover is None or mover == train or record.split.get(mover) == block:
