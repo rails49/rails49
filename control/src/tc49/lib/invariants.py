@@ -1451,8 +1451,11 @@ class Record:
         explained when it was heard (`explains`), each until the sensor reads
         `clear` or a train is placed in the block (#1492); and the blocks that
         read occupied where nothing explains a reading by the wider rule
-        (`_accounts`): whatever explained the reading has ended."""
-        return frozenset(block_of(sensor) for sensor in self.unexplained) | {
+        (`_accounts`): whatever explained the reading has ended. A sensor
+        `state/unknown_sensors` lists has no reading standing, so it disputes
+        nothing while listed (difference 17)."""
+        listed = unknown_sensors(self.rows.get(UNKNOWN_SENSORS)) or frozenset()
+        return frozenset(block_of(sensor) for sensor in self.unexplained - listed) | {
             block for block in self._reading_occupied() if not self._accounts(block)
         }
 
