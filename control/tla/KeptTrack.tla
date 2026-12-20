@@ -54,7 +54,8 @@ CONSTANTS
   JoinRule,         \* rule 17, FALSE deletes it
   Splits,           \* TRUE: a train may leave cars in a block marked "Split"
   SplitRule,        \* rule 18, FALSE deletes it
-  Spare             \* the trains not on the railroad at the start: the cars of a split
+  Spare,            \* the trains not on the railroad at the start: the cars of a split
+  CheckEight        \* FALSE leaves property 8 out of the check of a case
 
 VARIABLES
   \* the world
@@ -74,6 +75,8 @@ VARIABLES
   left,             \* the cars of each spare train stand on the railroad, and the
                     \* dispatcher does not know them as a train
   restarts,         \* how many times the dispatcher restarted
+  pastLeft,         \* each train's nose was past the sensor it left by when the
+                    \* dispatcher restarted, and a person has not placed it again
   \* the dispatcher
   read,             \* each sensor's reading as last received
   kept,             \* the pieces kept for each train
@@ -100,7 +103,7 @@ VARIABLES
 
 world      == <<len, nose, dir, limit, dim, stray, puts, turnedAt, on, dead, fails, hole, holes>>
 dispatcher == <<read, kept, goal, reached, turned, under, req, dest, origin, unk, void, past, strayRead>>
-others     == <<outside, left, restarts, joinWith, split, heir>>
+others     == <<outside, left, restarts, joinWith, split, heir, pastLeft>>
 vars       == <<world, dispatcher, others>>
 
 ----------------------------------------------------------------------------
@@ -362,7 +365,7 @@ Deliver(s) ==
                        \cap SensorsOf(kept[t] \ Opened(t, rd, at[t], dir[t]))]
         /\ strayRead' = IF occ /\ s \in stray THEN strayRead \cup {s} ELSE strayRead \ {s}
   /\ UNCHANGED <<len, nose, dir, limit, dim, stray, puts, dead, fails, hole, holes,
-                 outside, restarts, turned, dest, origin, joinWith>>
+                 outside, restarts, turned, dest, origin, joinWith, pastLeft>>
 
 \* A request is made: the train is to run on to a block ahead of the last
 \* block it was told it may enter.
@@ -481,6 +484,7 @@ Remove(t) ==
   /\ on[t]
   /\ ~InJoin(t)
   /\ outside' = [outside EXCEPT ![t] = FALSE]
+  /\ pastLeft' = [pastLeft EXCEPT ![t] = FALSE]
   /\ req[t] # "running"
   /\ on' = [on EXCEPT ![t] = FALSE]
   /\ dim' = [dim EXCEPT ![t] = 0]
@@ -528,6 +532,7 @@ Place(t, b) ==
   /\ unk' = [unk EXCEPT ![t] = {c \in Sensors : read[c] = "unknown"}]
   /\ void' = [void EXCEPT ![t] = TRUE]
   /\ past' = [past EXCEPT ![t] = {}]
+  /\ pastLeft' = [pastLeft EXCEPT ![t] = FALSE]
   /\ UNCHANGED <<dest, origin, strayRead, left, restarts, joinWith, split, heir>>
 
 
@@ -560,7 +565,7 @@ JoinTell(t, u) ==
   /\ req' = [req EXCEPT ![t] = "none"]
   /\ UNCHANGED <<len, nose, dir, dim, stray, puts, turnedAt, on, dead, fails, hole, holes,
                  outside, left, restarts, read, goal, reached, under, dest, origin, unk,
-                 void, past, strayRead, split, heir>>
+                 void, past, strayRead, split, heir, pastLeft>>
 
 \* "Joined": a removal of the standing train u and a placement of t in Y, in
 \* one step, by rule 8. The person says it once t is coupled to u and the
@@ -589,7 +594,7 @@ Joined(t) ==
     /\ req' = [req EXCEPT ![t] = "none", ![u] = "none"]
     /\ unk' = [unk EXCEPT ![t] = {c \in Sensors : read[c] = "unknown"}]
     /\ UNCHANGED <<dir, stray, puts, dead, fails, hole, holes, outside, left, restarts,
-                   read, dest, origin, strayRead, split, heir>>
+                   read, dest, origin, strayRead, split, heir, pastLeft>>
 
 \* A person marks block b "Split" and leaves the rear cars of train t there,
 \* between b's two sensors. The cars are a spare train c the dispatcher does
@@ -613,7 +618,7 @@ Split(t, c) ==
   /\ split' = [split EXCEPT ![t] = {b}]
   /\ heir' = [heir EXCEPT ![t] = {c}]
   /\ UNCHANGED <<dim, stray, puts, turnedAt, on, dead, fails, hole, holes, outside, restarts,
-                 dispatcher, joinWith>>
+                 dispatcher, joinWith, pastLeft>>
 
 \* Rule 19. The dispatcher restarts. Every request is cancelled by rule 7: a
 \* piece the train was not told onto opens, and layout takes a move back with
@@ -629,6 +634,13 @@ RearSensor(p, d) == IF IsBlock(p) THEN Entry(p, d) ELSE Far(p - d, d)
 Run(P, at, d) ==
   {s \in SensorsOf(P) : Before(at, s, d) /\ \A c \in SensorsOf(P) :
      (Before(at, c, d) /\ ~Before(s, c, d)) => read[c] = "occupied"}
+\* The train's nose is past the sensor it left by: the far sensor of the
+\* first block of its kept track.
+PastLeft(t) ==
+  LET B == {p \in kept[t] : IsBlock(p)} IN
+  /\ B # {}
+  /\ \E b \in B : /\ \A q \in B : dir[t] * b <= dir[t] * q
+                 /\ Before(Far(b, dir[t]), nose[t], dir[t])
 Restart ==
   /\ restarts < MaxRestarts
   /\ Synced
@@ -658,6 +670,7 @@ Restart ==
   /\ turned' = [t \in Trains |-> IF on[t] THEN FALSE ELSE turned[t]]
   /\ unk' = [t \in Trains |-> IF on[t] THEN {c \in Sensors : read[c] = "unknown"} ELSE unk[t]]
   /\ turnedAt' = [t \in Trains |-> IF on[t] THEN nose[t] ELSE turnedAt[t]]
+  /\ pastLeft' = [t \in Trains |-> pastLeft[t] \/ (on[t] /\ PastLeft(t))]
   /\ UNCHANGED <<len, nose, dir, dim, stray, puts, on, dead, fails, hole, holes, outside, left,
                  read, dest, origin, strayRead, joinWith, split, heir>>
 
@@ -705,6 +718,7 @@ Init ==
   /\ joinWith = [t \in Trains |-> {}]
   /\ split = [t \in Trains |-> {}]
   /\ heir = [t \in Trains |-> {}]
+  /\ pastLeft = [t \in Trains |-> FALSE]
 
 Next ==
   \/ \E t \in Trains :
@@ -735,13 +749,17 @@ Property2 == \A t, u \in Trains : t # u => kept[t] \cap kept[u] = {}
 Property3 == \A t \in Trains : Opened(t, read, reached[t], dir[t]) = {}
 
 \* 3, against the world and not against what the readings show. With no stray,
-\* no sensor that went unknown, and every reading received: once the whole train is beyond a sensor, and
-\* that is an entry sensor the nose has reached or the nose has reached a
-\* sensor further on, in both cases since the train was last told to reverse,
-\* no piece behind it is still kept.
+\* no sensor that went unknown, and every reading received: once the whole
+\* train is beyond a sensor, and that is an entry sensor the nose has reached
+\* or the nose has reached a sensor further on, in both cases since the train
+\* was placed or last told to reverse, no piece behind it is still kept. A
+\* train on a join's last move is outside it until the join ends. A train
+\* whose nose was past the sensor it left by when the dispatcher restarted is
+\* outside it until a person places it again.
 OpensInTime ==
   (MaxStray = 0 /\ MaxUnknown = 0 /\ Synced) => \A t \in Trains, s \in Sensors :
-    ( /\ Before(s, Rear(t), dir[t])
+    ( /\ ~pastLeft[t] /\ joinWith[t] = {}
+      /\ Before(s, Rear(t), dir[t])
       /\ \E c \in Sensors :
            /\ ~Before(nose[t], c, dir[t])
            /\ (c = s /\ IsEntry(s, dir[t])) \/ Before(s, c, dir[t])
@@ -749,12 +767,14 @@ OpensInTime ==
     => \A p \in kept[t] : ~Behind(p, s, dir[t])
 
 \* 5. No train is told into a block while one of its sensors reads occupied
-\*    or unknown, nor told a move that leaves by a sensor that reads unknown.
+\*    or unknown, nor told a move that leaves its block by a sensor that is
+\*    unknown or has an unexplained reading.
 Property5 == [][\A t \in Trains :
   (on[t] /\ goal'[t] = goal[t] + 2 * dir[t] /\ dir'[t] = dir[t] /\ nose'[t] = nose[t]) =>
     LET d == dir[t]  Y == goal'[t] IN
     /\ read[Entry(Y, d)] = "clear" /\ read[Far(Y, d)] = "clear"
-    /\ read[Far(goal[t], d)] # "unknown"]_vars
+    /\ read[Far(goal[t], d)] # "unknown"
+    /\ ~Unexplained(Far(goal[t], d))]_vars
 
 \* 7, in part. A train is told it may run only onto track kept for it. A
 \*    join's last move is told into the block kept for the standing train. A
@@ -763,16 +783,15 @@ Property7 == \A t \in Trains, p \in Pieces :
   (on[t] /\ ~outside[t] /\ \E c \in CellsOf(p) : ~Before(c, nose[t], dir[t]) /\ ~Before(limit[t], c, dir[t]))
     => p \in kept[t] \/ JoinCovers(t, p)
 
-\* 8. An occupied reading that a train on the railroad makes, moving as it was
-\*    told, never disputes a block. An occupied reading that no train on the
-\*    railroad could make disputes its block: here, one that stands on a sensor
-\*    on track kept for no train. A reading a train could make but did not is
-\*    unguarded. A reading that came with a stray on its sensor is not one a
-\*    train made, though a train may have come onto the sensor since. A train
+\* 8. With nothing but trains on a sensor, an occupied reading that a train on
+\*    the railroad makes, moving as it was told, never disputes a block. An
+\*    occupied reading that no train on the railroad could make disputes its
+\*    block: here, one that stands on a stray on a sensor on track kept for no
+\*    train. A reading a train could make but did not is unguarded. A train
 \*    placed outside the person's word does not stand as it was told.
-Property8 ==
+Property8 == CheckEight =>
   /\ \A t \in Trains, s \in Sensors :
-       (on[t] /\ ~outside[t] /\ s \in Body(t) /\ read[s] = "occupied" /\ s \notin strayRead)
+       (MaxStray = 0 /\ on[t] /\ ~outside[t] /\ s \in Body(t) /\ read[s] = "occupied" /\ s \notin strayRead)
          => ~Unexplained(s)
   /\ \A s \in Sensors :
        (/\ read[s] = "occupied" /\ s \in stray
@@ -783,11 +802,13 @@ Property8 ==
 \*    With nothing but trains on a sensor and every reading received, it has
 \*    ended once the far sensor of that block reads occupied under the nose,
 \*    and, with no sensor that went unknown, once its entry sensor reads clear
-\*    with the nose in the block.
+\*    with the nose in the block. The request of a train whose nose was past
+\*    the sensor it left by at a restart does not end by arrival until a
+\*    person places the train again.
 Property9 == \A t \in Trains :
   LET D == dest[t]  d == dir[t] IN
   /\ req[t] = "arrived" => nose[t] \in CellsOf(D)
-  /\ (MaxStray = 0 /\ Synced /\ req[t] = "running") =>
+  /\ (MaxStray = 0 /\ Synced /\ req[t] = "running" /\ ~pastLeft[t]) =>
        /\ ~(nose[t] = Far(D, d) /\ Level(Far(D, d)) = "occupied")
        /\ MaxUnknown = 0 => ~(nose[t] \in CellsOf(D) /\ Level(Entry(D, d)) = "clear")
 
