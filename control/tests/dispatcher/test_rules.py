@@ -674,6 +674,69 @@ def test_a_reversing_request_is_refused_while_a_told_move_has_not_ended() -> Non
     assert after == table
 
 
+def arrived_across_x_and_y() -> Table:
+    """`t` ran from X on request r1 and arrived in Y with its nose at Y.B and
+    its tail still on X.B, so X stays kept behind it."""
+    table, _ = set_listed(clear(placed()), frozenset({UX, XY}))
+    table, _ = launching(table, "t", "r1", Route(("X", "Y"), (XY,)))
+    table, _ = granting(table, "t")
+    table, _ = read(table, "X.B occupied", "Y.A occupied", "Y.B occupied")
+    return completing(table, "t")[0]
+
+
+def test_a_route_back_runs_along_the_track_kept_behind_and_is_told_beyond_it() -> None:
+    """After a reversal the train is next told from the kept block furthest
+    the new way. X is kept already, so the first move told is into U."""
+    table, launched = launching(
+        arrived_across_x_and_y(), "t", "r2", Route(("Y", "X", "U"), (XY, UX))
+    )
+
+    _, told = granting(table, "t")
+
+    assert launched == []
+    assert told == [
+        Kept("t", (UX, "U")),
+        Align("t", UX),
+        Told("t", "r2", UX, "U", "caution", True),
+    ]
+
+
+def test_a_route_back_that_ends_on_the_track_kept_behind_is_refused() -> None:
+    table = arrived_across_x_and_y()
+
+    after, results = launching(table, "t", "r2", Route(("Y", "X"), (XY,)))
+
+    assert results == [Refused("t", "held", [{"resource": "X", "holder": ""}])]
+    assert after == table
+
+
+def test_a_route_back_that_leaves_the_track_kept_behind_is_refused() -> None:
+    """`t` ran from U over `p.u` into S with its tail still on U.A. A route
+    back out over `p.d` does not take `p.u`."""
+    points = Layout.from_document(
+        {
+            "layout": "points",
+            "blocks": {b: {"length": 1000} for b in ("S", "U", "D")},
+            "connections": {
+                "p": {"transits": {"u": ["S.B", "U.A"], "d": ["S.B", "D.A"]}}
+            },
+        }
+    )
+    table = Table(points)
+    for sensor in ("S.A", "S.B", "U.A", "U.B", "D.A", "D.B"):
+        table, _ = reading(table, sensor, False)
+    table, _ = set_listed(placing(table, "t", "U")[0], frozenset({"p.u"}))
+    table, _ = launching(table, "t", "r1", Route(("U", "S"), ("p.u",)))
+    table, _ = granting(table, "t")
+    table, _ = read(table, "U.A occupied", "S.B occupied", "S.A occupied")
+    table, _ = completing(table, "t")
+
+    after, results = launching(table, "t", "r2", Route(("S", "D"), ("p.d",)))
+
+    assert results == [Refused("t", "held", [{"resource": "p.u", "holder": ""}])]
+    assert after == table
+
+
 def test_an_unexplained_reading_ahead_of_a_train_short_of_its_exit_asks_its_move_back() -> (
     None
 ):

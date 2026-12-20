@@ -991,20 +991,25 @@ def launching(
     last block the train was placed in or told into, with `join` its join's
     last move after the route, or None. A route that leaves that block the
     other way turns the train first (`turning`), and is refused where rule
-    14 refuses that. The end the train leaves by after the route, or after
-    the join, is settled here. A train with a request under way, or a route
-    from another block, raises `ValueError`."""
+    14 refuses that, or where it does not run on beyond the track kept for
+    the train (`_along`). The end the train leaves by after the route, or
+    after the join, is settled here. A train with a request under way, or a
+    route from another block, raises `ValueError`."""
     chain = table.chains[train]
     if chain.active is not None:
         raise ValueError(f"{train} has a request under way")
-    new = table
+    if chain.pieces[_last_block(chain)] != route.blocks[0]:
+        raise ValueError(f"{route.blocks[0]} is not where {train} stands")
+    new, at = table, 0
     if route.transits and _reverses(table, chain, route):
         new, results = turning(table, train)
         if results and isinstance(results[0], Refused):
             return table, results
         chain = new.chains[train]
-    if chain.pieces[_last_block(chain)] != route.blocks[0]:
-        raise ValueError(f"{route.blocks[0]} is not where {train} stands")
+        along = _along(train, chain, route)
+        if isinstance(along, Refused):
+            return table, [along]
+        at = along
     departure = chain.departure
     if route.transits:
         ends = transit_ends(table.layout, route.arrival_block, route.transits[-1])
@@ -1014,9 +1019,26 @@ def launching(
         ends = transit_ends(table.layout, join.held, join.transit)
         assert ends is not None  # a join's transit reaches its held block
         departure = departure_end(table.layout, ends[0])
-    active = Active(request_id, route, join=join)
+    active = Active(request_id, route, at, join)
     launched = replace(chain, active=active, departure=departure)
     return _judged(table, _with(new, train, launched), [])
+
+
+def _along(train: str, chain: Chain, route: Route) -> int | Refused:
+    """For `train` turned: the index in `route.blocks` of the kept block
+    furthest the way it now runs, where `route` runs along its kept track to
+    that block and on beyond it. Otherwise `held` on the first kept piece
+    the route does not take, or on that block where the route ends on the
+    kept track."""
+    kept = chain.pieces[chain.pieces.index(route.blocks[0]) :]
+    last = max(i for i, piece in enumerate(kept) if is_block(piece))
+    taken = route.interleaved()
+    for i, piece in enumerate(kept[: last + 1]):
+        if taken[i : i + 1] != [piece]:
+            return _held(train, piece)
+    if len(taken) == last + 1:
+        return _held(train, kept[last])
+    return last // 2
 
 
 def _reverses(table: Table, chain: Chain, route: Route) -> bool:
