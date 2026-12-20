@@ -292,6 +292,64 @@ def disputed(table: Table) -> frozenset[str]:
     )
 
 
+def reads_occupied(table: Table, block: str) -> bool:
+    """Whether either of the block's sensors reads `occupied`."""
+    now = levels(table)
+    return now.get(f"{block}.A") is True or now.get(f"{block}.B") is True
+
+
+def free(table: Table, block: str, train: str | None = None) -> bool:
+    """Whether nothing has a claim on `block` that a placement there must
+    respect (property 10): it is kept for no train but `train`, and on the
+    remaining route of no other train's request. A placement of `train`
+    ends its own requests, so its own claims do not count."""
+    return not any(
+        block in chain.pieces
+        or (
+            chain.active is not None
+            and block in chain.active.route.blocks[chain.active.at :]
+        )
+        for other, chain in table.chains.items()
+        if other != train
+    )
+
+
+def moving(table: Table, overdue: frozenset[str], held: frozenset[str]) -> bool:
+    """Whether a power cut now would strand a train: one whose last telling
+    has not ended, other than one on `state/overdue` (`overdue`), and one no
+    throttle holds (`held`, the trains `state/taken` names) whose block told
+    into has both sensors `unknown`, which `layout` has stopped (GLOSSARY.md,
+    **Moving**)."""
+    for train, chain in table.chains.items():
+        into = _last_block(chain)
+        blind = set(chain.sensors[into : into + 2]) <= table.unknown_sensors
+        if not chain.ended and train not in overdue and (train in held or not blind):
+            return True
+    return False
+
+
+def broken(table: Table) -> list[str]:
+    """What the table holds that the rules forbid, one line each and sorted:
+    a piece kept for two trains or twice for one, and two kept transits that
+    conflict, of two trains or of one (rule 1)."""
+    lines: set[str] = set()
+    owners: dict[str, list[str]] = {}
+    for train, chain in sorted(table.chains.items()):
+        for piece in chain.pieces:
+            owners.setdefault(piece, []).append(train)
+    for piece, trains in owners.items():
+        if len(trains) > 1:
+            lines.add(f"{piece} is kept for {' and '.join(trains)}")
+    transits = sorted(p for p in owners if not is_block(p))
+    for i, one in enumerate(transits):
+        for other in transits[i + 1 :]:
+            if table.layout.conflicts(one, other):
+                lines.add(
+                    f"{one} of {owners[one][0]} conflicts with {other} of {owners[other][0]}"
+                )
+    return sorted(lines)
+
+
 # -- the rules ------------------------------------------------------------------
 
 
@@ -525,9 +583,17 @@ def _judged(
     table: Table, new: Table, results: list[Result]
 ) -> tuple[Table, list[Result]]:
     """`new` and `results`, with `Disputed` last where the blocks disputed
-    differ from those of `table`."""
-    if disputed(new) != disputed(table):
-        results = [*results, Disputed(disputed(new))]
+    differ from those of `table`. Before it, each telling into a block now
+    disputed is asked back (`asking_back`) where the train's nose is short
+    of the sensor it leaves by."""
+    now = disputed(new)
+    for train, chain in new.chains.items():
+        into = _last_block(chain)
+        if chain.pieces[into] in now and (chain.void or chain.reached < into - 1):
+            new, asked = asking_back(new, train)
+            results = [*results, *asked]
+    if now != disputed(table):
+        results = [*results, Disputed(now)]
     return new, results
 
 
@@ -555,10 +621,13 @@ def _with(table: Table, train: str, chain: Chain) -> Table:
 
 
 def placing(table: Table, train: str, block: str) -> tuple[Table, list[Result]]:
-    """`train` placed in `block` by a person."""
-    chain, opened = rule_8_placement(table.layout, table.chains.get(train), block)
+    """`train` placed in `block` by a person. Its request has ended, and it
+    keeps the end it leaves by after its last route."""
+    had = table.chains.get(train)
+    chain, opened = rule_8_placement(table.layout, had, block)
     assert chain is not None
-    chain = replace(chain, unknown=table.unknown_sensors)
+    departure = None if had is None else had.departure
+    chain = replace(chain, unknown=table.unknown_sensors, departure=departure)
     results: list[Result] = [Opened(train, opened)] if opened else []
     return _judged(table, _with(table, train, chain), [*results, Placed(train, block)])
 
