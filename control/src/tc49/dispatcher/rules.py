@@ -1219,3 +1219,63 @@ def restarting(
         new, asked = asking_back(_with(new, train, chain), train)
         results += [Kept(train, chain.pieces), *asked]
     return _judged(table, new, results)
+
+
+# -- what the bus is told of the table ---------------------------------------------
+
+
+def picture(table: Table) -> dict[str, Any]:
+    """The parts of `tc49/dispatch/state/allocation` the table owns, each map
+    sorted: `kept`, train to its kept track in the order it runs and how many
+    of those pieces, from the tail, it was placed on or told onto; `trains`,
+    train to the block it is recorded in; `crossing`, train to the transit it
+    is crossing; `split`, the trains marked "Split"; and `requests`, the id
+    of each request under way to its `route`, a join's last transit and held
+    block included, `standing`, the index in `route` of the block `trains`
+    names, and `join_granted`, present from the telling of a join's last
+    move."""
+    chains = sorted(table.chains.items())
+    requests: dict[str, dict[str, Any]] = {}
+    for _, chain in chains:
+        active = chain.active
+        if active is None:
+            continue
+        route = active.route
+        if active.join is not None:
+            join = active.join
+            route = Route((*route.blocks, join.held), (*route.transits, join.transit))
+        standing = active.at - (_crossing(chain) and chain.joining is None)
+        requests[active.request_id] = {
+            "route": route.interleaved(),
+            "standing": 2 * standing,
+            **({} if chain.joining is None else {"join_granted": True}),
+        }
+    return {
+        "kept": {
+            train: {"pieces": list(chain.pieces), "told": chain.told}
+            for train, chain in chains
+        },
+        "trains": {train: chain.pieces[_recorded(chain)] for train, chain in chains},
+        "crossing": {
+            train: chain.pieces[_recorded(chain) + 1]
+            for train, chain in chains
+            if _crossing(chain)
+        },
+        "split": sorted(table.split),
+        "requests": dict(sorted(requests.items())),
+    }
+
+
+def _recorded(chain: Chain) -> int:
+    """The index in `chain.pieces` of the block the train is recorded in: the
+    last block at or behind the piece its nose was last shown on, or its first
+    block where there is none."""
+    blocks = [i for i, piece in enumerate(chain.pieces) if is_block(piece)]
+    return max((i for i in blocks if i <= chain.reached), default=blocks[0])
+
+
+def _crossing(chain: Chain) -> bool:
+    """Whether the train is crossing the transit ahead of the block it is
+    recorded in: it was told onto it, and its nose was not shown in the next
+    block."""
+    return _recorded(chain) + 1 < chain.told

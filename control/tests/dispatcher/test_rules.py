@@ -34,6 +34,7 @@ from tc49.dispatcher.rules import (
     marking,
     moving,
     not_reporting,
+    picture,
     placing,
     reaching,
     reading,
@@ -931,3 +932,77 @@ def test_results_go_in_one_order_whatever_order_they_come_in() -> None:
         MoveEnded("u"),
         Disputed(frozenset({"Z"})),
     ]
+
+
+def test_the_picture_follows_one_run_step_by_step() -> None:
+    """`crossing` names the transit from the telling until the nose is shown
+    in the next block, and `trains` names that block from then."""
+    table, _ = set_listed(clear(empty()), frozenset({XY}))
+    steps: list[tuple[str, object, object, object]] = []
+
+    def step(name: str, result: tuple[Table, list[Result]]) -> Table:
+        shown = picture(result[0])
+        steps.append((name, shown["kept"], shown["trains"], shown["crossing"]))
+        return result[0]
+
+    table = step("placement", placing(table, "t", "X"))
+    table = step("launch", launching(table, "t", "r1", Route(("X", "Y"), (XY,))))
+    table = step("telling", granting(table, "t"))
+    table = step("X.B occupied", reading(table, "X.B", True))
+    table = step("Y.A occupied", reading(table, "Y.A", True))
+    table = step("X.B clear", reading(table, "X.B", False))
+    table = step("Y.A clear", reading(table, "Y.A", False))
+    table = step("end", completing(table, "t"))
+
+    alone = {"t": {"pieces": ["X"], "told": 1}}
+    told = {"t": {"pieces": ["X", XY, "Y"], "told": 3}}
+    assert steps == [
+        ("placement", alone, {"t": "X"}, {}),
+        ("launch", alone, {"t": "X"}, {}),
+        ("telling", told, {"t": "X"}, {"t": XY}),
+        ("X.B occupied", told, {"t": "X"}, {"t": XY}),
+        ("Y.A occupied", told, {"t": "Y"}, {}),
+        ("X.B clear", {"t": {"pieces": [XY, "Y"], "told": 2}}, {"t": "Y"}, {}),
+        ("Y.A clear", {"t": {"pieces": ["Y"], "told": 1}}, {"t": "Y"}, {}),
+        ("end", {"t": {"pieces": ["Y"], "told": 1}}, {"t": "Y"}, {}),
+    ]
+
+
+def test_the_picture_gives_each_request_its_route_and_the_block_its_train_is_in() -> (
+    None
+):
+    """`standing` is the index in `route` of the block `trains` names: X
+    while the train crosses to Y, Y from its nose shown there."""
+    told = told_on_request()
+    in_y, _ = read(told, "X.B occupied", "Y.A occupied")
+
+    route = ["X", XY, "Y", YZ, "Z"]
+    assert picture(told)["requests"] == {"r1": {"route": route, "standing": 0}}
+    assert picture(in_y)["requests"] == {"r1": {"route": route, "standing": 2}}
+    assert picture(placed())["requests"] == {}
+
+
+def test_the_picture_gives_a_join_its_whole_route_and_marks_its_last_move() -> None:
+    """The route ends in the join's transit and held block. On the last move
+    the train stays recorded in X, crossing the transit."""
+    table = joins_u()
+    granted, _ = joining(table, "t")
+
+    assert picture(table)["requests"] == {
+        "r1": {"route": ["X", XY, "Y"], "standing": 0}
+    }
+    assert picture(granted)["requests"] == {
+        "r1": {"route": ["X", XY, "Y"], "standing": 0, "join_granted": True}
+    }
+    assert (picture(granted)["trains"], picture(granted)["crossing"]) == (
+        {"t": "X", "u": "Y"},
+        {"t": XY},
+    )
+
+
+def test_the_picture_lists_the_trains_marked_split() -> None:
+    table, _ = placing(placed(), "u", "Z")
+    table, _ = marking(table, "u", True)
+    table, _ = marking(table, "t", True)
+
+    assert picture(table)["split"] == ["t", "u"]
