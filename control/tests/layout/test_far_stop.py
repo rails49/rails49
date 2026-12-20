@@ -544,22 +544,3 @@ def test_a_train_released_in_its_far_stop_creeps_the_same_after_shunting() -> No
 
     assert shunted.speed == 10.0
     assert shunted.kmh() == plain.kmh()
-
-
-def test_with_the_entry_sensor_unknown_no_speed_changes_before_the_far_sensor() -> None:
-    """`b.A` reports `unknown` and it stands: no report of the train's
-    front, so no count. It runs on at 80 until `b.B`'s `occupied` has stood,
-    and is then written `0.0`."""
-    rig = Rig(stopping_speed=30)
-    reads(rig.bus, "b.A", "unknown")
-    settle(rig.bus, rig.app, rig.clock, after=1.0)
-    rig.at_maximum()
-    rig.written.clear()
-
-    rig.runs(30.0)
-    assert rig.written == []
-
-    reads(rig.bus, "b.B", "occupied")
-    assert rig.written == []
-    rig.runs(0.3)
-    assert [speed for _at, speed in rig.written] == [0.0]

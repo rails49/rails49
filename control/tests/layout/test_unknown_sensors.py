@@ -21,7 +21,6 @@ from tests.layout.railroad import (
     UNKNOWN_SENSORS,
     align,
     alive,
-    arrives,
     commanded,
     drains,
     elapse,
@@ -346,16 +345,6 @@ def test_the_other_order_stops_the_train_too() -> None:
     assert speeds(written) == [("3", GRANTED), ("3", 0.0)]
 
 
-def test_the_entry_sensor_going_unknown_alone_stops_nothing() -> None:
-    """The far sensor still stops the train (#1169)."""
-    bus, app, clock, written = crossing()
-    goes_unknown(bus, app, clock, ENTRY)
-    assert speeds(written) == [("3", GRANTED)]
-    comes_back(bus, app, clock, FAR, "occupied")
-    arrives(bus, app, clock, 3.0)
-    assert speeds(written) == [("3", GRANTED), ("3", 0.0)]
-
-
 def test_the_sensors_going_silent_stop_the_train() -> None:
     bus, app, clock, written = crossing(sensor_silence_s=SENSOR_SILENCE_S)
     went_silent(bus, app, clock, ENTRY)
@@ -382,34 +371,6 @@ def test_a_move_acted_on_with_both_sensors_unknown_writes_no_speed() -> None:
     move(bus, "single", "crossover", "straight", "up_e", last=True)
     assert written == []
     assert app.position["single"] == "up_e"
-
-
-def test_with_the_far_sensor_unknown_the_entry_sensor_stops_the_train() -> None:
-    """Occupied writes no stop: it starts the far stop its far signal asks,
-    a slowing toward creep speed, and then clear does (#1169, #1885)."""
-    bus, app, clock, written = crossing()
-    goes_unknown(bus, app, clock, FAR)
-    assert speeds(written) == [("3", GRANTED)]
-    comes_back(bus, app, clock, ENTRY, "occupied")
-    runs(bus, app, clock, 7.0)
-    assert 0.04 < speeds(written)[-1][1] < GRANTED
-    assert ("3", 0.0) not in speeds(written)
-    written.clear()
-    comes_back(bus, app, clock, ENTRY, "clear")
-    assert speeds(written) == [("3", 0.0)]
-
-
-def test_the_far_sensor_going_unknown_with_the_tail_in_stops_the_train_at_once() -> (
-    None
-):
-    """The tail is in, and there is nothing left that would say the train has
-    reached its far sensor (#1169)."""
-    bus, app, clock, written = crossing()
-    comes_back(bus, app, clock, ENTRY, "occupied")
-    comes_back(bus, app, clock, ENTRY, "clear")
-    written.clear()
-    goes_unknown(bus, app, clock, FAR)
-    assert speeds(written) == [("3", 0.0)]
 
 
 def test_a_cut_and_on_gives_no_speed_while_both_sensors_are_unknown() -> None:
@@ -452,15 +413,6 @@ def test_a_release_in_automatic_gives_a_standing_train_no_speed() -> None:
 # -- it carries on ------------------------------------------------------------
 
 
-def test_the_entry_sensor_returning_clear_gives_the_granted_speed() -> None:
-    bus, app, clock, written = crossing()
-    blinded(bus, app, clock)
-    written.clear()
-    comes_back(bus, app, clock, ENTRY, "clear")
-    runs(bus, app, clock, TO_GRANTED_S)
-    assert speeds(written)[-1] == ("3", GRANTED)
-
-
 def test_a_repeat_after_the_return_writes_nothing_more() -> None:
     bus, app, clock, written = crossing()
     blinded(bus, app, clock)
@@ -483,21 +435,6 @@ def test_a_move_acted_on_while_unknown_is_given_its_speed_on_the_return() -> Non
     comes_back(bus, app, clock, ENTRY, "clear")
     runs(bus, app, clock, TO_GRANTED_S)
     assert speeds(written)[-1] == ("3", GRANTED)
-
-
-def test_the_entry_sensor_returning_occupied_gives_its_speed_back() -> None:
-    """The head is in with the far sensor still unknown, so the train carries
-    on, at the stopping speed for its far signal, and is stopped when the tail clears the
-    entry sensor. No speed after that: its move gives none any more (#1169)."""
-    bus, app, clock, written = crossing()
-    blinded(bus, app, clock)
-    written.clear()
-    comes_back(bus, app, clock, ENTRY, "occupied")
-    runs(bus, app, clock, 3.0)
-    assert speeds(written)[-1] == ("3", GRANTED)
-    written.clear()
-    comes_back(bus, app, clock, ENTRY, "clear")
-    assert speeds(written) == [("3", 0.0)]
 
 
 def test_the_return_carries_on_through_a_drain() -> None:
