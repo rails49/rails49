@@ -17,6 +17,7 @@ from bus.inventory import DRAINING
 
 from tc49.bench.runner import Assembly
 from tc49.dispatcher import Dispatcher, FullRoute
+from tc49.dispatcher.dispatch import State
 from tc49.lib.payload import moving
 from tests.dispatcher.test_out_of_use import drawing
 from tests.dispatcher.test_power import Reordering
@@ -71,6 +72,11 @@ def wants(assembly: Assembly, train: str, *dest: str) -> None:
     press(assembly, REQUEST_WANTED, {"train": train, "dest": list(dest)})
 
 
+def told(state: State) -> set[str]:
+    """The trains whose last telling has not ended."""
+    return {train for train, chain in state.table.chains.items() if not chain.ended}
+
+
 def under_way() -> Assembly:
     """freight_1 granted its move towards `yard_e`, nothing else moving."""
     assembly = live(MEET)
@@ -86,7 +92,12 @@ RESTORED: dict[str, Payload] = {
     ALLOCATION: {
         "trains": {"express_2": "up_w", "freight_1": "dn_e"},
         "crossing": {"freight_1": "crossover.dn_straight"},
-        "kept": {},
+        "kept": {
+            "freight_1": {
+                "pieces": ["dn_e", "crossover.dn_straight", "dn_w"],
+                "told": 3,
+            }
+        },
         "requests": [],
     }
 }
@@ -124,7 +135,7 @@ def test_another_train_under_way_keeps_the_railroad_moving() -> None:
     assembly = under_way()
     wants(assembly, "express_2", "yard_w.B")
     state = assembly.dispatcher.state
-    assert {"freight_1", "express_2"} <= set(state.following)
+    assert {"freight_1", "express_2"} <= told(state)
     lists(assembly, "express_2")
 
     assert movings(assembly)[-1] is True
@@ -149,7 +160,7 @@ def test_the_row_changes_nothing_else() -> None:
     press(assembly, UNKNOWN_SENSORS, {"sensors": [{"sensor": "up_w.B"}]})
     wants(assembly, "express_2", "yard_w.B")
     state = assembly.dispatcher.state
-    assert "express_2" not in state.following
+    assert "express_2" not in told(state)
     assert leaves(assembly, "grant_refused")
 
     before = (
