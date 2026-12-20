@@ -1500,8 +1500,10 @@ class Record:
 
         1. a move still followed expects the sensor, as its exit, entry or
            far sensor, and the order the train reaches them in allows the
-           reading (`_Move.out_of_order`). The exit sensor counts only while
-           the train occupies the block it leaves;
+           reading (`_Move.out_of_order`), or the train was placed in the
+           block the move leaves and its head is not yet seen in (`_void`).
+           The exit sensor counts only while the train occupies the block it
+           leaves;
         2. `state/taken` names a train that occupies B, and the sensor is not
            the entry sensor its tail has been seen past;
         3. a train occupies B, a move brought it in, and the sensor is that
@@ -1528,8 +1530,11 @@ class Record:
         if any(
             sensor in (move.exit, move.entry, move.far)
             and (sensor != move.exit or train in occupying)
-            and not move.out_of_order(
-                sensor, self._short(train, move), move.entry in listed
+            and (
+                self._void(train, move)
+                or not move.out_of_order(
+                    sensor, self._short(train, move), move.entry in listed
+                )
             )
             for train, moves in self.moves.items()
             for move in _still_followed(moves)
@@ -1549,6 +1554,18 @@ class Record:
             ):
                 return True
         return False
+
+    def _void(self, train: str, move: _Move) -> bool:
+        """Whether what was shown of the nose of `train` is void for `move`:
+        no move brought the train into the block `move` leaves, so it was
+        placed there, and no reading has shown its head in yet. Its readings
+        on the move's sensors are then explained in any order (difference
+        12)."""
+        return (
+            move.origin is not None
+            and move.origin not in self.came.get(train, {})
+            and not move.head_in
+        )
 
     def _short(self, train: str, move: _Move) -> bool:
         """Whether the head of `train` is known to be short of the exit
@@ -1887,7 +1904,8 @@ class Record:
         (BUS.md, a consumer treats an equal level as a repeat). One that
         changes to `occupied` is judged before any move takes it, and is kept
         with each block a move brought a train into whose far sensor it is
-        on. The moves a placement not yet answered holds take it too, so a
+        on. A far sensor that stands `occupied` when the head of a placed
+        train is first seen in is judged again then (difference 17). The moves a placement not yet answered holds take it too, so a
         refused placement gives them back with it."""
         if self.readings.get(sensor) == occupied:
             return
@@ -1909,6 +1927,17 @@ class Record:
                     for move in moves
                 ]
                 for before, now in zip(moves, heard):
+                    # A reading judged while it stands (difference 17): the
+                    # head of a placed train shown in at last puts a far
+                    # sensor already occupied ahead of it.
+                    if (
+                        held is self.moves
+                        and self._void(train, before)
+                        and now.head_in
+                        and sensor != now.far
+                        and self.readings.get(now.far)
+                    ):
+                        self.unexplained.add(now.far)
                     self._brought(train, before, now)
                 held[train] = heard
         if occupied:

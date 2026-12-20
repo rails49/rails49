@@ -4293,21 +4293,28 @@ def test_the_entry_sensor_ahead_of_a_train_that_came_in_under_a_reading() -> Non
 
 def test_the_far_sensor_ahead_of_a_train_whose_head_is_not_in_is_a_dispute() -> None:
     """Line 1, the order (#1492): w_main.B reads occupied before t1's head is
-    in w_main, with w_main.A known. A dispatcher that lists nothing, by the
-    rule before #1497, is breached. The reading stays unexplained when the
-    head comes in under it, until the sensor reads clear."""
+    in w_main, with w_main.A known. t1 stood there from the start, so its
+    first move explains the reading (difference 12). When the head comes in
+    under it, the reading that stands is judged again and is unexplained
+    (difference 17): a dispatcher that lists nothing is breached, until the
+    sensor reads clear."""
     ahead = [sensor("w_main.B", False), GRANT, AT_QUIET, sensor("w_main.B")]
     named = (DISPUTED, {"blocks": ["w_main"]})
+    head_in = sensor("w_main.A")
 
+    assert (
+        breaches_over(adr_0048_disputed_lists_contradictions, MEET, DISPUTES, ahead)
+        == []
+    )
     assert breaches_over(
-        adr_0048_disputed_lists_contradictions, MEET, DISPUTES, ahead
+        adr_0048_disputed_lists_contradictions, MEET, DISPUTES, [*ahead, head_in]
     ) == ["disputed lists [], not ['w_main']"]
     assert (
         breaches_over(
             adr_0048_disputed_lists_contradictions,
             MEET,
             DISPUTES,
-            [*ahead, named, sensor("w_main.A")],
+            [*ahead, head_in, named],
         )
         == []
     )
@@ -4316,7 +4323,13 @@ def test_the_far_sensor_ahead_of_a_train_whose_head_is_not_in_is_a_dispute() -> 
             adr_0048_disputed_lists_contradictions,
             MEET,
             DISPUTES,
-            [*ahead, sensor("w_main.A"), sensor("w_main.B", False)],
+            [
+                *ahead,
+                head_in,
+                named,
+                sensor("w_main.B", False),
+                (DISPUTED, {"blocks": []}),
+            ],
         )
         == []
     )
