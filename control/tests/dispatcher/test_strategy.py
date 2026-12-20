@@ -4,7 +4,7 @@ Each test builds a rules' table and a small stand-in for the dispatcher's
 state, and asks a strategy, or the deadlock check through it, directly.
 """
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from itertools import combinations, pairwise
 
@@ -18,12 +18,16 @@ from tc49.dispatcher.rules import (
     Move,
     Route,
     Table,
+    Told,
     aspects,
     disputed,
     granting,
     keeping,
+    launching,
     placing,
+    reading,
 )
+from tc49.dispatcher.rules import Refused as RulesRefused
 from tc49.dispatcher.safety import finishable, safe
 from tc49.dispatcher.strategy import (
     FullRoute,
@@ -31,8 +35,9 @@ from tc49.dispatcher.strategy import (
     Launched,
     Refused,
     safety_view,
+    state_view,
 )
-from tc49.lib.layout import Layout
+from tc49.lib.layout import Layout, is_block
 from tc49.store import AssetStore
 from tests.harness import ASSETS, load
 
@@ -599,3 +604,333 @@ def test_a_block_held_from_the_first_time_is_not_kept_ahead() -> None:
     assert strategy.reach_ahead("t", state) == []
     assert BACK not in state.table.chains["t"].pieces
     assert aspects(state.table, ON, frozenset())["C2.B"] == "caution"
+
+
+# -- rule 6: scenarios 1 and 2 of #2174 ---------------------------------------
+
+
+def blocks_ahead(layout: Layout, kept: Sequence[str], at: str | None) -> list[str]:
+    """Rule 6 deleted: what the check was told before it, the blocks kept
+    ahead of the block the train is in, and every block of a train with no
+    request."""
+    ahead = kept if at is None else kept[kept.index(at) + 1 :]
+    return [piece for piece in ahead if is_block(piece)]
+
+
+def read(table: Table, *readings: str) -> Table:
+    """Each reading `<sensor> occupied` or `<sensor> clear` in turn."""
+    for line in readings:
+        sensor, level = line.split()
+        table, _ = reading(table, sensor, level == "occupied")
+    return table
+
+
+def launched(table: Table, train: str, route: Route) -> Table:
+    table, results = launching(table, train, f"{train}-1", route)
+    assert results == []
+    return table
+
+
+def told(table: Table, train: str) -> Table:
+    table, results = granting(table, train)
+    assert isinstance(results[-1], Told), results
+    return table
+
+
+def refused_by_rule_1(table: Table, train: str) -> bool:
+    _, results = granting(table, train)
+    return isinstance(results[0], RulesRefused)
+
+
+def a_block_behind() -> Stand:
+    """Scenario 1 of #2174. `a`, longer than Y, has the route X, Y, Z, P and
+    stands at Y's far sensor with its tail in X. `b` stands in W and has the
+    route W, Z, X, Q."""
+    layout = Layout.from_document(
+        {
+            "layout": "a-block-behind",
+            "blocks": {b: {"length": 1000} for b in ("X", "Y", "Z", "P", "W", "Q")},
+            "connections": {
+                "j": {
+                    "transits": {
+                        "xy": ["X.B", "Y.A"],
+                        "xz": ["X.B", "Z.A"],
+                        "yz": ["Y.B", "Z.A"],
+                    },
+                    "concurrent": [["xy", "yz"]],
+                },
+                "k": {"transits": {"zp": ["Z.B", "P.A"], "wz": ["W.B", "Z.B"]}},
+                "q": {"transits": {"qx": ["X.A", "Q.B"]}},
+            },
+        }
+    )
+    a = Route(("X", "Y", "Z", "P"), ("j.xy", "j.yz", "k.zp"))
+    b = Route(("W", "Z", "X", "Q"), ("k.wz", "j.xz", "q.qx"))
+    table = keep(keep(Table(layout), "a", "X"), "b", "W")
+    table = replace(all_clear(table), set_transits=frozenset(a.transits + b.transits))
+    table = told(launched(launched(table, "a", a), "b", b), "a")
+    table = read(table, "X.B occupied", "Y.A occupied", "Y.B occupied")
+    assert table.chains["a"].pieces == ("X", "j.xy", "Y")
+    return Stand(table, {"a": 1500, "b": 500})
+
+
+def test_a_long_train_at_rest_with_its_tail_in_the_block_behind_keeps_it() -> None:
+    """Scenario 1: told that `a` keeps X, the check refuses `b` Z."""
+    state = a_block_behind()
+
+    assert Incremental(state.layout, 2).grant("b", state) == Refused(
+        Refusal.UNSAFE, [{"resource": "X", "holder": "a"}]
+    )
+
+
+def test_without_rule_6_the_block_behind_lets_a_grant_lead_to_a_wait(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Scenario 1 with rule 6 deleted: the check passes `b` into Z. Then `a`
+    waits for Z and `b` for X."""
+    monkeypatch.setattr("tc49.dispatcher.strategy.rule_6_told", blocks_ahead)
+    state = a_block_behind()
+
+    assert isinstance(Incremental(state.layout, 2).grant("b", state), Move)
+    table = told(state.table, "b")
+    assert refused_by_rule_1(table, "a")
+    assert refused_by_rule_1(table, "b")
+
+
+def a_transit_behind() -> Layout:
+    """X and Y on one side of a crossing of `c.xy` and `c.wv`, which
+    conflict. Y and R lead into W, which leads over the crossing to V. S
+    leads into R."""
+    return Layout.from_document(
+        {
+            "layout": "a-transit-behind",
+            "blocks": {b: {"length": 1000} for b in ("X", "Y", "W", "V", "R", "S")},
+            "connections": {
+                "c": {"transits": {"xy": ["X.B", "Y.A"], "wv": ["W.B", "V.A"]}},
+                "w": {"transits": {"yw": ["Y.B", "W.A"], "rw": ["R.B", "W.A"]}},
+                "s": {"transits": {"sr": ["S.B", "R.A"]}},
+            },
+        }
+    )
+
+
+A = Route(("X", "Y", "W"), ("c.xy", "w.yw"))
+
+
+def tail_on_the_transit(b: Route) -> Table:
+    """Scenario 2 of #2174. `a` has the route X, Y, W and stands at Y's far
+    sensor with its tail on `c.xy`; `b` stands at the head of `b`."""
+    table = keep(keep(Table(a_transit_behind()), "a", "X"), "b", b.blocks[0])
+    table = replace(all_clear(table), set_transits=frozenset(A.transits + b.transits))
+    table = told(launched(launched(table, "a", A), "b", b), "a")
+    table = read(table, "X.B occupied", "Y.A occupied", "Y.B occupied", "X.B clear")
+    assert table.chains["a"].pieces == ("c.xy", "Y")
+    return table
+
+
+def test_a_long_train_at_rest_with_its_tail_on_a_transit_orders_the_trains() -> None:
+    """Scenario 2: `b`'s route leaves W over `c.wv`, which conflicts with the
+    transit `a` keeps, and `a`'s route ends in W. Told the transit and the
+    transits it conflicts with, the check refuses `b` W."""
+    state = Stand(tail_on_the_transit(Route(("R", "W", "V"), ("w.rw", "c.wv"))), {})
+
+    assert Incremental(state.layout, 2).grant("b", state) == Refused(
+        Refusal.UNSAFE, [{"resource": "W", "holder": "a"}]
+    )
+
+
+def test_without_rule_6_the_transit_behind_lets_a_grant_lead_to_a_wait(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Scenario 2 with rule 6 deleted: the check passes `b` into W. Then `b`
+    is never told over `c.wv`, and `a` waits for W."""
+    monkeypatch.setattr("tc49.dispatcher.strategy.rule_6_told", blocks_ahead)
+    state = Stand(tail_on_the_transit(Route(("R", "W", "V"), ("w.rw", "c.wv"))), {})
+
+    assert isinstance(Incremental(state.layout, 2).grant("b", state), Move)
+    table = told(state.table, "b")
+    assert refused_by_rule_1(table, "a")
+    assert refused_by_rule_1(table, "b")
+
+
+def test_a_kept_transit_orders_the_trains_that_need_a_conflicting_one() -> None:
+    """Difference 10: `a` keeps `c.xy` behind it and its route ends in W.
+    `b`, on a move into R, is refused W as its second block, and in R its
+    grant into W is put off: W and the transit into it are free, but `b`
+    would wait in W for `c.wv`, and `a` for W."""
+    b = Route(("S", "R", "W", "V"), ("s.sr", "w.rw", "c.wv"))
+    table = told(tail_on_the_transit(b), "b")
+    state = Stand(table, {})
+    strategy = Incremental(state.layout, 2)
+
+    assert strategy.reach_ahead("b", state) == []
+
+    state.table = read(table, "S.B occupied", "R.A occupied", "R.B occupied")
+
+    assert strategy.grant("b", state) == Refused(
+        Refusal.UNSAFE, [{"resource": "W", "holder": "a"}]
+    )
+
+
+def test_a_kept_transit_puts_nothing_off_once_it_opens() -> None:
+    """Difference 10: with `a`'s tail off `c.xy` the transit opens, and `b`
+    is granted W."""
+    b = Route(("S", "R", "W", "V"), ("s.sr", "w.rw", "c.wv"))
+    table = told(tail_on_the_transit(b), "b")
+    table = read(table, "S.B occupied", "R.A occupied", "R.B occupied", "Y.A clear")
+    state = Stand(table, {})
+
+    assert table.chains["a"].pieces == ("Y",)
+    assert isinstance(Incremental(state.layout, 2).grant("b", state), Move)
+
+
+# -- differences 8 and 9 ------------------------------------------------------
+
+
+def on_a_move() -> Table:
+    """`a`, on its way from X over Y to V, told into Y with its nose at Y's
+    entry sensor and its tail still in X. `b` stands in S and has the route
+    S, V, X."""
+    layout = Layout.from_document(
+        {
+            "layout": "on-a-move",
+            "blocks": {b: {"length": 1000} for b in ("X", "Y", "V", "S")},
+            "connections": {
+                "xy": {"transits": {"t": ["X.B", "Y.A"]}},
+                "v": {"transits": {"yv": ["Y.B", "V.A"], "sv": ["S.B", "V.A"]}},
+                "vx": {"transits": {"t": ["V.B", "X.A"]}},
+            },
+        }
+    )
+    a = Route(("X", "Y", "V"), ("xy.t", "v.yv"))
+    b = Route(("S", "V", "X"), ("v.sv", "vx.t"))
+    table = keep(keep(Table(layout), "a", "X"), "b", "S")
+    table = replace(all_clear(table), set_transits=frozenset(a.transits + b.transits))
+    table = told(launched(launched(table, "a", a), "b", b), "a")
+    return read(table, "X.B occupied", "Y.A occupied")
+
+
+def test_the_block_behind_a_train_on_a_move_is_told_until_it_opens() -> None:
+    """Difference 9: `b`'s grant into V is put off while X is kept behind
+    `a`, and granted once X opens at X.B's `clear` with the nose in Y."""
+    table = on_a_move()
+    state = Stand(table, {})
+    strategy = Incremental(state.layout, 2)
+
+    assert strategy.grant("b", state) == Refused(
+        Refusal.UNSAFE, [{"resource": "X", "holder": "a"}]
+    )
+
+    state.table = read(table, "X.B clear")
+
+    assert state.table.chains["a"].pieces == ("xy.t", "Y")
+    assert isinstance(strategy.grant("b", state), Move)
+
+
+def launch_past(*occupied: str) -> Launched | Refused | None:
+    """`runner` in `home`, wholly in it short of `home.B`, asks for `dest`
+    with a budget of one route. Each sensor of `occupied` reads `occupied`
+    and the rest `clear`."""
+    layout = bypass()
+    table = keep(Table(layout), "runner", "home")
+    chain = replace(table.chains["runner"], void=False, beyond=True, placed=False)
+    table = all_clear(replace(table, chains={"runner": chain}), *occupied)
+    request = Request("r-1", "runner", "home.B", ("dest.A",), 0)
+    state = Stand(table, {"runner": 600})
+    return Incremental(layout, 1).launch(request, "home", "home.B", state)
+
+
+def test_the_route_search_leaves_out_a_disputed_block_with_no_train_in_it() -> None:
+    """Difference 8: `short` is disputed, so the one route tried goes round
+    it by `a` and `b`, though it has a transit more."""
+    launched = launch_past("short.A")
+
+    assert isinstance(launched, Launched)
+    assert launched.route.blocks == ("home", "a", "b", "dest")
+
+
+def test_a_request_whose_every_route_crosses_a_disputed_block_waits_held() -> None:
+    """Difference 8: with `short` and `b` disputed the request waits `held`,
+    naming the first such block on the first route."""
+    assert launch_past("short.A", "b.B") == Refused(
+        Refusal.HELD, [{"resource": "short", "holder": ""}]
+    )
+
+
+def test_a_stuck_origin_is_judged_by_the_sensor_the_train_leaves_by() -> None:
+    """Rule 5: an unexplained reading behind the train holds nothing up
+    (difference 5); one on the sensor it leaves by holds the request,
+    naming its block."""
+    assert launch_past("home.A") == Launched(
+        Route(("home", "short", "dest"), ("j1.s", "j3.s")), 1, ["j1.s", "short"]
+    )
+    assert launch_past("home.B") == Refused(
+        Refusal.HELD, [{"resource": "home", "holder": ""}]
+    )
+
+
+# -- a train told as going nowhere --------------------------------------------
+
+
+def stands(table: Table, sensor: str) -> Table:
+    """`table` with `sensor` reading `occupied`, a reading that showed no
+    nose."""
+    return replace(table, readings={**table.readings, sensor: True})
+
+
+def goes_nowhere(state: Stand, train: str) -> bool:
+    """Whether the check is told `train` as going nowhere: not in it as a
+    train that can finish, its block and what it keeps idle obstacles."""
+    cur, _rem, idle, _held = state_view(state)
+    return train not in cur and set(state.table.chains[train].pieces) <= set(idle)
+
+
+def test_a_train_whose_next_move_leaves_by_an_unknown_sensor_goes_nowhere() -> None:
+    """The first case: `a`, at rest in Y, leaves by Y.B. With Y.A `unknown`
+    behind it, it is told as any other train (difference 6)."""
+    table = read(on_a_move(), "Y.B occupied")
+    assert table.chains["a"].ended
+
+    ahead = Stand(replace(table, unknown_sensors=frozenset({"Y.B"})), {})
+    behind = Stand(replace(table, unknown_sensors=frozenset({"Y.A"})), {})
+
+    assert goes_nowhere(ahead, "a")
+    assert not goes_nowhere(behind, "a")
+
+
+def test_a_train_whose_next_move_leaves_by_an_unexplained_reading_goes_nowhere() -> (
+    None
+):
+    """The first case: `a`, wholly in Y short of Y.B, leaves by Y.B, which
+    reads `occupied` with no nose shown there. With an unexplained reading on
+    Y.A behind it instead, it is told as any other train (difference 5)."""
+    table = read(on_a_move(), "X.B clear", "Y.A clear")
+    assert table.chains["a"].pieces == ("Y",)
+
+    ahead = Stand(stands(table, "Y.B"), {})
+    behind = Stand(read(table, "Y.A occupied"), {})
+
+    assert disputed(ahead.table) == disputed(behind.table) == {"Y"}
+    assert goes_nowhere(ahead, "a")
+    assert not goes_nowhere(behind, "a")
+
+
+def test_a_train_whose_move_reads_a_sensor_gone_unknown_goes_nowhere() -> None:
+    """The second case: `a` is on its move into Y and Y.A goes `unknown`.
+    `layout` stops it (difference 7). Once the move has ended, Y.A
+    `unknown` behind it stops nothing."""
+    table = on_a_move()
+    ended = read(table, "Y.B occupied")
+    unknown = frozenset({"Y.A"})
+
+    assert goes_nowhere(Stand(replace(table, unknown_sensors=unknown), {}), "a")
+    assert not goes_nowhere(Stand(replace(ended, unknown_sensors=unknown), {}), "a")
+
+
+def test_a_train_a_listed_join_names_goes_nowhere() -> None:
+    """The third case: no move is told to a train a join names until the
+    join ends."""
+    table = on_a_move()
+
+    assert goes_nowhere(Stand(table, {}, named_by_join=frozenset({"a"})), "a")
+    assert not goes_nowhere(Stand(table, {}), "a")
