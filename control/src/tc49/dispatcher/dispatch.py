@@ -82,6 +82,7 @@ from tc49.dispatcher.rules import (
     cancelling,
     completing,
     disputed,
+    faced,
     free,
     granting,
     joined,
@@ -1342,8 +1343,10 @@ class Dispatcher:
     def _stand(self, train: str, block: str) -> None:
         """A train put on the layout, or moved by hand from where it was, in
         a block `_judged` accepted (`rules.placing`, rule 8): the block is
-        kept for it, and everything else kept for it opens."""
-        self._take(placing(self._state.table, train, block))
+        kept for it, facing as the last `state/facing` row says where that
+        names the block, and everything else kept for it opens."""
+        facing = (kept_facing(self._facing) or {}).get(train)
+        self._take(placing(self._state.table, train, block, facing))
 
     def _refuse(self, train: str, block: str | None, reason: PlacementRefusal) -> None:
         """A placement not accepted, answered with the train and block the
@@ -1651,10 +1654,13 @@ class Dispatcher:
             self._carless.add(train)
 
     def _on_facing(self, topic: str, payload: Payload) -> None:
-        """The scheduler's facing row, kept for `_met`. An older row than
-        the one held is ignored."""
+        """The scheduler's facing row, kept for `_met` and `_stand`, and
+        handed to the table: a placed train nothing was shown of runs the way
+        it says (`rules.faced`). An older row than the one held is ignored."""
         if self._ordering.accepts(topic, payload):
             self._facing = payload
+            for train, facing in (kept_facing(payload) or {}).items():
+                self._take(faced(self._state.table, train, facing))
 
     def _withdrawn(self, payload: Payload) -> None:
         """`layout` took back the move a train was told, so the train is still
