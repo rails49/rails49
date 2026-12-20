@@ -2408,6 +2408,19 @@ class Record:
         if ends is None:
             return move
         entry, leaving = ends
+        listed = unknown_sensors(self.rows.get(UNKNOWN_SENSORS)) or frozenset()
+        # A move brought the train in and its nose was shown at the far
+        # sensor this move leaves by: that sensor reading clear now shows the
+        # whole train beyond it once the head is in, whatever it read before
+        # (rule 11, difference 1).
+        came = self.came.get(granted.train, {}).get(block_of(leaving))
+        shown = (
+            came is not None
+            and came.far == leaving
+            and came.far_read
+            and self.readings.get(leaving) is False
+            and leaving not in listed
+        )
         move = replace(
             move,
             origin=block_of(leaving),
@@ -2415,10 +2428,9 @@ class Record:
             entry=entry,
             far=opposite_end(entry),
             exit_read=self.readings.get(leaving) is True,
-            exit_clear=(leaving, False) in self.since,
+            exit_clear=shown or (leaving, False) in self.since,
         )
         short = self._short(granted.train, move)
-        listed = unknown_sensors(self.rows.get(UNKNOWN_SENSORS)) or frozenset()
         for sensor in (entry, move.far):
             if self.readings.get(sensor) is True or (sensor, True) in self.since:
                 move = move.read(sensor, True, short, entry in listed)
