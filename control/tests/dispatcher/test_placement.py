@@ -361,7 +361,10 @@ def test_a_crossing_train_put_back_where_it_stands_ends_its_requests(
     accepted: every request ends `displaced`, the route ahead is released,
     and `train_placed` tells `layout`, which forgets the train's moves and
     stops it. The block stays the train's, and the facing and leading end do
-    not change."""
+    not change. A cancel ends its request at once and opens the track kept
+    and not told; the second request, which departs from the first one's
+    end, ends with it, so the placement ends none and opens the told track
+    (difference 19)."""
     layout, _roster, _ = load("crossover-yard/meet")
     assembly = assemble_live(layout, STOCK, two_trains(), FullRoute)
     press(assembly, REQUEST_WANTED, {"train": "freight_1", "dest": ["yard_e.A"]})
@@ -372,27 +375,23 @@ def test_a_crossing_train_put_back_where_it_stands_ends_its_requests(
     press(assembly, *power(OFF))
     before = last(assembly, "allocation")
     assert before["crossing"]["freight_1"], "no move is outstanding"
-    assert ("cancelling" in before["requests"][0]) is held
+    assert len(before["requests"]) == (0 if held else 2)
     was = facing_row(assembly, "freight_1")
     start = len(assembly.trace)
 
     place(assembly, "freight_1", "yard_w")
 
     assert refusals(assembly) == []
+    reason = "revoked" if held else "displaced"
     assert [(c["id"], c["reason"]) for c in cancellations(assembly)] == [
-        (first, "displaced"),
-        (second, "displaced"),
+        (first, reason),
+        (second, reason),
     ]
+    told = ["west_ladder.to_dn", "dn_w"]
+    ahead = ["crossover.dn_to_up", "up_e", "east_ladder.from_up", "yard_e"]
     released = events(assembly.trace[start:], "track_opened")
     assert sorted(r for line in released for r in line["pieces"]) == sorted(
-        [
-            "west_ladder.to_dn",
-            "dn_w",
-            "crossover.dn_to_up",
-            "up_e",
-            "east_ladder.from_up",
-            "yard_e",
-        ]
+        told if held else told + ahead
     )
     assert placements(assembly)[-1]["block"] == "yard_w"
     after = last(assembly, "allocation")
@@ -550,10 +549,21 @@ def test_a_placement_clears_whatever_the_train_was_crossing(tmp_path: Path) -> N
                 "freight_1": "west_ladder.to_dn",
                 "leviathan": "east_ladder.from_dn",
             },
-            "kept": {},
+            "kept": {
+                "freight_1": {
+                    "pieces": ["yard_w", "west_ladder.to_dn", "dn_w"],
+                    "told": 3,
+                },
+                "leviathan": {
+                    "pieces": ["dn_e", "east_ladder.from_dn", "yard_e"],
+                    "told": 3,
+                },
+            },
             "requests": [],
         }
     }
+    # Each crossing comes back as the kept track the picture states, told
+    # onto its transit (the picture's new form).
     layout, _roster, _ = load("crossover-yard/meet")
     # No press: a placement is accepted at any power (#821).
     assembly = assemble_live(layout, STOCK, two_trains(), retained=kept)
@@ -568,7 +578,12 @@ def test_a_placement_clears_whatever_the_train_was_crossing(tmp_path: Path) -> N
     after = last(assembly, "allocation")
     assert after["crossing"] == {"leviathan": "east_ladder.from_dn"}
     assert after["trains"] == {"freight_1": "up_w", "leviathan": "dn_e"}
-    assert kept_pieces(after) == {"up_w": "freight_1", "dn_e": "leviathan"}
+    assert kept_pieces(after) == {
+        "up_w": "freight_1",
+        "dn_e": "leviathan",
+        "east_ladder.from_dn": "leviathan",
+        "yard_e": "leviathan",
+    }
 
 
 def test_a_train_adoption_placed_nowhere_can_be_put_on_the_layout(
