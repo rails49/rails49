@@ -2046,8 +2046,7 @@ describe("a roster saved on another page", () => {
     await settled(shell);
     await said(shell, "tc49/dispatch/state/allocation", {
       trains: { ore: "a" },
-      occupied: { ore: ["a"] },
-      locks: { a: "ore" },
+      kept: { ore: { pieces: ["a"], told: 1 } },
       requests: [],
     });
     const camera = () => throttling(shell).cabs.map((cab) => cab.camera);
@@ -2125,8 +2124,7 @@ async function placed(
   store.rosterOf = () => ({ ore: trainDoc(422) });
   await said(shell, "tc49/dispatch/state/allocation", {
     trains: { ore: "a" },
-    occupied: { ore: ["a"] },
-    locks: { a: "ore" },
+    kept: { ore: { pieces: ["a"], told: 1 } },
     requests: [],
   });
   await said(shell, POWER, { power });

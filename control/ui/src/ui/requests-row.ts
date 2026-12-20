@@ -27,12 +27,10 @@
  * - **Via**: the entry's or the request's vias in the entry editor's words:
  *   the ends of one via joined with `, `, and vias with ` > `. Empty where
  *   there are none.
- * - **State**: the entry's state, or the request's `waiting` or `underway`,
- *   and `cancelling — stops in <block>, or place the train` while the
- *   dispatcher holds its cancel (#1115, #1596).
- * - **Action**, where a press means anything: on a request, the cancel, off
- *   while a cancel is held. A join's row from its last move's grant shows
- *   "joined" alone, whose press goes to `arrived` with the request's id. Then
+ * - **State**: the entry's state, or the request's `waiting` or `underway`
+ *   (#1596).
+ * - **Action**, where a press means anything: on a request, the cancel. A
+ *   join's row from its last move's grant shows "joined" alone, whose press goes to `arrived` with the request's id. Then
  *   on a row with an entry the trash icon, "Delete entry" as its tooltip and
  *   its accessible name. A press on any of them does not reach the row, so it
  *   picks nothing up.
@@ -82,12 +80,7 @@ export function cells(
   actions: RowActions,
   colour: TrainColour | undefined,
 ): TemplateResult {
-  const said =
-    request === undefined
-      ? state
-      : request.cancelling === undefined
-        ? request.state
-        : `cancelling — stops in ${request.cancelling}, or place the train`;
+  const said = request === undefined ? state : request.state;
   const before = request === undefined ? (entry!.to === undefined ? "" : "→ ") : `${start(request.from)}→ `;
   const to = entry?.to ?? request?.to;
   const cell = (field: CellField, words: string, disabled = false) =>
@@ -161,8 +154,7 @@ function buttons(
       : html`<sl-icon-button
           class="cancel"
           name="x-lg"
-          label=${request.cancelling === undefined ? "Cancel request" : "already cancelling"}
-          ?disabled=${request.cancelling !== undefined}
+          label="Cancel request"
           @pointerdown=${stop}
           @click=${() => cancel(request.id)}
         ></sl-icon-button>`}

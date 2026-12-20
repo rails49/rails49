@@ -51,12 +51,10 @@ function feed(model: Panel, ...events: Partial<TraceEvent>[]): void {
 function standing(model: Panel): void {
   feed(
     model,
-    { event: "track_kept", train: "t1", pieces: ["a"] },
     {
       event: "allocation",
       trains: { t1: "a" },
-      occupied: { t1: ["a"] },
-      locks: { a: "t1" },
+      kept: { t1: { pieces: ["a"], told: 1 } },
       requests: [],
     },
     { event: "facing", facing: { t1: "a.A-to-B" }, leading: { t1: "head" } },
@@ -177,12 +175,10 @@ describe("what the train faces", () => {
     const model = panel();
     feed(
       model,
-      { event: "track_kept", train: "t1", pieces: ["a"] },
       {
         event: "allocation",
         trains: { t1: "a" },
-        occupied: { t1: ["a"] },
-        locks: { a: "t1" },
+        kept: { t1: { pieces: ["a"], told: 1 } },
         requests: [],
       },
     );
@@ -218,7 +214,14 @@ describe("the road in front", () => {
       model,
       { event: "request_submitted", id: "r1", train: "t1", depart: "a.B", dest: ["b.A"] },
       { event: "route_chosen", id: "r1", route: ["a", "j.over", "b"] },
-      { event: "track_kept", train: "t1", pieces: ["j.over", "b"] },
+      {
+        event: "allocation",
+        trains: { t1: "a" },
+        kept: { t1: { pieces: ["a", "j.over", "b"], told: 3 } },
+        requests: [
+          { id: "r1", train: "t1", depart: "a.B", dest: ["b.A"], route: ["a", "j.over", "b"], standing: 0 },
+        ],
+      },
     );
     expect(drive(model)[0]!.ahead).toEqual([{ block: "b", claim: "locked" }]);
   });
@@ -260,8 +263,7 @@ describe("the trains on the layout", () => {
       event: "allocation",
       trains: { t1: "a" },
       crossing: { t1: "j.over" },
-      occupied: { t1: ["a", "j.over"] },
-      locks: { a: "t1" },
+      kept: { t1: { pieces: ["a", "j.over"], told: 2 } },
       requests: [],
     });
     expect(drive(model)[0]).toMatchObject({ train: "t1", block: null });
@@ -272,8 +274,7 @@ describe("the trains on the layout", () => {
     feed(model, {
       event: "allocation",
       trains: { zulu: "a", alpha: "b" },
-      occupied: { zulu: ["a"], alpha: ["b"] },
-      locks: {},
+      kept: { zulu: { pieces: ["a"], told: 1 }, alpha: { pieces: ["b"], told: 1 } },
       requests: [],
     });
     expect(drive(model).map((cab) => cab.train)).toEqual(["alpha", "zulu"]);

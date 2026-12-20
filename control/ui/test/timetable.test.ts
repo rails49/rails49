@@ -1033,8 +1033,7 @@ describe("the run view's list", () => {
     const shell = await joined();
     await said(shell, ALLOCATION, {
       trains: { goods: "a", express: "c", local: "d" },
-      occupied: { goods: ["a"], express: ["c"], local: ["d"] },
-      locks: { a: "goods" },
+      kept: { goods: { pieces: ["a"], told: 1 }, express: { pieces: ["c"], told: 1 }, local: { pieces: ["d"], told: 1 } },
       requests: REFUSED,
     });
     await settled(shell);

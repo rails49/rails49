@@ -42,8 +42,7 @@ const EVENING = {
 /** `goods` standing in `a`. */
 const GOODS_IN_A = {
   trains: { goods: "a" },
-  occupied: { goods: ["a"] },
-  locks: { a: "goods" },
+  kept: { goods: { pieces: ["a"], told: 1 } },
   requests: [],
 };
 
@@ -148,7 +147,7 @@ describe("the overlay", () => {
     });
     broker.retains(RAILROAD, { name: "yard", built: true });
     broker.opens();
-    broker.says(ALLOCATION, { ...GOODS_IN_A, locks: { a: "goods", "c.t": "goods" } });
+    broker.says(ALLOCATION, { ...GOODS_IN_A, kept: { goods: { pieces: ["a", "c.t"], told: 2 } } });
 
     expect(session.run.overlay!.lit.wires).toEqual(
       new Map([
@@ -458,8 +457,7 @@ describe("a placement refused", () => {
     broker.says("tc49/dispatch/train_placed", { train: "shunter", block: "a" });
     broker.says(ALLOCATION, {
       trains: { shunter: "a" },
-      occupied: { shunter: ["a"] },
-      locks: { a: "shunter" },
+      kept: { shunter: { pieces: ["a"], told: 1 } },
       requests: [],
     });
 
@@ -531,8 +529,7 @@ describe("the Start column", () => {
 
     broker.says(ALLOCATION, {
       trains: { goods: "b" },
-      occupied: { goods: ["b"] },
-      locks: { b: "goods" },
+      kept: { goods: { pieces: ["b"], told: 1 } },
       requests: [],
     });
     expect(noted(session)).toEqual([
@@ -561,8 +558,7 @@ describe("the Start column", () => {
     });
     broker.says(ALLOCATION, {
       trains: { goods: "b", shunter: "c" },
-      occupied: { goods: ["b"], shunter: ["c"] },
-      locks: { b: "goods", c: "shunter" },
+      kept: { goods: { pieces: ["b"], told: 1 }, shunter: { pieces: ["c"], told: 1 } },
       requests: [],
     });
     broker.says(FACING, { facing: { goods: "b.B-to-A" }, leading: { goods: "head" } });
