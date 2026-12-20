@@ -10,7 +10,7 @@ from itertools import product
 
 import pytest
 
-from tc49.lib.following import Facts, Seen, follow
+from tc49.layout.following import Facts, Seen, follow
 
 EXIT, ENTRY, FAR, OTHER = "x.B", "y.A", "y.B", "z.A"
 

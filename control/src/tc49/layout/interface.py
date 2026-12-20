@@ -34,6 +34,7 @@ from bus.inventory import (
     split_device,
 )
 
+from tc49.layout.following import Facts, Seen, follow
 from tc49.layout.forced_stops import ForcedStops
 from tc49.layout.momentum import Ahead, Momentum, addressed, target
 from tc49.layout.points import Points
@@ -48,7 +49,6 @@ from tc49.lib.cv_request import (
     said_answer,
     said_request,
 )
-from tc49.lib.following import Facts, Seen, follow
 from tc49.lib.layout import (
     FACINGS,
     HEAD,

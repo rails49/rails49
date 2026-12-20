@@ -4,7 +4,7 @@ For a move out of X into Y the train reaches X's far sensor, then Y's entry
 sensor, then Y's far sensor. A report that comes out of that order is not the
 train: one from Y's entry sensor while the head is known to be short of X's far
 sensor, and one from Y's far sensor before the head is in Y, unless Y's entry
-sensor is unknown (`tc49.lib.following`).
+sensor is unknown (`tc49.layout.following`).
 
 Run on the line of `test_arrival.py`, X being `x` and Y `y` where a train is
 carried through `x`, and Y being `x` where the train comes from `w`, where it
