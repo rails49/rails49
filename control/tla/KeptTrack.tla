@@ -35,6 +35,7 @@ CONSTANTS
   BothClear,        \* rule 4, FALSE deletes it
   LeaveKnown,       \* rule 5 for a sensor that is unknown, FALSE deletes it
   LeaveExplained,   \* rule 5 for a sensor with an unexplained reading, FALSE deletes it
+  ReverseExplained, \* rule 5 asked before a reversal, FALSE deletes it
   DeadEntry,        \* rule 10, FALSE deletes it
   CancelOpens,      \* rule 7, first sentence, FALSE deletes it
   TakeBackOnly,     \* rule 7, second sentence, FALSE deletes it
@@ -438,11 +439,17 @@ Cancel(t) ==
 \* Rule 14. A train is told to reverse only at rest, with its last request
 \* ended: its nose was shown at the far sensor of its last block, or its tail
 \* was shown in. And only while no sensor on the track kept for it is unknown.
+\* Rule 5, asked before the reversal: not while the sensor it is next told out
+\* by, the new way, has an unexplained reading.
 \* Rules 15 and 16. What the readings showed about its nose no longer counts. The old
 \* tail is the new nose, and every piece kept for it stays kept, but one the
 \* readings now show the whole train beyond.
 Reverse(t) ==
-  LET d == dir[t]  G == goal[t] IN
+  LET d == dir[t]  G == goal[t]
+      \* The train is next told from the first block of its kept track, the new way.
+      first == CHOOSE p \in kept[t] :
+        IsBlock(p) /\ \A q \in kept[t] : IsBlock(q) => d * p <= d * q
+  IN
   /\ Reversals
   /\ on[t]
   /\ ~InJoin(t)
@@ -453,12 +460,11 @@ Reverse(t) ==
            \/ turned[t]
      \/ ~RestOnly
   /\ ReverseKnown => \A c \in ListSensors(t) : read[c] # "unknown"
+  /\ ReverseExplained => ~Unexplained(Far(first, -d))
   /\ turned' = [turned EXCEPT ![t] = TRUE]
   /\ req' = [req EXCEPT ![t] = "none"]
   /\ unk' = [unk EXCEPT ![t] = {c \in Sensors : read[c] = "unknown"}]
-  \* The train is next told from the first block of its kept track, the new way.
-  /\ goal' = [goal EXCEPT ![t] = CHOOSE p \in kept[t] :
-       IsBlock(p) /\ \A q \in kept[t] : IsBlock(q) => d * p <= d * q]
+  /\ goal' = [goal EXCEPT ![t] = first]
   /\ dir' = [dir EXCEPT ![t] = -d]
   /\ nose' = [nose EXCEPT ![t] = Rear(t)]
   /\ limit' = [limit EXCEPT ![t] = Rear(t)]
@@ -768,13 +774,16 @@ OpensInTime ==
 
 \* 5. No train is told into a block while one of its sensors reads occupied
 \*    or unknown, nor told a move that leaves its block by a sensor that is
-\*    unknown or has an unexplained reading.
+\*    unknown or has an unexplained reading. A train is told to reverse only
+\*    while the sensor it is next told out by, the new way, has no
+\*    unexplained reading.
 Property5 == [][\A t \in Trains :
-  (on[t] /\ goal'[t] = goal[t] + 2 * dir[t] /\ dir'[t] = dir[t] /\ nose'[t] = nose[t]) =>
-    LET d == dir[t]  Y == goal'[t] IN
-    /\ read[Entry(Y, d)] = "clear" /\ read[Far(Y, d)] = "clear"
-    /\ read[Far(goal[t], d)] # "unknown"
-    /\ ~Unexplained(Far(goal[t], d))]_vars
+  /\ (on[t] /\ goal'[t] = goal[t] + 2 * dir[t] /\ dir'[t] = dir[t] /\ nose'[t] = nose[t]) =>
+       LET d == dir[t]  Y == goal'[t] IN
+       /\ read[Entry(Y, d)] = "clear" /\ read[Far(Y, d)] = "clear"
+       /\ read[Far(goal[t], d)] # "unknown"
+       /\ ~Unexplained(Far(goal[t], d))
+  /\ (on[t] /\ turned'[t] /\ dir'[t] = -dir[t]) => ~Unexplained(Far(goal'[t], dir'[t]))]_vars
 
 \* 7, in part. A train is told it may run only onto track kept for it. A
 \*    join's last move is told into the block kept for the standing train. A
