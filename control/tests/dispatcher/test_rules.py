@@ -910,6 +910,24 @@ def test_a_join_tells_the_train_into_the_block_kept_for_the_standing_train() -> 
     assert table.chains["t"].pieces == ("Y",)
 
 
+def test_a_join_whose_last_move_leaves_the_other_way_turns_the_train() -> None:
+    """`u` stands in Y, its nose at Y.B, and joins `t` in X over the transit
+    out of Y.A, with no route before it: the launch turns `u` (rule 15), and
+    the last move is kept at the head of its track and told."""
+    table, _ = placing(u_ran_into_y(), "t", "X")
+    table, _ = set_listed(table, frozenset({XY}))
+    table, _ = launching(table, "u", "r1", Route(("Y",), ()), Join(XY, "X", "t"))
+
+    table, told = joining(table, "u")
+
+    assert told == [
+        Kept("u", (XY,)),
+        Align("u", XY),
+        Told("u", "r1", XY, "X", "caution", True),
+    ]
+    assert table.chains["u"].pieces == ("Y", XY)
+
+
 def test_the_move_into_the_block_before_a_join_s_held_block_is_not_the_last() -> None:
     """The request goes on into the held block, so the telling into the
     block before does not end it (BUS.md, `move`)."""
