@@ -65,14 +65,21 @@ def test_a_restored_crossing_hint_with_no_request_is_moving() -> None:
     """A hint the last session left is a train the dispatcher believes is
     between two blocks, and nothing but a person clears it (#123, #154).
     There is no request behind it — the queue comes back empty — so `active`
-    is empty and the hint alone is what says the railroad is not still."""
+    is empty and the hint alone is what says the railroad is not still. The
+    picture keeps the transit and `dn_w` for it, told onto them (the
+    picture's new form)."""
     assembly = live(
         "crossover-yard/meet",
         {
             ALLOCATION: {
                 "trains": {"express_2": "up_w", "freight_1": "dn_e"},
                 "crossing": {"freight_1": "crossover.dn_straight"},
-                "kept": {},
+                "kept": {
+                    "freight_1": {
+                        "pieces": ["dn_e", "crossover.dn_straight", "dn_w"],
+                        "told": 3,
+                    }
+                },
                 "requests": [],
             }
         },

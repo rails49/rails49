@@ -236,18 +236,18 @@ def test_cancelling_a_waiting_request_cancels_the_one_chained_after_it() -> None
     assert listed(assembly) == []
 
 
-def test_cancelling_an_underway_request_cancels_its_follower_when_it_retires() -> None:
-    """The move already sent runs to its sensors (ADR-0049), and the request
-    chained after it goes when it does, never having started."""
+def test_cancelling_an_underway_request_cancels_its_follower_at_once() -> None:
+    """The request ends at the cancel, and the request chained after it goes
+    with it, never having started (difference 19). The move already sent
+    runs to its sensors (ADR-0049)."""
     assembly = meet()
     submit(assembly, "freight_1-1", "freight_1", "yard_w.B", "dn_w.A")
     submit(assembly, "freight_1-2", "freight_1", None, "yard_e.A", after="freight_1-1")
 
     press(assembly, CANCEL_WANTED, {"id": "freight_1-1"})
-    assert leaves(assembly, "request_cancelled") == []
+    assert ids(assembly, "request_cancelled") == ["freight_1-1", "freight_1-2"]
     ticks(assembly, 4)
 
-    assert ids(assembly, "request_cancelled") == ["freight_1-1", "freight_1-2"]
     assert ids(assembly, "route_chosen") == ["freight_1-1"]
     assert listed(assembly) == []
 
