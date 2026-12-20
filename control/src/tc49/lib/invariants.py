@@ -1421,11 +1421,15 @@ class Record:
         # "joined", until its placement, its removal or the next allocation
         self.joins_completed: dict[str, str] = {}
         # train -> the sensors of its block that a reading found clear since
-        # it was placed there, or as its nose was shown, which the whole
-        # train counts as past (differences 1 and 12, rules 12 and 15)
+        # it was placed there or told its first move, or as its nose was
+        # shown, which the whole train counts as past (differences 1 and 12,
+        # rules 12 and 15)
         self.cleared: dict[str, set[str]] = {}
         # the trains whose nose a reading has shown since their placement
         self.nosed: set[str] = set()
+        # train -> the sensor behind the new tail of its first move after a
+        # placement, which counts as passed (rule 15)
+        self.passing: dict[str, str] = {}
         # the trains a `train_placed` heard here placed, or the rows it starts
         # from stand with no request, until removed: a restart voids what was
         # shown of every nose, as a placement does (rule 19)
@@ -1930,21 +1934,25 @@ class Record:
             self._passed_behind_placed()
 
     def _passed_behind_placed(self) -> None:
-        """The sensor behind a placed train counts as passed, and a reading
-        or a change of `state/unknown_sensors` that finds it clear, and not
-        `unknown`, shows the whole train beyond it (rules 12 and 15)."""
+        """The sensor behind a placed train, and the one behind the new tail
+        of its first move, count as passed, and a reading or a change of
+        `state/unknown_sensors` that finds it clear, and not `unknown`, shows
+        the whole train beyond it (rules 12 and 15)."""
         facing = kept_facing(self.rows.get(FACING)) or {}
         listed = unknown_sensors(self.rows.get(UNKNOWN_SENSORS)) or frozenset()
+        behind = dict(self.passing)
         for train, block in self.trains.items():
-            behind = facing_ends(facing[train])[0] if train in facing else ""
+            ends = facing_ends(facing[train]) if train in facing else None
             if (
-                block_of(behind) == block
+                ends is not None
+                and block_of(ends[0]) == block
                 and block not in self.came.get(train, {})
                 and not self.moves.get(train)
-                and self.readings.get(behind) is not True
-                and behind not in listed
             ):
-                self.cleared.setdefault(train, set()).add(behind)
+                behind[train] = ends[0]
+        for train, sensor in behind.items():
+            if self.readings.get(sensor) is not True and sensor not in listed:
+                self.cleared.setdefault(train, set()).add(sensor)
 
     def _allocation(self, payload: object) -> None:
         kept = kept_allocation(payload)
@@ -2316,12 +2324,13 @@ class Record:
             # the nose (rule 15).
             self.nosed.discard(granted.train)
             self.cleared.pop(granted.train, None)
+            self.passing.pop(granted.train, None)
         moves = [move for move in self.moves.get(granted.train, []) if not move.at_far]
         move = self._followed(rid, granted, ends)
         behind = opposite_end(move.exit) if move.exit else ""
-        if first and move.origin is not None and self.readings.get(behind) is not True:
+        if first and move.origin is not None:
             # The sensor behind the new tail counts as passed (rule 15).
-            self.cleared.setdefault(granted.train, set()).add(behind)
+            self.passing[granted.train] = behind
         if self.last_of_join(rid, granted.into):
             # A person drives it, and no reading ends it or any earlier move
             # of the train.
@@ -2454,6 +2463,7 @@ class Record:
         self.moves.pop(train, None)
         self.came.pop(train, None)
         self.cleared.pop(train, None)
+        self.passing.pop(train, None)
         self.nosed.discard(train)
         self.unexplained -= {
             sensor for sensor in self.unexplained if block_of(sensor) == block
