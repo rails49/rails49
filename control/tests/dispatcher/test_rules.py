@@ -887,3 +887,14 @@ def test_a_restart_with_a_pictured_piece_another_train_has_places_the_train() ->
     assert results == [Kept("u", ("Y",)), Placed("t", "X")]
     assert table.chains["t"].pieces == ("X",)
     assert table.chains["u"].pieces == ("Y",)
+
+
+def test_a_join_s_last_move_is_refused_where_the_block_before_is_disputed() -> None:
+    """`t`'s nose is shown at X.B with X.A `clear`, so the whole train is
+    beyond X.A, and something on X.A disputes X."""
+    table, _ = read(joins_u(), "X.B occupied", "X.A occupied")
+
+    after, results = joining(table, "t")
+
+    assert results == [Refused("t", "held", [{"resource": "X", "holder": ""}])]
+    assert after == table
