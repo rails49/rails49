@@ -101,17 +101,19 @@ properties 6 and 7.
 """
 
 from collections import deque
-from collections.abc import Collection, Iterator, Mapping
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cache, cached_property
 
 import pytest
+from bus.inventory import ON, Aspect
 
 from tc49.dispatcher import rules
 from tc49.dispatcher.rules import (
     Align,
     Chain,
     MoveEnded,
+    Opened,
     Refused,
     Result,
     Route,
@@ -379,9 +381,30 @@ def _refused(results: list[Result]) -> bool:
     return bool(results) and isinstance(results[0], Refused)
 
 
-def _aligned(railroad: Railroad, table: Table, results: list[Result]) -> Table:
+def _took(
+    railroad: Railroad, before: Table, done: tuple[Table, list[Result]]
+) -> tuple[Table, list[Result], list[Fault]]:
+    """A transition the module made on `before`, with what properties 6 and
+    7 find in it. One that gave the table back unchanged is not checked."""
+    after, results = done
+    if after is before:
+        return after, results, []
+    return (
+        after,
+        results,
+        [
+            *property_6(railroad, before, after, results),
+            *property_7(railroad, after, results),
+        ],
+    )
+
+
+def _aligned(
+    railroad: Railroad, table: Table, results: list[Result]
+) -> tuple[Table, list[Fault]]:
     """`layout` setting the points of each transit `results` aligns, which
     unsets each transit that conflicts with it."""
+    faults: list[Fault] = []
     for result in results:
         if isinstance(result, Align):
             set_now = frozenset(
@@ -389,8 +412,10 @@ def _aligned(railroad: Railroad, table: Table, results: list[Result]) -> Table:
                 for transit in table.set_transits
                 if not railroad.layout.conflicts(transit, result.transit)
             )
-            table = rules.set_listed(table, set_now | {result.transit})[0]
-    return table
+            listed = rules.set_listed(table, set_now | {result.transit})
+            table, _, found = _took(railroad, table, listed)
+            faults += found
+    return table, faults
 
 
 def _with(steel: tuple[Steel, ...], i: int, each: Steel) -> tuple[Steel, ...]:
@@ -438,12 +463,16 @@ def placed(case: Case) -> tuple[State, list[Fault]]:
     )
     covered = {cell for each in steel for cell in each.stretch}
     table = Table(railroad.layout)
-    for sensor in sorted(railroad.sensors):
-        table = rules.reading(table, sensor, sensor in covered)[0]
     faults: list[Fault] = []
+    for sensor in sorted(railroad.sensors):
+        done = rules.reading(table, sensor, sensor in covered)
+        table, _, found = _took(railroad, table, done)
+        faults += found
     for train, each in zip(names, steel):
         faults += property_10(table, train, each.placed_in)
-        table = rules.placing(table, train, each.placed_in)[0]
+        done = rules.placing(table, train, each.placed_in)
+        table, _, found = _took(railroad, table, done)
+        faults += found
     return _trimmed(case, table, (table, steel, "", False)), faults
 
 
@@ -594,8 +623,9 @@ def _read(
     """A step that changes a sensor's level, with the module taking the
     reading."""
     table, steel, false, spent = state
-    table, results = rules.reading(table, sensor, occupied)
-    yield from _outcome(label, case, (table, steel, false, spent), results, [])
+    done = rules.reading(table, sensor, occupied)
+    table, results, faults = _took(case.railroad, table, done)
+    yield from _outcome(label, case, (table, steel, false, spent), results, faults)
 
 
 def _outcome(
@@ -611,14 +641,17 @@ def _outcome(
     the step is given with the move standing, as where `layout` gives no
     answer, and again with the move taken back, where `layout` can."""
     table, steel, false, spent = state
-    table = _aligned(case.railroad, table, results)
+    table, found = _aligned(case.railroad, table, results)
+    faults = [*faults, *found]
     ended: dict[str, Route] = {}
     for result in results:
         if isinstance(result, MoveEnded):
             active = table.chains[result.train].active
             if active is not None and active.at + 1 == len(active.route.blocks):
                 ended[result.train] = active.route
-                table = rules.completing(table, result.train)[0]
+                done = rules.completing(table, result.train)
+                table, _, found = _took(case.railroad, table, done)
+                faults += found
     after = (table, steel, false, spent)
     faults = [*faults, *property_9(case, after, ended)]
     yield label, _trimmed(case, table, after), faults
@@ -629,12 +662,14 @@ def _outcome(
                 yield (
                     f"{label}, and the move of {asked.train} into {asked.into} is "
                     + "taken back",
-                    _trimmed(case, back[0], back),
-                    faults,
+                    _trimmed(case, back[0][0], back[0]),
+                    [*faults, *back[1]],
                 )
 
 
-def _taken_back(case: Case, state: State, asked: WithdrawWanted) -> State | None:
+def _taken_back(
+    case: Case, state: State, asked: WithdrawWanted
+) -> tuple[State, list[Fault]] | None:
     """`layout` taking back the move `asked` names, where the train's head
     has not passed the sensor it leaves its block by: it goes no further than
     that sensor until it is told the move again. None where it has."""
@@ -650,8 +685,9 @@ def _taken_back(case: Case, state: State, asked: WithdrawWanted) -> State | None
         back = replace(each, ahead=each.ahead[: each.ahead.index(beyond)])
     else:
         return None
-    table, _ = rules.withdrawing(table, asked.train, asked.transit, asked.into)
-    return table, _with(steel, i, back), false, spent
+    done = rules.withdrawing(table, asked.train, asked.transit, asked.into)
+    table, _, faults = _took(case.railroad, table, done)
+    return (table, _with(steel, i, back), false, spent), faults
 
 
 def _told(
@@ -659,18 +695,18 @@ def _told(
 ) -> tuple[Table, list[Result], list[Fault]] | None:
     """The next move of `train` told, as the dispatcher's grant tells it:
     kept, its transit set by `layout` at the `Align`, and told. None where
-    the module refuses it. With the faults of property 5."""
+    the module refuses it. With the faults of properties 5, 6 and 7."""
     before = table
-    table, results = rules.granting(table, train)
+    table, results, faults = _took(railroad, table, rules.granting(table, train))
     if _refused(results):
         return None
     if not any(isinstance(result, Told) for result in results):
-        before = _aligned(railroad, table, results)
-        table, more = rules.granting(before, train)
+        before, found = _aligned(railroad, table, results)
+        table, more, again = _took(railroad, before, rules.granting(before, train))
         if not any(isinstance(result, Told) for result in more):
             return None
-        results = [*results, *more]
-    return table, results, property_5(railroad, before, results)
+        results, faults = [*results, *more], [*faults, *found, *again]
+    return table, results, [*faults, *property_5(railroad, before, results)]
 
 
 def _launches(case: Case, state: State, i: int, train: str) -> Iterator[Step]:
@@ -682,13 +718,15 @@ def _launches(case: Case, state: State, i: int, train: str) -> Iterator[Step]:
     chain = table.chains[train]
     origin = chain.pieces[last_block(chain)]
     for route in routes(railroad, origin):
-        launched, results = rules.launching(table, train, "r", route)
+        done = rules.launching(table, train, "r", route)
+        launched, results, found = _took(railroad, table, done)
         if _refused(results):
             continue
         told = _told(railroad, launched, train)
         if told is None:
             continue
         granted, results, faults = told
+        faults = [*found, *faults]
         active = granted.chains[train].active
         assert active is not None
         leaving = entry(railroad, origin, route.transits[0])
@@ -789,11 +827,12 @@ def _reaches(case: Case, state: State, train: str) -> Iterator[Step]:
     """The next move kept ahead of a train still on its way into the block
     it was last told into, where the module keeps it."""
     table, steel, false, spent = state
-    kept, results = rules.reaching(table, train)
+    done = rules.reaching(table, train)
+    kept, results, faults = _took(case.railroad, table, done)
     if _refused(results) or not results:
         return
     label = f"{train} keeps its next move"
-    yield from _outcome(label, case, (kept, steel, false, spent), results, [])
+    yield from _outcome(label, case, (kept, steel, false, spent), results, faults)
 
 
 # -- the properties ---------------------------------------------------------------
@@ -942,6 +981,121 @@ def property_5(railroad: Railroad, before: Table, results: list[Result]) -> list
                 Fault("property 5", f"{told.train} told a move out by {leaves}")
             )
     return faults
+
+
+def property_6(
+    railroad: Railroad, before: Table, after: Table, results: list[Result]
+) -> list[Fault]:
+    """At a transition made on `before` that returned `after` and `results`:
+    a point on a transit kept for a train moves only to set that transit,
+    and only before the train is told it may run onto it. An `Align` is
+    returned only for a transit kept for its train in `after`, while no
+    transit that conflicts with it is kept, and not for a transit the train
+    was told onto in `before`. `layout` sets the points after the `Align`
+    goes out, so a transit not set in `before` is not told in the same
+    results."""
+    faults: list[Fault] = []
+    for result in results:
+        if not isinstance(result, Align):
+            continue
+        train, transit = result.train, result.transit
+        chain = after.chains.get(train)
+        if chain is None or transit not in chain.pieces:
+            faults.append(
+                Fault("property 6", f"{transit} aligned, not kept for {train}")
+            )
+        faults += [
+            Fault("property 6", f"{transit} aligned under {kept} of {other}")
+            for other, each in sorted(after.chains.items())
+            for kept in each.pieces
+            if kept != transit
+            and not is_block(kept)
+            and railroad.layout.conflicts(kept, transit)
+        ]
+        had = before.chains.get(train)
+        told_before = had is not None and transit in had.pieces[: had.told]
+        told_now = transit not in before.set_transits and any(
+            isinstance(told, Told) and told.train == train and told.transit == transit
+            for told in results
+        )
+        if told_before or told_now:
+            faults.append(
+                Fault("property 6", f"{transit} aligned once {train} was told onto it")
+            )
+    return faults
+
+
+def property_7(
+    railroad: Railroad, table: Table, results: Sequence[Result] = ()
+) -> list[Fault]:
+    """A signal shows better than `stop` only into a block kept for its
+    train, over a transit kept for that train and set, and how far ahead
+    it says counts only such blocks: each aspect of `table`, and the aspect
+    of each `Told` in `results`, at the end the move leaves by. And it shows
+    `stop` no later than the track it leads onto opens: the dispatcher
+    publishes the aspects of the table a transition returns before the first
+    `Opened` of its results, so no signal of `table` showing better than
+    `stop` leads onto a piece an `Opened` names. Every train is taken to have
+    a request that was not refused, so every signal of `rules.aspects` it
+    lights shows."""
+    shown = rules.aspects(table, ON, frozenset())
+    signals = [(end, aspect) for end, aspect in shown.items() if aspect != Aspect.STOP]
+    for told in results:
+        if isinstance(told, Told):
+            ends = transit_ends(railroad.layout, told.into, told.transit)
+            assert ends is not None
+            signals.append((ends[1], told.aspect))
+    faults = [
+        Fault("property 7", f"{end} shows {aspect}")
+        for end, aspect in signals
+        if _kept_ahead(table, end) < (2 if aspect == Aspect.CLEAR else 1)
+    ]
+    opened = {
+        piece for each in results if isinstance(each, Opened) for piece in each.pieces
+    }
+    for end, aspect in signals:
+        faults += [
+            Fault("property 7", f"{end} shows {aspect} onto {piece} as it opens")
+            for piece in _leads_onto(railroad, table, end, aspect)
+            if piece in opened
+        ]
+    return faults
+
+
+def _kept_ahead(table: Table, end: str) -> int:
+    """How many blocks are kept, beyond `end`, for the train whose kept
+    track leaves the block of `end` by it, each over a transit kept for that
+    train and set, counted until the first that is not. 0 where no train's
+    kept track leaves by `end`."""
+    for chain in table.chains.values():
+        for i in range(len(chain.pieces) - 1):
+            if chain.pieces[i] == block_of(end) and chain.sensors[i + 1] == end:
+                count = 0
+                for j in range(i + 1, len(chain.pieces) - 1, 2):
+                    if chain.pieces[j] not in table.set_transits:
+                        break
+                    count += 1
+                return count
+    return 0
+
+
+def _leads_onto(railroad: Railroad, table: Table, end: str, aspect: str) -> list[str]:
+    """The track a signal at `end` showing `aspect` leads onto, by the
+    transits set: one transit and block for `caution`, two of each for
+    `clear`."""
+    onto: list[str] = []
+    for _ in range(2 if aspect == Aspect.CLEAR else 1):
+        ahead = [
+            (transit, across)
+            for transit, across in railroad.layout.transits_at(end)
+            if transit in table.set_transits
+        ]
+        if not ahead:
+            break
+        transit, across = ahead[0]
+        onto += [transit, block_of(across)]
+        end = opposite_end(across)
+    return onto
 
 
 def property_8(case: Case, state: State, false_readings: bool) -> list[Fault]:
@@ -1224,8 +1378,9 @@ def _placed_again(case: Case, state: State) -> Iterator[Step]:
         chain = table.chains[train]
         block = chain.pieces[last_block(chain)]
         if chain.active is None and block in rules.disputed(table):
-            faults = property_10(table, train, block)
-            again, results = rules.placing(table, train, block)
+            done = rules.placing(table, train, block)
+            again, results, found = _took(case.railroad, table, done)
+            faults = [*property_10(table, train, block), *found]
             each = _put(case.railroad, steel[i], block)
             after = (again, _with(steel, i, each), false, spent)
             yield from _outcome(
@@ -1357,6 +1512,7 @@ def test_rule_11_showing_nothing_keeps_track_behind_a_long_train(
 ) -> None:
     """With rule 11's function replaced by one that shows nothing, a train
     longer than its block keeps the block behind it: property 3."""
+
     def shows_nothing(*_: object) -> bool:
         return False
 
@@ -1365,6 +1521,56 @@ def test_rule_11_showing_nothing_keeps_track_behind_a_long_train(
     found = searched(CASES["one train longer than one block"], False, ["property 3"])
 
     assert any(each.fault.check == "property 3" for each in found.faults)
+
+
+def test_a_point_that_moves_after_the_telling_breaks_property_6(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """With rule 3's function replaced by one that takes every transit as
+    set, a train is told over a transit in the transition that aligns it,
+    before `layout` has set its points: property 6."""
+
+    def every_transit_set(*_: object) -> bool:
+        return True
+
+    monkeypatch.setattr(rules, "rule_3_set", every_transit_set)
+
+    found = searched(CASES["one short train"], False, ["property 6"])
+
+    assert any(each.fault.check == "property 6" for each in found.faults)
+
+
+def _launched(name: str, label: str) -> State:
+    """The state a case's placements step to by the step `label`."""
+    case = CASES[name]
+    start, _ = placed(case)
+    return next(new for step, new, _ in steps(case, start) if step == label)
+
+
+def test_property_7_holds_after_a_launch() -> None:
+    """`stub.B` shows `caution` into `up`, kept for its train over a transit
+    kept and set."""
+    table = _launched("one short train", "s launched stub-up")[0]
+
+    assert rules.aspects(table, ON, frozenset())["stub.B"] == Aspect.CAUTION
+    assert not property_7(LOOP, table)
+
+
+def test_property_7_finds_a_signal_that_says_more_than_is_kept() -> None:
+    """A telling at `clear` with one block kept ahead."""
+    table = _launched("one short train", "s launched stub-up")[0]
+    told = Told("s", "r", "points.to_up", "up", Aspect.CLEAR, True)
+
+    assert [fault.check for fault in property_7(LOOP, table, [told])] == ["property 7"]
+
+
+def test_property_7_finds_a_signal_still_showing_as_its_track_opens() -> None:
+    """`up` opens while `stub.B` shows `caution` into it."""
+    table = _launched("one short train", "s launched stub-up")[0]
+
+    faults = property_7(LOOP, table, [Opened("s", ("up",))])
+
+    assert [fault.check for fault in faults] == ["property 7"]
 
 
 @pytest.mark.parametrize(
