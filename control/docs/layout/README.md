@@ -1471,7 +1471,8 @@ railroad clear the rows, so no reading of the last run is read as current.
 sensors: the one the train leaves its block by, and the entry and far sensors
 of the block it enters. While one of them is listed, and the crossing is
 outstanding and no throttle holds its train, this app stops the train at once
-as the sensor is listed, where the crossing is `driving`, and `_give` writes no
+as the sensor is listed, the row that lists it going out first, where the
+crossing is `driving`, and `_give` writes no
 speed: that covers a `move` acted on while one is listed, `_resume`,
 `_take_up`, a release in `automatic` and a change to `automatic`. No sensor
 that still reports ends the move in its place: the train stands until the

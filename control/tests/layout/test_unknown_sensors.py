@@ -51,6 +51,7 @@ ENTRY = "up_e.A"
 FAR = "up_e.B"
 READ = (EXIT, ENTRY, FAR)
 """The sensors the move into `up_e` reads."""
+TRACTION = "tc49/layout/state/wanted/traction/3"
 GRANTED = 0.12
 """What a train these moves run writes once its speed is reached: no block
 of the bench gives a speed and every end reads `stop`, so its limit is 30
@@ -343,6 +344,17 @@ def test_a_sensor_the_move_reads_going_unknown_stops_the_train_at_once(
     bus, app, clock, written = crossing()
     goes_unknown(bus, app, clock, end)
     assert speeds(written) == [("3", GRANTED), ("3", 0.0)]
+
+
+def test_the_list_that_says_why_goes_out_before_the_stop() -> None:
+    bus, app, clock, _written = crossing()
+    told: list[str] = []
+    for topic in (UNKNOWN_SENSORS, TRACTION):
+        bus.subscribe(topic, lambda topic, _payload: told.append(topic))
+    bus.drain()
+    told.clear()
+    goes_unknown(bus, app, clock, ENTRY)
+    assert told == [UNKNOWN_SENSORS, TRACTION]
 
 
 def test_both_sensors_going_unknown_stops_the_train() -> None:

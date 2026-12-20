@@ -468,9 +468,12 @@ class LayoutInterface:
                 self._settled(end, level)
             if level != OCCUPIED:
                 self._stood_clear(end)
+        blind = {block for block, held in self._crossing.items() if self._blind(held)}
         self._list_unknown()
         if self._unknown != listed:
+            # The row that says why goes out before the `0.0`.
             self._publish_unknown()
+            self._stop_blind(blind)
         owed, self._to_put_back = self._to_put_back, []
         for train in owed:
             self._put_back(train)
@@ -1919,21 +1922,16 @@ class LayoutInterface:
         for end, going in list(self._going_unknown.items()):
             if going.since + self._installation.confirm_time <= now:
                 del self._going_unknown[end]
-                self._call_unknown(end, going.reason)
+                self._unknown[end] = going.reason
         silence = self._installation.sensor_silence
         for end in self._sensors:
             if end not in self._unknown and now - self._last_report[end] >= silence:
-                self._call_unknown(end, f"no report for {silence:g} s")
+                self._unknown[end] = f"no report for {silence:g} s"
 
-    def _call_unknown(self, end: str, reason: str) -> None:
-        """List the sensor, and stop at once each train this app drives whose
-        move reads it. One already stopped for another such sensor is written
-        nothing."""
-        if end in self._unknown:
-            self._unknown[end] = reason
-            return
-        blind = {block for block, held in self._crossing.items() if self._blind(held)}
-        self._unknown[end] = reason
+    def _stop_blind(self, blind: set[str]) -> None:
+        """Stop at once each train this app drives whose move reads a sensor
+        listed since `blind`, the blocks entered by moves that read one then.
+        One already stopped for another such sensor is written nothing."""
         for block, crossing in list(self._crossing.items()):
             if block not in blind and crossing.driving and self._blind(crossing):
                 self._stop(crossing.train)
