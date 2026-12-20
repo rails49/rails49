@@ -1,5 +1,6 @@
 """A request cancelled while its train runs on to the far sensor, with the move
-back out held, ends as the train stops (#1176).
+back out held, ends at the cancel, and the move is taken back as the train
+stops (#1176, difference 19 of #2197).
 
 `layout`, the scheduler and the dispatcher on a line of four blocks,
 with `tc49.lib.invariants` held throughout. The train stays at its far sensor,
@@ -24,7 +25,10 @@ MOVE_WITHDRAWN = "tc49/layout/move_withdrawn"
 ALLOCATION = "tc49/dispatch/state/allocation"
 
 
-def test_a_request_cancelled_with_its_move_held_is_revoked_at_the_far_sensor() -> None:
+def test_a_request_cancelled_with_its_move_held_is_revoked_at_once() -> None:
+    """The cancel ends the request at once; the move back, told, is asked
+    back and taken back as the train stops at the far sensor (difference
+    19)."""
     railroad = Railroad()
     submitted = heard(railroad.bus, REQUEST_SUBMITTED)
     cancelled = heard(railroad.bus, REQUEST_CANCELLED)
@@ -51,7 +55,7 @@ def test_a_request_cancelled_with_its_move_held_is_revoked_at_the_far_sensor() -
     railroad.bus.publish(CANCEL_WANTED, {"id": request["id"]})
     railroad.bus.drain()
     assert answered == []
-    assert cancelled == []
+    assert [payload["reason"] for _topic, payload in cancelled] == ["revoked"]
     assert railroad.stops() == 0
 
     running = len(railroad.written)
