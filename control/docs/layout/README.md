@@ -1480,7 +1480,11 @@ listed one reports, across points if it stopped on them. A train a throttle
 holds keeps its speed
 ([ADR-0101](../adr/0101-a-throttle-drives-at-any-time-and-a-released-train-is-layouts-to-drive.md)).
 A move that has arrived reads no sensor any more, so a train running on to a
-centered stop's target is not stopped.
+centered stop's target is not stopped. A train stopped this way whose entry
+sensor then returns `clear` with the whole train in has made its centered
+arrival, and stands where it stopped, short of the centre. While it stands for
+a listed sensor the dispatcher counts it as moving unless both sensors of its
+block are listed, so a drain waits for it.
 
 Coming off the list, in `automatic` with `state/power` `on` or `draining`, the
 level the sensor returns with is read as any settled level. Where that level is
