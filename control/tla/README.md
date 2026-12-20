@@ -34,6 +34,9 @@ stands in the next block (`Joins`), and leave cars in a block marked "Split"
 The dispatcher can restart (`MaxRestarts`). Keeping track and telling a train
 are separate steps.
 
+Rule 20: while what was shown of a train's nose is void, every `occupied`
+sensor on the track kept for it is explained.
+
 Property 8 is checked in its two halves. A reading a train made is
 never unexplained. A reading that stands on a stray, on a sensor on track kept
 for no train, is unexplained. Property 8's first half is checked only in a
