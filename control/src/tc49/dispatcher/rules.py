@@ -12,11 +12,12 @@ It imports `tc49.lib` and nothing else of the dispatcher.
 """
 
 from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field, replace
 from functools import wraps
 from typing import Any, NoReturn
 
-from bus.inventory import Aspect, Refusal
+from bus.inventory import ON, Aspect, Refusal
 
 from tc49.lib.layout import (
     Layout,
@@ -1222,6 +1223,53 @@ def restarting(
 
 
 # -- what the bus is told of the table ---------------------------------------------
+
+
+def aspects(table: Table, power: str, refused: AbstractSet[str]) -> dict[str, str]:
+    """Every signalled block end's aspect: whether a train that reaches the
+    end may leave by it. An end nothing ever leaves does not appear. Every
+    end shows `stop` unless `power` is `on`. A train with a request under
+    way, not in `refused`, the trains whose request was last refused, lights
+    the exit of the block it is recorded in and of each block kept ahead of
+    it, up to the first that is disputed or has a sensor `unknown`: `clear`
+    where two blocks or more past it are kept with the transit into them set
+    (`_depth`), `caution` where one is, and `stop` where rule 5 refuses a
+    move out by that end. A join's last move shows `caution` at the exit of
+    the block before while `state/set` lists its transit."""
+    shown: dict[str, str] = {
+        end: Aspect.STOP for end in sorted(table.layout.end_connection)
+    }
+    if power != ON:
+        return shown
+    stuck = disputed(table) | {block_of(s) for s in table.unknown_sensors}
+    for train, chain in table.chains.items():
+        if chain.active is None or train in refused:
+            continue
+        standing = _recorded(chain)
+        for i in range(standing, len(chain.pieces) - 1, 2):
+            if i > standing and chain.pieces[i] in stuck:
+                break
+            ends = transit_ends(table.layout, chain.pieces[i], chain.pieces[i + 1])
+            assert ends is not None  # a kept transit leaves the block before it
+            may_leave = rule_5_may_leave(table, ends[0])
+            shown[ends[0]] = _aspect(_depth(table, chain, i) if may_leave else 0)
+    for chain in table.chains.values():
+        active = chain.active
+        if chain.joining is None or active is None or active.join is None:
+            continue
+        if active.join.transit in table.set_transits:
+            block = active.route.arrival_block
+            ends = transit_ends(table.layout, block, active.join.transit)
+            assert ends is not None  # a join's transit leaves the block before
+            shown[ends[0]] = Aspect.CAUTION
+    return shown
+
+
+def _aspect(depth: int) -> str:
+    """The aspect for `depth` blocks kept ahead."""
+    if depth >= 2:
+        return Aspect.CLEAR
+    return Aspect.CAUTION if depth else Aspect.STOP
 
 
 def picture(table: Table) -> dict[str, Any]:
