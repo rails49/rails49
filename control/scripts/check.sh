@@ -29,7 +29,7 @@ set -uo pipefail
 FAST=0
 [ "${1:-}" = --fast ] && FAST=1
 
-PYTEST=(uv run --locked pytest -q -n auto -m "not github and not by_hand")
+PYTEST=(uv run --locked pytest -q -n auto --dist worksteal -m "not github and not by_hand")
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$ROOT"
