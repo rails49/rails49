@@ -145,6 +145,16 @@ class Removed:
 
 
 @dataclass(frozen=True)
+class Active:
+    """The request a train runs: its id and its route. `at` is the index in
+    `route.blocks` of the last block the train was told into on it."""
+
+    request_id: str
+    route: Route
+    at: int = 0
+
+
+@dataclass(frozen=True)
 class Chain:
     """The track kept for one train and what was shown of it. `sensors[i]` is
     behind `pieces[i]` and `sensors[i + 1]` ahead of it, the way the train
@@ -158,6 +168,10 @@ class Chain:
     under: frozenset[str] = frozenset()  # rule 16
     beyond: bool = False  # the whole train was shown beyond sensors[0]
     placed: bool = True  # placed, and told no move since
+    # Its last telling has ended, or it was told none since a placement or a
+    # reversal: it is at rest.
+    ended: bool = True
+    active: Active | None = None  # the request under way
     # The sensors `unknown` at some time since its nose was last shown (rule 10).
     unknown: frozenset[str] = frozenset()
 
@@ -222,7 +236,7 @@ class Align:
     transit: str
 
 
-type Result = Kept | Opened | Placed | Removed | Disputed | Refused | Align
+type Result = Kept | Opened | Placed | Removed | Disputed | Refused | Align | MoveEnded
 
 
 def levels(table: Table) -> Mapping[str, bool]:
@@ -379,6 +393,19 @@ def rule_13_open(chain: Chain, i: int) -> tuple[Chain, tuple[str, ...]]:
     return stays, chain.pieces[:i]
 
 
+def rule_14_may_reverse(table: Table, train: str) -> Refused | None:
+    """Rule 14: a train is told to reverse only at rest, with its last request
+    ended, and while no sensor on the track kept for it is `unknown`. Gives
+    why `train` is not, or None where it may be."""
+    chain = table.chains[train]
+    if not chain.ended or chain.active is not None:
+        return _refused(train, chain.pieces[_last_block(chain)])
+    for block in filter(is_block, chain.pieces):
+        if {f"{block}.A", f"{block}.B"} & table.unknown_sensors:
+            return _refused(train, block)
+    return None
+
+
 def rule_15_void(chain: Chain, readings: Mapping[str, bool]) -> Chain:
     """Rule 15: a reversal, and the first telling after a placement, void
     what was shown of the nose. The sensor behind the new tail,
@@ -439,6 +466,13 @@ def _last_block(chain: Chain) -> int:
     or told into. Its far sensor, `chain.sensors[i + 1]`, is the one the
     train's next move leaves by."""
     return max((i for i in range(chain.told) if is_block(chain.pieces[i])), default=0)
+
+
+def _move_ended(chain: Chain) -> bool:
+    """Whether the readings show the nose at the far sensor of the last block
+    the train was told into, or the whole train beyond its entry sensor."""
+    block = _last_block(chain)
+    return (not chain.void and chain.reached > block) or (block == 0 and chain.beyond)
 
 
 def _refused(train: str, block: str) -> Refused:
@@ -503,7 +537,7 @@ def telling(table: Table, train: str, upto: str) -> tuple[Table, list[Result]]:
     for block in filter(is_block, chain.pieces[chain.told : at + 1]):
         if not rule_4_clear(table, block):
             return table, [_refused(train, block)]
-    told = replace(chain, told=at + 1)
+    told = replace(chain, told=at + 1, ended=False)
     if chain.placed:
         told = rule_15_void(told, levels(table))
     return _judged(table, _with(table, train, told), [])
@@ -568,6 +602,9 @@ def _sensed(
                 if opened:
                     results.append(Opened(train, opened))
                 break
+        if not chain.ended and _move_ended(chain):
+            chain = replace(chain, ended=True)
+            results.append(MoveEnded(train))
         chains[train] = chain
     return _judged(table, replace(new, chains=chains), results)
 
@@ -575,6 +612,9 @@ def _sensed(
 def turning(table: Table, train: str) -> tuple[Table, list[Result]]:
     """`train` told to reverse: its kept track is turned the new way, and what
     was shown of its nose is void."""
+    refused = rule_14_may_reverse(table, train)
+    if refused is not None:
+        return table, [refused]
     chain = table.chains[train]
     turned = replace(chain, pieces=chain.pieces[::-1], sensors=chain.sensors[::-1])
     turned = replace(rule_15_void(turned, levels(table)), unknown=table.unknown_sensors)

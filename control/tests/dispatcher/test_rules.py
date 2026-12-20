@@ -7,6 +7,7 @@ from tc49.dispatcher.rules import (
     Align,
     Disputed,
     Kept,
+    MoveEnded,
     Opened,
     Placed,
     Refused,
@@ -184,12 +185,13 @@ def test_the_block_behind_opens_at_its_exit_sensor_s_clear_with_the_nose_ahead()
 
 def test_the_transit_behind_opens_at_the_entry_sensor_s_own_clear() -> None:
     """Rules 12 and 13: a train shorter than the transit, its nose shown at
-    the entry sensor and at no sensor further on."""
+    the entry sensor and at no sensor further on. The move ends with the
+    whole train shown beyond the entry sensor."""
     _, each = read(
         told_to_y(), "X.B occupied", "X.B clear", "Y.A occupied", "Y.A clear"
     )
 
-    assert each == [[], [], [Opened("t", ("X",))], [Opened("t", (XY,))]]
+    assert each == [[], [], [Opened("t", ("X",))], [Opened("t", (XY,)), MoveEnded("t")]]
 
 
 def test_a_far_sensor_s_own_clear_shows_nothing() -> None:
@@ -310,7 +312,7 @@ def test_a_reversing_train_s_block_opens_at_the_clear_of_the_sensor_it_leaves_by
 
     _, each = read(table, "Y.B clear", "X.B occupied", "Y.A clear", "X.B clear")
 
-    assert each == [[], [], [Opened("t", ("Y",))], [Opened("t", (XY,))]]
+    assert each == [[], [], [Opened("t", ("Y",))], [Opened("t", (XY,)), MoveEnded("t")]]
 
 
 def test_a_piece_kept_for_another_train_is_not_kept() -> None:
@@ -434,5 +436,38 @@ def test_a_sensor_unknown_since_the_nose_was_shown_is_left_out_of_the_order() ->
     table, each = read(table, "Y.B occupied")
 
     assert back == []
-    assert each == [[Opened("t", ("X", XY))]]
+    assert each == [[Opened("t", ("X", XY)), MoveEnded("t")]]
     assert table.chains["t"].pieces == ("Y",)
+
+
+def test_a_move_ends_when_the_nose_is_shown_at_the_far_sensor() -> None:
+    _, each = read(
+        told_to_y(), "X.B occupied", "Y.A occupied", "X.B clear", "Y.B occupied"
+    )
+
+    assert each == [[], [], [Opened("t", ("X",))], [MoveEnded("t")]]
+
+
+def test_a_train_is_not_told_to_reverse_while_a_told_move_has_not_ended() -> None:
+    """Rule 14."""
+    table, _ = read(told_to_y(), "X.B occupied")
+
+    after, results = turning(table, "t")
+
+    assert results == [Refused("t", "held", [{"resource": "Y", "holder": ""}])]
+    assert after == table
+
+
+def test_a_train_is_not_told_to_reverse_while_a_sensor_on_its_track_is_unknown() -> (
+    None
+):
+    """Rule 14, its clause on an `unknown` sensor."""
+    table, _ = read(
+        told_to_y(), "X.B occupied", "Y.A occupied", "X.B clear", "Y.B occupied"
+    )
+    table, _ = not_reporting(table, frozenset({"Y.A"}))
+
+    after, results = turning(table, "t")
+
+    assert results == [Refused("t", "held", [{"resource": "Y", "holder": ""}])]
+    assert after == table
