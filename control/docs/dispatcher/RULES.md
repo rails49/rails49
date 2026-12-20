@@ -233,7 +233,9 @@ reading.
 - Rule 14 is checked when a request starts: a reversing move is not told while
   a told move has not ended, or while a sensor on the track kept for the train
   is `unknown`. For a reversing move rule 5 is asked before the train is told
-  to reverse, on the sensor the move leaves by.
+  to reverse, on the sensor the move leaves by. After a move taken back the
+  train counts as at rest while it may still run to its far sensor; `layout`
+  holds a reversing move until the train's arrival.
 
 ## What the rules change
 

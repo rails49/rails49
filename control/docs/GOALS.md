@@ -305,11 +305,12 @@ checked against these twelve properties
 3. With every reading received and nothing but trains on a sensor: once the
    whole train is beyond a sensor, and that sensor is an entry sensor the nose
    has reached, or the nose has reached a sensor further on, in both cases
-   since the train was placed or last told to reverse, no piece behind that
-   sensor is kept for the train. A split passes the marked block to the new
-   train instead. A train on a join's last move is outside it until the join
-   ends. A train whose nose was past the sensor it left by when the
-   dispatcher restarted is outside it until a person places it again.
+   since the train was placed, last told to reverse, or the dispatcher
+   restarted, no piece behind that sensor is kept for the train. A split passes
+   the marked block to the new train instead. A train on a join's last move is
+   outside it until the join ends. A train whose nose was past the sensor it
+   left by when the dispatcher restarted is outside it until a person places it
+   again.
 4. The guarantee [SAFETY.md](dispatcher/SAFETY.md) states.
 5. No train is told it may run into a block while one of its sensors reads
    `occupied` or `unknown`, or while the block is disputed. No train is told
