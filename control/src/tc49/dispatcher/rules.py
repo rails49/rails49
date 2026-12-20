@@ -818,7 +818,10 @@ def keeping(table: Table, train: str, piece: str) -> tuple[Table, list[Result]]:
     """`piece` kept at the head of the track kept for `train`, where rule 1
     allows it. A transit kept returns its `Align` (rule 3). The first piece
     kept after a placement turns the placed block the way the train runs. A
-    piece that does not join the head raises `ValueError`."""
+    piece rule 1 allows that does not join the head raises `ValueError`."""
+    refused = rule_1_open(table, train, piece)
+    if refused is not None:
+        return table, [refused]
     chain = table.chains[train]
     sensors = chain.sensors
     ends = piece_ends(table.layout, piece, sensors[-1])
@@ -827,9 +830,6 @@ def keeping(table: Table, train: str, piece: str) -> tuple[Table, list[Result]]:
         ends = piece_ends(table.layout, piece, sensors[-1])
     if ends is None:
         raise ValueError(f"{piece} does not join the head of the track of {train}")
-    refused = rule_1_open(table, train, piece)
-    if refused is not None:
-        return table, [refused]
     kept = replace(chain, pieces=(*chain.pieces, piece), sensors=(*sensors, ends[1]))
     results: list[Result] = [Kept(train, (piece,))]
     if not is_block(piece):

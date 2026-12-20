@@ -381,6 +381,38 @@ def test_a_transit_that_conflicts_with_one_kept_for_the_train_is_not_kept() -> N
     ]
 
 
+def test_a_route_back_over_a_transit_that_conflicts_with_the_one_kept_ahead_is_refused() -> (
+    None
+):
+    """Rule 1 for the train's own track: `t` ran from U over `p.u` into S,
+    stands with its nose at S.A and its tail on S.B, and `p.u` stays kept.
+    Turned for a route back out over `p.d`, `p.u` is kept ahead of it."""
+    points = Layout.from_document(
+        {
+            "layout": "points",
+            "blocks": {b: {"length": 1000} for b in ("S", "U", "D")},
+            "connections": {
+                "p": {"transits": {"u": ["S.B", "U.A"], "d": ["S.B", "D.A"]}}
+            },
+        }
+    )
+    table = Table(points)
+    for sensor in ("S.A", "S.B", "U.A", "U.B", "D.A", "D.B"):
+        table, _ = reading(table, sensor, False)
+    table, _ = set_listed(placing(table, "t", "U")[0], frozenset({"p.u"}))
+    table, _ = launching(table, "t", "r1", Route(("U", "S"), ("p.u",)))
+    table, _ = granting(table, "t")
+    table, _ = read(table, "U.A occupied", "S.B occupied", "U.A clear", "S.A occupied")
+    table, _ = completing(table, "t")
+    table, _ = launching(table, "t", "r2", Route(("S", "D"), ("p.d",)))
+
+    _, results = granting(table, "t")
+
+    assert results == [
+        Refused("t", "transit_conflict", [{"resource": "p.u", "holder": ""}])
+    ]
+
+
 def test_a_transit_that_conflicts_with_another_train_s_is_not_kept() -> None:
     """Rule 1."""
     table, _ = placing(Table(oval()), "t", "W")
