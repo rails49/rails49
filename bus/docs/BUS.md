@@ -1761,8 +1761,9 @@ payload is read defensively, and one that fails the read is dropped.
   From the join's admission to its end the train named is
   granted no move, and its own requests wait with nothing published for
   them. A placement of that train in another block, or its removal, cancels
-  the join `no_join` as `cancel_wanted` cancels a request; a placement in its
-  own block leaves it
+  the join `no_join` as `cancel_wanted` cancels a request, and so does
+  "joined" of a join that train is on, which places it in another block; a
+  placement in its own block leaves it
   ([#2132](https://github.com/rails49/rails49/issues/2132)).
 - `tc49/dispatch/placement_wanted` — browser-writable — `train`; `block`:
   block name, or `null` for off the layout. The key's presence is
@@ -1894,8 +1895,9 @@ payload is read defensively, and one that fails the read is dropped.
   `state/allocation` row it publishes
   ([#1528](https://github.com/rails49/control/issues/1528)); `removed` and
   `displaced` are the two directions of a placement that retired it;
-  `no_join` ends a join whose train named was placed in another block or
-  removed ([#2132](https://github.com/rails49/rails49/issues/2132)).
+  `no_join` ends a join whose train named was placed in another block, by a
+  person or by "joined" of its own join, or removed
+  ([#2132](https://github.com/rails49/rails49/issues/2132)).
 - `tc49/dispatch/route_chosen` — `id`; `route`: list alternating block and
   transit names, starting and ending on a block, a single block for the
   degenerate already-there case. Through a via it may hold a block or a

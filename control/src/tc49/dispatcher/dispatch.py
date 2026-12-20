@@ -1570,7 +1570,9 @@ class Dispatcher:
         `request_completed` and the cancellations, the train joined's
         removal and the new train's placement, `train_joined`, and the
         joining train's placement last. The roster's copy of the joining train is
-        replaced and the train joined forgotten (`_rejoined`). A request
+        replaced and the train joined forgotten (`_rejoined`). A join that
+        names either train is cancelled `no_join` (`_unjoin`): the joining
+        train no longer stands in the block before. A request
         chained after the join departs from the held block (`_follow`), and
         a sweep hands the track opened on."""
         state = self._state
@@ -1604,6 +1606,7 @@ class Dispatcher:
         self._take((table, results[placed:]))
         self._rejoined(train, joined_train)
         self._unjoin(joined_train)
+        self._unjoin(train)
         self._ending(req, opposite_end(entered[0]))
         self._sweep()
 

@@ -226,6 +226,8 @@ reading.
 - "Joined" is a removal of the standing train and a placement of the train
   that came in, in that block, in one step, by rule 8. What is then kept for
   the train that came in follows from rule 8 alone.
+- A join whose standing train is joined away, so that it no longer stands in
+  the block the join's route ends in, is cancelled `no_join` by rule 7.
 - Nothing opens during a join's last move. The block is not kept for the train
   that comes in, so by rules 9 to 13 no reading shows its nose there.
 - After a reversal a train is next told from the first block of its kept
