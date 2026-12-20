@@ -936,6 +936,67 @@ def test_a_placement_into_the_block_of_a_train_joined_is_into_a_free_block() -> 
     ]
 
 
+SPLIT_ROUTE = request("r1", route=ROUTE)
+"""t1's request, whose route ends in east_1."""
+
+
+@pytest.mark.parametrize(
+    ("allocated", "found"),
+    [
+        pytest.param(
+            {
+                **allocation(
+                    {"t1": "west_1", "t2": "east_1"},
+                    requests=[SPLIT_ROUTE],
+                    kept={"t1": (["west_1"], 1), "t2": (["east_1"], 1)},
+                ),
+                "split": ["t2"],
+            },
+            [],
+            id="marked split",
+        ),
+        pytest.param(
+            allocation(
+                {"t1": "west_1", "t2": "dn_w", "t2 cars": "east_1"},
+                requests=[SPLIT_ROUTE],
+                kept={"t1": (["west_1"], 1), "t2 cars": (["east_1"], 1)},
+            ),
+            [],
+            id="the allocation first",
+        ),
+        pytest.param(
+            allocation(
+                {"t1": "west_1", "t2": "east_1"},
+                requests=[SPLIT_ROUTE],
+                kept={"t1": (["west_1"], 1), "t2": (["east_1"], 1)},
+            ),
+            [
+                "t2 cars placed into east_1, which is kept for t2",
+                "t2 cars placed into east_1, on the route of r1",
+            ],
+            id="not marked",
+        ),
+    ],
+)
+def test_the_cars_of_a_split_take_its_block_whatever_route_crosses_it(
+    allocated: Payload, found: list[str]
+) -> None:
+    """t2 in east_1 is marked split, and t1's route ends in east_1. Where the
+    block would open it is kept for a new train instead (rule 18): it never
+    opens, so no other train's route claims it (rule 1). Where a reading
+    showed it, the allocation naming the new train in east_1 goes out before
+    its `train_placed` (#1025): a placement the allocation already shows
+    keeps nothing new. Found by the gestures state machine."""
+    free = adr_0080_placed_into_a_free_block
+
+    assert (
+        breaches_over(
+            free, MEET, {ALLOCATION: allocated}, [placed("t2 cars", "east_1")]
+        )
+        == found
+    )
+
+
 def test_a_placement_onto_the_kept_track_of_a_train_removed_is_into_a_free_block() -> (
     None
 ):
