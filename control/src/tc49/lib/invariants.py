@@ -123,6 +123,7 @@ from tc49.lib.payload import (
     gesture,
     grant,
     granted_aspect,
+    granted_joins,
     kept_allocation,
     kept_facing,
     kept_leading,
@@ -1965,6 +1966,11 @@ class Record:
                 if train in self.trains
             }
         self.kept = {} if kept is None else dict(kept.kept)
+        # A join no longer granted, cancelled or revoked, ends the last move's
+        # treatment of its train, as `layout` ends it.
+        granted = granted_joins(payload)
+        if granted is not None:
+            self.joining &= granted
         listed = _requests_in(payload)
         self.requests = {request.id: request.train for request in listed}
         self.listed = tuple(request.id for request in listed)
