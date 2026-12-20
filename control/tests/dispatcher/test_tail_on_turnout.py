@@ -1,5 +1,7 @@
 """A train whose tail is on the sensor of the block it left is not given the
-other transit of the turnout it stands on (#1504).
+other transit of the turnout it stands on (#1504): the transit it keeps
+behind conflicts with it, and nothing is kept ahead of a train while it is
+still kept behind (rule 1, difference 11 of #2197).
 
 The dispatcher on a bus of its own over the railroad of `test_exhaustive`,
 with no `layout`: the test gives the readings and says which transits are
@@ -89,18 +91,23 @@ def test_the_other_transit_is_refused_and_its_points_are_not_asked_for(
 
     [refused] = stopped.said("grant_refused")
     assert refused["id"] == "l-2"
-    assert refused["reason"] == "held"
-    assert refused["obstacles"] == [{"resource": "up", "holder": ""}]
+    assert refused["reason"] == "transit_conflict"
+    assert refused["obstacles"] == [{"resource": "points.to_up", "holder": ""}]
     assert stopped.aligned() == ["points.to_up"]
 
 
 @each_strategy
-def test_the_request_launches_once_the_sensor_under_the_tail_reads_clear(
+def test_the_request_launches_once_the_transit_behind_opens(
     strategy: Strategy,
 ) -> None:
+    """`up` opens at the clear of `up.A`, and `points.to_up` at the clear of
+    `stub.B`, its entry sensor: then the way out over `points.to_down` is
+    kept (difference 11)."""
     stopped = Stopped(strategy)
 
     stopped.reads("up.A", False)
+    assert [p["id"] for p in stopped.said("route_chosen")] == ["l-1"]
+    stopped.reads("stub.B", False)
 
     assert [p["id"] for p in stopped.said("route_chosen")] == ["l-1", "l-2"]
     assert stopped.aligned() == ["points.to_up", "points.to_down"]
