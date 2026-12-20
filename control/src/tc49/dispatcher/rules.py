@@ -164,6 +164,17 @@ class Join:
 
 
 @dataclass(frozen=True)
+class Pictured:
+    """A train as the picture of before a restart has it: the block it is
+    in, its kept track in the order it runs, and how many of those pieces,
+    from the tail, it was placed on or told onto."""
+
+    block: str
+    pieces: tuple[str, ...]
+    told: int
+
+
+@dataclass(frozen=True)
 class Active:
     """The request a train runs: its id and its route. `at` is the index in
     `route.blocks` of the last block the train was told into on it. `join`
@@ -633,6 +644,51 @@ def _without(results: list[Result], train: str, block: str) -> list[Result]:
     return out
 
 
+def rule_19_restart(table: Table, pictured: Pictured) -> Chain | None:
+    """Rule 19: a restart cancels every request by rule 7 and voids what was
+    shown of every nose, as rule 15 does at a placement. Gives the track
+    kept for the train: the pieces it was told onto, the rest opened, at
+    rest unless it was told into a block beyond its first. None where its
+    pictured kept track has a piece the railroad lacks, or a told piece
+    kept for another train in `table`: the train comes up in its block
+    alone, as a placement by rule 8."""
+    sensors = _sensors_of(table.layout, pictured.pieces)
+    taken = {piece for chain in table.chains.values() for piece in chain.pieces}
+    if sensors is None or taken & set(pictured.pieces[: pictured.told]):
+        return None
+    chain, _ = rule_7_cancel(Chain(pictured.pieces, sensors, told=pictured.told))
+    chain = rule_15_void(chain, levels(table))
+    told_into = sum(is_block(piece) for piece in chain.pieces) > 1
+    return replace(
+        chain,
+        placed=len(chain.pieces) == 1,
+        ended=not told_into,
+        unknown=table.unknown_sensors,
+    )
+
+
+def _sensors_of(layout: Layout, pieces: Sequence[str]) -> tuple[str, ...] | None:
+    """The sensors of `pieces`, in the order a train runs over them, the
+    first behind `pieces[0]`; None where they are not a chain of the
+    railroad's pieces."""
+    first = pieces[0]
+    if is_block(first):
+        starts = (f"{first}.A", f"{first}.B") if first in layout.blocks else ()
+    else:
+        ends = transit_ends(layout, pieces[1], first) if len(pieces) > 1 else None
+        starts = () if ends is None else (ends[1],)
+    for start in starts:
+        sensors = [start]
+        for piece in pieces:
+            ends = piece_ends(layout, piece, sensors[-1])
+            if ends is None:
+                break
+            sensors.append(ends[1])
+        else:
+            return tuple(sensors)
+    return None
+
+
 def rule_20_explained(table: Table, sensor: str) -> bool:
     """Rule 20: an `occupied` reading on `sensor` is explained when its sensor
     is one a train may be at: on track kept for that train, not ahead of where
@@ -1087,3 +1143,24 @@ def marking(table: Table, train: str, wanted: bool) -> tuple[Table, list[Result]
     if wanted:
         split[train] = chain.pieces[_last_block(chain)]
     return replace(table, split=split), []
+
+
+def restarting(
+    table: Table, pictured: Mapping[str, Pictured]
+) -> tuple[Table, list[Result]]:
+    """A restart: each train of `pictured`, in the order given, comes up on
+    the track kept for it before, as rule 19 keeps it, with no request, and
+    each told move is asked back (`asking_back`). A train rule 19 gives no
+    track comes up in its block alone, placed by rule 8."""
+    new, results = table, list[Result]()
+    for train, each in pictured.items():
+        chain = rule_19_restart(new, each)
+        if chain is None:
+            chain, _ = rule_8_placement(new.layout, None, each.block)
+            assert chain is not None
+            new = _with(new, train, replace(chain, unknown=new.unknown_sensors))
+            results.append(Placed(train, each.block))
+            continue
+        new, asked = asking_back(_with(new, train, chain), train)
+        results += [Kept(train, chain.pieces), *asked]
+    return _judged(table, new, results)
