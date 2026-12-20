@@ -378,11 +378,18 @@ def moving(table: Table, overdue: frozenset[str], held: frozenset[str]) -> bool:
     has not ended, other than one on `state/overdue` (`overdue`), and one no
     throttle holds (`held`, the trains `state/taken` names) whose block told
     into has both sensors `unknown`, which `layout` has stopped (GLOSSARY.md,
-    **Moving**)."""
+    **Moving**). A train on a join's last move is not counted while the join
+    is under way: a person drives it (BUS.md). Once the join is cancelled it
+    counts until it is placed: no reading ends that telling (rule 17)."""
     for train, chain in table.chains.items():
-        into = _last_block(chain)
-        blind = set(chain.sensors[into : into + 2]) <= table.unknown_sensors
-        if not chain.ended and train not in overdue and (train in held or not blind):
+        if chain.joining is None:
+            into = _last_block(chain)
+            sensors = set(chain.sensors[into : into + 2])
+        else:
+            sensors = {f"{chain.joining}.A", f"{chain.joining}.B"}
+        blind = sensors <= table.unknown_sensors
+        ended = chain.ended and (chain.joining is None or chain.active is not None)
+        if not ended and train not in overdue and (train in held or not blind):
             return True
     return False
 
@@ -673,7 +680,9 @@ def rule_19_restart(table: Table, pictured: Pictured) -> Chain | None:
     """Rule 19: a restart cancels every request by rule 7 and voids what was
     shown of every nose, as rule 15 does at a placement. Gives the track
     kept for the train: the pieces it was told onto, the rest opened, at
-    rest unless it was told into a block beyond its first. None where its
+    rest unless it was told into a block beyond its first or onto a transit
+    at the head, a join's last move: a restored crossing (GLOSSARY.md,
+    **Moving**). None where its
     pictured kept track has a piece the railroad lacks, or a told piece
     kept for another train in `table`: the train comes up in its block
     alone, as a placement by rule 8."""
@@ -684,10 +693,11 @@ def rule_19_restart(table: Table, pictured: Pictured) -> Chain | None:
     chain, _ = rule_7_cancel(Chain(pictured.pieces, sensors, told=pictured.told))
     chain = rule_15_void(chain, levels(table))
     told_into = sum(is_block(piece) for piece in chain.pieces) > 1
+    crossing = not is_block(chain.pieces[-1])
     return replace(
         chain,
         placed=len(chain.pieces) == 1,
-        ended=not told_into,
+        ended=not (told_into or crossing),
         unknown=table.unknown_sensors,
     )
 
@@ -720,13 +730,17 @@ def rule_20_explained(table: Table, sensor: str) -> bool:
     its nose was last shown, and not a sensor the whole train has been shown
     beyond. A reading that shows a nose is at the sensor the nose was last
     shown at. While what was shown of a train's nose is void, every sensor
-    on the track kept for it is explained. A sensor of a block a train was
-    told into on a join's last move is explained (rule 17)."""
+    on the track kept for it is explained; the sensor ahead of a transit
+    kept at the head is of a block not kept for it. A sensor of a block a
+    train was told into on a join's last move is explained (rule 17)."""
     if any(chain.joining == block_of(sensor) for chain in table.chains.values()):
         return True
     return any(
         at == sensor
-        and (chain.void or i <= chain.reached)
+        and (
+            (chain.void and (is_block(chain.pieces[-1]) or i < len(chain.sensors) - 1))
+            or i <= chain.reached
+        )
         and not (i == 0 and chain.beyond and not chain.void)
         for chain in table.chains.values()
         for i, at in enumerate(chain.sensors)
@@ -791,8 +805,13 @@ def nose_in(chain: Chain) -> bool:
 
 def _move_ended(chain: Chain) -> bool:
     """Whether the readings show the nose at the far sensor of the last block
-    the train was told into, or the whole train beyond its entry sensor."""
+    the train was told into, or the whole train beyond its entry sensor. A
+    restored crossing, told track ending on a transit (`rule_19_restart`),
+    is ended by no reading: the block it enters is not kept for the
+    train."""
     block = _last_block(chain)
+    if not is_block(chain.pieces[chain.told - 1]):
+        return False
     return (not chain.void and chain.reached > block) or (block == 0 and chain.beyond)
 
 
@@ -1376,9 +1395,12 @@ def _recorded(chain: Chain) -> int:
 
 def _crossing(chain: Chain) -> bool:
     """Whether the train is crossing the transit ahead of the block it is
-    recorded in: it was told onto it, and its nose was not shown in the next
-    block."""
-    return _recorded(chain) + 1 < chain.told
+    recorded in: it was told onto it and its nose was not shown in the next
+    block. A telling that ended counts only on a join's last move. A train
+    turned with its tail over the transit behind it was told nothing over
+    it."""
+    told = not chain.ended or chain.joining is not None
+    return told and _recorded(chain) + 1 < chain.told
 
 
 def lit(table: Table) -> frozenset[str]:
