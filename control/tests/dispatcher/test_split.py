@@ -16,7 +16,7 @@ from bus.bus import InProcessBus, Payload
 from bus.clock import Clock
 from bus.inventory import OFF
 
-from tc49.bench.runner import DEFAULT_K, Assembly, assemble_live
+from tc49.bench.runner import DEFAULT_K, Assembly, assemble_live, reported
 from tc49.dispatcher import Dispatcher, FullRoute, Incremental
 from tc49.lib.scenario import TrainSpec
 from tests.harness import events, kept_pieces, load, power, press, settled, stock, ticks
@@ -299,7 +299,7 @@ def with_store(
     and marked, that asks the store to add a train through `add_train`; and
     every `train_placed` it publishes from then on."""
     layout, _roster, _ = load("crossover-yard/meet")
-    bus = InProcessBus(Clock())
+    bus = reported(InProcessBus(Clock()), layout)
     Dispatcher(
         bus,
         layout,

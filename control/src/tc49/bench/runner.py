@@ -20,7 +20,7 @@ from pathlib import Path
 
 from bus.bus import InProcessBus, Payload
 from bus.clock import Clock
-from bus.inventory import ON
+from bus.inventory import CLEAR, ON
 
 from tc49.dispatcher import Dispatcher, FullRoute, Incremental, Strategy
 from tc49.lib.layout import Layout
@@ -156,6 +156,25 @@ class Assembly:
         return self._out.getvalue()
 
 
+def reported(bus: InProcessBus, layout: Layout) -> InProcessBus:
+    """The bus with every sensor's level `clear` on its row, before anything
+    subscribes, as the occupancy service reports each sensor at start. A
+    sensor that has never settled reads neither `clear` nor `occupied`, and
+    by rule 4 no train is told into its block (docs/dispatcher/RULES.md).
+    Each app is handed the rows as a late subscriber is. A row the bus holds
+    already stands, and a name a topic cannot carry gets none, as on the
+    simulator."""
+    for block in sorted(layout.blocks):
+        for end in "AB":
+            sensor = f"{block}.{end}"
+            topic = f"tc49/layout/state/settled/sensor/{sensor}"
+            if topic in bus.last_values or "+" in sensor or "#" in sensor:
+                continue
+            bus.publish(topic, {"addr": sensor, "occupancy": CLEAR})
+    bus.drain()
+    return bus
+
+
 def powered(bus: InProcessBus, simulator: Simulator) -> Simulator:
     """The simulator with ON pressed and answered, before the apps above it
     come up.
@@ -186,7 +205,7 @@ def assemble(
     """`make_bus` builds the bus on the run clock: the in-process binding, or
     a test's subclass of it that delivers in another order (#1043)."""
     clock = Clock()
-    bus = make_bus(clock)
+    bus = reported(make_bus(clock), layout)
     out = io.StringIO()
     TraceTap(bus, out, clock)
     stood = placement(scenario.trains)
@@ -257,7 +276,7 @@ def assemble_live(
     # construction exactly as it reads the broker's retained one.
     for topic, value in (retained or {}).items():
         bus.publish(topic, value)
-    bus.drain()
+    reported(bus, layout)
     out = io.StringIO()
     TraceTap(bus, out, clock)
     simulator = powered(bus, Simulator(bus, layout, clock, stood))

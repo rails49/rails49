@@ -13,7 +13,7 @@ import pytest
 from bus.bus import InProcessBus, Payload
 from bus.inventory import ON
 
-from tc49.bench.runner import DEFAULT_K, placement
+from tc49.bench.runner import DEFAULT_K, placement, reported
 from tc49.dispatcher import Dispatcher, FullRoute, Incremental
 from tc49.dispatcher.dispatch import ALLOCATION, Adopted, restored
 from tc49.dispatcher.rules import Pictured, broken
@@ -264,19 +264,20 @@ def test_a_train_passing_an_unknown_entry_sensor_leaves_its_transit_occupied(
     assert railroad.moving() is False
 
 
-def test_that_transit_goes_at_the_next_moves_tail_in() -> None:
+def test_that_transit_goes_when_the_sensor_returns_clear() -> None:
+    """`dn_w.A` returns at the level it settled at last, `clear`, and the
+    transit passed over it opens (difference 3)."""
     railroad = Railroad()
     railroad.ends_on_its_far_sensor()
     railroad.lists()
 
+    assert kept_for(railroad.dispatcher, T1) is None
+
     railroad.request("r-2", "dn_w.B", "dn_e.A")
     assert railroad.on()[-1] == T2
-    assert kept_for(railroad.dispatcher, T1) == TRAIN
-
     railroad.read("dn_e.A")
     railroad.clear("dn_e.A")
 
-    assert kept_for(railroad.dispatcher, T1) is None
     assert railroad.on() == ["dn_e"]
 
 
@@ -446,11 +447,9 @@ def test_a_reversal_past_an_unknown_entry_sensor_waits_for_the_far_sensor() -> N
     assert railroad.granted() == ["yard_e"]
 
     railroad.lists()
-    # The transit passed over the unknown sensor opens at its `clear`
-    # (difference 3), and only then is the way back kept (difference 11).
-    assert railroad.granted() == ["yard_e"]
-    railroad.clear("yard_e.A")
-
+    # The sensor returns at the level it settled at last, `clear`, so the
+    # transit passed over it opens (difference 3), and only then is the way
+    # back kept (difference 11).
     assert railroad.granted() == ["yard_e", "dn_e"]
     assert railroad.on() == ["yard_e", T3]
 
@@ -541,7 +540,7 @@ def test_a_cancel_with_nothing_outstanding_retires_at_once() -> None:
 def adopted(rows: dict[str, Payload]) -> tuple[InProcessBus, Dispatcher]:
     """A dispatcher come back up on a bus holding `rows`."""
     layout, roster, scenario = load("crossover-yard/meet")
-    bus = retaining(rows)
+    bus = reported(retaining(rows), layout)
     dispatcher = Dispatcher(
         bus, layout, roster, placement(scenario.trains), Incremental(layout, DEFAULT_K)
     )

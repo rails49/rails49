@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from bus.bus import InProcessBus
 from bus.clock import Clock
 
-from tc49.bench.runner import NONCE, placement, powered
+from tc49.bench.runner import NONCE, placement, powered, reported
 from tc49.dispatcher import Dispatcher, FullRoute
 from tc49.lib.layout import Layout, block_of, departure_end, transit_ends
 from tc49.lib.rejection import Reason
@@ -75,7 +75,7 @@ def test_short_blocks_admits_and_grants_into_a_shorter_block() -> None:
     layout, _roster, _ = load("crossover-yard/meet")
     stood = {"leviathan": "up_w"}
     clock = Clock()
-    bus = InProcessBus(clock)
+    bus = reported(InProcessBus(clock), layout)
     out = io.StringIO()
     TraceTap(bus, out, clock)
     settings = KeptSettings(short_blocks=True)

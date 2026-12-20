@@ -231,6 +231,8 @@ reading.
 - After a reversal a train is next told from the first block of its kept
   track, the new way. A piece already kept for it stays kept.
 - No rule names a train length.
+- A sensor that has never settled reads neither `clear` nor `occupied`: by
+  rule 4 no train is told into its block.
 - Rule 14 is checked when a request starts: a reversing move is not told while
   a told move has not ended, or while a sensor on the track kept for the train
   is `unknown`. For a reversing move rule 5 is asked before the train is told

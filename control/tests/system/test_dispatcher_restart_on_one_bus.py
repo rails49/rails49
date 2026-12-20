@@ -13,7 +13,7 @@ the power on. Nothing drives a train, so a request started stays started.
 from bus.bus import Handler, InProcessBus, Payload
 from bus.clock import Clock
 
-from tc49.bench.runner import DEFAULT_K, NONCE, facing, placement
+from tc49.bench.runner import DEFAULT_K, NONCE, facing, placement, reported
 from tc49.dispatcher import Dispatcher, Incremental
 from tc49.scheduler import Scheduler
 from tests.harness import load, power
@@ -65,7 +65,7 @@ class Process:
 
 def test_after_a_dispatcher_restart_the_train_is_dispatched_again() -> None:
     layout, roster, scenario = load("crossover-yard/meet")
-    bus = InProcessBus(Clock())
+    bus = reported(InProcessBus(Clock()), layout)
     heard: list[tuple[str, Payload]] = []
     bus.subscribe(
         "tc49/dispatch/#", lambda topic, payload: heard.append((topic, payload))
