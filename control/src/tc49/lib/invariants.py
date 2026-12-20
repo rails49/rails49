@@ -1436,11 +1436,14 @@ class Record:
         # "joined", until its placement, its removal or the next allocation
         self.joins_completed: dict[str, str] = {}
         # train -> the sensors of its block that read clear since it was
-        # placed there, which the whole train counts as past (difference 12)
+        # placed there, or as its nose was shown, which the whole train
+        # counts as past (differences 1 and 12)
         self.cleared: dict[str, set[str]] = {}
         # the trains whose nose a reading has shown since their placement
         self.nosed: set[str] = set()
-        # the trains a `train_placed` heard here placed, until removed
+        # the trains a `train_placed` heard here placed, or the rows it starts
+        # from stand with no request, until removed: a restart voids what was
+        # shown of every nose, as a placement does (rule 19)
         self.placed_heard: set[str] = set()
         for topic, payload in (rows or {}).items():
             self.rows[topic] = payload
@@ -1454,6 +1457,7 @@ class Record:
         # A removal opens everything kept for the train (rule 8), so the rows
         # it starts from hold no residue.
         self.residue = set()
+        self.placed_heard = set(self.trains) - set(self.requests.values())
 
     def disputed_blocks(self) -> frozenset[str]:
         """The blocks of the sensors whose `occupied` reading no train
@@ -1489,11 +1493,15 @@ class Record:
 
     def _restored(self, block: str) -> bool:
         """Line 6 of `explains`: `block` is left held by a removal, or is at
-        either end of the transit a restored crossing names."""
+        either end of the transit a restored crossing names. A join's last
+        move counts only at the held block it enters (rule 17): the block
+        the train stands in is judged as any block it occupies (rule 20)."""
         if block in self.residue:
             return True
         for train, transit in self.crossing.items():
             if not self.moves.get(train):
+                if train in self.joining and block == self.trains.get(train):
+                    continue
                 connection, _, name = transit.partition(".")
                 held = self.layout.connections.get(connection)
                 if held is not None and block in (
@@ -1548,9 +1556,9 @@ class Record:
            then counts as past (`_behind_placed`, difference 12);
         6. B is left held by a removal, or is at either end of the transit a
            restored crossing names;
-        7. B is kept for a train a `train_placed` placed, with no move yet,
-           whose nose no reading has shown since (`_kept_void`, difference
-           12).
+        7. B is kept for a train a `train_placed` placed whose nose no
+           reading has shown since, a block kept ahead of its move included
+           (`_kept_void`, rule 20, difference 12).
 
         Two readings are judged by a wider rule, as the lock table judges
         them: the first one heard for a sensor, and one heard while
@@ -1621,7 +1629,10 @@ class Record:
             and train in self.trains
             and self.trains[train] not in self.came.get(train, {})
             and train not in self.nosed
-            and not self.moves.get(train)
+            and all(
+                self._void(train, move)
+                for move in _still_followed(self.moves.get(train, []))
+            )
         }
 
     def _void(self, train: str, move: _Move) -> bool:
@@ -1991,7 +2002,16 @@ class Record:
             if not occupied:
                 self.cleared.setdefault(train, set()).add(sensor)
             elif train in facing and facing_ends(facing[train])[1] == sensor:
+                # The whole train is past a sensor that reads clear as its
+                # nose is shown on a move, whatever it read before
+                # (difference 1). Before its first telling a placed train's
+                # sensors run from the block's A end (rule 8), not as its
+                # facing places it.
                 self.nosed.add(train)
+                behind = facing_ends(facing[train])[0]
+                told = bool(self.moves.get(train)) or train in self.joining
+                if told and self.readings.get(behind) is False:
+                    self.cleared.setdefault(train, set()).add(behind)
         self.readings[sensor] = occupied
         self.since.add((sensor, occupied))
         self.heard_occupied &= self._reading_occupied()
