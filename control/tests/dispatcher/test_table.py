@@ -56,7 +56,7 @@ T2 = "crossover.dn_straight"
 T3 = "east_ladder.from_dn"
 
 
-def test_the_table_imports_only_lib() -> None:
+def test_the_table_imports_only_lib_and_the_rules_module() -> None:
     """It holds the rules, and nothing of the dispatcher that does bus work,
     chooses routes, locks or checks safety."""
     source = Path(tc49.dispatcher.table.__file__).read_text()
@@ -64,7 +64,7 @@ def test_the_table_imports_only_lib() -> None:
         name
         for name in tc49_imports(ast.parse(source))
         if not name.startswith("tc49.lib")
-    } == set()
+    } == {"tc49.dispatcher.rules"}
 
 
 def test_tables_built_the_same_way_compare_and_hash_equal() -> None:
