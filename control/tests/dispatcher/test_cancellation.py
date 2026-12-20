@@ -268,15 +268,23 @@ def test_a_gesture_that_cannot_be_read_at_all_is_dropped() -> None:
 
 
 def test_a_drag_made_once_the_cancel_is_asked_departs_where_the_train_stopped() -> None:
-    """The cancel is asked mid-move, so the request is still underway and the
-    second drag chains after it (#827). It was made knowing the first is
-    over, so it is not cancelled with it: once the train stops in `dn_w`,
-    which it entered through A, it carries on through B and completes."""
+    """The cancel is asked mid-move. The request ends at once, so a drag
+    made then chains after nothing, and is rejected while the train is still
+    crossing (difference 19). One made once the train stops in `dn_w`, which
+    it entered through A, carries on through B and completes."""
     assembly = whole_route()
     first = drag(assembly, "freight_1", "yard_e.A")
     cancel(assembly, first)
+    early = drag(assembly, "freight_1", "yard_e.A")
+    assert "after" not in last(assembly, "request_submitted")
+    assert last(assembly, "request_rejected") == {
+        "time": 0.0,
+        "event": "request_rejected",
+        "id": early,
+        "reason": "crossing",
+    }
+    ticks(assembly, 3)
     second = drag(assembly, "freight_1", "yard_e.A")
-    assert last(assembly, "request_submitted")["after"] == first
 
     ticks(assembly, 12)
 
@@ -315,12 +323,12 @@ def test_a_drag_admitted_after_the_cancelled_request_retired_departs_too() -> No
 
 def test_a_drag_chained_before_the_cancel_is_asked_is_cancelled_with_it() -> None:
     """Made while the first request was still wanted, it was a plan to carry
-    on from where that one would arrive, and that plan is over."""
+    on from where that one would arrive, and that plan is over. Both end at
+    the gesture (difference 19)."""
     assembly = whole_route()
     first = drag(assembly, "freight_1", "yard_e.A")
     second = drag(assembly, "freight_1", "yard_w.B")
     cancel(assembly, first)
-    assert cancellations(assembly) == []
 
     ticks(assembly, 3)
 
@@ -395,9 +403,12 @@ def test_a_deferred_cancel_asks_layout_to_take_the_move_back() -> None:
 
 
 def test_a_cancel_with_no_move_outstanding_asks_for_no_withdrawal() -> None:
+    """The telling ends once the whole train is beyond the entry sensor of
+    `dn_w`: a cancel before that asks it back, even with the nose in
+    (difference 19)."""
     assembly = whole_route()
     request = drag(assembly, "freight_1", "yard_e.A")
-    ticks(assembly, 2, at={0: power(OFF)})
+    ticks(assembly, 3, at={0: power(OFF)})
 
     cancel(assembly, request)
 
@@ -406,12 +417,12 @@ def test_a_cancel_with_no_move_outstanding_asks_for_no_withdrawal() -> None:
 
 def test_a_move_withdrawn_retires_the_cancelled_request_at_once() -> None:
     """Drag, cancel, and no sensor ever changes, as in `manual` with no
-    throttle on the train: `layout`'s answer ends it, and the train keeps only
-    the block it never left."""
+    throttle on the train. The request ends at the gesture (difference 19),
+    and at `layout`'s answer the train keeps only the block it never left
+    (difference 18)."""
     assembly = whole_route()
     request = drag(assembly, "freight_1", "yard_e.A")
     cancel(assembly, request)
-    assert cancellations(assembly) == []
 
     press(assembly, MOVE_WITHDRAWN, taken_back(assembly))
 
@@ -457,6 +468,7 @@ def test_a_cancelled_request_whose_move_was_asked_back_for_a_reading_retires() -
     for sensor in ("dn_w.B", "dn_e.A", "dn_e.B"):
         press(assembly, *settled(sensor, False))
     request = drag(assembly, "freight_1", "yard_e.A")
+    press(assembly, *settled("yard_w.B"))  # difference 12
     press(assembly, *settled("dn_w.A"))
     assert entered(assembly) == "dn_e"
     press(assembly, *settled("dn_e.A"))
