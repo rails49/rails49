@@ -172,6 +172,14 @@ the placements.
 - Two short trains with an unknown sensor, a cancel, a removal or a
   restart: marked `by_hand` and not run.
 
+**The deletion tests.** Each replaces one function of the module by one
+that lets everything through, or shows nothing, as the rule's deletion
+means, and runs the search on the smallest case that fails, with the switch
+the rule needs. It stops at the first fault and asserts that the faults of
+that step include the property RULES.md names for the rule. Those of rules
+10 and 15 leave property 8 out, as the TLA+ cases `del-10` and `del-15-void`
+do.
+
 Each case asserts its count of states visited. Where a case visits more
 than about 160,000 states, or the file takes more than about 30 s on 6
 workers, cases are marked `by_hand` as RULES.md says, and
@@ -2263,37 +2271,274 @@ def test_a_train_placed_with_its_head_on_the_next_block_s_sensor_disputes_it() -
     assert table.chains["l"].pieces == ("up",)
 
 
-def test_rule_11_showing_nothing_keeps_track_behind_a_long_train(
+# -- the deletion tests -------------------------------------------------------------
+
+CHECKS = frozenset(
+    {
+        "collision",
+        "property 1",
+        "property 2",
+        "property 3",
+        "property 5",
+        "property 6",
+        "property 7",
+        "property 8",
+        "property 9",
+        "property 10",
+        "property 12",
+        "difference 12",
+    }
+)
+
+_rule_1_open = rules.rule_1_open
+_rule_7_cancel = rules.rule_7_cancel
+
+
+def _open_but_for_its_own(table: Table, train: str, piece: str) -> Refused | None:
+    """Rule 1 for the train's own track alone."""
+    return _rule_1_open(
+        replace(table, chains={train: table.chains[train]}), train, piece
+    )
+
+
+def _open_but_for_others(table: Table, train: str, piece: str) -> Refused | None:
+    """Rule 1 for the other trains' track alone."""
+    others = {other: c for other, c in table.chains.items() if other != train}
+    return _rule_1_open(replace(table, chains=others), train, piece)
+
+
+def _keeps_all(chain: Chain) -> tuple[Chain, tuple[str, ...]]:
+    """A cancel that opens nothing."""
+    return chain, ()
+
+
+def _opens_the_last_move(chain: Chain) -> tuple[Chain, tuple[str, ...]]:
+    """A cancel that also opens the transit and block of the last move told,
+    as a move taken back opens them, whatever `layout` does."""
+    at = last_block(chain)
+    if at < 2:
+        return _rule_7_cancel(chain)
+    stays = replace(
+        chain, pieces=chain.pieces[: at - 1], sensors=chain.sensors[:at], told=at - 1
+    )
+    return stays, chain.pieces[at - 1 :]
+
+
+def _any_ahead(
+    table: Table, chain: Chain, sensor: str, now: Mapping[str, bool]
+) -> int | None:
+    """Any `occupied` sensor on the kept track ahead of where the nose was
+    last shown shows it, in or out of order."""
+    end = len(chain.sensors) - (not is_block(chain.pieces[-1]))
+    return next(
+        (i for i in range(chain.reached + 1, end) if chain.sensors[i] == sensor), None
+    )
+
+
+def _voids_nothing(chain: Chain, readings: Mapping[str, bool]) -> Chain:
+    """What was shown of the nose stands."""
+    return replace(chain, placed=False)
+
+
+def _opens_nothing(chain: Chain, i: int) -> tuple[Chain, tuple[str, ...]]:
+    return chain, ()
+
+
+def _true(*_: object) -> bool:
+    return True
+
+
+def _false(*_: object) -> bool:
+    return False
+
+
+def _none(*_: object) -> None:
+    return None
+
+
+def _no_sensors(*_: object) -> frozenset[str]:
+    return frozenset()
+
+
+@pytest.mark.parametrize(
+    ("function", "replacement", "name", "switch", "left_out", "expected"),
+    [
+        pytest.param(
+            "rule_1_open",
+            _open_but_for_its_own,
+            "two short trains",
+            "",
+            (),
+            {"property 2"},
+            id="rule 1, another train's piece",
+        ),
+        pytest.param(
+            "rule_1_open",
+            _open_but_for_others,
+            "one short train",
+            CANCEL,
+            (),
+            {"property 2", "property 6"},
+            id="rule 1, the train's own piece and a conflict",
+        ),
+        pytest.param(
+            "rule_3_set",
+            _true,
+            "one short train",
+            "",
+            (),
+            {"property 6"},
+            id="rule 3",
+        ),
+        pytest.param(
+            "rule_4_clear",
+            _true,
+            "one short train",
+            FALSE_READING,
+            (),
+            {"property 5"},
+            id="rule 4",
+        ),
+        pytest.param(
+            "rule_5_may_leave",
+            _true,
+            "one short train",
+            UNKNOWN,
+            (),
+            {"property 5"},
+            id="rule 5",
+        ),
+        pytest.param(
+            "rule_7_cancel",
+            _keeps_all,
+            "one short train",
+            CANCEL,
+            (),
+            {"property 12"},
+            id="rule 7, first sentence",
+        ),
+        pytest.param(
+            "rule_7_cancel",
+            _opens_the_last_move,
+            "one short train",
+            CANCEL,
+            (),
+            {"property 1"},
+            id="rule 7, second sentence",
+        ),
+        pytest.param(
+            "rule_9_nose",
+            _any_ahead,
+            "one short train",
+            FALSE_READING,
+            (),
+            {"property 1"},
+            id="rule 9",
+        ),
+        pytest.param(
+            "rule_10_left_out",
+            _false,
+            "one train longer than two blocks",
+            UNKNOWN,
+            ("property 8",),
+            {"property 9"},
+            id="rule 10",
+        ),
+        pytest.param(
+            "rule_11_beyond",
+            _false,
+            "one train longer than one block",
+            "",
+            (),
+            {"property 3"},
+            id="rule 11",
+        ),
+        pytest.param(
+            "rule_12_beyond_entry",
+            _false,
+            "one short train",
+            "",
+            (),
+            {"property 3"},
+            id="rule 12",
+        ),
+        pytest.param(
+            "rule_13_open",
+            _opens_nothing,
+            "one short train",
+            "",
+            (),
+            {"property 3"},
+            id="rule 13",
+        ),
+        pytest.param(
+            "rule_14_may_reverse",
+            _none,
+            "one short train",
+            CANCEL,
+            (),
+            {"property 3"},
+            id="rule 14",
+        ),
+        pytest.param(
+            "rule_15_void",
+            _voids_nothing,
+            "one short train",
+            FALSE_READING,
+            ("property 8",),
+            {"property 1"},
+            id="rule 15",
+        ),
+        pytest.param(
+            "rule_16_under",
+            _no_sensors,
+            "one train longer than one block",
+            "",
+            (),
+            {"property 3"},
+            id="rule 16",
+        ),
+        pytest.param(
+            "rule_19_restart",
+            _none,
+            "one train longer than one block",
+            RESTART,
+            (),
+            {"property 1"},
+            id="rule 19",
+        ),
+        pytest.param(
+            "rule_20_explained",
+            _true,
+            "one short train",
+            FALSE_READING,
+            (),
+            {"property 8"},
+            id="rule 20",
+        ),
+    ],
+)
+def test_a_rule_deleted_fails_the_property_rules_md_names(
     monkeypatch: pytest.MonkeyPatch,
+    function: str,
+    replacement: object,
+    name: str,
+    switch: str,
+    left_out: tuple[str, ...],
+    expected: set[str],
 ) -> None:
-    """With rule 11's function replaced by one that shows nothing, a train
-    longer than its block keeps the block behind it: property 3."""
+    """One function of `rules` replaced by one that lets everything through,
+    or shows nothing, as the rule's deletion means. The search with the
+    switch on stops at the first fault of a check not `left_out`, and the
+    faults of that step include the property RULES.md names."""
+    monkeypatch.setattr(rules, function, replacement)
+    stop_at = CHECKS - set(left_out)
 
-    def shows_nothing(*_: object) -> bool:
-        return False
+    found = searched(CASES[name], switch, stop_at)
 
-    monkeypatch.setattr(rules, "rule_11_beyond", shows_nothing)
-
-    found = searched(CASES["one train longer than one block"], "", ["property 3"])
-
-    assert any(each.fault.check == "property 3" for each in found.faults)
-
-
-def test_a_point_that_moves_after_the_telling_breaks_property_6(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """With rule 3's function replaced by one that takes every transit as
-    set, a train is told over a transit in the transition that aligns it,
-    before `layout` has set its points: property 6."""
-
-    def every_transit_set(*_: object) -> bool:
-        return True
-
-    monkeypatch.setattr(rules, "rule_3_set", every_transit_set)
-
-    found = searched(CASES["one short train"], "", ["property 6"])
-
-    assert any(each.fault.check == "property 6" for each in found.faults)
+    first = [each for each in found.faults if each.fault.check in stop_at]
+    assert first, f"no fault in {found.visited} states"
+    assert expected <= {each.fault.check for each in first}, found.told(first[0])
 
 
 def _launched(name: str, label: str) -> State:
