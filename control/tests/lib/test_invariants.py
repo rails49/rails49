@@ -4598,6 +4598,44 @@ def test_the_exit_sensor_under_a_placed_train_reading_again_disputes_only_its_bl
     )
 
 
+def test_a_reading_on_the_kept_track_after_a_reversal_is_explained_while_void() -> None:
+    """t1 came into w_main by its move, arrived at w_main.B, and is told back
+    out by w_main.A into west_1: a reversal. It voids what was shown of the
+    nose (rule 15), so west_1.A reading occupied, the far sensor of the move
+    back and on the track kept for t1, is explained (rule 20). Found by the
+    gestures state machine."""
+    back = (
+        MOVE_GRANTED,
+        {
+            "id": "r2",
+            "train": "t1",
+            "transit": "west_throat.from_1",
+            "into": "west_1",
+            "aspect": "caution",
+        },
+    )
+    reversed_ = [
+        *RUN_IN,
+        sensor("w_main.B"),
+        (REQUEST_COMPLETED, {"id": "r1"}),
+        (
+            ALLOCATION,
+            allocation(
+                {"t1": "w_main"},
+                kept={"t1": (["w_main", "west_throat.from_1", "west_1"], 3)},
+            ),
+        ),
+        back,
+        AT_QUIET,
+        sensor("west_1.A"),
+    ]
+
+    assert (
+        breaches_over(adr_0048_disputed_lists_contradictions, MEET, DISPUTES, reversed_)
+        == []
+    )
+
+
 def test_the_entry_sensor_ahead_of_a_train_short_of_its_exit_is_a_dispute() -> None:
     """Line 1, the order (#1492): t1 came into w_main by its move and was
     granted on into loop_up. w_main.B, which it leaves by, has not read
