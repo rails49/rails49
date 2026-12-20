@@ -427,7 +427,7 @@ def _overdue(view: View) -> frozenset[str]:
     return overdue(view.rows.get(OVERDUE)) or frozenset()
 
 
-def _locked_ahead(
+def _kept_ahead(
     locks: Mapping[str, str],
     journey: _Journey,
     index: int,
@@ -3757,7 +3757,7 @@ def adr_0084_sign_changes_through_zero(
     return [f"car {addr} went from {last} to {speed} with no 0 between"]
 
 
-def adr_0093_aspects_along_the_locks(
+def adr_0093_aspects_along_the_kept_track(
     record: Record, view: View, topic: str, payload: Payload
 ) -> list[str]:
     """With power `on`, the exit signal of every block from the one a train is
@@ -3811,13 +3811,13 @@ def adr_0093_aspects_along_the_locks(
         )
         if not exit_stopped:
             out, disputed = out - {here}, disputed - {here}
-        last = journey.standing + _locked_ahead(
+        last = journey.standing + _kept_ahead(
             locks, journey, journey.standing, held, out, disputed
         )
         for i in range(journey.standing, min(last + 1, len(journey.transits))):
             ends = transit_ends(view.layout, journey.blocks[i], journey.transits[i])
             if ends is not None:
-                depth = _locked_ahead(locks, journey, i, listed, out, disputed)
+                depth = _kept_ahead(locks, journey, i, listed, out, disputed)
                 expected[ends[0]] = _aspect_of(depth)
     return [
         f"{end} shows {shown.get(end, 'nothing')}, not {expected.get(end, 'stop')}"
@@ -4191,7 +4191,7 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
         " it leaves by; every other end shows `stop`.",
         (ASPECTS, ALLOCATION, POWER, UNKNOWN_SENSORS, SET)
         + (EVERY_SETTLED, MOVE_GRANTED, TRAIN_PLACED, TRAIN_REMOVED),
-        adr_0093_aspects_along_the_locks,
+        adr_0093_aspects_along_the_kept_track,
     ),
     HistoryInvariant(
         "0093",
