@@ -3,7 +3,7 @@ other transit of the turnout it stands on (#1504): the transit it keeps
 behind conflicts with it, and nothing is kept ahead of a train while it is
 still kept behind (rule 1, difference 11 of #2197).
 
-The dispatcher on a bus of its own over the railroad of `test_exhaustive`,
+The dispatcher on a bus of its own over the loop of `test_search`,
 with no `layout`: the test gives the readings and says which transits are
 set. A long train `l` runs from `up` to `stub` until its head is on `stub.B`,
 its tail still on `up.A`. `stub.A` then reads occupied with nothing there,
@@ -17,8 +17,8 @@ from bus.inventory import ON
 from tc49.bench.runner import DEFAULT_K
 from tc49.dispatcher import Dispatcher, FullRoute, Incremental
 from tests.dispatcher.test_aspects import each_strategy
-from tests.dispatcher.test_exhaustive import RAILROAD
 from tests.dispatcher.test_lock_rules import REQUEST_SUBMITTED, SET, deliver
+from tests.dispatcher.test_search import LOOP
 from tests.harness import POWER, settled, stock
 from tests.kept_track import occupied_by
 
@@ -36,10 +36,10 @@ class Stopped:
         self._said: list[tuple[str, Payload]] = []
         self.dispatcher = Dispatcher(
             self.bus,
-            RAILROAD,
+            LOOP.layout,
             stock(l=250),
             {"l": "up"},
-            strategy(RAILROAD, DEFAULT_K),
+            strategy(LOOP.layout, DEFAULT_K),
         )
         for topic in ("tc49/dispatch/#", ALIGN):
             self.bus.subscribe(topic, lambda t, p: self._said.append((t, p)))
