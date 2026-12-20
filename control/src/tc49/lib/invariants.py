@@ -1660,6 +1660,20 @@ class Record:
             and not move.exit_since
         )
 
+    def _void_short(self, train: str, move: _Move) -> bool:
+        """Whether the nose of `train`, void for `move` (`_void`), is short of
+        the exit sensor: that sensor has not read `occupied` since the grant
+        and is not on `state/unknown_sensors`. The entry sensor is then not
+        the next sensor ahead on the kept track, so by rule 9 a reading
+        there shows no nose and is no head in (differences 12 and 13)."""
+        listed = unknown_sensors(self.rows.get(UNKNOWN_SENSORS)) or frozenset()
+        return (
+            self._void(train, move)
+            and not move.exit_read
+            and self.readings.get(move.exit) is not True
+            and move.exit not in listed
+        )
+
     def _short(self, train: str, move: _Move) -> bool:
         """Whether the head of `train` is known to be short of the exit
         sensor of `move` (#1492): a move brought the train into the block
@@ -2033,7 +2047,7 @@ class Record:
                     move.read(
                         sensor,
                         occupied,
-                        self._short(train, move),
+                        self._short(train, move) or self._void_short(train, move),
                         move.entry in listed,
                     )
                     for move in moves
@@ -2067,13 +2081,25 @@ class Record:
                             and (late_exit or not (ahead == now.entry and now.head_in))
                             and self.readings.get(ahead)
                         }
+                    # The head in passes over the exit sensor where it stands
+                    # `occupied`: that reading is behind the nose and is
+                    # explained (rules 9 and 20, difference 17).
+                    if (
+                        held is self.moves
+                        and now.head_in
+                        and not before.head_in
+                        and self.readings.get(now.exit)
+                    ):
+                        self.unexplained.discard(now.exit)
                     if late_exit:
                         now = heard[i] = replace(now, head_in=False, tail_in=False)
                         self.came.get(train, {}).pop(now.into, None)
                     # The nose shown at the exit sensor of a placed train's
                     # move: the sensor behind it, reading `clear` or having
                     # settled no level, is one the whole train is past
-                    # (difference 1, rule 11).
+                    # (difference 1, rule 11). One counted as passed that
+                    # now stands `occupied` is judged again as the void
+                    # ends (rule 15, difference 17).
                     behind = opposite_end(now.exit) if now.exit else ""
                     if (
                         held is self.moves
@@ -2081,9 +2107,11 @@ class Record:
                         and not before.exit_since
                         and now.origin is not None
                         and now.origin not in self.came.get(train, {})
-                        and self.readings.get(behind) is not True
                     ):
-                        self.cleared.setdefault(train, set()).add(behind)
+                        if self.readings.get(behind) is not True:
+                            self.cleared.setdefault(train, set()).add(behind)
+                        elif behind in self.cleared.get(train, set()):
+                            self.unexplained.add(behind)
                     self._brought(train, before, now)
                 held[train] = heard
         if occupied:
@@ -2277,13 +2305,18 @@ class Record:
         # ahead of the steel: what the picture says of where this move starts is
         # not a judgement on `layout`, which drives from where the train is.
         crossed = granted.into in self._reading_occupied()
-        if not self.moves.get(granted.train):
+        first = not self.moves.get(granted.train)
+        if first:
             # The first telling after a placement voids what was shown of
             # the nose (rule 15).
             self.nosed.discard(granted.train)
             self.cleared.pop(granted.train, None)
         moves = [move for move in self.moves.get(granted.train, []) if not move.at_far]
         move = self._followed(rid, granted, ends)
+        behind = opposite_end(move.exit) if move.exit else ""
+        if first and move.origin is not None and self.readings.get(behind) is not True:
+            # The sensor behind the new tail counts as passed (rule 15).
+            self.cleared.setdefault(granted.train, set()).add(behind)
         if self.last_of_join(rid, granted.into):
             # A person drives it, and no reading ends it or any earlier move
             # of the train.
