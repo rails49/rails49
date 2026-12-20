@@ -44,7 +44,7 @@ if TYPE_CHECKING:
 class Launched:
     route: Route
     k_tried: int  # candidates examined up to and including the committed one
-    locked: list[str]  # pieces to keep first, in crossing order
+    to_keep: list[str]  # pieces to keep first, in crossing order
 
 
 @dataclass(frozen=True)
