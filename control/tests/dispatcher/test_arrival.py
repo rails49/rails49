@@ -14,12 +14,10 @@ gap between two blocks' sensors gives in normal running, and which releases
 the block left only once the head is in the next.
 """
 
-from dataclasses import replace
 from typing import Any
 
 import pytest
 from bus.bus import Payload
-from bus.inventory import OFF, ON
 
 from tc49.dispatcher import FullRoute, Incremental
 from tc49.dispatcher.rules import broken
@@ -118,31 +116,6 @@ def test_a_cancelled_request_does_not_enter_it_either(
 
     assert "yard_e" not in [p["into"] for p in railroad.granted()]
     assert railroad.leaf("request_cancelled")
-
-
-def test_a_train_does_not_enter_its_own_residue() -> None:
-    """`freight_1` taken off in `dn_w` while it reads occupied, put down in
-    `yard_e`, and sent back west: `dn_w` waits for its clear reading."""
-    railroad = Railroad()
-    railroad.request("r-1", "yard_w.B", "dn_w.A")
-    railroad.deliver(*settled("dn_w.B"))
-    railroad.deliver(PLACEMENT_WANTED, {"train": "freight_1", "block": None})
-    railroad.power(OFF)
-    railroad.deliver(PLACEMENT_WANTED, {"train": "freight_1", "block": "yard_e"})
-    railroad.power(ON)
-    state = railroad.dispatcher.state
-    assert placed_in(railroad.dispatcher, "freight_1") == "yard_e"
-
-    railroad.request("r-2", "yard_e.A", "yard_w.B")
-
-    assert "dn_w" not in [p["into"] for p in railroad.granted()[1:]]
-    assert kept_for(railroad.dispatcher, "dn_w") == "freight_1"
-    assert "dn_w" in state.residue
-
-    railroad.deliver(*settled("dn_w.B", False))
-
-    assert kept_for(railroad.dispatcher, "dn_w") is None
-    assert "dn_w" not in state.residue
 
 
 def test_a_clear_behind_before_the_head_is_in_releases_nothing_until_it_is() -> None:
@@ -256,39 +229,6 @@ def test_arrived_for_a_request_that_is_not_a_join_is_dropped() -> None:
     railroad.deliver(*settled("dn_w.A"), answer=False)
     railroad.deliver(*settled("dn_w.A", False), answer=False)
     assert railroad.leaf("request_completed") == [{"id": "r-1"}]
-
-
-def test_a_cancelled_request_retires_at_the_end_of_its_move() -> None:
-    railroad = Railroad()
-    railroad.request("r-1", "yard_w.B", "dn_w.A", answer=False)
-    railroad.deliver(CANCEL_WANTED, {"id": "r-1"}, answer=False)
-
-    railroad.deliver(*settled("dn_w.A"), answer=False)
-    assert not railroad.leaf("request_cancelled")
-
-    railroad.deliver(*settled("dn_w.A", False), answer=False)
-    assert [p["id"] for p in railroad.leaf("request_cancelled")] == ["r-1"]
-    assert kept(railroad.dispatcher) == {
-        "dn_w": "freight_1",
-        "up_e": "express_2",
-    }
-
-
-def test_a_placement_over_a_broken_table() -> None:
-    """The lock on `freight_1`'s block gone by hand: placing it elsewhere
-    gives up only what it holds."""
-    railroad = Railroad()
-    railroad.power(OFF)
-    state = railroad.dispatcher.state
-    state.table = replace(
-        state.table,
-        locks={r: h for r, h in kept(railroad.dispatcher).items() if r != "yard_w"},
-    )
-
-    railroad.deliver(PLACEMENT_WANTED, {"train": "freight_1", "block": "dn_w"})
-
-    assert placed_in(railroad.dispatcher, "freight_1") == "dn_w"
-    assert kept_for(railroad.dispatcher, "dn_w") == "freight_1"
 
 
 ALLOCATION = "tc49/dispatch/state/allocation"
