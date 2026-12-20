@@ -52,6 +52,16 @@ cases=(
   "place|no error|Placements = TRUE"
   "del-8|Property12|Placements = TRUE;GivesBack = FALSE"
   "clear-under-long|Property1|MaxHoles = 1;Lengths = {5}"
+  "dispute|no error|MaxStray = 1;MaxPuts = 1;Placements = TRUE"
+  "del-20|Property8|MaxStray = 1;MaxPuts = 1;Explains = FALSE"
+  "del-5-unexplained|Property1|LeaveExplained = FALSE;MaxStray = 1;MaxPuts = 1"
+  "place-beyond|no error|Placements = TRUE;PlaceBeyond = TRUE"
+  "restart|no error|MaxRestarts = 1"
+  "del-19|Property1|MaxRestarts = 1;RestartKeeps = FALSE"
+  "join|no error|Joins = TRUE;Trains = {a, b};Lengths = {1, 2};Blocks = 3"
+  "del-17|Property1|Joins = TRUE;JoinRule = FALSE;Trains = {a, b};Lengths = {1, 2};Blocks = 3"
+  "split|no error|Splits = TRUE;Trains = {a, c};Spare = {c};BlockCells = 4;Lengths = {2, 3};Blocks = 3"
+  "del-18|Requirement|Splits = TRUE;SplitRule = FALSE;Trains = {a, c};Spare = {c};BlockCells = 4;Lengths = {2, 3};Blocks = 3"
 )
 
 base="Blocks = 5
@@ -82,7 +92,17 @@ Cancels = FALSE
 GivesBack = TRUE
 Placements = FALSE
 MaxUnknown = 0
-MaxHoles = 0"
+MaxHoles = 0
+Explains = TRUE
+LeaveExplained = TRUE
+PlaceBeyond = FALSE
+MaxRestarts = 0
+RestartKeeps = TRUE
+Joins = FALSE
+JoinRule = TRUE
+Splits = FALSE
+SplitRule = TRUE
+Spare = {}"
 
 wrong=""
 for entry in "${cases[@]}"; do
@@ -96,7 +116,7 @@ for entry in "${cases[@]}"; do
   cp "$here/KeptTrack.tla" "$dir/"
   {
     echo "SPECIFICATION Spec"
-    echo "INVARIANTS Property1 Property2 Property3 OpensInTime Property7 Requirement Property9 Property12"
+    echo "INVARIANTS Property1 Property2 Property3 OpensInTime Property7 Requirement Property8 Property9 Property12 Difference12"
     echo "PROPERTIES Property5"
     echo "CONSTANTS"
     while IFS= read -r line; do
