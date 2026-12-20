@@ -590,11 +590,11 @@ class Dispatcher:
         train joined, and the end of each that met the other. None joins
         nothing, which is the bench's: "joined" then changes nothing.
 
-        Where the bus holds a kept `state/allocation` row, each train comes up
-        on the track it kept for it (`restored`), each move it was told is
-        asked back, and each request it lists is cancelled `revoked`, in the
-        row's order, after that and before the opening rows: a restart adopts
-        no request, and the first allocation row lists none (#1528).
+        Where the bus holds a kept `state/allocation` row, each request it
+        lists is cancelled `revoked`, in the row's order; then each train comes
+        up on the track it kept for it (`restored`) and each move it was told
+        is asked back, before the opening rows: a restart adopts no request,
+        and the first allocation row lists none (#1528).
         """
         self._bus = bus
         self._strategy = strategy
@@ -662,6 +662,14 @@ class Dispatcher:
         self._tellings: list[Told] | None = None
         # The trains the rebuild left off, until a person places each one.
         self._unfit = dict(adopted.unfit)
+        # Before the trains come up, so a train that comes up placed has no
+        # request left (ADR-0049). Kept so a request chained after one of
+        # them is cancelled too.
+        for rid, train in (listed_requests(picture) or {}).items():
+            self._publish(
+                "request_cancelled", {"id": rid, "reason": Cancellation.REVOKED}
+            )
+            self._finished[rid] = (train, None)
         self._take(restarting(self._state.table, adopted.pictured))
         # The stamps held against the state topics this app consumes, which
         # are `state/power`, `state/unknown_sensors`, `state/overdue`,
@@ -718,12 +726,6 @@ class Dispatcher:
         # Whether a drain has been asked for (`_drain`) and `layout` has not
         # yet answered it, so nothing is granted in between (#1087).
         self._drain_asked = False
-        # Kept so a request chained after one of them is cancelled too.
-        for rid, train in (listed_requests(picture) or {}).items():
-            self._publish(
-                "request_cancelled", {"id": rid, "reason": Cancellation.REVOKED}
-            )
-            self._finished[rid] = (train, None)
         # The opening statement is the whole of what the dispatcher holds, in
         # the order a grant phase says it. Aspects are in it because a restart
         # has a previous value on that topic too: the last session's
