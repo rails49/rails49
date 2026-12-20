@@ -257,9 +257,10 @@ def test_a_far_occupied_with_no_entry_report_is_the_arrival_and_is_logged(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """The entry sensor unknown, so the far sensor's report is the head in
-    (#1492)."""
+    (#1492). The train stopped as the entry sensor was listed (#2218)."""
     rig = crossing()
     rig.unknown(ENTRY)
+    assert rig.takes_out() == stopped()
 
     with caplog.at_level(logging.INFO, logger="tc49.layout.interface"):
         reads(rig.bus, FAR, "occupied")
@@ -411,7 +412,7 @@ def test_a_throttle_is_stopped_at_the_far_sensor_and_stands_until_it_sends_0() -
     assert rig.reaches(10.0) == given(0.4)
 
 
-# -- both sensors unknown ------------------------------------------------------
+# -- a sensor the move reads unknown -------------------------------------------
 
 
 def test_a_move_acted_on_with_both_unknown_writes_no_speed() -> None:
@@ -422,8 +423,8 @@ def test_a_move_acted_on_with_both_unknown_writes_no_speed() -> None:
     assert rig.app.position["single"] == "x"
 
 
-@pytest.mark.parametrize("ends", [(ENTRY,), (FAR,), (ENTRY, FAR)])
-def test_a_train_a_throttle_holds_is_stopped_for_neither(ends: tuple[str, ...]) -> None:
+@pytest.mark.parametrize("ends", [("w.B",), (ENTRY,), (FAR,), (ENTRY, FAR)])
+def test_a_train_a_throttle_holds_is_stopped_for_none(ends: tuple[str, ...]) -> None:
     rig = crossing()
     takes(rig.bus, "single")
     turns(rig.bus, "single", 100)
@@ -441,15 +442,14 @@ def blind() -> Rig:
 
 
 def test_the_accepted_case_of_a_train_no_sensor_ever_read() -> None:
-    """The entry sensor goes unknown as the train passes it, the far sensor
-    then goes too, and the entry sensor returns clear having never read it: the
-    speed is given back, and nothing stops the train. The far sensor returning
-    does not either: with the entry sensor known, its report before the head is
-    in is not the train (#1492)."""
+    """The entry sensor goes unknown as the train passes it, which stops the
+    train (#2218), and returns clear having never read it: the speed is given
+    back, and nothing stops the train. The far sensor does not either: with the
+    entry sensor known, its report before the head is in is not the train
+    (#1492). The overdue stop is left to stop it."""
     rig = crossing()
     rig.unknown(ENTRY)
-    rig.unknown(FAR)
-    rig.takes_out()
+    assert rig.takes_out() == stopped()
 
     rig.read(ENTRY, "clear")
     assert rig.reaches() == given()
@@ -563,31 +563,24 @@ def test_a_later_crossing_reached_by_a_take_carries_the_earlier_through() -> Non
 
 
 def test_a_stale_crossing_keeps_no_earlier_place() -> None:
-    """The crossings into `x` and `y` left standing, their far sensors unknown,
-    and the train coming back into `x`: the new crossing goes in last, so it is
-    the one a release finds outstanding, and not the old one into `y`. The
-    train backs out by `y.A`, which reads `clear` and has no signal, so the
-    release gives it the stopping speed of `y`."""
+    """The crossing into `x` left standing behind a move on into `y`, and the
+    train taken and brought back into `x`: the new crossing goes in last, so
+    it is the one a release finds outstanding, and not the one into `y`: the
+    release backs the train into `x`, the other sign."""
     rig = Rig()
     rig.crosses("x")
-    rig.unknown(FAR)
     rig.read(ENTRY)
-    rig.read(ENTRY, "clear")
     onward(rig)
-    rig.unknown("y.B")
-    rig.read("y.A")
-    rig.read("y.A", "clear")
-    faces(rig.bus, single="y.A-to-B")
-    rig.backs("x")
     takes(rig.bus, "single")
     turns(rig.bus, "single", 0.0)
-    rig.runs(1.0)
+    rig.runs(10.0)
+    faces(rig.bus, single="y.A-to-B")
+    rig.backs("x")
     rig.takes_out()
 
     gives(rig.bus, "single")
 
     assert rig.wrote() == given(-STARTED)
-    assert rig.reaches() == given(-STOPPING)
 
 
 # -- a move that reverses the train ---------------------------------------------
@@ -961,6 +954,8 @@ def test_a_second_ask_answered_standing_leaves_no_withdrawal_behind() -> None:
     assert [payload for _topic, payload in answered] == [THE_MOVE_BACK]
 
     rig.read(FAR)
+    # The move back reads `x.A` (#2218).
+    rig.read(ENTRY, "clear")
     faces(rig.bus, single="x.A-to-B")
     rig.bus.drain()
     every.clear()
@@ -1262,10 +1257,11 @@ def test_a_release_running_back_the_other_way_changes_no_sign() -> None:
 
 
 def test_the_limit_is_worked_out_again_by_whatever_gives_the_speed_next() -> None:
-    """Stopped for the sensors and given its speed back: the stopping speed."""
+    """Stopped for the far sensor and given its speed back: the stopping
+    speed."""
     rig = slowed()
     rig.read(ENTRY)
-    rig.unknown(ENTRY, FAR)
+    rig.unknown(FAR)
     rig.takes_out()
     rig.read(FAR, "clear")
     assert rig.reaches(3.0) == given(STOPPING)

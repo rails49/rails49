@@ -445,14 +445,13 @@ def test_a_train_held_for_a_wrong_point_report_is_listed_at_the_allowance() -> N
     assert rig.listed() == overdue_row()
 
 
-# -- both sensors unknown ----------------------------------------------------
+# -- a sensor the move reads unknown -----------------------------------------
 
 
-def test_a_train_standing_for_both_sensors_unknown_is_not_listed() -> None:
+def test_a_train_standing_for_a_sensor_unknown_is_not_listed() -> None:
     rig = Rig()
     rig.crosses()
     rig.to(10.0)
-    rig.read(ENTRY, "unknown")
     rig.read(FAR, "unknown")
     rig.to(200.0)
     assert rig.wrote() == [("3", GRANTED), ("3", 0.0)]

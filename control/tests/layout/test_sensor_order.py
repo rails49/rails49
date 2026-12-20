@@ -92,12 +92,18 @@ def test_after_x_far_has_reported_the_entry_report_counts() -> None:
 
 
 def test_with_x_far_unknown_the_entry_report_counts() -> None:
+    """A train a throttle holds: one this app drives stops for `x.B` going
+    unknown (#2218). The entry report counts, so `y.B`'s report stops it."""
     rig = through_x()
+    takes(rig.bus, "single")
+    turns(rig.bus, "single", 60)
     rig.unknown(FAR)
+    assert rig.takes_out() == []
 
     reads(rig.bus, "y.A", "occupied")
+    reads(rig.bus, "y.B", "occupied")
 
-    assert rig.wrote() == given(SLOWING)
+    assert rig.wrote() == stopped()
 
 
 def test_a_train_placed_in_x_counts_the_entry_report() -> None:
@@ -255,8 +261,11 @@ def test_a_train_a_throttle_holds_is_stopped_and_given_nothing_back() -> None:
 
 
 def test_with_the_entry_sensor_unknown_the_far_report_is_the_arrival() -> None:
+    """The train stopped as the entry sensor was listed (#2218). The arrival
+    ends its move, so the entry sensor reporting again gives it nothing."""
     rig = crossing()
     rig.unknown(ENTRY)
+    assert rig.takes_out() == stopped()
 
     reads(rig.bus, FAR, "occupied")
     rig.arrives()
@@ -264,4 +273,6 @@ def test_with_the_entry_sensor_unknown_the_far_report_is_the_arrival() -> None:
 
     rig.settle()
     rig.read(FAR, "clear")
+    rig.read(ENTRY, "clear")
+    rig.runs(1.0)
     assert rig.wrote() == []

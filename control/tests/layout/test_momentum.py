@@ -259,13 +259,13 @@ def test_a_grants_start_gains_speed_more_slowly_above_the_full_power_speed() -> 
 def test_a_speed_given_back_gains_speed_more_slowly_above_the_full_power_speed() -> (
     None
 ):
-    """The train is stopped for both sensors going unknown, and given its
-    speed back when the entry sensor reads `clear`."""
+    """The train is stopped for its entry sensor going unknown, and given its
+    speed back when that sensor reads `clear`."""
     rig = Rig(train="rated", roster=rated_roster(powered()))
     rig.crosses()
     rig.runs(6.0)
     assert on_3(rig)[-1] == 60.0
-    rig.unknown(ENTRY, FAR)
+    rig.unknown(ENTRY)
     assert on_3(rig)[-1] == 0.0
     rig.takes_out()
 

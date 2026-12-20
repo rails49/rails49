@@ -108,12 +108,12 @@ def test_a_switch_to_automatic_gives_a_standing_train_no_speed() -> None:
 def test_a_sensor_coming_back_gives_a_train_its_speed_with_the_far_count_running() -> (
     None
 ):
-    """Both sensors listed, so the train is stopped for that. The entry sensor
-    then reads occupied, which gives such a train its speed, though its far
-    sensor has reported `occupied` since. That `occupied` standing with the
+    """The entry sensor listed, so the train is stopped for that. The entry
+    sensor then reads occupied, which gives such a train its speed, though its
+    far sensor has reported `occupied` since. That `occupied` standing with the
     head in is the arrival, which stops it."""
     rig = crossing()
-    rig.unknown(ENTRY, FAR)
+    rig.unknown(ENTRY)
     assert rig.takes_out() == stopped()
 
     reads(rig.bus, ENTRY, "occupied")
@@ -158,20 +158,20 @@ def test_with_the_power_off_a_clear_that_stands_gives_nothing() -> None:
 def test_a_far_sensor_listed_unknown_comes_off_the_list_by_the_clear_that_stands() -> (
     None
 ):
-    """So a train is never given its speed back into a block with both sensors
-    unknown: the `clear` that ends its standing is a sensor reporting."""
+    """So a train is never given its speed back while a sensor its move reads
+    is unknown: the `clear` that ends its standing is a sensor reporting
+    (#2218)."""
     rig = standing()
     listed = heard(rig.bus, UNKNOWN_SENSORS)
     reads(rig.bus, FAR, "clear")
-    for end in (ENTRY, FAR):
-        reads(rig.bus, end, "unknown", "a test")
+    reads(rig.bus, FAR, "unknown", "a test")
     passes(rig, 0.3)
-    assert [row["sensor"] for row in listed[-1][1]["sensors"]] == [ENTRY, FAR]
+    assert [row["sensor"] for row in listed[-1][1]["sensors"]] == [FAR]
     assert rig.takes_out() == stopped()
 
     passes(rig, 0.7)
 
-    assert [row["sensor"] for row in listed[-1][1]["sensors"]] == [ENTRY]
+    assert [row["sensor"] for row in listed[-1][1]["sensors"]] == []
     assert rig.wrote() == given(STARTED)
     assert rig.reaches() == given(SLOW)
 

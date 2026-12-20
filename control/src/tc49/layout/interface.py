@@ -862,8 +862,8 @@ class LayoutInterface:
 
     def _give(self, block: str, crossing: _Crossing) -> None:
         """Take up the driving of this crossing, and ask the train its speed limit.
-        A train is asked none while it stands for its far sensor, while both
-        sensors are unknown, or once overdue: nothing retries (ADR-0040)."""
+        A train is asked none while it stands for its far sensor, while a sensor
+        its move reads is unknown, or once overdue: nothing retries (ADR-0040)."""
         crossing = replace(crossing, driving=True)
         if crossing.standing:
             self._crossing[block] = crossing
@@ -908,11 +908,14 @@ class LayoutInterface:
         )
 
     def _blind(self, crossing: _Crossing) -> bool:
-        """Whether this app may not run the train: both sensors of the block are
-        unknown, so nothing would end its move."""
+        """Whether this app may not run the train: a sensor its move reads is
+        unknown. Those are the sensor it leaves its block by and the two of the
+        block it enters."""
         return (
-            crossing.entry in self._unknown
-            and crossing.far in self._unknown
+            any(
+                end in self._unknown
+                for end in (crossing.exit, crossing.entry, crossing.far)
+            )
             and crossing.outstanding
             and crossing.train not in self._taken
         )
@@ -1923,22 +1926,18 @@ class LayoutInterface:
                 self._call_unknown(end, f"no report for {silence:g} s")
 
     def _call_unknown(self, end: str, reason: str) -> None:
-        """List the sensor. Going unknown, the far sensor is the arrival where the
-        whole train is in. Either one stops a train this app drives where the
-        other is already unknown."""
-        newly = end not in self._unknown
-        self._unknown[end] = reason
-        block = block_of(end)
-        crossing = self._crossing.get(block)
-        if not newly or crossing is None:
+        """List the sensor, and stop at once each train this app drives whose
+        move reads it. One already stopped for another such sensor is written
+        nothing."""
+        if end in self._unknown:
+            self._unknown[end] = reason
             return
-        if end == crossing.far and crossing.tail_in and crossing.outstanding:
-            self._arrival(block, crossing)
-            # Put back by `settle`, once the list that says why is published.
-            self._to_put_back.append(crossing.train)
-        elif crossing.driving and self._blind(crossing):
-            self._stop(crossing.train)
-            self._crossing[block] = replace(crossing, timed=None)
+        blind = {block for block, held in self._crossing.items() if self._blind(held)}
+        self._unknown[end] = reason
+        for block, crossing in list(self._crossing.items()):
+            if block not in blind and crossing.driving and self._blind(crossing):
+                self._stop(crossing.train)
+                self._crossing[block] = replace(crossing, timed=None)
 
     def _stop_overdue(self) -> None:
         """Stop each train whose move has run for the arrival allowance. The move
@@ -2034,26 +2033,30 @@ class LayoutInterface:
             )
 
     def _settled(self, end: str, level: str) -> None:
+        """A level that stood. A train that stood for a sensor its move reads
+        being unknown is given its speed again once none is."""
         self._level[end] = level
         self._publish_settled(end, level)
-        crossing = self._crossing.get(block_of(end))
         # Before the sensor leaves the list.
-        blind = crossing is not None and self._blind(crossing)
+        blind = [block for block, held in self._crossing.items() if self._blind(held)]
         self._unknown.pop(end, None)
+        crossing = self._crossing.get(block_of(end))
         if crossing is not None:
-            self._read_crossing(block_of(end), crossing, end, level, blind)
+            self._read_crossing(block_of(end), crossing, end, level)
+        for block in blind:
+            crossing = self._crossing.get(block)
+            if crossing is not None and not self._blind(crossing):
+                self._carry_on(block, crossing)
 
     def _read_crossing(
-        self, block: str, crossing: _Crossing, end: str, level: str, blind: bool
+        self, block: str, crossing: _Crossing, end: str, level: str
     ) -> None:
-        """What a settled level comes to for the crossing into `block`. `blind`:
-        the train stood with both sensors unknown until this reading.
+        """What a settled level comes to for the crossing into `block`.
         `docs/layout/README.md`, *Arrival* and *Sensors*.
 
         One case is left to the overdue stop. The entry sensor goes unknown as the
-        train passes it, then the far one does, and the entry sensor comes back
-        clear: the train is given its speed again, and the far sensor does not stop
-        it, as the head is not known to be in."""
+        train passes it, and comes back clear: the train is given its speed again,
+        and the far sensor does not stop it, as the head is not known to be in."""
         crossing, facts = self._follow(block, crossing, end, level == OCCUPIED)
         if facts.at_far:
             if crossing.outstanding:
@@ -2089,13 +2092,6 @@ class LayoutInterface:
             self._arrived_centered(block, crossing)
             if not self._momentum.under_way(crossing.train):
                 self._put_back(crossing.train)
-            return
-        elif facts.whole_in and crossing.outstanding and crossing.far in self._unknown:
-            self._arrival(block, crossing)
-            self._put_back(crossing.train)
-            return
-        if blind:
-            self._carry_on(block, crossing)
 
     def _arrival(self, block: str, crossing: _Crossing) -> _Crossing:
         """End the move, and stop the train where this app or a throttle drives it.
