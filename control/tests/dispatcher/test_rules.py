@@ -1,0 +1,303 @@
+"""The rules' module, each transition called directly. The railroad is a
+line of blocks U, X, Y and Z, each joined to the next by one transit."""
+
+import pytest
+
+from tc49.dispatcher.rules import (
+    Disputed,
+    Kept,
+    Opened,
+    Placed,
+    Removed,
+    Table,
+    cancelling,
+    keeping,
+    placing,
+    reading,
+    removing,
+    telling,
+    turning,
+)
+from tc49.lib.layout import Layout
+
+UX, XY, YZ = "ux.t", "xy.t", "yz.t"
+
+
+def line() -> Layout:
+    return Layout.from_document(
+        {
+            "layout": "line",
+            "blocks": {b: {"length": 1000} for b in "UXYZ"},
+            "connections": {
+                "ux": {"transits": {"t": ["U.B", "X.A"]}},
+                "xy": {"transits": {"t": ["X.B", "Y.A"]}},
+                "yz": {"transits": {"t": ["Y.B", "Z.A"]}},
+            },
+        }
+    )
+
+
+def empty() -> Table:
+    return Table(line())
+
+
+def test_a_placement_keeps_the_named_block() -> None:
+    table, results = placing(empty(), "t", "X")
+
+    assert results == [Placed("t", "X")]
+    assert table.chains["t"].pieces == ("X",)
+    assert table.chains["t"].told == 1
+
+
+def placed(block: str = "X") -> Table:
+    return placing(empty(), "t", block)[0]
+
+
+def test_a_piece_is_kept_at_the_head_of_the_train_s_track() -> None:
+    table, results = keeping(placed(), "t", XY)
+    table, more = keeping(table, "t", "Y")
+
+    assert results + more == [Kept("t", (XY,)), Kept("t", ("Y",))]
+    assert table.chains["t"].pieces == ("X", XY, "Y")
+    assert table.chains["t"].sensors == ("X.A", "X.B", "Y.A", "Y.B")
+
+
+def test_the_first_piece_kept_turns_a_placed_block_the_way_the_train_runs() -> None:
+    table, _ = keeping(placed(), "t", UX)
+
+    assert table.chains["t"].pieces == ("X", UX)
+    assert table.chains["t"].sensors == ("X.B", "X.A", "U.B")
+
+
+def test_a_piece_that_does_not_join_the_head_is_not_kept() -> None:
+    table, _ = keeping(placed(), "t", XY)
+
+    with pytest.raises(ValueError):
+        keeping(table, "t", UX)
+    with pytest.raises(ValueError):
+        keeping(table, "t", "Z")
+
+
+def kept_to_y() -> Table:
+    """`t` placed in X, with the transit to Y and Y kept ahead."""
+    table, _ = keeping(placed(), "t", XY)
+    return keeping(table, "t", "Y")[0]
+
+
+def test_a_placement_in_another_block_opens_everything_else_kept() -> None:
+    table, results = placing(kept_to_y(), "t", "Z")
+
+    assert results == [Opened("t", ("X", XY, "Y")), Placed("t", "Z")]
+    assert table.chains["t"].pieces == ("Z",)
+
+
+def test_a_placement_in_a_block_kept_for_the_train_opens_the_rest() -> None:
+    _, results = placing(kept_to_y(), "t", "Y")
+
+    assert results == [Opened("t", ("X", XY)), Placed("t", "Y")]
+
+
+def test_a_removal_opens_everything_kept_for_the_train() -> None:
+    table, results = removing(kept_to_y(), "t")
+
+    assert results == [Opened("t", ("X", XY, "Y")), Removed("t")]
+    assert "t" not in table.chains
+
+
+def kept(table: Table, *pieces: str) -> Table:
+    for piece in pieces:
+        table, _ = keeping(table, "t", piece)
+    return table
+
+
+def test_a_train_is_told_onto_its_kept_track_up_to_a_piece() -> None:
+    table, results = telling(kept_to_y(), "t", "Y")
+
+    assert results == []
+    assert table.chains["t"].told == 3
+
+
+def test_a_train_is_not_told_onto_a_piece_not_kept_for_it() -> None:
+    with pytest.raises(ValueError):
+        telling(kept_to_y(), "t", "Z")
+
+
+def test_a_cancel_opens_at_once_the_pieces_the_train_was_not_told_onto() -> None:
+    table, _ = telling(kept(kept_to_y(), YZ, "Z"), "t", "Y")
+
+    table, results = cancelling(table, "t")
+
+    assert results == [Opened("t", (YZ, "Z"))]
+    assert table.chains["t"].pieces == ("X", XY, "Y")
+    assert table.chains["t"].sensors == ("X.A", "X.B", "Y.A", "Y.B")
+
+
+def test_a_cancel_opens_nothing_the_train_was_told_onto() -> None:
+    table, _ = telling(kept_to_y(), "t", "Y")
+
+    assert cancelling(table, "t") == (table, [])
+
+
+def read(table: Table, *readings: str) -> tuple[Table, list[list[object]]]:
+    """Each reading `<sensor> occupied` or `<sensor> clear` in turn, and the
+    results of each."""
+    each: list[list[object]] = []
+    for line in readings:
+        sensor, level = line.split()
+        table, results = reading(table, sensor, level == "occupied")
+        each.append(list(results))
+    return table, each
+
+
+def test_a_reading_is_recorded_and_its_repeat_changes_nothing() -> None:
+    table, _ = reading(placed(), "X.B", True)
+
+    assert table.readings == {"X.B": True}
+    assert reading(table, "X.B", True) == (table, [])
+
+
+def told_to_y() -> Table:
+    """`t` placed in X between its two `clear` sensors, and told into Y."""
+    table, _ = read(kept_to_y(), "X.A clear", "X.B clear", "Y.A clear", "Y.B clear")
+    return telling(table, "t", "Y")[0]
+
+
+def test_the_block_behind_opens_at_its_exit_sensor_s_clear_with_the_nose_ahead() -> (
+    None
+):
+    """Rules 9, 11 and 13."""
+    table, each = read(told_to_y(), "X.B occupied", "Y.A occupied", "X.B clear")
+
+    assert each == [[], [], [Opened("t", ("X",))]]
+    assert table.chains["t"].pieces == (XY, "Y")
+
+
+def test_the_transit_behind_opens_at_the_entry_sensor_s_own_clear() -> None:
+    """Rules 12 and 13: a train shorter than the transit, its nose shown at
+    the entry sensor and at no sensor further on."""
+    _, each = read(
+        told_to_y(), "X.B occupied", "X.B clear", "Y.A occupied", "Y.A clear"
+    )
+
+    assert each == [[], [], [Opened("t", ("X",))], [Opened("t", (XY,))]]
+
+
+def test_a_far_sensor_s_own_clear_shows_nothing() -> None:
+    """Rule 12, second sentence: the nose shown at X.B, X's far sensor, and
+    X.B reading `clear` again with the nose shown nowhere further on."""
+    table, each = read(told_to_y(), "X.B occupied", "X.B clear")
+
+    assert each == [[], []]
+    assert table.chains["t"].pieces == ("X", XY, "Y")
+
+
+def test_a_reading_ahead_of_the_nose_out_of_order_disputes_its_block() -> None:
+    """Rules 9 and 20: the nose shown at X.B, something on Y.B shows no nose,
+    and no train explains it, until it reads `clear`."""
+    table, each = read(told_to_y(), "X.B occupied", "Y.B occupied", "Y.B clear")
+
+    assert each == [[], [Disputed(frozenset({"Y"}))], [Disputed(frozenset())]]
+    assert table.chains["t"].sensors[table.chains["t"].reached] == "X.B"
+
+
+def test_nothing_shown_of_the_nose_every_reading_on_the_kept_track_is_explained() -> (
+    None
+):
+    """Rules 9 and 20: just told, something on Y.A shows no nose."""
+    table, each = read(told_to_y(), "Y.A occupied")
+
+    assert each == [[]]
+    assert table.chains["t"].void
+
+
+def test_a_reading_on_a_sensor_no_train_keeps_disputes_its_block() -> None:
+    _, each = read(placed(), "Z.B occupied")
+
+    assert each == [[Disputed(frozenset({"Z"}))]]
+
+
+def test_a_placed_train_explains_both_sensors_of_its_block() -> None:
+    _, each = read(placed(), "X.A occupied", "X.B occupied")
+
+    assert each == [[], []]
+
+
+def test_a_reading_where_the_nose_was_last_shown_is_explained() -> None:
+    """A train stopped at X.B, its far sensor, that reads `clear` under it
+    and `occupied` again."""
+    _, each = read(told_to_y(), "X.B occupied", "X.B clear", "X.B occupied")
+
+    assert each == [[], [], []]
+
+
+def test_a_reading_on_a_sensor_the_whole_train_was_shown_beyond_is_unexplained() -> (
+    None
+):
+    """Rules 11 and 20: X.A read `clear` with the nose shown at X.B, so the
+    whole train is beyond X.A."""
+    _, each = read(told_to_y(), "X.B occupied", "X.A occupied")
+
+    assert each == [[], [Disputed(frozenset({"X"}))]]
+
+
+def test_a_removal_with_stock_on_a_sensor_disputes_its_block_at_once() -> None:
+    table, _ = read(kept_to_y(), "X.B occupied")
+
+    table, results = removing(table, "t")
+
+    assert results == [
+        Opened("t", ("X", XY, "Y")),
+        Removed("t"),
+        Disputed(frozenset({"X"})),
+    ]
+
+
+def test_a_placement_in_a_disputed_block_ends_its_dispute() -> None:
+    table, _ = read(empty(), "Z.B occupied")
+
+    _, results = placing(table, "t", "Z")
+
+    assert results == [Placed("t", "Z"), Disputed(frozenset())]
+
+
+def test_the_first_telling_after_a_placement_takes_the_occupied_run_as_under() -> None:
+    """Rules 15 and 16: `t` placed in Y over both its sensors, its end out on
+    the transit to X. Y.A counts as under the train, and the nose is due next
+    at X.B, after Y.A has read `clear`."""
+    table, _ = read(empty(), "Y.A occupied", "Y.B occupied")
+    table = kept(placing(table, "t", "Y")[0], XY, "X")
+    table, _ = telling(table, "t", "X")
+
+    _, each = read(table, "Y.B clear", "Y.A clear", "X.B occupied")
+
+    assert each == [[], [], [Opened("t", ("Y",))]]
+
+
+def test_a_reversal_turns_the_track_and_voids_what_was_shown_of_the_nose() -> None:
+    """Rules 15 and 16: `t` ran into Y and stands across Y.A, X opened behind
+    it. Turned, Y.B is behind its new tail and Y.A is under it."""
+    table, _ = read(
+        told_to_y(), "X.B occupied", "Y.A occupied", "X.B clear", "Y.B occupied"
+    )
+
+    table, results = turning(table, "t")
+
+    chain = table.chains["t"]
+    assert results == []
+    assert (chain.pieces, chain.sensors) == (("Y", XY), ("Y.B", "Y.A", "X.B"))
+    assert (chain.reached, chain.void, chain.under) == (0, True, {"Y.A"})
+
+
+def test_a_reversing_train_s_block_opens_at_the_clear_of_the_sensor_it_leaves_by() -> (
+    None
+):
+    """Rules 9, 11, 12 and 13 after a reversal, difference 2."""
+    table, _ = read(
+        told_to_y(), "X.B occupied", "Y.A occupied", "X.B clear", "Y.B occupied"
+    )
+    table, _ = turning(table, "t")
+    table, _ = telling(kept(table, "X"), "t", "X")
+
+    _, each = read(table, "Y.B clear", "X.B occupied", "Y.A clear", "X.B clear")
+
+    assert each == [[], [], [Opened("t", ("Y",))], [Opened("t", (XY,))]]
