@@ -761,6 +761,40 @@ def test_a_route_back_that_leaves_the_track_kept_behind_is_refused() -> None:
     assert after == table
 
 
+def wholly_in_y() -> Table:
+    """`t` ran from X on request r1 wholly into Y, short of Y.B, and was
+    shown beyond Y.A. Its request has ended."""
+    table, _ = set_listed(clear(placed()), frozenset({XY, YZ}))
+    table, _ = launching(table, "t", "r1", Route(("X", "Y"), (XY,)))
+    table, _ = granting(table, "t")
+    table, _ = read(table, "X.B occupied", "Y.A occupied", "X.B clear", "Y.A clear")
+    return completing(table, "t")[0]
+
+
+def test_a_route_back_is_refused_with_cars_on_the_sensor_behind_the_train() -> None:
+    """Rule 5, asked before the train is turned, on the sensor the route
+    leaves by: cars on Y.A, which the whole train was shown beyond."""
+    table, _ = read(wholly_in_y(), "Y.A occupied")
+
+    after, results = launching(table, "t", "r2", Route(("Y", "X"), (XY,)))
+
+    assert results == [Refused("t", "held", [{"resource": "Y", "holder": ""}])]
+    assert after == table
+
+
+def test_a_route_back_is_not_refused_with_cars_on_the_sensor_ahead_of_the_train() -> (
+    None
+):
+    """Difference 5: cars on Y.B dispute Y. The route back leaves by Y.A."""
+    table, _ = read(wholly_in_y(), "Y.B occupied")
+
+    after, results = launching(table, "t", "r2", Route(("Y", "X"), (XY,)))
+
+    assert not any(isinstance(result, Refused) for result in results)
+    assert after.chains["t"].sensors == ("Y.B", "Y.A")
+    assert after.chains["t"].active is not None
+
+
 def test_an_unexplained_reading_ahead_of_a_train_short_of_its_exit_asks_its_move_back() -> (
     None
 ):
