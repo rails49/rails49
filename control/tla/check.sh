@@ -39,13 +39,13 @@ cases=(
   "add-far-own-clear|Property1|FarShowsNothing = FALSE"
   "del-13-opens|OpensInTime|Opens = FALSE"
   "del-14-rest|OpensInTime|RestOnly = FALSE"
-  "del-15-void|Property1|MaxStray = 1;MaxPuts = 1;ReversalVoids = FALSE"
+  "del-15-void|Property1|MaxStray = 1;MaxPuts = 1;ReversalVoids = FALSE;CheckEight = FALSE"
   "del-16-run|OpensInTime|TransitCells = 3;Lengths = {1, 2, 3, 4, 6};Blocks = 4;ReversalMode = \"strict\""
   "unknown|no error|MaxUnknown = 1"
   "del-4|Property5|BothClear = FALSE;MaxStray = 1;MaxPuts = 1"
   "del-5|Property5|LeaveKnown = FALSE;MaxUnknown = 1"
-  "del-10|Property9|DeadEntry = FALSE;MaxUnknown = 1"
-  "del-14-unknown|Property9|ReverseKnown = FALSE;MaxUnknown = 1"
+  "del-10|Property9|DeadEntry = FALSE;MaxUnknown = 1;CheckEight = FALSE"
+  "del-14-unknown|Property9|ReverseKnown = FALSE;MaxUnknown = 1;CheckEight = FALSE"
   "cancel|no error|Cancels = TRUE"
   "del-7-not-told|Property12|Cancels = TRUE;CancelOpens = FALSE"
   "del-7-told|Property1|Cancels = TRUE;TakeBackOnly = FALSE"
@@ -54,7 +54,7 @@ cases=(
   "clear-under-long|Property1|MaxHoles = 1;Lengths = {5}"
   "dispute|no error|MaxStray = 1;MaxPuts = 1;Placements = TRUE"
   "del-20|Property8|MaxStray = 1;MaxPuts = 1;Explains = FALSE"
-  "del-5-unexplained|Property1|LeaveExplained = FALSE;MaxStray = 1;MaxPuts = 1"
+  "del-5-unexplained|Property5|LeaveExplained = FALSE;MaxStray = 1;MaxPuts = 1"
   "place-beyond|no error|Placements = TRUE;PlaceBeyond = TRUE"
   "restart|no error|MaxRestarts = 1"
   "del-19|Property1|MaxRestarts = 1;RestartKeeps = FALSE"
@@ -102,7 +102,8 @@ Joins = FALSE
 JoinRule = TRUE
 Splits = FALSE
 SplitRule = TRUE
-Spare = {}"
+Spare = {}
+CheckEight = TRUE"
 
 wrong=""
 for entry in "${cases[@]}"; do
