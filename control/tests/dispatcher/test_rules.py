@@ -344,6 +344,30 @@ def test_a_reversing_train_s_block_opens_at_the_clear_of_the_sensor_it_leaves_by
     assert each == [[], [], [Opened("t", ("Y",))], [Opened("t", (XY,)), MoveEnded("t")]]
 
 
+def test_while_the_nose_is_void_every_occupied_sensor_on_the_kept_track_is_explained() -> (
+    None
+):
+    """Rule 20: `t` ran wholly into Y and was told to reverse. A reading in
+    Z, of `u`, shows the whole of `t` beyond Y.B, behind its new tail. Y.B
+    then reads `occupied`: explained while the nose is void, unexplained
+    again from the reading that shows the nose at Y.A."""
+    table, _ = read(clear(empty()), "Z.B occupied")
+    table, _ = placing(table, "u", "Z")
+    table, _ = placing(table, "t", "X")
+    table, _ = telling(kept(table, XY, "Y"), "t", "Y")
+    table, _ = read(table, "X.B occupied", "Y.A occupied", "X.B clear", "Y.A clear")
+    table, _ = turning(table, "t")
+    table, _ = read(table, "Z.B clear")
+    assert table.chains["t"].beyond
+
+    table, while_void = read(table, "Y.B occupied")
+    table, _ = telling(kept(table, XY, "X"), "t", "X")
+    _, nose_shown = read(table, "Y.A occupied")
+
+    assert while_void == [[]]
+    assert nose_shown == [[Disputed(frozenset({"Y"}))]]
+
+
 def test_a_piece_kept_for_another_train_is_not_kept() -> None:
     """Rule 1."""
     table, _ = placing(kept(placed(), XY), "u", "Y")
