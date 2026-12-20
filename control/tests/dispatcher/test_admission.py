@@ -425,7 +425,12 @@ def test_a_request_for_a_train_a_restart_left_crossing_is_answered() -> None:
         "tc49/dispatch/state/allocation": {
             "trains": {"freight_1": "yard_w", "leviathan": "dn_e"},
             "crossing": {"freight_1": "west_ladder.to_dn"},
-            "kept": {},
+            "kept": {
+                "freight_1": {
+                    "pieces": ["yard_w", "west_ladder.to_dn", "dn_w"],
+                    "told": 3,
+                }
+            },
             "requests": [],
         }
     }
