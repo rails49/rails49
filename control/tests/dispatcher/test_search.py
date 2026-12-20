@@ -103,7 +103,7 @@ properties 6 and 7.
 from collections import deque
 from collections.abc import Collection, Iterator, Mapping
 from dataclasses import dataclass, field, replace
-from functools import cache
+from functools import cache, cached_property
 
 import pytest
 
@@ -121,59 +121,129 @@ from tc49.dispatcher.rules import (
 )
 from tc49.lib.layout import Layout, block_of, is_block, opposite_end, transit_ends
 
-RAILROAD = Layout.from_document(
-    {
-        "layout": "stub-and-loop",
-        "blocks": {
-            "stub": {"length": 1000},
-            "up": {"length": 1000},
-            "down": {"length": 1000},
-        },
-        "connections": {
-            "points": {
-                "transits": {
-                    "to_up": ["stub.B", "up.A"],
-                    "to_down": ["stub.B", "down.A"],
-                }
-            },
-            "loop": {"transits": {"join": ["up.B", "down.B"]}},
-        },
-    }
-)
-TRANSITS = frozenset(
-    f"{connection.name}.{transit}"
-    for connection in RAILROAD.connections.values()
-    for transit in connection.transits
-)
-SENSORS = frozenset(f"{block}.{end}" for block in RAILROAD.blocks for end in "AB")
-CUTS = ("a", "A", "1", "2", "3", "B", "b")  # a block's cells, from A to B
-INNER = CUTS[1:6]  # the cells between a block's sensors, the sensors included
+
+@dataclass(frozen=True)
+class Railroad:
+    """A layout cut into cells. `blocks` gives each block's count of cells,
+    the stretches beyond its sensors included, and `long` each transit's
+    that is longer than one cell. Railroads compare by name."""
+
+    name: str
+    layout: Layout = field(compare=False)
+    blocks: Mapping[str, int] = field(compare=False)
+    long: Mapping[str, int] = field(compare=False, default_factory=dict[str, int])
+
+    @cached_property
+    def transits(self) -> frozenset[str]:
+        return frozenset(
+            f"{connection.name}.{transit}"
+            for connection in self.layout.connections.values()
+            for transit in connection.transits
+        )
+
+    @cached_property
+    def sensors(self) -> frozenset[str]:
+        return frozenset(
+            f"{block}.{end}" for block in self.layout.blocks for end in "AB"
+        )
+
+    @cached_property
+    def piece(self) -> Mapping[str, str]:
+        """The piece each cell lies on: the transit, or the block."""
+        found = {
+            cell: block
+            for block in self.layout.blocks
+            for cell in cells(self, block, f"{block}.B")
+        }
+        for transit in self.transits:
+            found.update(dict.fromkeys(self.crossing(transit, ""), transit))
+        return found
+
+    @cached_property
+    def index(self) -> Mapping[str, int]:
+        """Where each cell of a block lies in it, counted from the A end."""
+        return {
+            cell: at
+            for block in self.layout.blocks
+            for at, cell in enumerate(cells(self, block, f"{block}.B"))
+        }
+
+    @cached_property
+    def resources(self) -> Mapping[str, frozenset[str]]:
+        """The pieces a train covering a cell may have kept for it, one of
+        which must be: the transit, or the block. The stretch beyond a sensor
+        is the block's, and also each transit's at that end, since a tail past
+        an exit sensor has left the block and is on the transit."""
+        found: dict[str, frozenset[str]] = {}
+        for cell, piece in self.piece.items():
+            if not is_block(piece) or not self.beyond(cell):
+                found[cell] = frozenset([piece])
+                continue
+            end = f"{piece}.{cell.partition('.')[2].upper()}"
+            found[cell] = frozenset(
+                [piece, *(t for t, _ in self.layout.transits_at(end))]
+            )
+        return found
+
+    def crossing(self, transit: str, start: str) -> tuple[str, ...]:
+        """The transit's cells in the order a train from end `start` covers
+        them. One cell is named as the transit; more are numbered from the
+        end that sorts first."""
+        count = self.long.get(transit, 1)
+        if count == 1:
+            return (transit,)
+        ordered = tuple(f"{transit}:{k}" for k in range(1, count + 1))
+        ends = sorted(
+            end
+            for block in self.layout.blocks
+            for end in (f"{block}.A", f"{block}.B")
+            if transit in dict(self.layout.transits_at(end))
+        )
+        return ordered[::-1] if start == ends[1] else ordered
+
+    def beyond(self, cell: str) -> bool:
+        """Whether `cell` is the stretch beyond one of its block's sensors."""
+        return self.piece[cell] != cell and cell.partition(".")[2] in ("a", "b")
+
+    def inside(self, cell: str, block: str) -> bool:
+        """Whether `cell` lies between the sensors of `block`, the sensors
+        included."""
+        return self.piece.get(cell) == block and not self.beyond(cell)
 
 
-def cells(block: str, towards: str) -> list[str]:
+@cache
+def cells(railroad: Railroad, block: str, towards: str) -> tuple[str, ...]:
     """The block's cells in the order a train heading for end `towards`
-    covers them."""
-    ordered = [f"{block}.{cut}" for cut in CUTS]
+    covers them: the stretch beyond the sensor at A, the sensor at A, the
+    cells between the sensors, the sensor at B and the stretch beyond it."""
+    inner = (str(k) for k in range(1, railroad.blocks[block] - 3))
+    ordered = tuple(f"{block}.{cut}" for cut in ("a", "A", *inner, "B", "b"))
     return ordered if towards == f"{block}.B" else ordered[::-1]
 
 
-def resources(cell: str) -> frozenset[str]:
-    """The pieces a train covering `cell` may have kept for it, one of
-    which must be: the transit, or the block. The stretch beyond a sensor is
-    the block's, and also each transit's at that end, since a tail past an
-    exit sensor has left the block and is on the transit."""
-    if cell in TRANSITS:
-        return frozenset([cell])
-    block, _, cut = cell.partition(".")
-    if cut in ("a", "b"):
-        end = f"{block}.{cut.upper()}"
-        return frozenset([block, *(t for t, _ in RAILROAD.transits_at(end))])
-    return frozenset([block])
-
-
-def piece(cell: str) -> str:
-    """The piece a cell lies on: the transit, or the block."""
-    return cell if cell in TRANSITS else block_of(cell)
+LOOP = Railroad(
+    "loop",
+    Layout.from_document(
+        {
+            "layout": "stub-and-loop",
+            "blocks": {
+                "stub": {"length": 1000},
+                "up": {"length": 1000},
+                "down": {"length": 1000},
+            },
+            "connections": {
+                "points": {
+                    "transits": {
+                        "to_up": ["stub.B", "up.A"],
+                        "to_down": ["stub.B", "down.A"],
+                    }
+                },
+                "loop": {"transits": {"join": ["up.B", "down.B"]}},
+            },
+        }
+    ),
+    {"stub": 7, "up": 7, "down": 7},
+)
 
 
 @dataclass(frozen=True)
@@ -205,9 +275,11 @@ class Steel:
 
 @dataclass(frozen=True)
 class Case:
-    """The trains, each with the fewest and most cells it covers, and where
-    each is placed: the cells it covers and the end it faces."""
+    """The railroad, the trains, each with the fewest and most cells it
+    covers, and where each is placed: the cells it covers and the end it
+    faces."""
 
+    railroad: Railroad
     lengths: dict[str, tuple[int, int]]
     placed: dict[str, Steel]
 
@@ -219,14 +291,14 @@ SHORT, LONG = (1, 2), (4, 5)
 State = tuple[Table, tuple[Steel, ...], str, bool]
 
 
-def routes(origin: str) -> Iterator[Route]:
+def routes(railroad: Railroad, origin: str) -> Iterator[Route]:
     """Every route out of `origin`, by either end, of two or three blocks
     with none twice."""
 
     def onward(
         blocks: tuple[str, ...], transits: tuple[str, ...], end: str
     ) -> Iterator[Route]:
-        for transit, across in RAILROAD.transits_at(end):
+        for transit, across in railroad.layout.transits_at(end):
             into = block_of(across)
             if into in blocks:
                 continue
@@ -239,23 +311,23 @@ def routes(origin: str) -> Iterator[Route]:
         yield from onward((origin,), (), end)
 
 
-def entry(block: str, transit: str) -> str:
+def entry(railroad: Railroad, block: str, transit: str) -> str:
     """The end of `block` that `transit` joins."""
-    ends = transit_ends(RAILROAD, block, transit)
+    ends = transit_ends(railroad.layout, block, transit)
     assert ends is not None
     return ends[0]
 
 
-def turned(head: str, cell: str, facing: str) -> str:
+def turned(railroad: Railroad, head: str, cell: str, facing: str) -> str:
     """The end of its block a train's head heads for once it has moved from
     `head` onto `cell`."""
-    if cell in TRANSITS:
+    block = railroad.piece[cell]
+    if not is_block(block):
         return facing
-    block, _, cut = cell.partition(".")
-    if block_of(head) == block and head not in TRANSITS:
-        before = CUTS.index(head.partition(".")[2])
-        return f"{block}.B" if CUTS.index(cut) > before else f"{block}.A"
-    return f"{block}.B" if cut == "a" else f"{block}.A"
+    if railroad.piece[head] == block:
+        before = railroad.index[head]
+        return f"{block}.B" if railroad.index[cell] > before else f"{block}.A"
+    return f"{block}.B" if cell.partition(".")[2] == "a" else f"{block}.A"
 
 
 def last_block(chain: Chain) -> int:
@@ -279,7 +351,7 @@ def _refused(results: list[Result]) -> bool:
     return bool(results) and isinstance(results[0], Refused)
 
 
-def _aligned(table: Table, results: list[Result]) -> Table:
+def _aligned(railroad: Railroad, table: Table, results: list[Result]) -> Table:
     """`layout` setting the points of each transit `results` aligns, which
     unsets each transit that conflicts with it."""
     for result in results:
@@ -287,7 +359,7 @@ def _aligned(table: Table, results: list[Result]) -> Table:
             set_now = frozenset(
                 transit
                 for transit in table.set_transits
-                if not RAILROAD.conflicts(transit, result.transit)
+                if not railroad.layout.conflicts(transit, result.transit)
             )
             table = rules.set_listed(table, set_now | {result.transit})[0]
     return table
@@ -297,29 +369,29 @@ def _with(steel: tuple[Steel, ...], i: int, each: Steel) -> tuple[Steel, ...]:
     return (*steel[:i], each, *steel[i + 1 :])
 
 
-def _put(each: Steel, block: str) -> Steel:
+def _put(railroad: Railroad, each: Steel, block: str) -> Steel:
     """The train placed in `block` as it stands."""
-    head = each.stretch[-1]
     return replace(
         each,
         trail=each.stretch,
         since=len(each.stretch),
         placed_in=block,
         due_next="",
-        outside=not (block_of(head) == block and head.partition(".")[2] in INNER),
+        outside=not railroad.inside(each.stretch[-1], block),
     )
 
 
-def _trimmed(table: Table, names: list[str], state: State) -> State:
+def _trimmed(case: Case, table: Table, state: State) -> State:
     """The state with each train's trail cut behind the first cell behind
     its tail on which nothing is kept for it."""
     table, steel, false, spent = state
+    resources = case.railroad.resources
     trimmed: list[Steel] = []
-    for train, each in zip(names, steel):
+    for train, each in zip(sorted(case.placed), steel):
         chain = table.chains.get(train)
         kept = set(chain.pieces) if chain is not None else set[str]()
         start = len(each.trail) - len(each.stretch)
-        while start > 0 and resources(each.trail[start - 1]) & kept:
+        while start > 0 and resources[each.trail[start - 1]] & kept:
             start -= 1
         trimmed.append(
             replace(each, trail=each.trail[start:], since=max(each.since - start, 0))
@@ -330,45 +402,47 @@ def _trimmed(table: Table, names: list[str], state: State) -> State:
 def placed(case: Case) -> tuple[State, list[Fault]]:
     """Every sensor read as the steel has it, then the case's trains placed,
     each in the block its tail is in."""
+    railroad = case.railroad
     names = sorted(case.placed)
     steel = tuple(
-        _put(case.placed[train], block_of(case.placed[train].stretch[0]))
-        for train in names
+        _put(railroad, each, railroad.piece[each.stretch[0]])
+        for each in (case.placed[train] for train in names)
     )
     covered = {cell for each in steel for cell in each.stretch}
-    table = Table(RAILROAD)
-    for sensor in sorted(SENSORS):
+    table = Table(railroad.layout)
+    for sensor in sorted(railroad.sensors):
         table = rules.reading(table, sensor, sensor in covered)[0]
     faults: list[Fault] = []
     for train, each in zip(names, steel):
         faults += property_10(table, train, each.placed_in)
         table = rules.placing(table, train, each.placed_in)[0]
-    return _trimmed(table, names, (table, steel, "", False)), faults
+    return _trimmed(case, table, (table, steel, "", False)), faults
 
 
-def due(each: Steel) -> set[str]:
+def due(railroad: Railroad, each: Steel) -> set[str]:
     """The sensors the train's nose is due at next: the first sensor ahead
     of its head, and the sensor rule 16 made it due at (`due_next`). A train
     told to reverse that rolls on the way it was going until it stops has
     its nose due next at both."""
-    found = _next_sensors(each.stretch[-1], each.ahead, each.facing)
+    found = _next_sensors(railroad, each.stretch[-1], each.ahead, each.facing)
     return found | {each.due_next} if each.due_next else found
 
 
-def _next_sensors(head: str, ahead: tuple[str, ...], facing: str) -> set[str]:
+def _next_sensors(
+    railroad: Railroad, head: str, ahead: tuple[str, ...], facing: str
+) -> set[str]:
     """The first sensor ahead of `head`: on `ahead` if one is there, and
     otherwise the end of its block it heads for, or past that end every
     sensor across it."""
     for cell in ahead:
-        if cell in SENSORS:
+        if cell in railroad.sensors:
             return {cell}
-    if head in TRANSITS:
+    if not is_block(railroad.piece[head]):
         return set()
-    at = CUTS.index(head.partition(".")[2])
-    end = CUTS.index(facing.partition(".")[2])
+    at, end = railroad.index[head], railroad.index[facing]
     if (at < end) if facing.endswith(".B") else (at > end):
         return {facing}
-    return {across for _, across in RAILROAD.transits_at(facing)}
+    return {across for _, across in railroad.layout.transits_at(facing)}
 
 
 def steps(case: Case, state: State, false_readings: bool = False) -> Iterator[Step]:
@@ -376,6 +450,7 @@ def steps(case: Case, state: State, false_readings: bool = False) -> Iterator[St
     way. With `false_readings`, the false reading starting or ending is among
     them."""
     table, steel, false, spent = state
+    railroad = case.railroad
     names = sorted(case.placed)
     covered = {cell for each in steel for cell in each.stretch}
     for i, train in enumerate(names):
@@ -388,7 +463,7 @@ def steps(case: Case, state: State, false_readings: bool = False) -> Iterator[St
                 case,
                 state,
                 i,
-                _head_on(each, cell),
+                _head_on(railroad, each, cell),
                 cell,
                 True,
             )
@@ -407,7 +482,9 @@ def steps(case: Case, state: State, false_readings: bool = False) -> Iterator[St
             yield (
                 f"{train} stops and turns",
                 _trimmed(
-                    table, names, (table, _with(steel, i, _turned(each)), false, spent)
+                    case,
+                    table,
+                    (table, _with(steel, i, _turned(railroad, each)), false, spent),
                 ),
                 [],
             )
@@ -433,8 +510,8 @@ def steps(case: Case, state: State, false_readings: bool = False) -> Iterator[St
         return
     if spent:
         return
-    left_out = {sensor for each in steel for sensor in due(each)}
-    for sensor in sorted(SENSORS - left_out):
+    left_out = {sensor for each in steel for sensor in due(railroad, each)}
+    for sensor in sorted(railroad.sensors - left_out):
         label = f"a false reading on {sensor}"
         after = (table, steel, sensor, True)
         if sensor in covered:
@@ -450,13 +527,13 @@ def _nose_in(chain: Chain) -> bool:
     return chain.ended or (not chain.void and chain.reached >= last_block(chain))
 
 
-def _head_on(each: Steel, cell: str) -> Steel:
+def _head_on(railroad: Railroad, each: Steel, cell: str) -> Steel:
     head = each.stretch[-1]
     return replace(
         each,
         stretch=(*each.stretch, cell),
         ahead=each.ahead[1:],
-        facing=turned(head, cell, each.facing),
+        facing=turned(railroad, head, cell, each.facing),
         trail=(*each.trail, cell),
         due_next="" if cell == each.due_next else each.due_next,
     )
@@ -477,10 +554,10 @@ def _moved(
     table, steel, false, spent = state
     others = {c for j, each in enumerate(steel) if j != i for c in each.stretch}
     after = (table, _with(steel, i, moved), false, spent)
-    if cell in SENSORS and cell not in others and cell != false:
+    if cell in case.railroad.sensors and cell not in others and cell != false:
         yield from _read(label, case, after, cell, occupied)
     else:
-        yield label, _trimmed(table, sorted(case.placed), after), []
+        yield label, _trimmed(case, table, after), []
 
 
 def _read(
@@ -506,8 +583,7 @@ def _outcome(
     the step is given with the move standing, as where `layout` gives no
     answer, and again with the move taken back, where `layout` can."""
     table, steel, false, spent = state
-    names = sorted(case.placed)
-    table = _aligned(table, results)
+    table = _aligned(case.railroad, table, results)
     ended: dict[str, Route] = {}
     for result in results:
         if isinstance(result, MoveEnded):
@@ -517,7 +593,7 @@ def _outcome(
                 table = rules.completing(table, result.train)[0]
     after = (table, steel, false, spent)
     faults = [*faults, *property_9(case, after, ended)]
-    yield label, _trimmed(table, names, after), faults
+    yield label, _trimmed(case, table, after), faults
     for asked in results:
         if isinstance(asked, WithdrawWanted):
             back = _taken_back(case, after, asked)
@@ -525,7 +601,7 @@ def _outcome(
                 yield (
                     f"{label}, and the move of {asked.train} into {asked.into} is "
                     + "taken back",
-                    _trimmed(back[0], names, back),
+                    _trimmed(case, back[0], back),
                     faults,
                 )
 
@@ -537,9 +613,9 @@ def _taken_back(case: Case, state: State, asked: WithdrawWanted) -> State | None
     table, steel, false, spent = state
     i = sorted(case.placed).index(asked.train)
     each = steel[i]
-    leaves = transit_ends(RAILROAD, asked.into, asked.transit)
+    leaves = transit_ends(case.railroad.layout, asked.into, asked.transit)
     assert leaves is not None
-    beyond = f"{block_of(leaves[1])}.{leaves[1].partition('.')[2].lower()}"
+    beyond = cells(case.railroad, block_of(leaves[1]), leaves[1])[-1]
     if beyond in each.turning:
         back = replace(each, turning=each.turning[: each.turning.index(beyond)])
     elif beyond in each.ahead:
@@ -550,7 +626,9 @@ def _taken_back(case: Case, state: State, asked: WithdrawWanted) -> State | None
     return table, _with(steel, i, back), false, spent
 
 
-def _told(table: Table, train: str) -> tuple[Table, list[Result], list[Fault]] | None:
+def _told(
+    railroad: Railroad, table: Table, train: str
+) -> tuple[Table, list[Result], list[Fault]] | None:
     """The next move of `train` told, as the dispatcher's grant tells it:
     kept, its transit set by `layout` at the `Align`, and told. None where
     the module refuses it. With the faults of property 5."""
@@ -559,90 +637,102 @@ def _told(table: Table, train: str) -> tuple[Table, list[Result], list[Fault]] |
     if _refused(results):
         return None
     if not any(isinstance(result, Told) for result in results):
-        before = _aligned(table, results)
+        before = _aligned(railroad, table, results)
         table, more = rules.granting(before, train)
         if not any(isinstance(result, Told) for result in more):
             return None
         results = [*results, *more]
-    return table, results, property_5(before, results)
+    return table, results, property_5(railroad, before, results)
 
 
 def _launches(case: Case, state: State, i: int, train: str) -> Iterator[Step]:
     """Each route a train with no request may be launched on, with its
     first move told."""
     table, steel, false, spent = state
+    railroad = case.railroad
     each = steel[i]
     chain = table.chains[train]
     origin = chain.pieces[last_block(chain)]
-    for route in routes(origin):
+    for route in routes(railroad, origin):
         launched, results = rules.launching(table, train, "r", route)
         if _refused(results):
             continue
-        told = _told(launched, train)
+        told = _told(railroad, launched, train)
         if told is None:
             continue
         granted, results, faults = told
-        leaving = entry(origin, route.transits[0])
+        transit, into = route.transits[0], route.blocks[1]
+        leaving = entry(railroad, origin, transit)
         path = (
-            *cells(origin, leaving),
-            route.transits[0],
-            *cells(
-                route.blocks[1], opposite_end(entry(route.blocks[1], route.transits[0]))
-            )[:-1],
+            *cells(railroad, origin, leaving),
+            *railroad.crossing(transit, leaving),
+            *cells(railroad, into, opposite_end(entry(railroad, into, transit)))[:-1],
         )
         if each.facing == leaving:
-            moved = _onto(each, each.stretch, path)
+            moved = _onto(railroad, each, each.stretch, path)
         else:
             moved = replace(each, turning=path)
         if chain.placed or each.facing != leaving:
-            moved = replace(moved, due_next=_due_by_rule_16(state, path))
+            moved = replace(moved, due_next=_due_by_rule_16(railroad, state, path))
         label = f"{train} launched {'-'.join(route.blocks)}"
         after = (granted, _with(steel, i, moved), false, spent)
         yield from _outcome(label, case, after, results, faults)
 
 
-def _due_by_rule_16(state: State, path: tuple[str, ...]) -> str:
+def _leaves_by(railroad: Railroad, path: tuple[str, ...]) -> int:
+    """The index in `path`, which starts on the stretch beyond a sensor of
+    the block a train stands in, of the sensor it leaves that block by."""
+    return len(cells(railroad, railroad.piece[path[0]], "")) - 2
+
+
+def _due_by_rule_16(railroad: Railroad, state: State, path: tuple[str, ...]) -> str:
     """The sensor a telling along `path` that voids what was shown of the
     nose makes it due at next: the first sensor beyond the run of sensors
     that read `occupied` from the sensor the train leaves its block by."""
     _, steel, false, _ = state
     occupied = {cell for each in steel for cell in each.stretch} | {false}
-    return next(cell for cell in path[5:] if cell in SENSORS - occupied)
+    free = railroad.sensors - occupied
+    return next(cell for cell in path[_leaves_by(railroad, path) :] if cell in free)
 
 
-def _onto(each: Steel, stretch: tuple[str, ...], path: tuple[str, ...]) -> Steel:
+def _onto(
+    railroad: Railroad, each: Steel, stretch: tuple[str, ...], path: tuple[str, ...]
+) -> Steel:
     """The train covering `stretch`, heading along `path`, which starts in
-    the block it stands in and leaves it by `path[5]`."""
+    the block it stands in and leaves it by its far sensor."""
     head = path.index(stretch[-1])
     overlap = min(len(stretch), head + 1)
     assert path[head - overlap + 1 : head + 1] == stretch[-overlap:], stretch
+    facing = path[_leaves_by(railroad, path)]
     return replace(
-        each, stretch=stretch, ahead=path[head + 1 :], facing=path[5], turning=()
+        each, stretch=stretch, ahead=path[head + 1 :], facing=facing, turning=()
     )
 
 
-def _turned(each: Steel) -> Steel:
+def _turned(railroad: Railroad, each: Steel) -> Steel:
     """A train told a route back out the way it came, once it has stopped:
     `layout` holds such a move until then."""
     back = each.stretch[::-1]
-    return replace(_onto(each, back, each.turning), trail=back, since=len(back))
+    turned = _onto(railroad, each, back, each.turning)
+    return replace(turned, trail=back, since=len(back))
 
 
 def _grants(case: Case, state: State, i: int, train: str) -> Iterator[Step]:
     """The next move of a train whose nose is in the block it was last told
     into, as the dispatcher's grant tells it."""
     table, steel, false, spent = state
-    told = _told(table, train)
+    railroad = case.railroad
+    told = _told(railroad, table, train)
     if told is None:
         return
     granted, results, faults = told
     move = next(result for result in results if isinstance(result, Told))
-    ends = transit_ends(RAILROAD, move.into, move.transit)
+    ends = transit_ends(railroad.layout, move.into, move.transit)
     assert ends is not None
     onward = (
-        cells(block_of(ends[1]), ends[1])[-1],
-        move.transit,
-        *cells(move.into, opposite_end(ends[0]))[:-1],
+        cells(railroad, block_of(ends[1]), ends[1])[-1],
+        *railroad.crossing(move.transit, ends[1]),
+        *cells(railroad, move.into, opposite_end(ends[0]))[:-1],
     )
     each = steel[i]
     if each.turning:
@@ -686,6 +776,7 @@ def property_1(case: Case, state: State) -> list[Fault]:
     """Every piece a train covers is kept for that train. A train placed
     outside the person's word is left out."""
     table, steel, _, _ = state
+    resources = case.railroad.resources
     faults: list[Fault] = []
     for train, each in zip(sorted(case.placed), steel):
         if each.outside:
@@ -694,12 +785,12 @@ def property_1(case: Case, state: State) -> list[Fault]:
         faults += [
             Fault("property 1", f"{train} covers {cell}, which is not kept for it")
             for cell in each.stretch
-            if not resources(cell) & kept
+            if not resources[cell] & kept
         ]
     return faults
 
 
-def property_2(state: State) -> list[Fault]:
+def property_2(railroad: Railroad, state: State) -> list[Fault]:
     """No piece is kept for two trains. No two transits that conflict are
     kept at once, for one train or for two."""
     table = state[0]
@@ -718,7 +809,7 @@ def property_2(state: State) -> list[Fault]:
             elif (
                 not is_block(one)
                 and not is_block(other)
-                and RAILROAD.conflicts(one, other)
+                and railroad.layout.conflicts(one, other)
             ):
                 faults.append(
                     Fault(
@@ -738,18 +829,19 @@ def property_3(case: Case, state: State) -> list[Fault]:
     yet turned is left out until it turns, and a train placed outside the
     person's word until it is placed again."""
     table, steel, _, _ = state
+    sensors = case.railroad.sensors
     faults: list[Fault] = []
     for train, each in zip(sorted(case.placed), steel):
         if each.turning or each.outside:
             continue
         trail, since = each.trail, each.since
         tail = len(trail) - len(each.stretch)
-        reached = [at for at in range(since, len(trail)) if trail[at] in SENSORS]
+        reached = [at for at in range(since, len(trail)) if trail[at] in sensors]
         for at in range(tail):
             sensor = trail[at]
-            if sensor not in SENSORS:
+            if sensor not in sensors:
                 continue
-            is_entry = trail[at + 1].partition(".")[2] not in ("a", "b")
+            is_entry = not case.railroad.beyond(trail[at + 1])
             if not ((at >= since and is_entry) or any(later > at for later in reached)):
                 continue
             faults += [
@@ -759,26 +851,28 @@ def property_3(case: Case, state: State) -> list[Fault]:
                     "kept for it",
                 )
                 for kept in table.chains[train].pieces
-                if _behind(trail, kept, at)
+                if _behind(sensors, trail, kept, at)
             ]
     return faults
 
 
-def _behind(trail: tuple[str, ...], kept: str, at: int) -> bool:
+def _behind(
+    sensors: frozenset[str], trail: tuple[str, ...], kept: str, at: int
+) -> bool:
     """Whether the piece `kept` lies wholly behind `trail[at]`, a sensor: a
     transit the trail runs over before it, or a block the trail leaves before
     it or by it."""
     if not is_block(kept):
         return kept in trail[:at]
     return any(
-        block_of(trail[i]) == kept
-        and trail[i] in SENSORS
+        trail[i] in sensors
+        and block_of(trail[i]) == kept
         and trail[i + 1] == f"{kept}.{trail[i].partition('.')[2].lower()}"
         for i in range(at + 1)
     )
 
 
-def property_5(before: Table, results: list[Result]) -> list[Fault]:
+def property_5(railroad: Railroad, before: Table, results: list[Result]) -> list[Fault]:
     """At a telling: no train is told it may run into a block while one of
     its sensors reads `occupied` or `unknown`, or while the block is
     disputed, and no train is told a move that leaves its block by a sensor
@@ -789,7 +883,7 @@ def property_5(before: Table, results: list[Result]) -> list[Fault]:
     for told in results:
         if not isinstance(told, Told):
             continue
-        ends = transit_ends(RAILROAD, told.into, told.transit)
+        ends = transit_ends(railroad.layout, told.into, told.transit)
         assert ends is not None
         leaves = ends[1]
         if any(levels.get(f"{told.into}.{end}") is not False for end in "AB"):
@@ -824,7 +918,7 @@ def property_8(case: Case, state: State, false_readings: bool) -> list[Fault]:
             faults += [
                 Fault("property 8", f"the reading {train} makes on {cell} disputes")
                 for cell in each.stretch
-                if cell in SENSORS and block_of(cell) in disputed
+                if cell in case.railroad.sensors and block_of(cell) in disputed
             ]
     elif (
         false
@@ -851,7 +945,7 @@ def property_9(
     names = sorted(case.placed)
     faults: list[Fault] = []
     for train, route in ended.items():
-        if not _arrived(route, steel[names.index(train)]):
+        if not _arrived(case.railroad, route, steel[names.index(train)]):
             faults.append(
                 Fault(
                     "property 9",
@@ -867,9 +961,9 @@ def property_9(
         if active is None or each.outside:
             continue
         last = active.route.arrival_block
-        into = entry(last, active.route.transits[-1])
+        into = entry(case.railroad, last, active.route.transits[-1])
         head = each.stretch[-1]
-        inside = block_of(head) == last and head.partition(".")[2] in INNER
+        inside = case.railroad.inside(head, last)
         if head == opposite_end(into) or (inside and into not in covered):
             faults.append(
                 Fault("property 9", f"the request of {train} has not ended in {last}")
@@ -877,13 +971,14 @@ def property_9(
     return faults
 
 
-def _arrived(route: Route, each: Steel) -> bool:
+def _arrived(railroad: Railroad, route: Route, each: Steel) -> bool:
     """Whether a train is where a request along `route` may end: its head on
     the last block's far sensor, or the whole train beyond that block's
     entry sensor."""
-    far = opposite_end(entry(route.arrival_block, route.transits[-1]))
+    last = route.arrival_block
+    far = opposite_end(entry(railroad, last, route.transits[-1]))
     return each.stretch[-1] == far or all(
-        cell in cells(route.arrival_block, far)[2:] for cell in each.stretch
+        cell in cells(railroad, last, far)[2:] for cell in each.stretch
     )
 
 
@@ -907,7 +1002,7 @@ def property_12(case: Case, state: State) -> list[Fault]:
     for train, each in zip(sorted(case.placed), steel):
         chain = table.chains[train]
         may = {
-            piece(cell)
+            case.railroad.piece[cell]
             for cell in (*each.stretch, *each.ahead, *each.turning, *each.trail)
         }
         if chain.active is not None:
@@ -932,7 +1027,7 @@ def difference_12(case: Case, state: State) -> list[Fault]:
             continue
         kept = table.chains[train].pieces
         for cell in each.stretch:
-            if cell in SENSORS and block_of(cell) not in kept:
+            if cell in case.railroad.sensors and block_of(cell) not in kept:
                 if block_of(cell) not in disputed:
                     faults.append(
                         Fault("difference 12", f"{block_of(cell)} is not disputed")
@@ -950,7 +1045,7 @@ def checked(case: Case, state: State, false_readings: bool = False) -> list[Faul
     faults = [
         *requirement(case, state),
         *property_1(case, state),
-        *property_2(state),
+        *property_2(case.railroad, state),
         *property_8(case, state, false_readings),
         *property_12(case, state),
         *difference_12(case, state),
@@ -1090,7 +1185,8 @@ def _placed_again(case: Case, state: State) -> Iterator[Step]:
         if chain.active is None and block in rules.disputed(table):
             faults = property_10(table, train, block)
             again, results = rules.placing(table, train, block)
-            after = (again, _with(steel, i, _put(steel[i], block)), false, spent)
+            each = _put(case.railroad, steel[i], block)
+            after = (again, _with(steel, i, each), false, spent)
             yield from _outcome(
                 f"{train} placed again in {block}", case, after, results, faults
             )
@@ -1102,6 +1198,7 @@ def _steel(*cuts: str, facing: str) -> Steel:
 
 CASES = {
     "a short and a long train": Case(
+        LOOP,
         {"s": SHORT, "l": LONG},
         {
             "s": _steel("stub.2", facing="stub.B"),
@@ -1109,6 +1206,7 @@ CASES = {
         },
     ),
     "two short trains": Case(
+        LOOP,
         {"s": SHORT, "t": SHORT},
         {
             "s": _steel("stub.2", facing="stub.B"),
@@ -1116,6 +1214,7 @@ CASES = {
         },
     ),
     "two long trains": Case(
+        LOOP,
         {"l": LONG, "m": LONG},
         {
             "l": _steel("stub.A", "stub.1", "stub.2", "stub.3", facing="stub.B"),
@@ -1123,6 +1222,7 @@ CASES = {
         },
     ),
     "a train placed beyond the sensor it leaves by": Case(
+        LOOP,
         {"s": SHORT, "l": LONG},
         {
             "s": _steel("stub.b", facing="stub.B"),
@@ -1130,12 +1230,15 @@ CASES = {
         },
     ),
     "a train placed with its head on the next block's sensor": Case(
+        LOOP,
         {"l": LONG},
         {"l": _steel("up.B", "up.b", "loop.join", "down.b", "down.B", facing="down.A")},
     ),
-    "one short train": Case({"s": SHORT}, {"s": _steel("stub.2", facing="stub.B")}),
+    "one short train": Case(
+        LOOP, {"s": SHORT}, {"s": _steel("stub.2", facing="stub.B")}
+    ),
     "one long train": Case(
-        {"l": LONG}, {"l": _steel("up.A", "up.1", "up.2", "up.3", facing="up.B")}
+        LOOP, {"l": LONG}, {"l": _steel("up.A", "up.1", "up.2", "up.3", facing="up.B")}
     ),
 }
 
