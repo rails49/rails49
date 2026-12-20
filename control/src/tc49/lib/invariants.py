@@ -3951,7 +3951,7 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
         " reads `clear` or a train is placed in the block, at every power"
         " value, and has no `trains`.",
         (DISPUTED, ALLOCATION, POWER, EVERY_SETTLED)
-        + (TRACK_KEPT, TRACK_OPENED, MOVE_GRANTED, TRAIN_PLACED, TRAIN_REMOVED)
+        + (TRACK_OPENED, MOVE_GRANTED, TRAIN_PLACED, TRAIN_REMOVED)
         + (TAKEN, UNKNOWN_SENSORS, CANCEL_WANTED, WITHDRAW_WANTED, MOVE_WITHDRAWN),
         adr_0048_disputed_lists_contradictions,
     ),
