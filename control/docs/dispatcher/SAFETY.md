@@ -31,44 +31,47 @@ so the two behave identically.
 
 ## State
 
-- **Active** trains have a committed route: launched, not yet completed.
+The check is told what rule 6 of [RULES.md](RULES.md) says: every piece kept
+for each train, blocks and transits, ahead of the train or behind it
+([#2174](https://github.com/rails49/rails49/issues/2174)). The strategies'
+module, `strategy.py`, works it out from the rules' module. No train length is
+used.
+
+- **Active** trains have a request under way: launched, not yet completed.
 - **Idle** trains are all the rest — parked, whether or not a request for them
-  is pending. An idle train holds the standing lock on its block and nothing in
-  the dispatcher will move it, so *its block is permanently unavailable*.
-- A block with **a sensor reading occupied** and nobody standing in it — unheld, or
-  residue — is a permanent obstacle beside the idle trains' blocks: no train
-  is granted into it until both its sensors read clear
-  ([ADR-0077](../adr/0077-a-train-is-not-sent-into-a-block-that-reads-occupied-and-a-move-ends-on-both-readings.md),
-  [#1171](https://github.com/rails49/control/issues/1171)). A residue block stays
-  held while either sensor is listed as well, whatever it last read.
-  These blocks are `still`, and the check counts them as it counts the idle
-  trains' blocks.
-- A block **out of use**, a sensor of it being unknown, is `still` too until the
-  sensor returns ([#1152](https://github.com/rails49/control/issues/1152)). An active train standing in one is frozen where
-  it stands: its route ahead may be free, and it goes nowhere, so it leaves the
-  check as a train that cannot finish does, and its `cur` and `held` are idle
-  obstacles.
-- For an active train `t`: `cur(t)` is the block it occupies; if it is
-  mid-transit, `cur(t)` is the block it is crossing *into*. `rem(t)` is the
-  blocks of its route strictly after `cur(t)`, ending at `dest(t)`. `held(t)`
-  is the blocks of `rem(t)` it has already locked.
+  is pending. Nothing in the dispatcher will move one, so *every piece kept for
+  it is permanently unavailable*.
+- For an active train `t`: `cur(t)` is the block it was last told into; on a
+  move, the block it is crossing *into*. `rem(t)` is the rest of its route
+  after `cur(t)`, its transits between its blocks, ending at `dest(t)`.
+  `held(t)` is every other piece kept for it, blocks and transits, ahead or
+  behind.
+- A kept transit is told with the transits it conflicts with. A train whose
+  route needs one of them is ordered after the train that keeps the transit
+  (difference 10 of [RULES.md](RULES.md#what-the-rules-change)).
+- The train asking is told with the pieces kept for it and the pieces it asks
+  for, at a launch, a grant and a reach ahead.
+- An active train is told as going nowhere in three cases: its next move
+  leaves by a sensor that is `unknown` or has an unexplained reading; its move
+  was stopped because a sensor the move reads went `unknown`; a listed join
+  names it. It leaves the check as a train that cannot finish does, and its
+  block and every piece kept for it are idle obstacles. A train in a disputed
+  block that leaves by the other end, and one with an `unknown` sensor behind
+  it, are told as any other train.
+- A block with a sensor `unknown`, and a disputed block kept for no train, are
+  `still`: no train is told into them (rule 4), and the check counts them as it
+  counts the idle trains' pieces.
 
-`cur(t)` for a mid-transit train is its destination because "frozen" means
-*stops as soon as it physically can*, and by Lemma 1 that is always the far
-block. Its origin therefore counts as free. This is sound — the release is
-guaranteed, not hoped for — and strictly more permissive than counting both.
+`cur(t)` for a train on a move is the block the move enters, because "frozen"
+means *stops as soon as it physically can*, and that is in that block. The
+block it left stays in `held(t)` until a reading opens it (rule 13), so a
+grant to another train that needs that block can be put off until then
+(difference 9). A long train at rest keeps the pieces its tail covers, the
+block behind or a transit, and they are in `held(t)` as well.
 
-A train whose next move is granted with its tail behind it is mid-transit too, so
-`cur(t)` is still the block it is crossing into, whether the tail is in `Y`, on `T`
-or in `X`. A train that fits that block is wholly in it by the time it stops, so what
-is behind it is released. An idle train's blocks are every block on its `occupied`
-list, not only the one it stands in
-([#1171](https://github.com/rails49/control/issues/1171)).
-
-`held(t)` is empty whenever a grant locks no further than `cur(t)`. It is read
-off the lock table rather than off the strategy's depth, so the check
-describes the state it is handed whatever asked for it, and a strategy
-reaching further ahead cannot make it optimistic by accident.
+`held(t)` is read off the kept track rather than off the strategy's depth, so
+the check describes the state it is handed whatever asked for it, and a
+strategy reaching further ahead cannot make it optimistic by accident.
 
 ## The check
 
@@ -77,15 +80,15 @@ safe(state):
   # memoized over S ⊆ active — the set of trains assumed already finished
   frozen(t, S)   = ⋃ {{cur(u)} ∪ held(u) : u ∈ active, u ∉ S ∪ {t}}
 
-  feasible(t, S) = every b in rem(t) satisfies
+  feasible(t, S) = every piece b in rem(t) satisfies
        b ∉ frozen(t, S)                         # frozen active trains:
                                                 #   where they stand, and
-                                                #   what they already hold
+                                                #   what is kept for them
      ∧ b ∉ {dest(u) : u ∈ S}                    # finishers, parked
-     ∧ b ∉ {cur(u) : u ∈ idle} ∪ still          # permanent obstacles:
-                                                #   idle trains, and blocks
-                                                #   reading occupied, unheld
-                                                #   or residue
+     ∧ b ∉ idle ∪ still                         # permanent obstacles:
+                                                #   idle trains' pieces, and
+                                                #   blocks no train is told
+                                                #   into
 
   safe_from(S) = (S == active)
               or ∃ t ∈ active \ S: feasible(t, S) ∧ safe_from(S ∪ {t})
@@ -93,17 +96,12 @@ safe(state):
   return safe_from(∅)
 ```
 
-Transits do not appear: by Lemma 1 they are never held across a wait, so they
-cannot participate in a circular wait. Transit conflicts are enforced as
-admissibility at the grant itself, not here.
-
-That admissibility is no longer *instantaneous*. While its move runs, a train
-is given one increment past what it needs ([ADR-0029](../adr/0029-a-lock-held-ahead-is-a-block-the-check-must-see.md)),
-so a transit is held while the train sits in the block before it, and a
-conflicting transit at that connection is refused for as long as the train
-takes to get there. This costs throughput, not safety: the refused train waits
-holding only its block, and the holder can always complete the crossing
-without waiting on anyone, which is all Lemma 1 asks.
+Transits appear as any piece. A transit on `rem(t)` is feasible only where no
+frozen train keeps it or a transit it conflicts with. Rule 1 still refuses, at
+the grant, a transit that conflicts with a kept one. The check orders the
+trains so that no grant leads to a wait on one: a transit kept ahead
+([ADR-0029](../adr/0029-a-lock-held-ahead-is-a-block-the-check-must-see.md)),
+and one a waiting train's tail is on, are told the same way.
 
 The check is asked of a `safety_view`. Where `safe()` over all active trains
 holds, that is all of them. Where it does not, `finishable` finds the largest
@@ -188,18 +186,12 @@ railroads and sweeps `k` only where it can bite.
 
 ## Why it is deadlock-free
 
-**Lemma 1 (transit transience).** A train holding a transit also holds the
-block at the far end: the two are granted atomically and entry requires both.
-So it can always complete the crossing and release the transit without waiting
-on any train. Every *waiting* train therefore waits while occupying only a
-block, and any circular wait is a cycle of block-holders. Transits drop out of
-the analysis.
-
-The one exception is a transit left occupied by a train that passed its entry
-sensor while that sensor was `unknown`: it is held by a train that waits, until that
-train's next move or a placement. That takes a sensor failure as the train passed,
-and only that train and those needing the transit wait, as
-[#1150](https://github.com/rails49/control/issues/1150) says of a stuck train.
+**Lemma 1 (a waiting train is told what it keeps).** A train can wait with
+pieces kept behind it: a tail on a transit or in the block behind, as a train
+longer than its block does, or a block not yet opened behind a train on a move.
+Every piece kept for a train is told to the check, and each transit with the
+transits it conflicts with, so a circular wait through any of them is one the
+check sees. No piece drops out of the analysis.
 
 **Lemma 2 (release monotonicity).** If a state is safe with witness ordering
 `W`, any state reached by releasing resources is safe with the *same* `W`.
@@ -229,14 +221,23 @@ wait of their own. What frees them is the block reading clear or a person
 moving a train.
 
 **Progress.** In any reachable state with an unfinished train, take a witness
-ordering `t₁…tₖ`. Every block on `rem(t₁)` is free or held by `t₁` itself,
-which is what `feasible(t₁, ∅)` establishes now that `frozen` covers what the
-other trains hold and not only where they stand. So
+ordering `t₁…tₖ`. Every piece on `rem(t₁)` is open or kept for `t₁` itself,
+which is what `feasible(t₁, ∅)` establishes now that `frozen` covers what is
+kept for the other trains and not only where they stand. So
 `t₁`'s next transit and block are grantable, and granting them preserves
 safety — `t₁` remains the head of the same witness. The dispatcher re-examines
 waiting trains at every grant phase, so the grant is eventually issued. Each advance
 strictly decreases total remaining route length, a natural number, so every
 active train reaches its destination.
+
+**Outside the guarantee: a route that ends in a block shorter than the
+train.** `safe()` parks a finished train on its last block alone, and no input
+says that it also covers the block behind. A train on a route through that
+block can be granted into a wait for it, until a person gives the first train
+a new request (scenario 3 of
+[#2174](https://github.com/rails49/rails49/issues/2174)). Once the train has
+arrived, what it covers is told as any train's at rest, so no later grant is
+made on the wrong belief.
 
 **A join** is in this argument a request that ends in the block before the
 one the train it names stands in (*Boundary conditions*). The one move that

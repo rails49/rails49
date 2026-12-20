@@ -719,12 +719,13 @@ part, so a layout binding that publishes no occupancy disputes nothing
 
 **Lock footprint.** A train moving from `X` through `T` into `Y` holds
 `{X, T, Y}` for the move, and releases `X` and `T` each on its own reading. `T`
-and `Y` are granted together, which is what makes a transit never held across a
-wait — the premise the whole deadlock argument rests on.
-A route that `short_blocks` lets into a block shorter than the train is
-outside that argument until the argument is extended to such blocks: the train
-occupies whatever its tail has not been seen to leave, turnouts included
-([GOALS.md](../GOALS.md)).
+and `Y` are granted together.
+A route that `short_blocks` lets into a block shorter than the train can leave
+the train standing with its tail behind it. The deadlock check is told every
+piece kept for the train, the transit and the block its tail covers included
+(rule 6 of [RULES.md](RULES.md)). A route that ends in such a block is outside
+the guarantee: the check parks the finished train on that block alone
+([SAFETY.md](SAFETY.md#why-it-is-deadlock-free)).
 
 **Grant order** — a sweep that grants runs three passes, in this order
 ([#2093](https://github.com/rails49/rails49/issues/2093)):
