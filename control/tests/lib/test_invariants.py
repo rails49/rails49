@@ -4560,6 +4560,44 @@ def test_the_exit_sensor_of_a_block_the_train_has_left_is_a_dispute() -> None:
     )
 
 
+def test_the_exit_sensor_under_a_placed_train_reading_again_disputes_only_its_block() -> (
+    None
+):
+    """t1, placed in west_1 over west_1.B, is told on: west_1.B reads occupied
+    as it is told, so it is under the train and the nose is due next at
+    w_main.A (rule 16), which shows it (rule 9). west_1.B clears and west_1
+    opens (rules 11 and 13). west_1.B reading occupied again is behind the
+    whole train and disputes west_1 (rule 20). The nose shown at w_main.A
+    stands: w_main is not disputed. Found by the gestures state machine."""
+    under = [
+        sensor("west_1.A", False),
+        sensor("west_1.B"),
+        placed("t1", "west_1"),
+        (ALLOCATION, PLACED[ALLOCATION]),
+        GRANT,
+        AT_QUIET,
+        sensor("w_main.A"),
+        sensor("west_1.B", False),
+        (TRACK_OPENED, {"train": "t1", "pieces": ["west_1"]}),
+        (
+            ALLOCATION,
+            allocation(
+                {"t1": "w_main"},
+                {"t1": "west_throat.from_1"},
+                kept={"t1": (["west_throat.from_1", "w_main"], 2)},
+            ),
+        ),
+        AT_QUIET,
+        sensor("west_1.B"),
+        (DISPUTED, {"blocks": ["west_1"]}),
+    ]
+
+    assert (
+        breaches_over(adr_0048_disputed_lists_contradictions, MEET, DISPUTES, under)
+        == []
+    )
+
+
 def test_the_entry_sensor_ahead_of_a_train_short_of_its_exit_is_a_dispute() -> None:
     """Line 1, the order (#1492): t1 came into w_main by its move and was
     granted on into loop_up. w_main.B, which it leaves by, has not read

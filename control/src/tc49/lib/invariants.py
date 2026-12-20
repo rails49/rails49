@@ -2072,13 +2072,16 @@ class Record:
                     # occupied after a reading ahead was taken for its head
                     # while its nose was void: rule 9 showed no nose past the
                     # exit sensor, so that reading stands ahead of the nose,
-                    # and the head is not in (differences 12 and 17).
+                    # and the head is not in (differences 12 and 17). Not
+                    # where the exit sensor read occupied as the move was
+                    # told: it was under the train, and the reading ahead
+                    # showed the nose (rules 9 and 16).
                     late_exit = (
                         held is self.moves
                         and before.origin is not None
                         and before.origin not in self.came.get(train, {})
                         and before.head_in
-                        and not before.exit_since
+                        and not before.exit_read
                         and now.exit_since
                     )
                     if late_exit or (
