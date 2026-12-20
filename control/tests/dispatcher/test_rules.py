@@ -7,6 +7,7 @@ from tc49.dispatcher.rules import (
     Align,
     Chain,
     Disputed,
+    Join,
     Kept,
     MoveEnded,
     Opened,
@@ -24,6 +25,8 @@ from tc49.dispatcher.rules import (
     completing,
     free,
     granting,
+    joined,
+    joining,
     keeping,
     launching,
     moving,
@@ -698,3 +701,50 @@ def test_a_train_is_not_told_into_a_block_with_a_sensor_that_is_unknown() -> Non
     _, results = telling(table, "t", "Y")
 
     assert results == [Refused("t", "held", [{"resource": "Y", "holder": ""}])]
+
+
+def u_ran_into_y() -> Table:
+    """`u` placed in X and run into Y, its nose shown at Y.B and the whole
+    train shown beyond Y.A, X and the transit open behind it. Every other
+    sensor of the line reads `clear`."""
+    table, _ = placing(clear(empty()), "u", "X")
+    table, _ = keeping(table, "u", XY)
+    table, _ = keeping(table, "u", "Y")
+    table, _ = telling(table, "u", "Y")
+    table, _ = reading(table, "X.B", True)
+    table, _ = reading(table, "Y.A", True)
+    table, _ = reading(table, "X.B", False)
+    table, _ = reading(table, "Y.A", False)
+    table, _ = reading(table, "Y.B", True)
+    return table
+
+
+def joins_u() -> Table:
+    """`t` placed in X, behind `u` in Y, on request r1 whose join takes it
+    over the transit into Y to join `u`. The transit is set."""
+    table, _ = placing(u_ran_into_y(), "t", "X")
+    table, _ = set_listed(table, frozenset({XY}))
+    route = Route(("X",), ())
+    return launching(table, "t", "r1", route, Join(XY, "Y", "u"))[0]
+
+
+def test_a_join_tells_the_train_into_the_block_kept_for_the_standing_train() -> None:
+    """Rule 17: `t` is told into Y at `caution`. Y stays kept for `u`, the
+    readings `t` makes on Y's sensors are explained, and nothing opens on
+    the last move. "Joined" leaves Y kept for `t` and nothing for `u`."""
+    table, told = joining(joins_u(), "t")
+    kept_for_u = table.chains["u"].pieces
+
+    table, each = read(table, "X.B occupied", "Y.A occupied", "X.B clear")
+    table, results = joined(table, "t")
+
+    assert told == [
+        Kept("t", (XY,)),
+        Align("t", XY),
+        Told("t", "r1", XY, "Y", "caution", True),
+    ]
+    assert kept_for_u == ("Y",)
+    assert each == [[], [], []]
+    assert results == [Removed("u"), Opened("t", ("X", XY)), Placed("t", "Y")]
+    assert "u" not in table.chains
+    assert table.chains["t"].pieces == ("Y",)

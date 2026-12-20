@@ -154,13 +154,25 @@ class Removed:
 
 
 @dataclass(frozen=True)
+class Join:
+    """A join's last move: over `transit` into `held`, the block kept for
+    `standing`, the train joined."""
+
+    transit: str
+    held: str
+    standing: str
+
+
+@dataclass(frozen=True)
 class Active:
     """The request a train runs: its id and its route. `at` is the index in
-    `route.blocks` of the last block the train was told into on it."""
+    `route.blocks` of the last block the train was told into on it. `join`
+    is the join's last move, from the last block of the route, or None."""
 
     request_id: str
     route: Route
     at: int = 0
+    join: Join | None = None
 
 
 @dataclass(frozen=True)
@@ -185,6 +197,9 @@ class Chain:
     departure: str | None = None  # the end it leaves by after its last route
     # The sensors `unknown` at some time since its nose was last shown (rule 10).
     unknown: frozenset[str] = frozenset()
+    # The block kept for a standing train that it was told into on a join's
+    # last move (rule 17).
+    joining: str | None = None
 
 
 @dataclass(frozen=True)
@@ -464,9 +479,12 @@ def rule_9_nose(
     next sensor ahead of where the nose was last shown, on the track kept for
     the train. A sensor between that already reads `occupied`, is taken as
     under the train (rule 16), or is left out (rule 10), is passed over.
-    `now` is what each sensor reads. Gives the index of the sensor in
-    `chain.sensors`, or None where the reading shows no nose."""
-    for i in range(chain.reached + 1, len(chain.sensors)):
+    The sensor ahead of a kept transit at the head is a sensor of a block
+    not kept for the train, and is not on its kept track. `now` is what
+    each sensor reads. Gives the index of the sensor in `chain.sensors`, or
+    None where the reading shows no nose."""
+    end = len(chain.sensors) - (not is_block(chain.pieces[-1]))
+    for i in range(chain.reached + 1, end):
         at = chain.sensors[i]
         if at == sensor and at not in chain.under:
             return i
@@ -562,13 +580,25 @@ def rule_16_under(chain: Chain, readings: Mapping[str, bool]) -> frozenset[str]:
     return frozenset(under)
 
 
+def rule_17_join(chain: Chain, join: Join) -> Chain:
+    """Rule 17: for a join, the train is told into the block kept for the
+    standing train, and a person drives it. The block stays kept for the
+    standing train, and the readings the train makes on that block's sensors
+    are explained (`rule_20_explained`). Gives `chain`, its kept track ending
+    in the join's transit, told onto that transit and into `join.held`."""
+    return replace(chain, told=chain.pieces.index(join.transit) + 1, joining=join.held)
+
+
 def rule_20_explained(table: Table, sensor: str) -> bool:
     """Rule 20: an `occupied` reading on `sensor` is explained when its sensor
     is one a train may be at: on track kept for that train, not ahead of where
     its nose was last shown, and not a sensor the whole train has been shown
     beyond. A reading that shows a nose is at the sensor the nose was last
     shown at. Nothing shown of the nose, no sensor on the kept track is ahead
-    of it."""
+    of it. A sensor of a block a train was told into on a join's last move
+    is explained (rule 17)."""
+    if any(chain.joining == block_of(sensor) for chain in table.chains.values()):
+        return True
     return any(
         at == sensor
         and (chain.void or i <= chain.reached)
@@ -804,13 +834,14 @@ def set_listed(table: Table, transits: frozenset[str]) -> tuple[Table, list[Resu
 
 
 def launching(
-    table: Table, train: str, request_id: str, route: Route
+    table: Table, train: str, request_id: str, route: Route, join: Join | None = None
 ) -> tuple[Table, list[Result]]:
     """The request `request_id` of `train` under way on `route`, from the
-    last block the train was placed in or told into. A route that leaves
-    that block the other way turns the train first (`turning`), and is
-    refused where rule 14 refuses that. The end the train leaves by after
-    the route is settled here. A train with a request under way, or a route
+    last block the train was placed in or told into, with `join` its join's
+    last move after the route, or None. A route that leaves that block the
+    other way turns the train first (`turning`), and is refused where rule
+    14 refuses that. The end the train leaves by after the route, or after
+    the join, is settled here. A train with a request under way, or a route
     from another block, raises `ValueError`."""
     chain = table.chains[train]
     if chain.active is not None:
@@ -828,7 +859,12 @@ def launching(
         ends = transit_ends(table.layout, route.arrival_block, route.transits[-1])
         assert ends is not None  # a route's transits reach its blocks
         departure = departure_end(table.layout, ends[0])
-    launched = replace(chain, active=Active(request_id, route), departure=departure)
+    if join is not None:
+        ends = transit_ends(table.layout, join.held, join.transit)
+        assert ends is not None  # a join's transit reaches its held block
+        departure = departure_end(table.layout, ends[0])
+    active = Active(request_id, route, join=join)
+    launched = replace(chain, active=active, departure=departure)
     return _judged(table, _with(new, train, launched), [])
 
 
@@ -924,3 +960,67 @@ def _depth(table: Table, chain: Chain, standing: int) -> int:
             break
         depth += 1
     return depth
+
+
+def joining(table: Table, train: str) -> tuple[Table, list[Result]]:
+    """The last move of the join of the request of `train`, once the request
+    has arrived and its last move has ended: the join's transit kept where
+    rule 1 allows it, and the train told over it into the held block at
+    `caution` (rule 17) once `state/set` lists the transit (rule 3). Refused
+    where the held block or the block before is disputed or out of use. A
+    train not yet there, or already on the last move, comes back as the
+    table given, with no result. A request with no join raises
+    `ValueError`."""
+    chain = table.chains[train]
+    active = chain.active
+    if active is None or active.join is None:
+        raise ValueError(f"{train} has no join under way")
+    join = active.join
+    if (
+        chain.joining is not None
+        or not chain.ended
+        or active.at + 1 != len(active.route.blocks)
+    ):
+        return table, []
+    stuck = disputed(table) | {block_of(s) for s in table.unknown_sensors}
+    for block in (active.route.arrival_block, join.held):
+        if block in stuck:
+            return table, [_held(train, block)]
+    new, out = table, list[Result]()
+    if join.transit not in chain.pieces:
+        new, results = keeping(table, train, join.transit)
+        if results and isinstance(results[0], Refused):
+            return table, results
+        out += [Kept(train, (join.transit,)), Align(train, join.transit)]
+    if not rule_3_set(table, join.transit):
+        return _judged(table, new, out)
+    told = rule_17_join(new.chains[train], join)
+    out.append(
+        Told(train, active.request_id, join.transit, join.held, Aspect.CAUTION, True)
+    )
+    return _judged(table, _with(new, train, told), out)
+
+
+def joined(table: Table, train: str) -> tuple[Table, list[Result]]:
+    """ "Joined": the standing train of the join `train` is on the last move
+    of removed and `train` placed in the held block, in one step, by rule 8.
+    The held block stays kept, for `train`, and no `Opened` names it. A
+    train on no join's last move raises `ValueError`."""
+    chain = table.chains[train]
+    active = chain.active
+    if chain.joining is None or active is None or active.join is None:
+        raise ValueError(f"{train} is on no join's last move")
+    standing, held = active.join.standing, active.join.held
+    _, gone = rule_8_placement(table.layout, table.chains[standing], None)
+    placed, opened = rule_8_placement(table.layout, chain, held)
+    assert placed is not None
+    placed = replace(placed, unknown=table.unknown_sensors, departure=chain.departure)
+    chains = {t: each for t, each in table.chains.items() if t != standing}
+    rest = tuple(piece for piece in gone if piece != held)
+    results: list[Result] = [Opened(standing, rest)] if rest else []
+    results.append(Removed(standing))
+    if opened:
+        results.append(Opened(train, opened))
+    results.append(Placed(train, held))
+    new = replace(table, chains={**chains, train: placed})
+    return _judged(table, new, results)
