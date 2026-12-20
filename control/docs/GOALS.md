@@ -312,7 +312,8 @@ checked against these twelve properties
 5. No train is told it may run into a block while one of its sensors reads
    `occupied` or `unknown`, or while the block is disputed. No train is told
    a move that leaves its block by a sensor that is `unknown` or has an
-   unexplained reading. A join's last move is the exception by design. It is
+   unexplained reading. For a reversing move this holds before the train is
+   told to reverse, on the sensor the move leaves by. A join's last move is the exception by design. It is
    the one guard against stock the dispatcher does not know about.
 6. A point on a transit kept for a train moves only to set that transit, and
    only before the train is told it may run onto it. With 1 and 2, no point
