@@ -129,8 +129,10 @@ received and nothing but trains on a sensor: without the false reading, with
 no stock on a sensor and no sensor `unknown`; 5 at each telling; 9 at each
 request that ends; 10 at each placement, that the block is kept for no other
 train; 6 and 7 at each transition of the module, on the table it returns and
-the order of its results. Two trains never cover one cell (`requirement`),
-and the search goes no further from a state where they do.
+the order of its results. The requirement of GOALS.md at each telling: no
+train is told into a block another train or stock stands in
+(`requirement`). Two trains never cover one cell (`collision`), and the
+search goes no further from a state where they do.
 
 A train placed with its head beyond the sensor it leaves by is outside the
 person's word until it is placed again: properties 1 and 8 leave it out, as
@@ -858,7 +860,11 @@ def _outcome(
             table, _, found = _took(case.railroad, table, done)
             faults += found
     after = (table, steel, false, spent)
-    faults = [*faults, *property_9(case, after, ended, joins)]
+    faults = [
+        *faults,
+        *requirement(case, after, results),
+        *property_9(case, after, ended, joins),
+    ]
     yield label, _trimmed(case, table, after), faults
     for asked in results:
         if isinstance(asked, WithdrawWanted):
@@ -1452,7 +1458,28 @@ def _splits(case: Case, state: State) -> Iterator[Step]:
 # -- the properties ---------------------------------------------------------------
 
 
-def requirement(case: Case, state: State) -> list[Fault]:
+def requirement(case: Case, state: State, results: list[Result]) -> list[Fault]:
+    """The requirement of GOALS.md, at a telling in `results`: no train is
+    told into a block where another train, stock or the cars of a split stand
+    between its sensors. A join's last move is told into the standing train's
+    block by design."""
+    table, steel, _, _ = state
+    faults: list[Fault] = []
+    for told in results:
+        if not isinstance(told, Told) or table.chains[told.train].joining == told.into:
+            continue
+        faults += [
+            Fault(
+                "requirement", f"{told.train} told into {told.into}, where {other} is"
+            )
+            for other, each in zip(sorted(case.placed), steel)
+            if other != told.train
+            and any(case.railroad.inside(cell, told.into) for cell in each.stretch)
+        ]
+    return faults
+
+
+def collision(case: Case, state: State) -> list[Fault]:
     """No two trains cover one cell. Stock counts as a train."""
     faults: list[Fault] = []
     covering: dict[str, str] = {}
@@ -1948,7 +1975,7 @@ def checked(case: Case, state: State, switch: str = "") -> list[Fault]:
     without the false reading, with no stock on a sensor and no sensor
     `unknown`."""
     faults = [
-        *requirement(case, state),
+        *collision(case, state),
         *property_1(case, state),
         *property_2(case.railroad, state),
         *property_8(case, state, switch),
@@ -2276,6 +2303,7 @@ def test_a_train_placed_with_its_head_on_the_next_block_s_sensor_disputes_it() -
 CHECKS = frozenset(
     {
         "collision",
+        "requirement",
         "property 1",
         "property 2",
         "property 3",
@@ -2342,6 +2370,11 @@ def _voids_nothing(chain: Chain, readings: Mapping[str, bool]) -> Chain:
 
 def _opens_nothing(chain: Chain, i: int) -> tuple[Chain, tuple[str, ...]]:
     return chain, ()
+
+
+def _keeps_no_split(table: Table, results: list[Result]) -> tuple[Table, list[Result]]:
+    """The marked block opens, and the cars stand in it, kept for no train."""
+    return table, results
 
 
 def _true(*_: object) -> bool:
@@ -2497,6 +2530,15 @@ def _no_sensors(*_: object) -> frozenset[str]:
             (),
             {"property 3"},
             id="rule 16",
+        ),
+        pytest.param(
+            "rule_18_split",
+            _keeps_no_split,
+            "a split, a long train",
+            SPLIT,
+            (),
+            {"requirement"},
+            id="rule 18",
         ),
         pytest.param(
             "rule_19_restart",
