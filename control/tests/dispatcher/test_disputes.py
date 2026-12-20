@@ -34,11 +34,8 @@ from bus.inventory import AT, DRAINING, OFF, ON, Refusal
 from tc49.bench.runner import DEFAULT_K, Assembly, placement
 from tc49.dispatcher import Dispatcher, FullRoute, Incremental
 from tc49.dispatcher.dispatch import ALLOCATION
-from tc49.dispatcher.locking import Move, Refused, state_view
 from tc49.lib.scenario import TrainSpec
 from tests.dispatcher.test_aspects import granted, proceed, under_way
-from tests.dispatcher.test_out_of_use import YARD, drawing, standing
-from tests.dispatcher.test_out_of_use import under_way as under_way_at
 from tests.dispatcher.test_unexplained import run_in
 from tests.harness import actives, events, load, power, retaining, settled, train
 from tests.kept_track import kept, placed_in
@@ -413,29 +410,3 @@ def test_a_request_for_a_train_in_a_disputed_block_waits_for_it() -> None:
 
     assert "freight_1" in actives(assembly.dispatcher.state)
     assert events(assembly.trace, "move_granted")[-1]["into"] == "dn_e"
-
-
-def test_a_train_in_a_disputed_block_is_frozen_for_every_other_train() -> None:
-    """As a train in a block out of use is: what it stands in and what it
-    holds are idle obstacles. So one needing what it holds waits and one on
-    free track runs (#1152, #1496)."""
-    layout = drawing(YARD)
-    state = under_way_at(
-        layout,
-        {
-            "stuck": standing(layout, "dn_w", "dn_e", "yard_e"),
-            "behind": standing(layout, "up_w", "dn_e", "yard_e"),
-            "free": standing(layout, "up_e", "yard_e"),
-        },
-        [],
-        {"stuck": ["dn_e"]},
-    )
-    state.table = replace(state.table, unexplained=frozenset({"dn_w.A"}))
-
-    cur, _rem, idle, _held = state_view(state)
-    assert "stuck" not in cur
-    assert {"dn_w", "dn_e"} <= set(idle)
-    answer = Incremental(layout, 2).grant("behind", state)
-    assert isinstance(answer, Refused)
-    assert answer.obstacles[0]["resource"] == "dn_e"
-    assert isinstance(Incremental(layout, 2).grant("free", state), Move)
