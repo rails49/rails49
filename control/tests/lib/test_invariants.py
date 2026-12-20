@@ -4335,15 +4335,27 @@ def test_the_far_sensor_ahead_of_a_train_whose_head_is_not_in_is_a_dispute() -> 
     )
 
 
-def test_a_reading_out_of_order_heard_before_its_grant_stays_a_dispute() -> None:
+def test_a_reading_out_of_order_heard_before_its_grant_is_explained_while_void() -> (
+    None
+):
     """A reading heard before a grant with no quiet between is one the
-    dispatcher took after the grant (#1154), in the order of that move's
-    sensors: the far sensor with the head not in is not the train."""
+    dispatcher took after the grant (#1154). t1 stood in its block from the
+    start, so the grant voids what was shown of its nose, and the far sensor
+    reading in the block kept for it is explained while it stands: a
+    dispatcher that lists nothing holds, and one that lists the block is
+    breached (differences 12 and 17)."""
     crossed = [sensor("w_main.B", False), AT_QUIET, sensor("w_main.B"), GRANT]
 
+    assert (
+        breaches_over(adr_0048_disputed_lists_contradictions, MEET, DISPUTES, crossed)
+        == []
+    )
     assert breaches_over(
-        adr_0048_disputed_lists_contradictions, MEET, DISPUTES, crossed
-    ) == ["disputed lists [], not ['w_main']"]
+        adr_0048_disputed_lists_contradictions,
+        MEET,
+        DISPUTES,
+        [*crossed, (DISPUTED, {"blocks": ["w_main"]})],
+    ) == ["disputed lists ['w_main'], not []"]
 
 
 @pytest.mark.parametrize(
