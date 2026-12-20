@@ -16,7 +16,7 @@ from bus.inventory import ON
 from tc49.bench.runner import DEFAULT_K, placement
 from tc49.dispatcher import Dispatcher, FullRoute, Incremental
 from tc49.dispatcher.dispatch import ALLOCATION, Adopted, restored
-from tc49.dispatcher.rules import broken
+from tc49.dispatcher.rules import Pictured, broken
 from tests.dispatcher.test_lock_rules import (
     a_bus_dispatcher,
     deliver,
@@ -110,6 +110,7 @@ class Railroad:
         """`freight_1` run to `dn_w`, the head in by `dn_w.B` with `dn_w.A`
         listed as it passed."""
         self.request("r-1", "yard_w.B", "dn_w.A")
+        self.read("yard_w.B")
         self.lists("dn_w.A")
         self.read("dn_w.B")
 
@@ -234,16 +235,19 @@ def test_both_sensors_clear_a_train_in_its_block_is_granted(
 def test_a_train_placed_beyond_its_exit_sensor_releases_x_and_t_together(
     strategy: Strategy,
 ) -> None:
+    """The first reading is out of order: the nose is not shown, and the
+    block stays kept until a person places the train again (difference
+    12)."""
     railroad = Railroad(strategy)
     railroad.request("r-1", "yard_w.B", "dn_w.A")
 
     railroad.read("dn_w.A")
-    assert railroad.on() == ["yard_w", T1, "dn_w"]
+    assert railroad.on() == ["yard_w", T1]
 
     railroad.clear("dn_w.A")
 
-    assert railroad.released() == [["yard_w", T1]]
-    assert railroad.on() == ["dn_w"]
+    assert railroad.released() == []
+    assert railroad.on() == ["yard_w", T1]
 
 
 @pytest.mark.parametrize("strategy", STRATEGIES)
@@ -284,12 +288,12 @@ def test_that_transit_goes_at_a_placement() -> None:
 
     assert kept_for(railroad.dispatcher, T1) is None
     assert railroad.on() == ["up_w"]
-    assert railroad.state.following.get(TRAIN) is None
 
 
 def test_the_far_sensor_ends_the_request_and_the_entry_sensor_still_releases() -> None:
     railroad = Railroad()
     railroad.request("r-1", "yard_w.B", "dn_w.A")
+    railroad.read("yard_w.B")
     railroad.read("dn_w.A")
 
     railroad.read("dn_w.B")
@@ -310,6 +314,7 @@ def test_a_far_sensor_reading_before_the_head_is_in_completes_no_request() -> No
     railroad = Railroad()
     railroad.clear("dn_w.B")
     railroad.request("r-1", "yard_w.B", "dn_w.A")
+    railroad.read("yard_w.B")
 
     railroad.read("dn_w.B")
 
@@ -334,6 +339,8 @@ def test_a_reading_no_move_expects_changes_nothing() -> None:
     """A person backing a train at a platform, and a clear under a train."""
     railroad = Railroad()
     railroad.request("r-1", "yard_w.B", "dn_w.A")
+    railroad.read("yard_w.B")
+    railroad.clear("yard_w.B")
     railroad.read("dn_w.A")
     railroad.clear("dn_w.A")
     assert railroad.completed() == ["r-1"]
@@ -358,6 +365,7 @@ def test_an_occupied_reading_on_a_block_only_held_ahead_disputes_it(
     railroad = Railroad(strategy)
     railroad.request("r-1", "yard_w.B", "yard_e.A")
     assert kept_for(railroad.dispatcher, "dn_e") == TRAIN
+    railroad.read("yard_w.B")
 
     railroad.read("dn_e.B")
 
@@ -400,7 +408,9 @@ def test_a_reversal_starts_only_when_the_last_request_has_ended(
 ) -> None:
     railroad = reversal(strategy)
 
+    railroad.read("dn_e.B")
     railroad.read("yard_e.A")
+    railroad.clear("dn_e.B")
     assert railroad.granted() == ["yard_e"]
     assert railroad.completed() == []
 
@@ -427,17 +437,28 @@ def test_a_reversal_starts_only_when_the_last_request_has_ended(
 
 def test_a_reversal_past_an_unknown_entry_sensor_waits_for_the_far_sensor() -> None:
     railroad = reversal()
+    railroad.read("dn_e.B")
     railroad.lists("yard_e.A")
     railroad.read("yard_e.B")
+    railroad.clear("dn_e.B")
     assert railroad.completed() == ["r-1"]
     # The train's block is out of use until the sensor returns.
     assert railroad.granted() == ["yard_e"]
 
     railroad.lists()
+    # The transit passed over the unknown sensor opens at its `clear`
+    # (difference 3), and only then is the way back kept (difference 11).
+    assert railroad.granted() == ["yard_e"]
+    railroad.clear("yard_e.A")
 
     assert railroad.granted() == ["yard_e", "dn_e"]
-    assert railroad.on() == ["dn_e", "yard_e", T3]
+    assert railroad.on() == ["yard_e", T3]
 
+    # The nose is shown in order from the sensors under the train
+    # (difference 13).
+    railroad.read("yard_e.A")
+    railroad.clear("yard_e.B")
+    railroad.clear("yard_e.A")
     railroad.read("dn_e.B")
     railroad.clear("dn_e.B")
 
@@ -447,20 +468,22 @@ def test_a_reversal_past_an_unknown_entry_sensor_waits_for_the_far_sensor() -> N
 
 
 def test_a_cancel_with_the_head_not_in_asks_for_the_move_back() -> None:
+    """The request ends at the cancel, and the track told stays kept until
+    `layout` takes the move back (difference 19)."""
     railroad = Railroad()
     railroad.request("r-1", "yard_w.B", "yard_e.A")
 
     railroad.deliver(CANCEL_WANTED, {"id": "r-1"})
 
     assert [t for t, _ in railroad.said if t.endswith("/withdraw_wanted")]
-    assert railroad.cancelled() == []
+    assert railroad.cancelled() == ["r-1"]
+    assert railroad.on() == ["yard_w", T1]
 
     railroad.deliver(MOVE_WITHDRAWN, {"train": TRAIN, "transit": T1, "into": "dn_w"})
 
     assert railroad.cancelled() == ["r-1"]
     assert railroad.on() == ["yard_w"]
     assert kept(railroad.dispatcher) == {"yard_w": TRAIN, "up_e": "express_2"}
-    assert not railroad.state.following[TRAIN]
 
 
 @pytest.mark.parametrize("ending", ["dn_w.A", "dn_w.B"])
@@ -479,9 +502,11 @@ def test_a_cancel_with_the_head_in_and_the_tail_behind_retires_at_the_end(
 
     railroad.deliver(CANCEL_WANTED, {"id": "r-1"})
 
-    assert not [t for t, _ in railroad.said[said:] if t.endswith("/withdraw_wanted")]
-    assert railroad.cancelled() == []
-    assert railroad.bus.last_values[ALLOCATION]["requests"][0]["cancelling"] == "dn_w"
+    # The request ends at once, and the telling not ended is asked back
+    # (difference 19).
+    assert [t for t, _ in railroad.said[said:] if t.endswith("/withdraw_wanted")]
+    assert railroad.cancelled() == ["r-1"]
+    assert railroad.bus.last_values[ALLOCATION]["requests"] == []
 
     if ending == "dn_w.A":
         railroad.clear(ending)
@@ -502,6 +527,8 @@ def test_a_cancel_with_nothing_outstanding_retires_at_once() -> None:
     railroad = Railroad()
     railroad.request("r-1", "yard_w.B", "yard_e.A")
     railroad.deliver(POWER, {"power": "draining"})
+    railroad.read("yard_w.B")
+    railroad.clear("yard_w.B")
     railroad.read("dn_w.A")
     railroad.clear("dn_w.A")
 
@@ -525,8 +552,10 @@ def adopted(rows: dict[str, Payload]) -> tuple[InProcessBus, Dispatcher]:
 PICTURE: dict[str, Any] = {
     "trains": {"freight_1": "dn_w", "express_2": "up_e"},
     "crossing": {},
-    "locks": {},
-    "occupied": {"freight_1": [T1, "dn_w"], "express_2": ["up_e"]},
+    "kept": {
+        "freight_1": {"pieces": [T1, "dn_w"], "told": 2},
+        "express_2": {"pieces": ["up_e"], "told": 1},
+    },
     "requests": [],
 }
 
@@ -544,29 +573,38 @@ def test_a_restart_holds_and_publishes_what_the_picture_says_a_train_occupies() 
 
 def test_a_restart_reads_the_field_an_entry_at_a_time() -> None:
     layout, roster, _ = load("crossover-yard/meet")
+    """A train whose kept track cannot be read comes up in its block alone,
+    and no other train does (the picture's new form)."""
     picture = {
         **PICTURE,
-        "occupied": {
-            "freight_1": [T1, "gone.nowhere", "nowhere", 42, "up_e", "dn_w"],
-            "express_2": "up_e",
+        "kept": {
+            "freight_1": {"pieces": [T1, 42, "dn_w"], "told": 3},
+            "express_2": {"pieces": ["up_e"], "told": 1},
         },
     }
 
     found: Adopted = restored(picture, layout, roster, {})
 
-    assert found.occupied == {"freight_1": [T1, "dn_w"], "express_2": ["up_e"]}
+    assert found.pictured == {
+        "freight_1": Pictured("dn_w", ("dn_w",), 1),
+        "express_2": Pictured("up_e", ("up_e",), 1),
+    }
 
 
 def test_a_restart_gives_an_entry_to_the_train_that_took_it_first() -> None:
-    layout, roster, _ = load("crossover-yard/meet")
+    """A pictured kept track that holds a piece another train already has
+    comes up as the block alone (difference 15, rule 19)."""
     picture = {
         **PICTURE,
-        "occupied": {"freight_1": [T2, "dn_w"], "express_2": [T2, "up_e"]},
+        "kept": {
+            "freight_1": {"pieces": [T2, "dn_w"], "told": 2},
+            "express_2": {"pieces": [T2, "up_e"], "told": 2},
+        },
     }
 
-    found = restored(picture, layout, roster, {})
+    _, dispatcher = adopted({ALLOCATION: picture})
 
-    assert found.occupied == {"freight_1": [T2, "dn_w"], "express_2": ["up_e"]}
+    assert kept(dispatcher) == {T2: TRAIN, "dn_w": TRAIN, "up_e": "express_2"}
 
 
 def test_a_train_that_did_not_keep_its_place_adopts_none() -> None:
@@ -574,12 +612,15 @@ def test_a_train_that_did_not_keep_its_place_adopts_none() -> None:
     picture = {
         **PICTURE,
         "trains": {"express_2": "up_e", "freight_1": "up_e"},
-        "occupied": {"freight_1": [T1, "up_e"], "express_2": ["up_e"]},
+        "kept": {
+            "freight_1": {"pieces": [T1, "up_e"], "told": 2},
+            "express_2": {"pieces": ["up_e"], "told": 1},
+        },
     }
 
     found = restored(picture, layout, roster, {"express_2": "up_e", TRAIN: "yard_w"})
 
-    assert found.occupied[TRAIN] == ["yard_w"]
+    assert found.pictured[TRAIN] == Pictured("yard_w", ("yard_w",), 1)
 
 
 def test_moving_runs_from_the_grant_to_the_end_of_the_move() -> None:
@@ -589,6 +630,7 @@ def test_moving_runs_from_the_grant_to_the_end_of_the_move() -> None:
     railroad.request("r-1", "yard_w.B", "dn_w.A")
     assert railroad.moving() is True
 
+    railroad.read("yard_w.B")
     railroad.read("dn_w.A")
     assert crossings(railroad.dispatcher) == {}
     assert railroad.moving() is True
@@ -600,6 +642,7 @@ def test_moving_runs_from_the_grant_to_the_end_of_the_move() -> None:
 def test_moving_goes_false_at_the_far_sensor() -> None:
     railroad = Railroad()
     railroad.request("r-1", "yard_w.B", "dn_w.A")
+    railroad.read("yard_w.B")
     railroad.read("dn_w.A")
 
     railroad.read("dn_w.B")
