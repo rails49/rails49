@@ -178,9 +178,10 @@ block is disputed, and its block stays kept until a person places it again.
     and a person drives it. The block stays kept for the standing train, and
     the readings the train makes on that block's sensors are explained.
 
-    Without it: a person drives a train over a transit kept for no train,
-    property 1. This is the exception to rules 2 and 4 that properties 1, 5
-    and 7 name.
+    Without it: the train is told into a block where another train stands,
+    against the requirement and property 7, and a person drives it onto
+    track not kept for it, property 1. This is the exception to rules 2 and
+    4 that properties 1, 5 and 7 name.
 
 18. Where a block marked "Split" would open, it is kept for a new train
     instead.
@@ -334,7 +335,8 @@ by hand has its last result and date in its row.
 | Deletion tests, one train longer than one block with a restart: rule 19 | line | the same | yes | | |
 | Deletion tests, one train longer than two blocks with an unknown sensor: rule 10 | line | the same | yes | | |
 | Deletion tests, a long train with a split: rule 18 | loop | the same | yes | | |
-| Rules 2 and 17, and rule 14's clause on an `unknown` sensor | | no deletion test: in the search none fails the property this doc names ([#2210](https://github.com/rails49/rails49/issues/2210)) | | | |
+| Deletion tests, a join, two short trains: rule 17, property 7 and the requirement left out | loop | the same | yes | | |
+| Rule 2 and rule 14's clause on an `unknown` sensor | | no deletion test ([#2210](https://github.com/rails49/rails49/issues/2210)). Rule 2's first half cannot fail as the module is built; its second half is the order the dispatcher publishes in, which the bus tests of `tests/dispatcher/test_stop_before_release.py` check. Rule 14's clause: TLC's `del-14-unknown` | | | |
 | Two trains with one switch on | loop | a step against a second train's kept track. Two short trains with the false reading are 2.7 million states, 250 s and 7 GB today | by hand | not run | |
 
 The loop is today's railroad of the search, seven cells to a block. The line

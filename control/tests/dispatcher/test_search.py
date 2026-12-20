@@ -180,7 +180,8 @@ means, and runs the search on the smallest case that fails, with the switch
 the rule needs. It stops at the first fault and asserts that the faults of
 that step include the property RULES.md names for the rule. Those of rules
 10 and 15 leave property 8 out, as the TLA+ cases `del-10` and `del-15-void`
-do.
+do. That of rule 17 leaves out property 7 and the requirement, which fail
+at the telling, a step before property 1.
 
 Each case asserts its count of states visited. Where a case visits more
 than about 160,000 states, or the file takes more than about 30 s on 6
@@ -2405,6 +2406,11 @@ def _gives_nothing_back(
     return _rule_8_placement(layout, chain, block)
 
 
+def _tells_no_join(chain: Chain, join: rules.Join) -> Chain:
+    """The train is told nothing, and its readings are not explained."""
+    return chain
+
+
 def _no_sensors(*_: object) -> frozenset[str]:
     return frozenset()
 
@@ -2555,6 +2561,15 @@ def _no_sensors(*_: object) -> frozenset[str]:
             (),
             {"property 3"},
             id="rule 16",
+        ),
+        pytest.param(
+            "rule_17_join",
+            _tells_no_join,
+            "a join, two short trains",
+            JOIN,
+            ("property 7", "requirement"),
+            {"property 1"},
+            id="rule 17",
         ),
         pytest.param(
             "rule_18_split",
