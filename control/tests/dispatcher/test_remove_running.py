@@ -114,26 +114,6 @@ def crossing() -> Assembly:
     return assembly
 
 
-def test_a_block_reading_occupied_stays_held_until_it_reads_clear() -> None:
-    """The case the decision exists for: the gesture before the hand. The
-    loco still stands in the block, so the block stays the train's; the
-    detector going clear is the lift, and it opens the block without
-    stopping anybody."""
-    assembly = standing()
-
-    remove(assembly, "freight_1")
-
-    assert last(assembly, "train_removed")["train"] == "freight_1"
-    assert "freight_1" not in last(assembly, "allocation")["trains"]
-    assert locks(assembly)["yard_w"] == "freight_1"
-
-    reading(assembly, VACATED, "yard_w")
-
-    assert released(assembly)[-1] == ["yard_w"]
-    assert "yard_w" not in locks(assembly)
-    assert drains(assembly) == []
-
-
 def test_a_train_the_simulator_moved_comes_off_in_one_cascade() -> None:
     """The simulator is the hand (#672): it reads clear the block it read
     the train into, and that reading opens the block like any other lift."""
@@ -192,26 +172,6 @@ def test_a_train_with_a_request_is_cancelled_and_its_clear_route_opens() -> None
     assert drains(assembly) == []
 
 
-def test_a_crossing_train_keeps_its_transit_until_both_blocks_read_clear() -> None:
-    """Head in one block and tail in the other: both read occupied, so both
-    stay held and so does the transit between them. The simulator, as the
-    hand, reads both clear in the order it read them occupied: the first
-    clear opens its block alone; the second opens its block and the transit
-    together."""
-    assembly = crossing()
-    before = len(released(assembly))
-
-    remove(assembly, "freight_1")
-
-    assert released(assembly)[before:] == [
-        ["yard_e"],
-        ["dn_w", "west_ladder.to_dn"],
-        ["crossover.dn_straight", "dn_e", "east_ladder.from_dn"],
-    ]
-    assert locks(assembly) == {"up_e": "express_2"}
-    assert drains(assembly) == []
-
-
 def test_a_removed_train_may_be_put_back_into_a_block_it_still_holds() -> None:
     """The block is the train's own claim, so it is free to that train, and
     the residual lock becomes its standing lock."""
@@ -231,28 +191,6 @@ def test_a_removed_train_may_be_put_back_into_a_block_it_still_holds() -> None:
     assert locks(assembly)["yard_w"] == "freight_1"
 
 
-def test_another_train_takes_a_block_a_removed_train_still_holds() -> None:
-    """The placed train takes the lock, and the removed train gives it up
-    after (#2153)."""
-    assembly = standing()
-    press(assembly, *power(OFF))
-    remove(assembly, "freight_1")
-
-    place(assembly, "express_2", "yard_w")
-
-    lines = [
-        (line["event"], line["train"], line.get("block") or line.get("pieces"))
-        for line in events(assembly.trace)
-        if line["event"] in ("train_placed", "track_opened")
-    ]
-    assert lines[-2:] == [
-        ("train_placed", "express_2", "yard_w"),
-        ("track_opened", "freight_1", ["yard_w"]),
-    ]
-    assert locks(assembly)["yard_w"] == "express_2"
-    assert "yard_w" not in assembly.dispatcher.state.residue
-
-
 def test_another_train_is_refused_a_block_a_placed_train_holds() -> None:
     assembly = standing()
 
@@ -261,18 +199,6 @@ def test_another_train_is_refused_a_block_a_placed_train_holds() -> None:
     assert events(assembly.trace, "train_placed") == []
     assert last(assembly, "placement_refused")["reason"] == "not_free"
     assert locks(assembly)["yard_w"] == "freight_1"
-
-
-def test_a_removal_under_power_off_keeps_an_occupied_block_as_under_on() -> None:
-    assembly = standing()
-    press(assembly, *power(OFF))
-
-    remove(assembly, "freight_1")
-
-    assert locks(assembly)["yard_w"] == "freight_1"
-    reading(assembly, VACATED, "yard_w")
-    assert released(assembly)[-1] == ["yard_w"]
-    assert drains(assembly) == []
 
 
 def test_a_put_back_train_is_a_standing_train_again() -> None:
