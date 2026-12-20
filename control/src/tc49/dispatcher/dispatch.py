@@ -1568,11 +1568,14 @@ class Dispatcher:
 
         On the store's answer the request completes, and the train joined
         loses any store add for it not yet sent and its requests, cancelled
-        `removed`. Then, in one step (`rules.joined`, rule 8), the train
-        joined is off the layout and the joining train is placed in the held
-        block: everything else kept for either opens, and a block the joining
-        train is marked split in passes to a new train (rule 18).
-        `train_joined` follows. The roster's copy of the joining train is
+        `removed`. In one step (`rules.joined`, rule 8), the train joined is
+        off the layout and the joining train is placed in the held block:
+        everything else kept for either opens, and a block the joining train
+        is marked split in passes to a new train (rule 18). Its results go
+        out in BUS.md's order: what the joining train gives up, then
+        `request_completed` and the cancellations, the train joined's
+        removal and the new train's placement, `train_joined`, and the
+        joining train's placement last. The roster's copy of the joining train is
         replaced and the train joined forgotten (`_rejoined`). A request
         chained after the join departs from the held block (`_follow`), and
         a sweep hands the track opened on."""
@@ -1594,12 +1597,17 @@ class Dispatcher:
             return
         self._adds.discard(joined_train)
         self._requests.remove(req)
+        table, results = joined(state.table, train)
+        gone = results.index(Removed(joined_train))
+        placed = results.index(Placed(train, join.held))
+        self._take((table, results[:gone]))
         self._publish("request_completed", {"id": req.id})
         self._cancel(joined_train, Cancellation.REMOVED)
-        self._take(joined(state.table, train))
+        self._take((table, results[gone:placed]))
         self._publish(
             "train_joined", {"train": train, "joined": joined_train, "block": join.held}
         )
+        self._take((table, results[placed:]))
         self._rejoined(train, joined_train)
         self._unjoin(joined_train)
         self._ending(req, opposite_end(entered[0]))

@@ -1230,7 +1230,8 @@ def joined(table: Table, train: str) -> tuple[Table, list[Result]]:
     of its join, placed in the held block, in one step, by rule 8.
     The held block stays kept, for `train`, and no `Opened` names it. The
     train joined loses its "Split" mark. A train on no join's last move
-    raises `ValueError`."""
+    raises `ValueError`. A block `train` is marked split in passes to a new
+    train (rule 18), placed before `train` is, in BUS.md's order."""
     chain = table.chains[train]
     active = chain.active
     if chain.joining is None or active is None or active.join is None:
@@ -1240,17 +1241,20 @@ def joined(table: Table, train: str) -> tuple[Table, list[Result]]:
     placed, opened = rule_8_placement(table.layout, chain, held)
     assert placed is not None
     placed = replace(placed, unknown=table.unknown_sensors, departure=chain.departure)
-    chains = {t: each for t, each in table.chains.items() if t != standing}
+    given_up = replace(table, chains={**table.chains, train: placed})
+    given_up, results = rule_18_split(
+        given_up, [Opened(train, opened)] if opened else []
+    )
+    chains = {t: each for t, each in given_up.chains.items() if t != standing}
     if left is not None:
         chains[standing] = left
     rest = tuple(piece for piece in gone if piece != held)
-    results: list[Result] = [Opened(standing, rest)] if rest else []
+    if rest:
+        results.append(Opened(standing, rest))
     results.append(Removed(standing))
-    if opened:
-        results.append(Opened(train, opened))
     results.append(Placed(train, held))
-    split = {other: at for other, at in table.split.items() if other != standing}
-    new = replace(table, chains={**chains, train: placed}, split=split)
+    split = {other: at for other, at in given_up.split.items() if other != standing}
+    new = replace(given_up, chains=chains, split=split)
     return _judged(table, new, results)
 
 

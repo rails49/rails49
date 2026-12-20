@@ -938,7 +938,7 @@ def test_a_join_tells_the_train_into_the_block_kept_for_the_standing_train() -> 
     ]
     assert kept_for_u == ("Y",)
     assert each == [[], [], []]
-    assert results == [Removed("u"), Opened("t", ("X", XY)), Placed("t", "Y")]
+    assert results == [Opened("t", ("X", XY)), Removed("u"), Placed("t", "Y")]
     assert "u" not in table.chains
     assert table.chains["t"].pieces == ("Y",)
 
@@ -1069,7 +1069,25 @@ def test_joined_drops_the_split_mark_of_the_train_joined() -> None:
 
     table, results = joined(table, "t")
 
-    assert results == [Removed("u"), Opened("t", ("X", XY)), Placed("t", "Y")]
+    assert results == [Opened("t", ("X", XY)), Removed("u"), Placed("t", "Y")]
+    assert table.split == {}
+
+
+def test_joined_places_the_new_train_of_a_split_before_the_joining_train() -> None:
+    """BUS.md's order at "joined": what the joining train gives up comes
+    first, the train joined goes, the new train its marked block passes to
+    is placed (rule 18), and the joining train's placement comes last."""
+    table, _ = marking(joins_u(), "t", True)
+    table, _ = joining(table, "t")
+
+    table, results = joined(table, "t")
+
+    assert results == [
+        Opened("t", (XY,)),
+        Removed("u"),
+        Placed("t cars", "X"),
+        Placed("t", "Y"),
+    ]
     assert table.split == {}
 
 
