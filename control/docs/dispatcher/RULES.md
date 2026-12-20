@@ -324,8 +324,15 @@ by hand has its last result and date in its row.
 | An unknown sensor, a train longer than its block | line | the same, with track kept behind the train | by hand | no fault, 141,142 states, 12 s | 2026-12-20 |
 | A join: two short trains; a split: a long train and the cars it leaves | loop | rules 17 and 18 | yes | | |
 | The closing check on the two false-reading cases | as the case | a false reading changes nothing for good | yes | | |
-| A deletion test for each of rules 1 (another train's piece; the train's own piece and a conflict), 2, 3, 4, 5, 7 (each sentence) and 8 to 20 | the smallest that fails | one for each rule's deletion. They replace today's four tests on a changed table (`test_exhaustive.py:1040-1170`) | yes | | |
-| Rule 11 deleted with a train longer than its block; rule 16 deleted on the long transit; rule 2 deleted for the order of what the module returns | line; line; loop | past faults put back: #2155, the long transit, today's property 7 fault at `src/tc49/dispatcher/dispatch.py:2536` | yes | | |
+| Deletion tests, two short trains: rule 1 for another train's piece | loop | one for each rule's deletion | yes | | |
+| Deletion tests, one short train: rules 3, 12 and 13 | loop | the same | yes | | |
+| Deletion tests, one short train with the false reading: rules 4, 9, 15 and 20 | loop | the same | yes | | |
+| Deletion tests, one short train with an unknown sensor: rule 5 | loop | the same | yes | | |
+| Deletion tests, one short train with a cancel: rule 1 for the train's own piece and a conflict, rule 7 for each sentence, rule 14 | loop | the same | yes | | |
+| Deletion tests, one train longer than one block: rule 11; rule 16, which crosses the long transit | line | the same, and past faults put back: #2155, the long transit | yes | | |
+| Deletion tests, one train longer than one block with a restart: rule 19 | line | one for each rule's deletion | yes | | |
+| Deletion tests, one train longer than two blocks with an unknown sensor: rule 10 | line | the same | yes | | |
+| Rules 2, 8, 17 and 18, and rule 14's clause on an `unknown` sensor | | no deletion test: in the search none fails the property this doc names ([#2210](https://github.com/rails49/rails49/issues/2210)) | | | |
 | Two trains with one switch on | loop | a step against a second train's kept track. Two short trains with the false reading are 2.7 million states, 250 s and 7 GB today | by hand | not run | |
 
 The loop is today's railroad of the search, seven cells to a block. The line
