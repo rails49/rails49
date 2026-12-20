@@ -718,15 +718,15 @@ def rule_20_explained(table: Table, sensor: str) -> bool:
     is one a train may be at: on track kept for that train, not ahead of where
     its nose was last shown, and not a sensor the whole train has been shown
     beyond. A reading that shows a nose is at the sensor the nose was last
-    shown at. Nothing shown of the nose, no sensor on the kept track is ahead
-    of it. A sensor of a block a train was told into on a join's last move
-    is explained (rule 17)."""
+    shown at. While what was shown of a train's nose is void, every sensor
+    on the track kept for it is explained. A sensor of a block a train was
+    told into on a join's last move is explained (rule 17)."""
     if any(chain.joining == block_of(sensor) for chain in table.chains.values()):
         return True
     return any(
         at == sensor
         and (chain.void or i <= chain.reached)
-        and not (i == 0 and chain.beyond)
+        and not (i == 0 and chain.beyond and not chain.void)
         for chain in table.chains.values()
         for i, at in enumerate(chain.sensors)
     )
