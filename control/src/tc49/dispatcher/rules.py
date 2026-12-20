@@ -1279,3 +1279,14 @@ def _crossing(chain: Chain) -> bool:
     recorded in: it was told onto it, and its nose was not shown in the next
     block."""
     return _recorded(chain) + 1 < chain.told
+
+
+def lit(table: Table) -> frozenset[str]:
+    """The transits a throw is dropped for: those kept for a train, and those
+    of each route ahead of its train's kept track."""
+    transits: set[str] = set()
+    for chain in table.chains.values():
+        transits.update(piece for piece in chain.pieces if not is_block(piece))
+        if chain.active is not None:
+            transits.update(chain.active.route.transits[chain.active.at :])
+    return frozenset(transits)
