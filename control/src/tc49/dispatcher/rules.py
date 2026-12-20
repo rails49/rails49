@@ -217,10 +217,16 @@ class Table:
     unknown_sensors: frozenset[str] = frozenset()
     # The transits `state/set` lists: those whose points are set.
     set_transits: frozenset[str] = frozenset()
+    # train -> the block it is marked "Split" in (rule 18).
+    split: Mapping[str, str] = field(default_factory=dict[str, str])
+    # The train names in use besides those of `chains`: the roster's. A
+    # split's new train takes none of them.
+    names: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "chains", frozen_map(self.chains))
         object.__setattr__(self, "readings", frozen_map(self.readings))
+        object.__setattr__(self, "split", frozen_map(self.split))
 
 
 # -- what a transition returns -----------------------------------------------------
@@ -589,6 +595,44 @@ def rule_17_join(chain: Chain, join: Join) -> Chain:
     return replace(chain, told=chain.pieces.index(join.transit) + 1, joining=join.held)
 
 
+def rule_18_split(table: Table, results: list[Result]) -> tuple[Table, list[Result]]:
+    """Rule 18: where a block marked "Split" would open, it is kept for a new
+    train instead. A marked block no longer kept for its train is kept for a
+    new train placed there, by rule 8, and its train loses the mark. No
+    `Opened` in `results` names the block, and the new train's `Placed`
+    comes last. The new train is `<train> cars`, then `<train> cars (2)` and
+    on, the first name not in use."""
+    for train, block in sorted(table.split.items()):
+        chain = table.chains.get(train)
+        if chain is not None and block in chain.pieces:
+            continue
+        name, n = f"{train} cars", 1
+        while name in table.names or name in table.chains:
+            n += 1
+            name = f"{train} cars ({n})"
+        new, _ = rule_8_placement(table.layout, None, block)
+        assert new is not None
+        split = {other: at for other, at in table.split.items() if other != train}
+        chains = {**table.chains, name: replace(new, unknown=table.unknown_sensors)}
+        table = replace(table, chains=chains, split=split)
+        results = [*_without(results, train, block), Placed(name, block)]
+    return table, results
+
+
+def _without(results: list[Result], train: str, block: str) -> list[Result]:
+    """`results` with `block` left out of each `Opened` of `train`."""
+    out: list[Result] = []
+    for result in results:
+        if isinstance(result, Opened) and result.train == train:
+            result = replace(
+                result, pieces=tuple(p for p in result.pieces if p != block)
+            )
+            if not result.pieces:
+                continue
+        out.append(result)
+    return out
+
+
 def rule_20_explained(table: Table, sensor: str) -> bool:
     """Rule 20: an `occupied` reading on `sensor` is explained when its sensor
     is one a train may be at: on track kept for that train, not ahead of where
@@ -614,10 +658,12 @@ def rule_20_explained(table: Table, sensor: str) -> bool:
 def _judged(
     table: Table, new: Table, results: list[Result]
 ) -> tuple[Table, list[Result]]:
-    """`new` and `results`, with `Disputed` last where the blocks disputed
-    differ from those of `table`. Before it, each telling into a block now
-    disputed is asked back (`asking_back`) where the train's nose is short
-    of the sensor it leaves by."""
+    """`new` and `results`, with the splits they make (rule 18), and
+    `Disputed` last where the blocks disputed differ from those of `table`.
+    Before it, each telling into a block now disputed is asked back
+    (`asking_back`) where the train's nose is short of the sensor it leaves
+    by."""
+    new, results = rule_18_split(new, results)
     now = disputed(new)
     for train, chain in new.chains.items():
         into = _last_block(chain)
@@ -1004,8 +1050,9 @@ def joining(table: Table, train: str) -> tuple[Table, list[Result]]:
 def joined(table: Table, train: str) -> tuple[Table, list[Result]]:
     """ "Joined": the standing train of the join `train` is on the last move
     of removed and `train` placed in the held block, in one step, by rule 8.
-    The held block stays kept, for `train`, and no `Opened` names it. A
-    train on no join's last move raises `ValueError`."""
+    The held block stays kept, for `train`, and no `Opened` names it. The
+    train joined loses its "Split" mark. A train on no join's last move
+    raises `ValueError`."""
     chain = table.chains[train]
     active = chain.active
     if chain.joining is None or active is None or active.join is None:
@@ -1022,5 +1069,21 @@ def joined(table: Table, train: str) -> tuple[Table, list[Result]]:
     if opened:
         results.append(Opened(train, opened))
     results.append(Placed(train, held))
-    new = replace(table, chains={**chains, train: placed})
+    split = {other: at for other, at in table.split.items() if other != standing}
+    new = replace(table, chains={**chains, train: placed}, split=split)
     return _judged(table, new, results)
+
+
+def marking(table: Table, train: str, wanted: bool) -> tuple[Table, list[Result]]:
+    """A person setting or clearing the "Split" mark of `train`
+    (`split_wanted`): set to the last block it was placed in or told into
+    where `wanted` is true, cleared where it is false. Only a train at rest
+    is marked or cleared; any other comes back as the table given. There are
+    no results."""
+    chain = table.chains.get(train)
+    if chain is None or not chain.ended:
+        return table, []
+    split = {other: at for other, at in table.split.items() if other != train}
+    if wanted:
+        split[train] = chain.pieces[_last_block(chain)]
+    return replace(table, split=split), []
