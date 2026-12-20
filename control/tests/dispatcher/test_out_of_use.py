@@ -13,6 +13,7 @@ one way through `w_main` and `e_main` and two round its loops, and
 """
 
 from collections.abc import Iterable
+from dataclasses import replace
 from typing import cast
 
 import pytest
@@ -24,7 +25,7 @@ from tc49.bench.runner import Assembly, assemble_live
 from tc49.dispatcher import Dispatcher, FullRoute, Incremental
 from tc49.dispatcher.dispatch import State
 from tc49.dispatcher.routing import Route, candidates
-from tc49.dispatcher.table import Active, Table, aspects
+from tc49.dispatcher.rules import Table, aspects, keeping, launching, placing
 from tc49.lib.layout import Layout, transit_ends
 from tc49.lib.scenario import TrainSpec
 from tc49.store import AssetStore
@@ -201,9 +202,10 @@ def test_the_origin_is_not_one_of_the_blocks_a_route_is_left_out_for() -> None:
 def test_an_idle_train_standing_in_the_block_launches_nothing(
     strategy: Strategy,
 ) -> None:
-    """And a person may still place it elsewhere."""
+    """And a person may still place it elsewhere. The sensor `unknown` is
+    the one it leaves by: one behind it would not stop it (difference 6)."""
     assembly = railroad(MEET, strategy, runner=("w_main", "A-to-B"))
-    lists(assembly, "w_main.A")
+    lists(assembly, "w_main.B")
     wants(assembly, "runner", "east_1.A")
 
     assert routes(assembly) == []
@@ -225,40 +227,6 @@ def standing(layout: Layout, *blocks: str) -> Route:
                 if route.blocks == blocks:
                     return route
     raise AssertionError(f"no route through {blocks}")
-
-
-def under_way(
-    layout: Layout,
-    routes_of: dict[str, Route],
-    listed: Iterable[str],
-    locked_ahead: dict[str, list[str]] | None = None,
-) -> State:
-    locks = {route.blocks[0]: train for train, route in routes_of.items()}
-    for train, resources in (locked_ahead or {}).items():
-        locks.update({resource: train for resource in resources})
-    return State(
-        layout,
-        {train: 600 for train in routes_of},
-        Table(
-            layout,
-            locks,
-            {train: route.blocks[0] for train, route in routes_of.items()},
-            {
-                train: Active(
-                    f"{train}-1",
-                    route,
-                    0,
-                    None,
-                )
-                for train, route in routes_of.items()
-            },
-            unknown_sensors=frozenset(listed),
-            set_transits=frozenset(
-                t for route in routes_of.values() for t in route.transits
-            ),
-        ),
-        power=ON,
-    )
 
 
 @pytest.mark.parametrize("strategy", STRATEGIES)
@@ -329,9 +297,15 @@ def shown_along(route: Route, state: State) -> list[str]:
 
 
 def held_all_along(layout: Layout, route: Route, listed: Iterable[str]) -> State:
-    return under_way(
-        layout, {"runner": route}, listed, {"runner": route.crossing_order()}
-    )
+    """`runner` standing at the head of `route`, its whole route kept and every
+    transit set, with `listed` the sensors `unknown`."""
+    table = Table(layout, set_transits=frozenset(route.transits))
+    table, _ = placing(table, "runner", route.blocks[0])
+    table, _ = launching(table, "runner", "runner-1", route)
+    for piece in route.crossing_order():
+        table, _ = keeping(table, "runner", piece)
+    table = replace(table, unknown_sensors=frozenset(listed))
+    return State(layout, {"runner": 600}, table, power=ON)
 
 
 def test_a_signal_at_the_entry_to_the_block_shows_stop() -> None:
