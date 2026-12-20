@@ -1,14 +1,20 @@
 """The named scenarios of `docs/dispatcher/RULES.md`, run on the rules'
 module. Each lays the track out as a strip in mm, puts stock on it, feeds
 the readings the stock makes as it runs, in the order it makes them, and
-asserts which piece opens at which reading."""
+asserts which piece opens at which reading. Scenario 7 asserts what the
+deadlock check is told at each question a strategy puts to it."""
 
 from dataclasses import dataclass
+from typing import Any
 
+import pytest
+
+from tc49.dispatcher.dispatch import Request
 from tc49.dispatcher.rules import (
     Align,
     Disputed,
     Kept,
+    Move,
     MoveEnded,
     Opened,
     Placed,
@@ -31,7 +37,11 @@ from tc49.dispatcher.rules import (
     telling,
     turning,
 )
+from tc49.dispatcher.safety import safe
+from tc49.dispatcher.strategy import Incremental, Launched
+from tc49.dispatcher.strategy import Refused as StrategyRefused
 from tc49.lib.layout import Layout, is_block, piece_ends
+from tests.dispatcher.test_strategy import Stand
 
 
 @dataclass
@@ -423,6 +433,119 @@ def test_a_placement_where_a_removed_train_stood() -> None:
         Disputed(frozenset({"C6"})),
     ]
     assert placed == [Placed("Köf", "C6"), Disputed(frozenset())]
+
+
+def single_line() -> Layout:
+    """Two stations of two tracks each, W1 and W2, E1 and E2, joined by a
+    single line of three blocks, M1, M2 and M3."""
+    return Layout.from_document(
+        {
+            "layout": "single-line",
+            "blocks": {
+                b: {"length": 1000} for b in ("W1", "W2", "M1", "M2", "M3", "E1", "E2")
+            },
+            "connections": {
+                "west": {"transits": {"w1": ["W1.B", "M1.A"], "w2": ["W2.B", "M1.A"]}},
+                "m12": {"transits": {"t": ["M1.B", "M2.A"]}},
+                "m23": {"transits": {"t": ["M2.B", "M3.A"]}},
+                "east": {"transits": {"e1": ["M3.B", "E1.A"], "e2": ["M3.B", "E2.A"]}},
+            },
+        }
+    )
+
+
+Inputs = tuple[dict[str, str], dict[str, list[str]], list[str], dict[str, list[str]]]
+
+
+def test_what_the_deadlock_check_is_told_for_two_trains_on_a_single_line(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Scenario 7: `a` stands in W1 and `b` in E2, 400 mm each. `a` is
+    launched to E1, told into M1 and keeps M2 ahead. `b`'s launch to W2 is
+    refused: it would meet `a` on the single line. Once `a` is in E1 with
+    its request ended, `b` is launched. Each question put to the check,
+    with what it is told by rule 6, and its answer."""
+    told: list[tuple[Inputs, bool]] = []
+
+    def check(*inputs: Any) -> bool:
+        answer = safe(*inputs)
+        told.append(((inputs[0], inputs[1], sorted(inputs[2]), inputs[3]), answer))
+        return answer
+
+    monkeypatch.setattr("tc49.dispatcher.strategy.safe", check)
+    layout = single_line()
+    pieces = [("W1", 1000, "A"), ("west.w1", 300, "")]
+    for block, transit in (("M1", "m12.t"), ("M2", "m23.t"), ("M3", "east.e1")):
+        pieces += [(block, 1000, "A"), (transit, 300, "")]
+    strip = Strip(layout, [*pieces, ("E1", 1000, "A")])
+    strip.put("a", 700, 400)
+    strip.start()
+    strip.place("b", "E2")
+    strip.place("a", "W1")
+    strip.set("west.w1", "west.w2", "m12.t", "m23.t", "east.e1", "east.e2")
+    strategy = Incremental(layout, 2)
+
+    def state() -> Stand:
+        return Stand(strip.table, {"a": 400, "b": 400})
+
+    to_w2 = Request("b-1", "b", "E2.A", ("W2.B",), 0)
+    to_e1 = strategy.launch(
+        Request("a-1", "a", "W1.B", ("E1.A",), 0), "W1", "W1.B", state()
+    )
+    assert isinstance(to_e1, Launched)
+    strip.launch("a", "a-1", to_e1.route)
+    assert isinstance(strategy.grant("a", state()), Move)
+    strip.grant("a")
+    assert strategy.reach_ahead("a", state()) == ["m12.t", "M2"]
+    strip.reach("a")
+    assert strategy.launch(to_w2, "E2", "E2.A", state()) == StrategyRefused(
+        "unsafe", [{"resource": "M2", "holder": "a"}]
+    )
+    asked = list(told)
+
+    for far in (2310, 3610):
+        strip.advance("a", far)
+        strip.grant("a")
+        strip.reach("a")
+    strip.advance("a", 4910)
+    strip.grant("a")
+    strip.advance("a", 6100)
+    strip.complete("a")
+    del told[:]
+    launched = strategy.launch(to_w2, "E2", "E2.A", state())
+
+    a_ahead = ["m12.t", "M2", "m23.t", "M3", "east.e1", "E1"]
+    in_m1 = ({"a": "M1"}, {"a": a_ahead}, ["E2"])
+    assert asked == [
+        ((*in_m1, {"a": ["W1", "west.w1", "west.w2"]}), True),
+        ((*in_m1, {"a": ["W1", "west.w1", "west.w2"]}), True),
+        ((*in_m1, {"a": ["W1", "west.w1", "west.w2", "m12.t", "M2"]}), True),
+        (
+            (
+                {"a": "M1", "b": "M3"},
+                {"a": a_ahead, "b": ["m23.t", "M2", "m12.t", "M1", "west.w2", "W2"]},
+                [],
+                {
+                    "a": ["W1", "west.w1", "west.w2", "m12.t", "M2"],
+                    "b": ["E2", "east.e2", "east.e1"],
+                },
+            ),
+            False,
+        ),
+    ]
+    assert strip.table.chains["a"].pieces == ("E1",)
+    assert isinstance(launched, Launched)
+    assert told == [
+        (
+            (
+                {"b": "M3"},
+                {"b": ["m23.t", "M2", "m12.t", "M1", "west.w2", "W2"]},
+                ["E1"],
+                {"b": ["E2", "east.e2", "east.e1"]},
+            ),
+            True,
+        )
+    ]
 
 
 def five_blocks() -> Layout:
