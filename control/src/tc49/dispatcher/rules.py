@@ -1104,8 +1104,8 @@ def joining(table: Table, train: str) -> tuple[Table, list[Result]]:
 
 
 def joined(table: Table, train: str) -> tuple[Table, list[Result]]:
-    """ "Joined": the standing train of the join `train` is on the last move
-    of removed and `train` placed in the held block, in one step, by rule 8.
+    """ "Joined": the standing train removed, and `train`, on the last move
+    of its join, placed in the held block, in one step, by rule 8.
     The held block stays kept, for `train`, and no `Opened` names it. The
     train joined loses its "Split" mark. A train on no join's last move
     raises `ValueError`."""
