@@ -121,7 +121,10 @@ def test_the_way_back_through_a_junction_waits_for_the_way_out_to_be_released(
     strategy: type[Incremental | FullRoute],
 ) -> None:
     """The way back through j1 conflicts with the way out. Its `align` is
-    sent at the `track_opened` that frees the way out, and not before."""
+    the first `align` after the `track_opened` that frees the way out, and
+    none comes before. Its `track_kept` comes between, in the order the spec
+    gives a transition's results, and with FullRoute so does the opening of
+    CE1, at a reading of its own (difference 1)."""
     trace = lines(trace_of(strategy, "looper"))
     freed = next(
         at
@@ -134,7 +137,8 @@ def test_the_way_back_through_a_junction_waits_for_the_way_out_to_be_released(
         if line["event"] == "align" and named(line) == LOOP[3]
     ]
 
-    assert back == [freed + 1]
+    assert len(back) == 1 and back[0] > freed
+    assert all(line["event"] != "align" for line in trace[freed + 1 : back[0]])
 
 
 @pytest.mark.parametrize("strategy", [Incremental, FullRoute])
