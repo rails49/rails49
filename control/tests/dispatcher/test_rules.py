@@ -5,6 +5,7 @@ import pytest
 
 from tc49.dispatcher.rules import (
     Align,
+    Chain,
     Disputed,
     Kept,
     MoveEnded,
@@ -18,15 +19,19 @@ from tc49.dispatcher.rules import (
     Told,
     WithdrawWanted,
     asking_back,
+    broken,
     cancelling,
     completing,
+    free,
     granting,
     keeping,
     launching,
+    moving,
     not_reporting,
     placing,
     reaching,
     reading,
+    reads_occupied,
     removing,
     set_listed,
     telling,
@@ -625,3 +630,62 @@ def test_a_reversing_request_is_refused_while_a_told_move_has_not_ended() -> Non
 
     assert results == [Refused("t", "held", [{"resource": "Y", "holder": ""}])]
     assert after == table
+
+
+def test_an_unexplained_reading_ahead_of_a_train_short_of_its_exit_asks_its_move_back() -> (
+    None
+):
+    """`t` ran wholly into X, its nose shown at X.A and no further, and is
+    told into Y. Something on Y.B disputes Y. The move is asked back once."""
+    table, _ = placing(clear(empty()), "t", "U")
+    table, _ = telling(kept(table, UX, "X"), "t", "X")
+    table, _ = read(table, "U.B occupied", "X.A occupied", "U.B clear", "X.A clear")
+    table, _ = telling(kept(table, XY, "Y"), "t", "Y")
+
+    _, each = read(table, "Y.B occupied", "Y.A occupied")
+
+    assert each == [[WithdrawWanted("t", XY, "Y"), Disputed(frozenset({"Y"}))], []]
+
+
+def test_a_block_is_free_when_kept_for_no_other_train_and_on_no_other_route() -> None:
+    """Property 10."""
+    table, _ = launching(clear(placed()), "t", "r1", to_z())
+
+    assert [free(table, block) for block in "UXYZ"] == [True, False, False, False]
+    assert [free(table, block, "t") for block in "UXYZ"] == [True, True, True, True]
+
+
+def test_a_block_reads_occupied_where_either_sensor_does() -> None:
+    table, _ = read(empty(), "X.B occupied", "Y.A occupied", "Y.A clear")
+
+    assert [reads_occupied(table, block) for block in "XY"] == [True, False]
+
+
+def test_a_train_is_moving_from_its_telling_until_the_move_ends() -> None:
+    told = told_on_request()
+    arrived, _ = read(told, "X.B occupied", "Y.A occupied", "X.B clear", "Y.B occupied")
+    stopped, _ = not_reporting(told, frozenset({"Y.A", "Y.B"}))
+    nobody = frozenset[str]()
+
+    assert moving(told, nobody, nobody)
+    assert not moving(arrived, nobody, nobody)
+    assert not moving(told, frozenset({"t"}), nobody)  # on `state/overdue`
+    assert not moving(stopped, nobody, nobody)
+    assert moving(stopped, nobody, frozenset({"t"}))  # a throttle holds it
+
+
+def test_a_piece_kept_for_two_trains_breaks_the_table() -> None:
+    def alone(block: str) -> Chain:
+        return Chain((block,), (f"{block}.A", f"{block}.B"), told=1)
+
+    table = Table(line(), chains={"t": alone("X"), "u": alone("X")})
+
+    assert broken(told_on_request()) == []
+    assert broken(table) == ["X is kept for t and u"]
+
+
+def test_a_placement_ends_the_request_and_keeps_the_end_the_train_leaves_by() -> None:
+    table, _ = placing(told_on_request(), "t", "U")
+
+    assert table.chains["t"].active is None
+    assert table.chains["t"].departure == "Z.A"
