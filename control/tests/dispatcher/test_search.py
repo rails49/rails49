@@ -244,6 +244,28 @@ LOOP = Railroad(
     ),
     {"stub": 7, "up": 7, "down": 7},
 )
+LINE = Railroad(
+    "line",
+    Layout.from_document(
+        {
+            "layout": "line",
+            "blocks": {
+                "long": {"length": 3000},
+                "s1": {"length": 1000},
+                "s2": {"length": 1000},
+                "s3": {"length": 1000},
+            },
+            "connections": {
+                "c1": {"transits": {"t": ["long.B", "s1.A"]}},
+                "c2": {"transits": {"t": ["s1.B", "s2.A"]}},
+                "c3": {"transits": {"t": ["s2.B", "s3.A"]}},
+            },
+        }
+    ),
+    {"long": 17, "s1": 6, "s2": 6, "s3": 6},
+    {"c2.t": 3},
+)
+LONG_STUB = Railroad("loop, with a long stub", LOOP.layout, {**LOOP.blocks, "stub": 20})
 
 
 @dataclass(frozen=True)
@@ -285,6 +307,12 @@ class Case:
 
 
 SHORT, LONG = (1, 2), (4, 5)
+# On the line: longer than a short block, sensor to sensor; longer than two
+# short blocks and the transit between; longer than the long transit and the
+# stretches beyond the sensors at its ends. On the loop with a long stub:
+# longer than the loop from the points round to the points.
+OVER_ONE, OVER_TWO, OVER_TRANSIT = (5, 6), (14, 15), (6, 7)
+OVER_LOOP = (17, 18)
 
 # The table, the trains, the sensor the false reading is on, empty where
 # there is none, and whether the false reading has come in this run.
@@ -661,22 +689,33 @@ def _launches(case: Case, state: State, i: int, train: str) -> Iterator[Step]:
         if told is None:
             continue
         granted, results, faults = told
-        transit, into = route.transits[0], route.blocks[1]
-        leaving = entry(railroad, origin, transit)
-        path = (
-            *cells(railroad, origin, leaving),
-            *railroad.crossing(transit, leaving),
-            *cells(railroad, into, opposite_end(entry(railroad, into, transit)))[:-1],
-        )
+        active = granted.chains[train].active
+        assert active is not None
+        leaving = entry(railroad, origin, route.transits[0])
+        path = _along_route(railroad, route, active.at)
         if each.facing == leaving:
             moved = _onto(railroad, each, each.stretch, path)
         else:
             moved = replace(each, turning=path)
         if chain.placed or each.facing != leaving:
-            moved = replace(moved, due_next=_due_by_rule_16(railroad, state, path))
+            whole = _along_route(railroad, route, len(route.transits))
+            moved = replace(moved, due_next=_due_by_rule_16(railroad, state, whole))
         label = f"{train} launched {'-'.join(route.blocks)}"
         after = (granted, _with(steel, i, moved), false, spent)
         yield from _outcome(label, case, after, results, faults)
+
+
+def _along_route(railroad: Railroad, route: Route, upto: int) -> tuple[str, ...]:
+    """The cells along `route` from its first block to the far sensor of
+    `route.blocks[upto]`, starting on the stretch beyond the sensor at the
+    first block's other end."""
+    far = entry(railroad, route.blocks[0], route.transits[0])
+    path = list(cells(railroad, route.blocks[0], far))
+    for transit, into in zip(route.transits[:upto], route.blocks[1 : upto + 1]):
+        path += railroad.crossing(transit, far)
+        far = opposite_end(entry(railroad, into, transit))
+        path += cells(railroad, into, far)
+    return tuple(path[:-1])
 
 
 def _leaves_by(railroad: Railroad, path: tuple[str, ...]) -> int:
@@ -686,13 +725,15 @@ def _leaves_by(railroad: Railroad, path: tuple[str, ...]) -> int:
 
 
 def _due_by_rule_16(railroad: Railroad, state: State, path: tuple[str, ...]) -> str:
-    """The sensor a telling along `path` that voids what was shown of the
-    nose makes it due at next: the first sensor beyond the run of sensors
-    that read `occupied` from the sensor the train leaves its block by."""
+    """The sensor a telling along `path`, a route's cells, that voids what
+    was shown of the nose makes it due at next: the first sensor beyond the
+    run of sensors that read `occupied` from the sensor the train leaves its
+    block by. Empty where every sensor of the route reads `occupied`."""
     _, steel, false, _ = state
     occupied = {cell for each in steel for cell in each.stretch} | {false}
     free = railroad.sensors - occupied
-    return next(cell for cell in path[_leaves_by(railroad, path) :] if cell in free)
+    ahead = path[_leaves_by(railroad, path) :]
+    return next((cell for cell in ahead if cell in free), "")
 
 
 def _onto(
@@ -1240,6 +1281,35 @@ CASES = {
     "one long train": Case(
         LOOP, {"l": LONG}, {"l": _steel("up.A", "up.1", "up.2", "up.3", facing="up.B")}
     ),
+    "one train longer than one block": Case(
+        LINE,
+        {"l": OVER_ONE},
+        {"l": _steel(*(f"long.{k}" for k in range(9, 14)), facing="long.B")},
+    ),
+    "one train longer than two blocks": Case(
+        LINE,
+        {"l": OVER_TWO},
+        {"l": _steel("long.A", *(f"long.{k}" for k in range(1, 14)), facing="long.B")},
+    ),
+    "a short train": Case(LINE, {"s": SHORT}, {"s": _steel("s1.1", facing="s1.B")}),
+    "a train longer than the long transit": Case(
+        LINE,
+        {"l": OVER_TRANSIT},
+        {"l": _steel(*(f"long.{k}" for k in range(8, 14)), facing="long.B")},
+    ),
+    "a train longer than the loop": Case(
+        LONG_STUB,
+        {"l": OVER_LOOP},
+        {"l": _steel("stub.A", *(f"stub.{k}" for k in range(1, 17)), facing="stub.B")},
+    ),
+    "a train longer than one block and a short train": Case(
+        LINE,
+        {"l": OVER_ONE, "s": SHORT},
+        {
+            "l": _steel(*(f"long.{k}" for k in range(9, 14)), facing="long.B"),
+            "s": _steel("s3.1", facing="s3.B"),
+        },
+    ),
 }
 
 
@@ -1251,6 +1321,16 @@ CASES = {
         ("two long trains", 25571),
         ("a train placed beyond the sensor it leaves by", 1883),
         ("a train placed with its head on the next block's sensor", 1182),
+        ("one train longer than one block", 4658),
+        ("one train longer than two blocks", 887),
+        ("a short train", 7954),
+        ("a train longer than the long transit", 4660),
+        ("a train longer than the loop", 235),
+        pytest.param(
+            "a train longer than one block and a short train",
+            732005,
+            marks=pytest.mark.by_hand,
+        ),
     ],
 )
 def test_no_reading_order_breaks_a_property(name: str, visited: int) -> None:
@@ -1272,9 +1352,24 @@ def test_a_train_placed_with_its_head_on_the_next_block_s_sensor_disputes_it() -
     assert table.chains["l"].pieces == ("up",)
 
 
+def test_rule_11_showing_nothing_keeps_track_behind_a_long_train(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """With rule 11's function replaced by one that shows nothing, a train
+    longer than its block keeps the block behind it: property 3."""
+    def shows_nothing(*_: object) -> bool:
+        return False
+
+    monkeypatch.setattr(rules, "rule_11_beyond", shows_nothing)
+
+    found = searched(CASES["one train longer than one block"], False, ["property 3"])
+
+    assert any(each.fault.check == "property 3" for each in found.faults)
+
+
 @pytest.mark.parametrize(
     ("name", "visited"),
-    [("one short train", 29839), ("one long train", 12415)],
+    [("one short train", 29839), ("one long train", 12399)],
 )
 def test_no_false_reading_breaks_a_property(name: str, visited: int) -> None:
     """The false reading among the steps, once in a run, on every sensor at
