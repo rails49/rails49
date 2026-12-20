@@ -31,6 +31,7 @@ from tc49.dispatcher.dispatch import (
     Adopted,
     restored,
 )
+from tc49.dispatcher.rules import Pictured
 from tc49.lib.scenario import TrainSpec
 from tests.harness import (
     Recording,
@@ -51,6 +52,16 @@ MOVED: dict[str, Any] = {
     "requests": [],
 }
 """An evening's running: neither train is where the scenario placed it."""
+
+CROSSING_DN = {"pieces": ["dn_e", "crossover.dn_straight", "dn_w"], "told": 3}
+CROSSING_UP = {"pieces": ["up_w", "crossover.up_straight", "up_e"], "told": 3}
+"""Kept track of a train told from the block it stands in over the crossover:
+crossing it, in the picture's new form."""
+
+
+def standing_of(adopted: Adopted) -> dict[str, str]:
+    """Train to the block it comes up in."""
+    return {train: each.block for train, each in adopted.pictured.items()}
 
 
 def restarted(
@@ -112,10 +123,13 @@ def coherent(dispatcher: Dispatcher) -> None:
     """The invariant every adoption keeps, whatever it took from the picture:
     one train to a block, and the standing lock GLOSSARY.md says every parked
     train always has (#164). A train placed by neither holds nothing, which
-    is off the layout and not a fault (ADR-0039)."""
+    is off the layout and not a fault (ADR-0039). A train that comes back
+    crossing keeps the track it was told onto as well (difference 15)."""
     standing = placed(dispatcher)
     assert len(set(standing.values())) == len(standing), "two trains in one block"
-    assert kept(dispatcher) == {block: train for train, block in standing.items()}
+    held = kept(dispatcher)
+    assert all(held.get(block) == train for train, block in standing.items())
+    assert set(held.values()) <= set(standing)
 
 
 def test_placement_is_adopted_in_place_of_the_scenario(tmp_path: Path) -> None:
@@ -146,7 +160,11 @@ def test_a_train_that_was_crossing_comes_back_crossing(tmp_path: Path) -> None:
     """The placement hint survives with no route behind it: the picture says
     the train is on a transit, and a person is sent to look (#123). Clearing
     it is #154's placement gesture."""
-    crossing = {**MOVED, "crossing": {"freight_1": "crossover.dn_straight"}}
+    crossing = {
+        **MOVED,
+        "crossing": {"freight_1": "crossover.dn_straight"},
+        "kept": {"freight_1": CROSSING_DN},
+    }
     _, dispatcher, said = restarted(tmp_path, crossing)
 
     assert crossings(dispatcher) == {"freight_1": "crossover.dn_straight"}
@@ -394,6 +412,7 @@ def test_the_train_that_falls_back_leaves_its_crossing_hint_behind(
             "freight_1": "crossover.dn_straight",
             "express_2": "crossover.up_straight",
         },
+        "kept": {"freight_1": CROSSING_DN, "express_2": CROSSING_UP},
     }
     _, dispatcher, _ = restarted(tmp_path, crossing, added={"local_3": "dn_e"})
 
@@ -507,6 +526,7 @@ def test_a_train_the_picture_names_unreadably_loses_only_itself(
         **MOVED,
         "trains": {"express_2": "up_w", "freight_1": 7},
         "crossing": {"express_2": "crossover.up_straight", "freight_1": None},
+        "kept": {"express_2": CROSSING_UP, "freight_1": None},
     }
     _, dispatcher, _ = restarted(tmp_path, damaged)
 
@@ -549,13 +569,13 @@ def rebuilt(blocks: dict[str, int]) -> Adopted:
 def test_a_pictured_train_whose_block_exists_and_fits_is_placed() -> None:
     adopted = rebuilt({"up_w": 3200, "dn_e": 3200})
 
-    assert adopted.standing == {"express_2": "up_w", "freight_1": "dn_e"}
+    assert standing_of(adopted) == {"express_2": "up_w", "freight_1": "dn_e"}
 
 
 def test_a_pictured_train_whose_block_is_gone_comes_up_off_the_layout() -> None:
     adopted = rebuilt({"up_w": 3200})
 
-    assert adopted.standing == {"express_2": "up_w"}
+    assert standing_of(adopted) == {"express_2": "up_w"}
 
 
 def test_a_pictured_train_longer_than_its_block_comes_up_in_it() -> None:
@@ -563,7 +583,7 @@ def test_a_pictured_train_longer_than_its_block_comes_up_in_it() -> None:
     where the train stands, and length is not judged (#1597)."""
     adopted = rebuilt({"up_w": 3200, "dn_e": 1000})
 
-    assert adopted.standing == {"express_2": "up_w", "freight_1": "dn_e"}
+    assert standing_of(adopted) == {"express_2": "up_w", "freight_1": "dn_e"}
     assert adopted.unfit == {}
 
 
@@ -581,9 +601,11 @@ def test_a_train_left_off_carries_no_crossing_hint() -> None:
     layout, roster, _ = load("crossover-yard/meet")
     crossing = {**MOVED, "crossing": {"freight_1": "crossover.dn_straight"}}
 
+    crossing = {**crossing, "kept": {"freight_1": CROSSING_DN}}
+
     adopted = restored(crossing, replace(layout, blocks={"up_w": 3200}), roster, {})
 
-    assert adopted.crossing == {}
+    assert adopted.pictured == {"express_2": Pictured("up_w", ("up_w",), 1)}
 
 
 def test_a_pictured_train_the_roster_lacks_is_dropped_on_a_rebuild() -> None:
@@ -592,7 +614,7 @@ def test_a_pictured_train_the_roster_lacks_is_dropped_on_a_rebuild() -> None:
 
     adopted = restored(picture, layout, roster, {})
 
-    assert adopted.standing == {"express_2": "up_w", "freight_1": "dn_e"}
+    assert standing_of(adopted) == {"express_2": "up_w", "freight_1": "dn_e"}
 
 
 def test_a_train_left_off_is_returned_with_its_block_and_why() -> None:
@@ -610,7 +632,7 @@ def test_a_train_its_cold_placement_stands_elsewhere_is_not_left_off() -> None:
         MOVED, replace(layout, blocks=blocks), roster, placement(scenario.trains)
     )
 
-    assert "freight_1" in adopted.standing
+    assert "freight_1" in standing_of(adopted)
     assert adopted.unfit == {}
 
 
@@ -642,4 +664,4 @@ def test_a_split_mark_is_dropped_for_a_train_that_comes_up_off_the_layout() -> N
 
     adopted = restored(picture, replace(layout, blocks={"up_w": 3200}), roster, {})
 
-    assert adopted.split == {"express_2"}
+    assert adopted.split == {"express_2": "up_w"}
