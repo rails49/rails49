@@ -140,7 +140,7 @@ def test_a_train_with_a_move_outstanding_reaches_one_increment_further() -> None
 
     move = strategy.grant("t", state)
     assert isinstance(move, Move)
-    assert move.locked == [route.transits[0], route.blocks[1]]
+    assert move.kept == [route.transits[0], route.blocks[1]]
     assert strategy.reach_ahead("t", granted(state)) == [
         route.transits[1],
         route.blocks[2],
@@ -162,7 +162,7 @@ def test_an_unavailable_second_increment_refuses_nothing() -> None:
 
     move = strategy.grant("t", state)
     assert isinstance(move, Move)
-    assert move.locked == [route.transits[0], route.blocks[1]]
+    assert move.kept == [route.transits[0], route.blocks[1]]
     assert strategy.reach_ahead("t", granted(state)) == []
     assert state.table.chains["other"].pieces == (route.blocks[2],)
 
