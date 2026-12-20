@@ -12,12 +12,20 @@
 
 ## What it covers
 
-Rules 1, 9 and 11 to 16. Properties 1, 2 and 3, and of property 7 that a train
-is told only onto track kept for it. Each rule it covers has a constant that
-deletes it: `OnlyOpen` (rule 1), `InOrder` (9), `TailRule` (11), `OwnClear`
-(12), `Opens` (13), `RestOnly` (14), `ReversalVoids` (15) and
-`ReversalMode = "strict"` (16). `FarShowsNothing = FALSE` adds a far sensor's
-own clear, which rule 12 rules out.
+Rules 1, 4, 5 for a sensor that is `unknown`, 7 to 16. Properties 1, 2, 3, 5,
+9 and 12, and of property 7 that a train is told only onto track kept for it.
+Each rule it covers has a constant that deletes it: `OnlyOpen` (rule 1),
+`BothClear` (4), `LeaveKnown` (5), `CancelOpens` (7, first sentence),
+`TakeBackOnly` (7, second sentence), `GivesBack` (8), `InOrder` (9),
+`DeadEntry` (10), `TailRule` (11), `OwnClear` (12), `Opens` (13), `RestOnly`
+(14), `ReverseKnown` (14, its clause on an `unknown` sensor), `ReversalVoids`
+(15) and `ReversalMode = "strict"` (16). `FarShowsNothing = FALSE` adds a far
+sensor's own clear, which rule 12 rules out.
+
+A sensor can go `unknown` and report again (`MaxUnknown`), a sensor can read
+`clear` under a train (`MaxHoles`), a request can be cancelled (`Cancels`),
+and a train can be removed and placed (`Placements`). Keeping track and
+telling a train are separate steps.
 
 Property 3 is checked twice. `Property3` checks it against what the readings
 show. `OpensInTime` checks it against the world, as GOALS.md words it, and is
@@ -82,14 +90,24 @@ run are in [RULES.md](../docs/dispatcher/RULES.md#tla-cases).
 | `del-14-rest` | rule 14 deleted | `OpensInTime` |
 | `del-15-void` | rule 15 deleted, one stray put on once | `Property1` |
 | `del-16-run` | rule 16 deleted, a transit of 3 cells | `OpensInTime` |
+| `unknown` | a sensor goes `unknown` once | no error |
+| `del-4` | rule 4 deleted, one stray put on once | `Property5` |
+| `del-5` | rule 5 deleted, a sensor goes `unknown` once | `Property5` |
+| `del-10` | rule 10 deleted, a sensor goes `unknown` once | `Property9` |
+| `del-14-unknown` | rule 14's clause on an `unknown` sensor deleted, a sensor goes `unknown` once | `Property9` |
+| `cancel` | requests can be cancelled | no error |
+| `del-7-not-told` | rule 7's first sentence deleted, requests can be cancelled | `Property12` |
+| `del-7-told` | rule 7's second sentence deleted, requests can be cancelled | `Property1` |
+| `place` | trains can be removed and placed | no error |
+| `del-8` | rule 8 deleted, trains can be removed and placed | `Property12` |
+| `clear-under-long` | a sensor reads `clear` under a train once, a train of 5 cells | `Property1` |
 
 A failing case stops at the first error, so its state count is not the whole
 space.
 
 ## Not in the specification
 
-- Rules 2 to 8, 10 and 17 to 20.
-- Properties 4 to 6 and 8 to 12, and of property 7 that the telling is taken
+- Rules 2, 3, 6 and 17 to 20, and rule 5 for an unexplained reading.
+- Properties 4, 6, 8, 10 and 11, and of property 7 that the telling is taken
   back before the piece opens.
-- Points, conflicting transits, a loop, a join, a split, a cancel, a move taken
-  back, a placement, a removal, a restart, `unknown` readings.
+- Points, conflicting transits, a loop, a join, a split, a restart, a dispute.
