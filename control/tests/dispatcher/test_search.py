@@ -1926,11 +1926,15 @@ def property_12(case: Case, state: State) -> list[Fault]:
     """A piece is kept for a train only while the train may be on it or has
     been told, or is about to be told, it may run onto it: it is under the
     train, behind it on its trail, ahead of it on what it was told, or on the
-    route of its request."""
+    route of its request. Nothing is kept for a train taken off."""
     table, steel, _, _ = state
     faults: list[Fault] = []
     for train, each in zip(sorted(case.placed), steel):
         if each.removed:
+            if train in table.chains:
+                faults.append(
+                    Fault("property 12", f"{train} is taken off, its track kept")
+                )
             continue
         chain = table.chains[train]
         may = {
@@ -2322,6 +2326,7 @@ CHECKS = frozenset(
 
 _rule_1_open = rules.rule_1_open
 _rule_7_cancel = rules.rule_7_cancel
+_rule_8_placement = rules.rule_8_placement
 
 
 def _open_but_for_its_own(table: Table, train: str, piece: str) -> Refused | None:
@@ -2389,6 +2394,15 @@ def _false(*_: object) -> bool:
 
 def _none(*_: object) -> None:
     return None
+
+
+def _gives_nothing_back(
+    layout: Layout, chain: Chain | None, block: str | None
+) -> tuple[Chain | None, tuple[str, ...]]:
+    """A removal opens nothing, and the train keeps what was kept for it."""
+    if block is None:
+        return chain, ()
+    return _rule_8_placement(layout, chain, block)
 
 
 def _no_sensors(*_: object) -> frozenset[str]:
@@ -2460,6 +2474,15 @@ def _no_sensors(*_: object) -> frozenset[str]:
             (),
             {"property 1"},
             id="rule 7, second sentence",
+        ),
+        pytest.param(
+            "rule_8_placement",
+            _gives_nothing_back,
+            "one train longer than one block",
+            REMOVAL,
+            (),
+            {"property 12"},
+            id="rule 8",
         ),
         pytest.param(
             "rule_9_nose",
