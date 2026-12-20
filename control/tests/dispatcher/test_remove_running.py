@@ -1,11 +1,9 @@
-"""A train comes off while running, and its track opens when it reads clear
-(ADR-0069, #669).
+"""A train comes off while running, and its track opens at once (#669,
+difference 4 of #2197).
 
-`placement_wanted` with `block: null` is accepted at any power. What the
-train held is released at once, except each block that still reads occupied:
-that one stays held by the train until a detector says it is clear, and the
-transit it was crossing stays held until both its blocks have opened. The
-clear reading that opens such a block is explained — it releases the block.
+`placement_wanted` with `block: null` is accepted at any power. Everything
+kept for the train opens at once. A block that still reads occupied is
+disputed until it reads clear or a train is placed in it.
 
 Driven at the bus, with the detector readings pressed by hand where a test
 wants a level the simulator has not reported. The simulator stands in for the
@@ -33,7 +31,7 @@ from tests.harness import (
     settled,
     ticks,
 )
-from tests.kept_track import crossings, occupied_by, placed_in
+from tests.kept_track import crossings, placed_in
 
 PLACEMENT_WANTED = "tc49/dispatch/placement_wanted"
 REQUEST_WANTED = "tc49/schedule/request_wanted"
@@ -95,25 +93,6 @@ def standing() -> Assembly:
     return assembly
 
 
-def crossing() -> Assembly:
-    """freight_1 between two blocks: its head reported in `dn_e`, its tail
-    still in `dn_w`, both reading occupied, and the rest of its route ahead
-    locked and never reported."""
-    assembly = live("crossover-yard/meet")
-    press(assembly, REQUEST_WANTED, {"train": "freight_1", "dest": ["yard_e.A"]})
-    ticks(assembly, 2)
-    state = assembly.dispatcher.state
-    assert occupied_by(assembly.dispatcher, "freight_1") == [
-        "west_ladder.to_dn",
-        "dn_w",
-        "crossover.dn_straight",
-        "dn_e",
-        "east_ladder.from_dn",
-    ]
-    assert reads_occupied(state.table, "dn_w") and reads_occupied(state.table, "dn_e")
-    return assembly
-
-
 def test_a_train_the_simulator_moved_comes_off_in_one_cascade() -> None:
     """The simulator is the hand (#672): it reads clear the block it read
     the train into, and that reading opens the block like any other lift."""
@@ -139,10 +118,9 @@ def test_a_block_never_reported_is_released_at_once() -> None:
 
 
 def test_a_train_with_a_request_is_cancelled_and_its_clear_route_opens() -> None:
-    """The request ends `removed` before the train comes off, and the route
-    ahead — blocks no detector has under a loco — is released in the one
-    line, with what the loco still stands on kept until the simulator, as
-    the hand, reads it clear on the next."""
+    """The request ends `removed` before the train comes off, and everything
+    kept for it opens in the one line, what the loco still stands on with
+    the rest (difference 4)."""
     assembly = live("crossover-yard/meet")
     press(assembly, REQUEST_WANTED, {"train": "freight_1", "dest": ["yard_e.A"]})
     ticks(assembly, 1)
@@ -163,9 +141,15 @@ def test_a_train_with_a_request_is_cancelled_and_its_clear_route_opens() -> None
         "reason": "removed",
     }
     assert released(assembly)[before:] == [
-        ["dn_e", "east_ladder.from_dn", "yard_e"],
-        ["yard_w"],
-        ["crossover.dn_straight", "dn_w", "west_ladder.to_dn"],
+        [
+            "yard_w",
+            "west_ladder.to_dn",
+            "dn_w",
+            "crossover.dn_straight",
+            "dn_e",
+            "east_ladder.from_dn",
+            "yard_e",
+        ]
     ]
     assert locks(assembly) == {"up_e": "express_2"}
     assert not actives(state) and not crossings(assembly.dispatcher)
@@ -220,8 +204,10 @@ def test_a_put_back_train_is_a_standing_train_again() -> None:
 
 def test_a_clear_reading_under_a_standing_train_is_not_a_lift() -> None:
     """A detector dropping out under a dirty wheel reads the same as a lift,
-    and only a removal says which it was (ADR-0069): a removed train's residue
-    elsewhere says nothing here, and the reading disputes nothing (#1164)."""
+    and only a removal says which it was (ADR-0069): a removed train's
+    block elsewhere says nothing here, and the reading disputes nothing
+    (#1164). The removal opened `yard_w`, which reads occupied, so `yard_w`
+    is disputed (difference 4)."""
     assembly = standing()
     remove(assembly, "freight_1")
     reading(assembly, OCCUPIED, "up_e")
@@ -229,6 +215,6 @@ def test_a_clear_reading_under_a_standing_train_is_not_a_lift() -> None:
     reading(assembly, VACATED, "up_e")
 
     assert drains(assembly) == []
-    assert disputes(assembly)["blocks"] == []
+    assert disputes(assembly)["blocks"] == ["yard_w"]
     assert locks(assembly)["up_e"] == "express_2"
-    assert locks(assembly)["yard_w"] == "freight_1"
+    assert "yard_w" not in locks(assembly)
