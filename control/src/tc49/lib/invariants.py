@@ -1560,14 +1560,15 @@ class Record:
            reading has shown since, a block kept ahead of its move included
            (`_kept_void`, rule 20, difference 12).
 
-        Two readings are judged by a wider rule, as the lock table judges
-        them: the first one heard for a sensor, and one heard while
-        `state/unknown_sensors` lists the sensor. By it line 6 holds, and any
+        A reading heard while `state/unknown_sensors` lists the sensor is
+        judged by a wider rule. A sensor that has settled no level counts as
+        `clear`, so its first reading is judged as any other (RULES.md). By
+        the wider rule line 6 holds, and any
         train that occupies B, or is followed on a move into it, explains the
         reading, whatever the order of that move's sensors (`_accounts`)."""
         block = block_of(sensor)
         listed = unknown_sensors(self.rows.get(UNKNOWN_SENSORS)) or frozenset()
-        if sensor in listed or sensor not in self.readings:
+        if sensor in listed:
             return self._accounts(block)
         if self._restored(block) or block in self._kept_void():
             return True
@@ -1604,15 +1605,26 @@ class Record:
         """Whether `sensor` is the one behind `train` as its facing places it
         in the sensor's block, has read clear since the train was placed
         there or as its nose was shown, and the train's nose has been shown:
-        the whole train counts as past it (differences 1 and 12). While nothing of the nose was shown, every
-        sensor under the train is explained (rule 20)."""
+        the whole train counts as past it (differences 1 and 12). While
+        nothing of the nose was shown, every sensor under the train is
+        explained (rule 20). So is the sensor behind the block a placed
+        train's move leaves, once that move's exit sensor has read occupied
+        (rule 11; the sensor behind the new tail, rule 15)."""
+        if sensor not in self.cleared.get(train, set()):
+            return False
         facing = (kept_facing(self.rows.get(FACING)) or {}).get(train)
-        return (
+        if (
             train in self.nosed
             and facing is not None
             and block_of(facing) == block_of(sensor)
             and facing_ends(facing)[0] == sensor
-            and sensor in self.cleared.get(train, set())
+        ):
+            return True
+        return any(
+            move.origin == block_of(sensor)
+            and opposite_end(move.exit) == sensor
+            and move.exit_since
+            for move in self.moves.get(train, [])
         )
 
     def _kept_void(self) -> set[str]:
@@ -2010,7 +2022,8 @@ class Record:
                 self.nosed.add(train)
                 behind = facing_ends(facing[train])[0]
                 told = bool(self.moves.get(train)) or train in self.joining
-                if told and self.readings.get(behind) is False:
+                # A sensor that has settled no level counts as `clear`.
+                if told and self.readings.get(behind) is not True:
                     self.cleared.setdefault(train, set()).add(behind)
         self.readings[sensor] = occupied
         self.since.add((sensor, occupied))
@@ -2020,15 +2033,31 @@ class Record:
             for train, moves in held.items():
                 heard = [
                     move.read(
-                        sensor, occupied, self._short(train, move), move.entry in listed
+                        sensor,
+                        occupied,
+                        self._short(train, move),
+                        move.entry in listed,
                     )
                     for move in moves
                 ]
-                for before, now in zip(moves, heard):
+                for i, (before, now) in enumerate(zip(moves, heard)):
                     # A reading judged while it stands (difference 17): the
                     # nose of a placed train shown at last puts a sensor
                     # ahead of it that already reads occupied out of order.
-                    if (
+                    # So does the exit sensor of a placed train's move read
+                    # occupied after a reading ahead was taken for its head
+                    # while its nose was void: rule 9 showed no nose past the
+                    # exit sensor, so that reading stands ahead of the nose,
+                    # and the head is not in (differences 12 and 17).
+                    late_exit = (
+                        held is self.moves
+                        and before.origin is not None
+                        and before.origin not in self.came.get(train, {})
+                        and before.head_in
+                        and not before.exit_since
+                        and now.exit_since
+                    )
+                    if late_exit or (
                         held is self.moves
                         and self._void(train, before)
                         and not self._void(train, now)
@@ -2037,9 +2066,26 @@ class Record:
                             ahead
                             for ahead in (now.entry, now.far)
                             if ahead != sensor
-                            and not (ahead == now.entry and now.head_in)
+                            and (late_exit or not (ahead == now.entry and now.head_in))
                             and self.readings.get(ahead)
                         }
+                    if late_exit:
+                        now = heard[i] = replace(now, head_in=False, tail_in=False)
+                        self.came.get(train, {}).pop(now.into, None)
+                    # The nose shown at the exit sensor of a placed train's
+                    # move: the sensor behind it, reading `clear` or having
+                    # settled no level, is one the whole train is past
+                    # (difference 1, rule 11).
+                    behind = opposite_end(now.exit) if now.exit else ""
+                    if (
+                        held is self.moves
+                        and now.exit_since
+                        and not before.exit_since
+                        and now.origin is not None
+                        and now.origin not in self.came.get(train, {})
+                        and self.readings.get(behind) is not True
+                    ):
+                        self.cleared.setdefault(train, set()).add(behind)
                     self._brought(train, before, now)
                 held[train] = heard
         if occupied:
