@@ -55,6 +55,7 @@ cases=(
   "dispute|no error|MaxStray = 1;MaxPuts = 1;Placements = TRUE"
   "del-20|Property8|MaxStray = 1;MaxPuts = 1;Explains = FALSE"
   "del-5-unexplained|Property5|LeaveExplained = FALSE;MaxStray = 1;MaxPuts = 1"
+  "del-5-reversal|Property5|ReverseExplained = FALSE;MaxStray = 1;MaxPuts = 1"
   "place-beyond|no error|Placements = TRUE;PlaceBeyond = TRUE"
   "restart|no error|MaxRestarts = 1"
   "del-19|Property1|MaxRestarts = 1;RestartKeeps = FALSE"
@@ -95,6 +96,7 @@ MaxUnknown = 0
 MaxHoles = 0
 Explains = TRUE
 LeaveExplained = TRUE
+ReverseExplained = TRUE
 PlaceBeyond = FALSE
 MaxRestarts = 0
 RestartKeeps = TRUE
