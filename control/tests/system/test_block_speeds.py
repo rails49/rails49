@@ -168,10 +168,12 @@ def test_a_far_occupied_with_no_entry_reading_is_the_arrival_and_is_logged(
 ) -> None:
     """The entry sensor unknown, so the far sensor's reading is the head in
     (#1492): it stands for the confirm time, and the arrival writes the
-    train `0.0`."""
+    train `0.0`. By difference 7 of #2197 the train was already stopped as the
+    entry sensor was listed."""
     railroad = running_into_b()
     reads(railroad.bus, "b.A", "unknown", "a test")
     settle(railroad.bus, railroad.app, railroad.clock, after=0.3)
+    assert speeds(railroad.written) == [("3", GRANTED), ("3", 0.0)]
 
     with caplog.at_level(logging.INFO, logger="tc49.layout.interface"):
         reads(railroad.bus, "b.B", "occupied")
@@ -180,7 +182,7 @@ def test_a_far_occupied_with_no_entry_reading_is_the_arrival_and_is_logged(
         settle(railroad.bus, railroad.app, railroad.clock, after=0.05)
 
     railroad.arrives()
-    assert speeds(railroad.written) == [("3", GRANTED), ("3", 0.0)]
+    assert speeds(railroad.written) == [("3", GRANTED), ("3", 0.0), ("3", 0.0)]
     assert caplog.messages == ["freight arrived at b.B with no reading from b.A"]
     assert len(railroad.completed) == 1
     assert railroad.moving() is False

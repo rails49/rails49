@@ -1061,6 +1061,7 @@ class _Going:
     # of: until that sensor reports `occupied`
     exit: str | None = None
     centered: bool = False  # the move ends with the whole train in
+    leaves: str | None = None  # the sensor it leaves its block by
 
     @property
     def stopped_short(self) -> bool:
@@ -2571,6 +2572,16 @@ class Record:
         asked = self.aligned.get(commanded.transit_id, {})
         return any(self.lies.get(addr) != position for addr, position in asked.items())
 
+    def reads_listed(self, train: str, listed: frozenset[str]) -> bool:
+        """Whether a sensor the train's move reads is in `listed`, what
+        `state/unknown_sensors` says: the one it leaves its block by, or one of
+        the block it enters. `layout` stops a train it drives then (difference
+        7 of #2197)."""
+        going = self.going.get(train)
+        return going is not None and bool(
+            {going.leaves, going.far, opposite_end(going.far)} & listed
+        )
+
     def under_way(self, train: str) -> bool:
         """Whether the train has a move under way, by rule 11: from the grant
         until the far sensor settles occupied, or the entry sensor has settled
@@ -2770,7 +2781,9 @@ class Record:
             and before.far == ends[1]
             and not (before.reached or before.far_said)
         )
-        return _Going(opposite_end(ends[0]), exit=ends[1] if short else None)
+        return _Going(
+            opposite_end(ends[0]), exit=ends[1] if short else None, leaves=ends[1]
+        )
 
     def _ends_whole_in(self, commanded: Command) -> bool:
         """Whether this `move` ends with the whole train in: it says the
@@ -3740,6 +3753,10 @@ def adr_0101_release_in_automatic(
     the other way from its move: `layout` takes it up through that `0.0`
     (`Record.backing`, #1909).
 
+    Bar a train whose move reads a sensor `state/unknown_sensors` lists:
+    `layout` stops it and it stands until the sensor reports (difference 7 of
+    #2197, `Record.reads_listed`).
+
     A train let go of on the last move of a join gets 0 with its move
     outstanding, until `train_placed` or `train_removed` names it."""
     overdue_trains = overdue(record.rows.get(OVERDUE)) or frozenset()
@@ -3761,6 +3778,7 @@ def adr_0101_release_in_automatic(
             and record.under_way(train)
             and not record.at_far(train)
             and not record.backing.get(train)
+            and not record.reads_listed(train, _listed(view))
             and any(each == addr for each, _ in _addresses(view.roster, train))
         ]
     if topic != QUIET:
@@ -3771,6 +3789,7 @@ def adr_0101_release_in_automatic(
         for train in sorted(record.keeps - overdue_trains)
         if record.under_way(train)
         and not record.at_far(train)
+        and not record.reads_listed(train, _listed(view))
         and not any(
             speeds.get(addr, 0.0) != 0.0
             for addr, _orientation in _addresses(view.roster, train)
