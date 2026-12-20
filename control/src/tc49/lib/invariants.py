@@ -2015,15 +2015,13 @@ class Record:
                 self.cleared.setdefault(train, set()).add(sensor)
             elif train in facing and facing_ends(facing[train])[1] == sensor:
                 # The whole train is past a sensor that reads clear as its
-                # nose is shown on a move, whatever it read before
-                # (difference 1). Before its first telling a placed train's
-                # sensors run from the block's A end (rule 8), not as its
-                # facing places it.
+                # nose is shown, whatever it read before (difference 1). A
+                # placed train's sensors run as its facing places it
+                # (rule 8). A sensor that has settled no level counts as
+                # `clear`.
                 self.nosed.add(train)
                 behind = facing_ends(facing[train])[0]
-                told = bool(self.moves.get(train)) or train in self.joining
-                # A sensor that has settled no level counts as `clear`.
-                if told and self.readings.get(behind) is not True:
+                if self.readings.get(behind) is not True:
                     self.cleared.setdefault(train, set()).add(behind)
         self.readings[sensor] = occupied
         self.since.add((sensor, occupied))
@@ -2279,6 +2277,11 @@ class Record:
         # ahead of the steel: what the picture says of where this move starts is
         # not a judgement on `layout`, which drives from where the train is.
         crossed = granted.into in self._reading_occupied()
+        if not self.moves.get(granted.train):
+            # The first telling after a placement voids what was shown of
+            # the nose (rule 15).
+            self.nosed.discard(granted.train)
+            self.cleared.pop(granted.train, None)
         moves = [move for move in self.moves.get(granted.train, []) if not move.at_far]
         move = self._followed(rid, granted, ends)
         if self.last_of_join(rid, granted.into):
