@@ -836,20 +836,21 @@ def _outcome(
     table, found = _aligned(case.railroad, table, results)
     faults = [*faults, *found]
     ended: dict[str, Route] = {}
+    joins: list[str] = []
     for result in results:
         if isinstance(result, MoveEnded):
             active = table.chains[result.train].active
-            if (
-                active is not None
-                and active.join is None
-                and active.at + 1 == len(active.route.blocks)
-            ):
-                ended[result.train] = active.route
-                done = rules.completing(table, result.train)
-                table, _, found = _took(case.railroad, table, done)
-                faults += found
+            if active is None or active.at + 1 != len(active.route.blocks):
+                continue
+            if active.join is not None:
+                joins.append(result.train)
+                continue
+            ended[result.train] = active.route
+            done = rules.completing(table, result.train)
+            table, _, found = _took(case.railroad, table, done)
+            faults += found
     after = (table, steel, false, spent)
-    faults = [*faults, *property_9(case, after, ended)]
+    faults = [*faults, *property_9(case, after, ended, joins)]
     yield label, _trimmed(case, table, after), faults
     for asked in results:
         if isinstance(asked, WithdrawWanted):
@@ -1793,21 +1794,45 @@ def property_8(case: Case, state: State, switch: str = "") -> list[Fault]:
 
 
 def property_9(
-    case: Case, state: State, ended: Mapping[str, Route], truthful: bool = False
+    case: Case,
+    state: State,
+    ended: Mapping[str, Route],
+    joins: Collection[str] = (),
+    truthful: bool = False,
 ) -> list[Fault]:
     """A request ends by arrival at the first of two readings: the last
     block's entry sensor reads `clear` after the nose came in, or its far
     sensor reads `occupied`. Not before: each request in `ended` ended with
-    its train's head on that far sensor or the whole train beyond that entry
-    sensor. With `truthful`, nothing but trains on a sensor: no request is
-    under way past either reading, but that of a train placed outside the
-    person's word or `past_left`, or of one `elsewhere`, whose nose has not
-    come in. A request with a join ends at "joined", not by arrival."""
+    its train's nose come into the last block, not `elsewhere`, and its head
+    on that far sensor or the whole train beyond that entry sensor. The
+    other ways a request ends are not arrival: the request of each train in
+    `joins`, whose last move ended, is still under way with its join, which
+    ends at "joined". With `truthful`, nothing but trains on a sensor: no
+    request is under way past either reading, but that of a train placed
+    outside the person's word or `past_left`, of one `elsewhere`, whose nose
+    has not come in, or one with a join."""
     table, steel, _, _ = state
     names = sorted(case.placed)
     faults: list[Fault] = []
+    for train in joins:
+        active = table.chains[train].active
+        if active is None or active.join is None:
+            faults.append(
+                Fault(
+                    "property 9", f"the request of {train} with a join ends by arrival"
+                )
+            )
     for train, route in ended.items():
-        if not _arrived(case.railroad, route, steel[names.index(train)]):
+        each = steel[names.index(train)]
+        if each.elsewhere:
+            faults.append(
+                Fault(
+                    "property 9",
+                    f"the request of {train} ends with its nose not come into "
+                    f"{route.arrival_block}",
+                )
+            )
+        elif not _arrived(case.railroad, route, each):
             faults.append(
                 Fault(
                     "property 9",
