@@ -105,7 +105,7 @@ from tc49.lib.invariants import (
     adr_0080_placed_into_a_free_block,
     adr_0084_sign_changes_through_zero,
     adr_0089_one_train_a_throttle,
-    adr_0093_aspects_along_the_locks,
+    adr_0093_aspects_along_the_kept_track,
     adr_0093_points_asked_for_a_proceed,
     adr_0093_points_had_their_gap,
     adr_0093_stop_before_a_release,
@@ -616,9 +616,10 @@ def test_depth_counts_up_to_a_block_out_of_use_in_the_aspects() -> None:
     listed = {UNKNOWN_SENSORS: {"sensors": [{"sensor": "loop_up.A"}]}}
 
     assert (
-        breaches_over(adr_0093_aspects_along_the_locks, MEET, rows | listed, []) == []
+        breaches_over(adr_0093_aspects_along_the_kept_track, MEET, rows | listed, [])
+        == []
     )
-    assert breaches_over(adr_0093_aspects_along_the_locks, MEET, rows, [])
+    assert breaches_over(adr_0093_aspects_along_the_kept_track, MEET, rows, [])
 
 
 def test_depth_counts_up_to_a_block_reading_occupied_in_the_aspects() -> None:
@@ -630,8 +631,8 @@ def test_depth_counts_up_to_a_block_reading_occupied_in_the_aspects() -> None:
     }
     stray = [read("loop_up")]
 
-    assert breaches_over(adr_0093_aspects_along_the_locks, MEET, rows, stray) == []
-    assert breaches_over(adr_0093_aspects_along_the_locks, MEET, rows, [])
+    assert breaches_over(adr_0093_aspects_along_the_kept_track, MEET, rows, stray) == []
+    assert breaches_over(adr_0093_aspects_along_the_kept_track, MEET, rows, [])
 
 
 def test_a_clear_reading_under_a_train_leaves_its_aspects_lit() -> None:
@@ -642,7 +643,10 @@ def test_a_clear_reading_under_a_train_leaves_its_aspects_lit() -> None:
 
     assert (
         breaches_over(
-            adr_0093_aspects_along_the_locks, MEET, rows | lit, [read("west_1", False)]
+            adr_0093_aspects_along_the_kept_track,
+            MEET,
+            rows | lit,
+            [read("west_1", False)],
         )
         == []
     )
@@ -660,7 +664,8 @@ def test_depth_counts_past_a_block_a_train_explains_in_the_aspects() -> None:
     ]
 
     assert (
-        breaches_over(adr_0093_aspects_along_the_locks, MEET, rows | lit, lifted) == []
+        breaches_over(adr_0093_aspects_along_the_kept_track, MEET, rows | lit, lifted)
+        == []
     )
 
 
@@ -677,9 +682,10 @@ def test_depth_counts_only_through_set_transits_in_the_aspects() -> None:
     clear = {ASPECTS: {"aspects": {"west_1.B": "clear", "w_main.B": "caution"}}}
 
     assert (
-        breaches_over(adr_0093_aspects_along_the_locks, MEET, rows | caution, []) == []
+        breaches_over(adr_0093_aspects_along_the_kept_track, MEET, rows | caution, [])
+        == []
     )
-    assert breaches_over(adr_0093_aspects_along_the_locks, MEET, rows | clear, [])
+    assert breaches_over(adr_0093_aspects_along_the_kept_track, MEET, rows | clear, [])
 
 
 def test_depth_counts_a_block_only_with_its_transit_in_the_aspects() -> None:
@@ -691,9 +697,10 @@ def test_depth_counts_a_block_only_with_its_transit_in_the_aspects() -> None:
     clear = {ASPECTS: {"aspects": {"west_1.B": "clear", "w_main.B": "caution"}}}
 
     assert (
-        breaches_over(adr_0093_aspects_along_the_locks, MEET, rows | caution, []) == []
+        breaches_over(adr_0093_aspects_along_the_kept_track, MEET, rows | caution, [])
+        == []
     )
-    assert breaches_over(adr_0093_aspects_along_the_locks, MEET, rows | clear, [])
+    assert breaches_over(adr_0093_aspects_along_the_kept_track, MEET, rows | clear, [])
 
 
 def test_a_train_refused_its_next_move_lights_nothing_in_the_aspects() -> None:
@@ -721,14 +728,16 @@ def test_a_train_refused_its_next_move_lights_nothing_in_the_aspects() -> None:
 
     assert (
         breaches_over(
-            adr_0093_aspects_along_the_locks, MEET, rows | refused | stopped, []
+            adr_0093_aspects_along_the_kept_track, MEET, rows | refused | stopped, []
         )
         == []
     )
     assert breaches_over(
-        adr_0093_aspects_along_the_locks, MEET, rows | refused | lit, []
+        adr_0093_aspects_along_the_kept_track, MEET, rows | refused | lit, []
     )
-    assert breaches_over(adr_0093_aspects_along_the_locks, MEET, rows | stopped, [])
+    assert breaches_over(
+        adr_0093_aspects_along_the_kept_track, MEET, rows | stopped, []
+    )
 
 
 # reversing-loops, from C1 round the loop through A1 and on to CE1: CW at
@@ -835,7 +844,7 @@ def test_the_aspects_light_from_the_visit_the_train_is_at() -> None:
     A1 and nothing past CW is locked with its transit."""
     caution = {ASPECTS: {"aspects": {"CW.B": "caution"}}}
     stopped: Rows = {ASPECTS: {"aspects": {}}}
-    aspects = adr_0093_aspects_along_the_locks
+    aspects = adr_0093_aspects_along_the_kept_track
 
     assert breaches_over(aspects, LOOPS, looped(SECOND, C3A_LOCKED) | caution, []) == []
     assert breaches_over(aspects, LOOPS, looped(SECOND, C3A_LOCKED) | stopped, [])
@@ -1460,7 +1469,7 @@ HISTORY_CASES: list[tuple[Breaches, str, Rows, Messages, Messages]] = [
         [wrote("3", 0.3), wrote("3", -0.3)],
     ),
     (
-        adr_0093_aspects_along_the_locks,
+        adr_0093_aspects_along_the_kept_track,
         MEET,
         # Two ahead from west_1, one from w_main, none from loop_up.
         started(AHEAD_TWO) | ON,
@@ -4532,22 +4541,34 @@ def test_no_signal_shows_proceed_out_of_a_disputed_block() -> None:
 
     assert (
         breaches_over(
-            adr_0093_aspects_along_the_locks, MEET, DISPUTES, [*RUN_IN, out, *on, stop]
+            adr_0093_aspects_along_the_kept_track,
+            MEET,
+            DISPUTES,
+            [*RUN_IN, out, *on, stop],
         )
         == []
     )
     assert breaches_over(
-        adr_0093_aspects_along_the_locks, MEET, DISPUTES, [*RUN_IN, out, *on, caution]
+        adr_0093_aspects_along_the_kept_track,
+        MEET,
+        DISPUTES,
+        [*RUN_IN, out, *on, caution],
     ) == ["w_main.B shows caution, not stop"]
     assert (
         breaches_over(
-            adr_0093_aspects_along_the_locks, MEET, DISPUTES, [*BEHIND, *on, caution]
+            adr_0093_aspects_along_the_kept_track,
+            MEET,
+            DISPUTES,
+            [*BEHIND, *on, caution],
         )
         == []
     )
     assert (
         breaches_over(
-            adr_0093_aspects_along_the_locks, MEET, DISPUTES, [*RUN_IN, *on, caution]
+            adr_0093_aspects_along_the_kept_track,
+            MEET,
+            DISPUTES,
+            [*RUN_IN, *on, caution],
         )
         == []
     )
