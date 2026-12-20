@@ -16,7 +16,7 @@ through a block shorter than the train (#1287).
 from collections.abc import Sequence
 from collections.abc import Set as AbstractSet
 
-from tc49.dispatcher.table import Route
+from tc49.dispatcher.rules import Route
 from tc49.lib.layout import Layout, block_of, opposite_end
 
 

@@ -118,10 +118,8 @@ class Window:
     def blocks(self, train: str) -> set[str]:
         held: set[str] = set()
         for _at, row in self.allocations:
-            held.update(
-                str(r) for r, t in fields(row.get("locks")).items() if t == train
-            )
-            held.update(str(r) for r in listed(fields(row.get("occupied")).get(train)))
+            kept = fields(fields(row.get("kept")).get(train))
+            held.update(str(r) for r in listed(kept.get("pieces")))
             standing = fields(row.get("trains")).get(train)
             if standing is not None:
                 held.add(str(standing))

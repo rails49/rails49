@@ -846,8 +846,7 @@ def test_a_train_crossing_out_of_its_start_block_is_sent() -> None:
         {
             "trains": STANDING_AT_STOP,
             "crossing": {"freight_1": "west_ladder.to_dn"},
-            "occupied": {},
-            "locks": {},
+            "kept": {},
             "requests": [],
         },
     )

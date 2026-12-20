@@ -12,6 +12,7 @@ sensor reads `clear`, and the train runs on (#1499).
 import pytest
 from bus.inventory import AUTOMATIC, MANUAL
 
+from tests.harness import kept_pieces, occupying
 from tests.layout.railroad import ALIGN, heard, speeds, switches
 from tests.system.test_far_sensor_stop import TRAIN, Railroad
 
@@ -44,7 +45,7 @@ def test_a_request_cancelled_with_its_move_held_is_revoked_at_the_far_sensor() -
     assert back["into"] == "a"
     assert railroad.app.position[TRAIN] == "b"
     assert railroad.stops() == 0
-    assert back["transit"] in railroad.bus.last_values[ALLOCATION]["occupied"][TRAIN]
+    assert back["transit"] in occupying(railroad.bus.last_values[ALLOCATION])[TRAIN]
 
     _topic, request = submitted[-1]
     railroad.bus.publish(CANCEL_WANTED, {"id": request["id"]})
@@ -68,8 +69,8 @@ def test_a_request_cancelled_with_its_move_held_is_revoked_at_the_far_sensor() -
     assert railroad.app.position[TRAIN] == "b"
     assert railroad.moving() is False
     picture = railroad.bus.last_values[ALLOCATION]
-    assert picture["locks"] == {"b": TRAIN}
-    assert picture["occupied"] == {TRAIN: ["b"]}
+    assert kept_pieces(picture) == {"b": TRAIN}
+    assert occupying(picture) == {TRAIN: ["b"]}
     assert picture["trains"] == {TRAIN: "b"}
 
 
@@ -109,8 +110,8 @@ def test_a_request_cancelled_with_its_train_short_of_its_far_sensor_is_revoked(
     assert railroad.stops() == 1
     assert railroad.moving() is False
     picture = railroad.bus.last_values[ALLOCATION]
-    assert picture["locks"] == {"b": TRAIN}
-    assert picture["occupied"] == {TRAIN: ["b"]}
+    assert kept_pieces(picture) == {"b": TRAIN}
+    assert occupying(picture) == {TRAIN: ["b"]}
     assert picture["trains"] == {TRAIN: "b"}
 
 

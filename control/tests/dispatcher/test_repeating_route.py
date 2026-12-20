@@ -30,7 +30,7 @@ from tc49.dispatcher.table import (
     reading,
 )
 from tests.dispatcher.test_lock_rules import deliver, every_transit
-from tests.harness import POWER, load, settled, stock
+from tests.harness import POWER, load, occupying, settled, stock
 
 ALIGN = "tc49/layout/align"
 MOVE = "tc49/layout/move"
@@ -302,7 +302,7 @@ def test_a_train_waits_for_its_own_tail_and_holds_nothing_twice() -> None:
     reads(bus, "C2.B", "CW.B")
     reads(bus, "CE1.A", occupied=False)
 
-    assert "A1" in named(said, "state/allocation")[-1]["occupied"]["t"]
+    assert "A1" in occupying(named(said, "state/allocation")[-1])["t"]
     refusals = [
         (each["reason"], each["obstacles"]) for each in named(said, "grant_refused")
     ]
@@ -314,8 +314,8 @@ def test_a_train_waits_for_its_own_tail_and_holds_nothing_twice() -> None:
     assert named(said, "track_opened")[-1]["pieces"] == ["A1", OUT, UP]
     assert moved(said)[-1] == ("A1", False)
     for picture in named(said, "state/allocation"):
-        occupying = picture["occupied"]["t"]
-        assert len(set(occupying)) == len(occupying), occupying
+        occupied = occupying(picture)["t"]
+        assert len(set(occupied)) == len(occupied), occupied
 
 
 def test_a_block_held_from_the_first_time_is_the_second_block_once_released() -> None:

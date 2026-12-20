@@ -18,13 +18,13 @@ from hypothesis import strategies as st
 
 from tc49.dispatcher import Dispatcher, FullRoute, Incremental
 from tc49.dispatcher.dispatch import Request, effective_departure
-from tc49.dispatcher.locking import congested, state_view
 from tc49.dispatcher.routing import candidates
+from tc49.dispatcher.rules import broken
 from tc49.dispatcher.safety import safe
-from tc49.dispatcher.table import broken
+from tc49.dispatcher.strategy import congested, state_view
 from tc49.store import AssetStore
 from tests.generate import fixture_yaml, scenarios
-from tests.harness import ASSETS, Assembly, build, events, run
+from tests.harness import ASSETS, Assembly, actives, build, events, run
 from tests.interleaving import InterleavingBus
 from tests.invariants import check as check_invariants
 from tests.kept_track import kept_for, placed
@@ -116,7 +116,7 @@ def assert_quiescence_is_a_permanent_obstacle(assembly: Assembly) -> None:
     obstacle. Anything else is a policy bug.
     """
     state = assembly.dispatcher.state
-    assert not state.active, "quiesced with a train part-way through its route"
+    assert not actives(state), "quiesced with a train part-way through its route"
 
     for req in first_requests(assembly.dispatcher.pending):
         note(f"pending: {req}")

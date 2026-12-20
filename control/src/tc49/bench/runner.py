@@ -22,7 +22,7 @@ from bus.bus import InProcessBus, Payload
 from bus.clock import Clock
 from bus.inventory import ON
 
-from tc49.dispatcher import Dispatcher, FullRoute, Incremental, LockingStrategy
+from tc49.dispatcher import Dispatcher, FullRoute, Incremental, Strategy
 from tc49.lib.layout import Layout
 from tc49.lib.roster import Roster
 from tc49.lib.scenario import Scenario, TrainSpec
@@ -43,7 +43,7 @@ unguessable: the collision the nonce prevents needs a second scheduler
 process, and a bench run has one.
 """
 
-StrategyFactory = Callable[[Layout, int], LockingStrategy]
+StrategyFactory = Callable[[Layout, int], Strategy]
 
 DEFAULT_K = 2  # BENCHMARKS.md records its golden numbers at this budget
 

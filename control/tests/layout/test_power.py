@@ -27,7 +27,7 @@ from tc49.bench.runner import DEFAULT_K, NONCE, facing, placement
 from tc49.dispatcher import Dispatcher, Incremental
 from tc49.layout import LayoutInterface
 from tc49.scheduler import Scheduler
-from tests.harness import load
+from tests.harness import actives, load
 from tests.invariants import checked
 from tests.kept_track import placed_in
 from tests.layout.railroad import (
@@ -354,7 +354,7 @@ def test_a_drain_under_a_train_partway_along_its_route_cuts() -> None:
     assert powers(track) == ["on", "off"]
     assert bus.last_values[POWER]["power"] == "off"
     assert placed_in(dispatcher, "freight_1") == "dn_w"
-    assert "freight_1" in dispatcher.state.active
+    assert "freight_1" in actives(dispatcher.state)
 
 
 def test_on_during_a_drain_ends_it() -> None:

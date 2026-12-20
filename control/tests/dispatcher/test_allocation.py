@@ -15,7 +15,7 @@ from typing import Any
 from bus.inventory import OFF, ON
 
 from tc49.dispatcher import Incremental
-from tests.harness import events, live, load, power, press, run
+from tests.harness import events, kept_pieces, live, load, power, press, run
 
 
 def pictures(trace: str) -> list[dict[str, Any]]:
@@ -38,7 +38,7 @@ def test_the_picture_opens_on_the_scenario_placement() -> None:
     first = pictures(trace)[0]
     assert first["time"] == 0.0
     assert first["trains"] == {"express_2": "up_e", "freight_1": "yard_w"}
-    assert first["locks"] == {"up_e": "express_2", "yard_w": "freight_1"}
+    assert kept_pieces(first) == {"up_e": "express_2", "yard_w": "freight_1"}
     assert first["requests"] == []
 
 
@@ -103,7 +103,7 @@ def test_the_locks_are_the_lock_table_as_the_dispatcher_holds_it() -> None:
             for resource in line["pieces"]:
                 held.pop(resource, None)
         elif line["event"] == "allocation":
-            assert line["locks"] == dict(sorted(held.items()))
+            assert kept_pieces(line) == dict(sorted(held.items()))
 
 
 def test_a_standing_train_is_crossing_nothing() -> None:

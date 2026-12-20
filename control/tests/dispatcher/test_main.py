@@ -27,7 +27,7 @@ from tc49.lib.loading import NO_RAILROAD
 from tc49.store.server import make_server
 from tests import apps
 from tests.brokers import BEAT_S, a_beat_apart, beats, drained, settle
-from tests.harness import ASSETS, catalogued
+from tests.harness import ASSETS, catalogued, kept_pieces
 from tests.startup import WINDOW_S, a_stop_in_the_window_is_acted_on_there
 
 RAILROAD = "crossover-yard"
@@ -186,7 +186,11 @@ def test_a_cold_start_publishes_the_apps_own_rows(
     assert rows(heard, MOVING)[-1]["moving"] is False
     assert set(rows(heard, ASPECTS)[-1]["aspects"].values()) == {"stop"}
     picture = rows(heard, ALLOCATION)[-1]
-    assert (picture["trains"], picture["locks"], picture["requests"]) == ({}, {}, [])
+    assert (picture["trains"], kept_pieces(picture), picture["requests"]) == (
+        {},
+        {},
+        [],
+    )
     assert rows(heard, DISPUTED)[-1]["blocks"] == []
     assert app.running, "the app stopped on its own"
     witness.close()
@@ -226,8 +230,7 @@ def test_the_picture_a_previous_process_left_is_adopted(
         {
             "trains": {"freight_1": "yard_w"},
             "crossing": {},
-            "occupied": {},
-            "locks": {"yard_w": "freight_1"},
+            "kept": {"freight_1": {"pieces": ["yard_w"], "told": 1}},
             "requests": [],
         },
     )
@@ -242,7 +245,7 @@ def test_the_picture_a_previous_process_left_is_adopted(
     # picture this process publishes carries the train the last one left.
     assert rows(heard, KEPT)[-1] == {"train": "freight_1", "pieces": ["yard_w"]}
     assert rows(heard, ALLOCATION)[-1]["trains"] == {"freight_1": "yard_w"}
-    assert rows(heard, ALLOCATION)[-1]["locks"] == {"yard_w": "freight_1"}
+    assert kept_pieces(rows(heard, ALLOCATION)[-1]) == {"yard_w": "freight_1"}
     witness.close()
 
 

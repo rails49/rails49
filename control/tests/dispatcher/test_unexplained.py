@@ -28,7 +28,19 @@ from bus.inventory import AT, DRAINING, OFF, ON
 from tc49.bench.runner import Assembly, assemble_live
 from tc49.dispatcher import FullRoute, Incremental
 from tc49.lib.scenario import TrainSpec
-from tests.harness import POWER, drains, events, load, power, press, run, settled
+from tests.harness import (
+    POWER,
+    actives,
+    drains,
+    events,
+    kept_pieces,
+    load,
+    occupying,
+    power,
+    press,
+    run,
+    settled,
+)
 from tests.invariants import check
 from tests.kept_track import crossing, kept, kept_for, occupied_by, placed_in
 
@@ -187,7 +199,7 @@ def test_a_placement_leaves_a_clear_reading_where_it_is(standing: Assembly) -> N
     press(standing, PLACEMENT_WANTED, {"train": "freight_1", "block": None})
     press(standing, PLACEMENT_WANTED, {"train": "freight_1", "block": "yard_w"})
 
-    assert standing.dispatcher.state.readings["yard_w.A"] is False
+    assert standing.dispatcher.state.table.readings["yard_w.A"] is False
     assert disputed(standing) == {"blocks": []}
     ask(standing, "freight_1", "dn_w.A")
     assert granted(standing) == [("freight_1", "dn_w")]
@@ -219,7 +231,7 @@ def test_an_active_train_whose_block_reads_clear_goes_on(
     state = assembly.dispatcher.state
     assert placed_in(assembly.dispatcher, "freight_1") == "dn_w"
     assert crossing(assembly.dispatcher, "freight_1") is None
-    assert "freight_1" in state.active
+    assert "freight_1" in actives(state)
 
     reading(assembly, VACATED, "dn_w")
     press(assembly, *power(ON))
@@ -373,7 +385,7 @@ def test_a_reading_ahead_of_a_train_short_of_its_exit_sensor_is_not_the_train() 
     assembly = running_on()
     state = assembly.dispatcher.state
     held = kept(assembly.dispatcher)
-    move = state.active["freight_1"].outstanding
+    move = actives(state)["freight_1"].outstanding
     assert move is not None
 
     press(assembly, *settled("dn_e.A"))
@@ -382,14 +394,14 @@ def test_a_reading_ahead_of_a_train_short_of_its_exit_sensor_is_not_the_train() 
     assert placed_in(assembly.dispatcher, "freight_1") == "dn_w"
     assert kept(assembly.dispatcher) == held
     assert drains(assembly) == []
-    assert state.active["freight_1"].outstanding == move
+    assert actives(state)["freight_1"].outstanding == move
 
     press(assembly, *settled("dn_e.A", False))
 
     assert disputed(assembly) == {"blocks": []}
     assert placed_in(assembly.dispatcher, "freight_1") == "dn_w"
     assert kept(assembly.dispatcher) == held
-    assert state.active["freight_1"].outstanding == move
+    assert actives(state)["freight_1"].outstanding == move
     assert granted(assembly) == [("freight_1", "dn_w"), ("freight_1", "dn_e")]
 
     press(assembly, *settled("dn_w.B"))
@@ -458,21 +470,21 @@ def test_a_move_taken_back_leaves_the_train_in_its_block_with_its_run() -> None:
     assembly = running_on()
     request = events(assembly.trace, "move_granted")[-1]["id"]
     press(assembly, *settled("dn_e.A"))
-    held = dict(allocated(assembly)["locks"])
+    held = dict(kept_pieces(allocated(assembly)))
 
     press(assembly, MOVE_WITHDRAWN, INTO_DN_E)
 
     picture = allocated(assembly)
     assert picture["trains"]["freight_1"] == "dn_w"
     assert "freight_1" not in picture["crossing"]
-    assert picture["occupied"]["freight_1"][-1] == "dn_w"
-    assert picture["locks"] == held
+    assert occupying(picture)["freight_1"][-1] == "dn_w"
+    assert kept_pieces(picture) == held
     [listed] = [each for each in picture["requests"] if each["id"] == request]
     assert listed["route"][-1] == "yard_e"
     assert "cancelling" not in listed
     assert events(assembly.trace, "request_cancelled") == []
     state = assembly.dispatcher.state
-    assert state.active["freight_1"].outstanding is None
+    assert actives(state)["freight_1"].outstanding is None
 
 
 def test_a_move_taken_back_is_granted_again_when_the_sensor_reads_clear() -> None:
@@ -599,7 +611,7 @@ def test_a_second_answer_for_a_move_asked_back_once_is_dropped() -> None:
     assert [line["event"] for line in events(assembly.trace)[before:]] == [
         "move_withdrawn"
     ]
-    assert assembly.dispatcher.state.active["freight_1"].outstanding is not None
+    assert actives(assembly.dispatcher.state)["freight_1"].outstanding is not None
 
 
 def test_a_reading_on_the_far_sensor_ahead_of_a_train_is_not_the_train() -> None:

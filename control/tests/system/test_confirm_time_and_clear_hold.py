@@ -7,6 +7,7 @@ dispatcher reads the settled rows as it did. What changes is when `layout`
 publishes one: an `occupied` after 0.3 s and a `clear` after 1 s.
 """
 
+from tests.harness import kept_pieces
 from tests.layout.railroad import reads, settle
 from tests.system.test_far_sensor_stop import TRAIN, Railroad
 
@@ -21,7 +22,7 @@ def disputed(railroad: Railroad) -> list[str]:
 
 
 def locks(railroad: Railroad) -> dict[str, str]:
-    return dict(railroad.bus.last_values[ALLOCATION]["locks"])
+    return dict(kept_pieces(railroad.bus.last_values[ALLOCATION]))
 
 
 def passes(railroad: Railroad, seconds: float) -> None:

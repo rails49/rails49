@@ -321,7 +321,7 @@ def wired(
     clock = Clock()
     bus = InProcessBus(clock)
     if allocated is not None:
-        bus.publish(ALLOCATION, {"trains": allocated, "crossing": {}, "occupied": {}})
+        bus.publish(ALLOCATION, {"trains": allocated, "crossing": {}, "kept": {}})
     app = LayoutInterface(
         bus,
         layout or railroad(),

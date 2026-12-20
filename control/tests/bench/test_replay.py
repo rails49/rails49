@@ -22,7 +22,7 @@ from tc49.bench.replay import Replay, arrival_ends
 from tc49.bench.runner import Assembly, assemble, assemble_live
 from tc49.dispatcher import Incremental
 from tc49.lib.scenario import TrainSpec
-from tests.harness import events, load
+from tests.harness import events, kept_pieces, load
 
 SCENARIO = "crossover-yard/meet"
 
@@ -113,7 +113,7 @@ def test_the_replay_places_every_train_through_the_gesture() -> None:
     assembly = assemble_live(layout, roster)
     assembly.bus.drain()
     opening = events(assembly.trace, "allocation")[-1]
-    assert opening["trains"] == {} and opening["locks"] == {}
+    assert opening["trains"] == {} and kept_pieces(opening) == {}
 
     Replay(assembly.bus, scenario)
 

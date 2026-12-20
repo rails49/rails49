@@ -29,8 +29,7 @@ RECORDING = [
         {
             "trains": {"t1": "a"},
             "crossing": {},
-            "locks": {"a": "t1"},
-            "occupied": {"t1": ["a"]},
+            "kept": {"t1": {"pieces": ["a"], "told": 1}},
             "requests": [],
         },
         retained=True,
@@ -52,8 +51,7 @@ RECORDING = [
         {
             "trains": {},
             "crossing": {"t1": "c.x"},
-            "locks": {"a": "t1", "c.x": "t1", "b": "t1"},
-            "occupied": {"t1": ["a"]},
+            "kept": {"t1": {"pieces": ["a", "c.x", "b"], "told": 3}},
             "requests": [],
         },
     ),

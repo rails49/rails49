@@ -186,11 +186,18 @@ def allocation(
     locks: dict[str, str] | None = None,
     requests: list[dict[str, Any]] | None = None,
 ) -> Payload:
+    """`locks` gives each train's kept track, its pieces in the order
+    given, all of them told."""
+    kept: dict[str, list[str]] = {}
+    for piece, train in (locks or {}).items():
+        kept.setdefault(train, []).append(piece)
     return {
         "trains": trains or {},
         "crossing": crossing or {},
-        "occupied": {},
-        "locks": locks or {},
+        "kept": {
+            train: {"pieces": pieces, "told": len(pieces)}
+            for train, pieces in kept.items()
+        },
         "requests": requests or [],
     }
 
@@ -432,18 +439,8 @@ CASES: list[tuple[Callable[[View], list[str]], str, Rows, Rows]] = [
     (
         adr_0076_occupied_is_locked,
         MEET,
-        {
-            ALLOCATION: {
-                **allocation({"t1": "w_main"}, locks={"w_main": "t1"}),
-                "occupied": {"t1": ["w_main"]},
-            }
-        },
-        {
-            ALLOCATION: {
-                **allocation({"t1": "w_main"}, locks={"w_main": "t1"}),
-                "occupied": {"t1": ["w_main", "loop_up"]},
-            }
-        },
+        {ALLOCATION: allocation({"t1": "w_main"}, locks={"w_main": "t1"})},
+        {ALLOCATION: allocation({"t1": "w_main"}, locks={"loop_up": "t1"})},
     ),
     (
         adr_0080_after_follows,
@@ -541,7 +538,7 @@ def test_each_function_is_named_for_its_adr() -> None:
 def test_an_unreadable_row_breaks_no_reader() -> None:
     topics = (ALLOCATION, ASPECTS, FACING, MOVING, POWER, UNFIT, DRIVING, TAKEN)
     rows: Rows = {
-        topic: {"trains": 7, "locks": "x", "requests": [None, {"route": 3}]}
+        topic: {"trains": 7, "kept": "x", "requests": [None, {"route": 3}]}
         for topic in (*topics, DEVICE_TRACK, f"{DEVICE_LINK}/x", traction("3"))
     }
     for invariant in INVARIANTS:
@@ -782,7 +779,6 @@ def looped(
                 locks=locks,
                 requests=[request(route=route, dest=["CE1.A"], standing=standing)],
             ),
-            "occupied": {"t1": [route[standing]]},
         },
         SET: {"transits": sorted(e for e in LOOP if "." in e)},
         POWER: {"power": "on"},
@@ -3184,10 +3180,10 @@ def test_a_reading_after_a_release_in_one_delivery_is_judged_after_it() -> None:
     head_in = allocation(
         {"t1": "w_main"},
         locks={"west_1": "t1", "west_throat.from_1": "t1", "w_main": "t1"},
-    ) | {"occupied": {"t1": ["west_1", "west_throat.from_1", "w_main"]}}
+    )
     after = allocation(
         {"t1": "w_main"}, locks={"west_throat.from_1": "t1", "w_main": "t1"}
-    ) | {"occupied": {"t1": ["west_throat.from_1", "w_main"]}}
+    )
     trace = [
         *clears,
         AT_QUIET,
@@ -3660,7 +3656,7 @@ def test_each_history_function_is_named_for_its_adr() -> None:
 
 def test_an_unreadable_message_breaks_no_history_reader() -> None:
     junk: list[Payload] = [
-        {"trains": 7, "locks": "x", "requests": [None, {"route": 3}]},
+        {"trains": 7, "kept": "x", "requests": [None, {"route": 3}]},
         {"id": 3, "train": None, "pieces": "x", "block": 4, "route": 5},
     ]
     topics = {topic for invariant in HISTORY_INVARIANTS for topic in invariant.reads}
@@ -4056,10 +4052,7 @@ def test_a_block_held_ahead_is_named_and_missing_it_is_a_breach() -> None:
         pytest.param(
             {
                 DISPUTED: NONE_DISPUTED,
-                ALLOCATION: {
-                    **allocation({"t1": "west_1"}, locks={"west_1": "t1"}),
-                    "occupied": {"t1": ["west_1", "west_throat.from_1"]},
-                },
+                ALLOCATION: allocation({"t1": "west_1"}, locks={"west_1": "t1"}),
             },
             [read("west_1", False), GRANT, AT_QUIET, read("west_1")],
             id="line 5: placed in the block it occupies behind its move",

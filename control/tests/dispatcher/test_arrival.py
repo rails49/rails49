@@ -22,9 +22,9 @@ from bus.bus import Payload
 from bus.inventory import OFF, ON
 
 from tc49.dispatcher import FullRoute, Incremental
-from tc49.dispatcher.table import broken
+from tc49.dispatcher.rules import broken
 from tests.dispatcher.test_lock_rules import a_bus_dispatcher, deliver, drains
-from tests.harness import POWER, settled
+from tests.harness import POWER, actives, settled
 from tests.kept_track import crossing, kept, kept_for, placed, placed_in
 
 REQUEST_SUBMITTED = "tc49/dispatch/request_submitted"
@@ -252,7 +252,7 @@ def test_arrived_for_a_request_that_is_not_a_join_is_dropped() -> None:
     railroad.deliver(ARRIVAL_WANTED, {"id": "r-1"}, answer=False)
 
     assert railroad.said[said:] == [(ARRIVAL_WANTED, {"id": "r-1"})]
-    assert railroad.dispatcher.state.active["freight_1"].request_id == "r-1"
+    assert actives(railroad.dispatcher.state)["freight_1"].request_id == "r-1"
     railroad.deliver(*settled("dn_w.A"), answer=False)
     railroad.deliver(*settled("dn_w.A", False), answer=False)
     assert railroad.leaf("request_completed") == [{"id": "r-1"}]

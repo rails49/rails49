@@ -20,7 +20,19 @@ from typing import Any, cast
 from bus.inventory import OFF, ON
 
 from tc49.bench.runner import Assembly
-from tests.harness import drains, events, live, minted, power, press, settled, ticks
+from tc49.dispatcher.rules import reads_occupied
+from tests.harness import (
+    actives,
+    drains,
+    events,
+    kept_pieces,
+    live,
+    minted,
+    power,
+    press,
+    settled,
+    ticks,
+)
 from tests.kept_track import crossings, occupied_by, placed_in
 
 PLACEMENT_WANTED = "tc49/dispatch/placement_wanted"
@@ -51,7 +63,7 @@ def disputes(assembly: Assembly) -> dict[str, Any]:
 
 
 def locks(assembly: Assembly) -> dict[str, str]:
-    return cast(dict[str, str], last(assembly, "allocation")["locks"])
+    return cast(dict[str, str], kept_pieces(last(assembly, "allocation")))
 
 
 def released(assembly: Assembly) -> list[list[str]]:
@@ -66,7 +78,7 @@ def arrived() -> Assembly:
     ticks(assembly, 8)
     state = assembly.dispatcher.state
     assert placed_in(assembly.dispatcher, "freight_1") == "yard_e"
-    assert not state.active and state.reads_occupied("yard_e")
+    assert not actives(state) and reads_occupied(state.table, "yard_e")
     return assembly
 
 
@@ -79,7 +91,7 @@ def standing() -> Assembly:
     reading(assembly, OCCUPIED, "yard_w")
     state = assembly.dispatcher.state
     assert placed_in(assembly.dispatcher, "freight_1") == "yard_w"
-    assert state.reads_occupied("yard_w")
+    assert reads_occupied(state.table, "yard_w")
     return assembly
 
 
@@ -98,7 +110,7 @@ def crossing() -> Assembly:
         "dn_e",
         "east_ladder.from_dn",
     ]
-    assert state.reads_occupied("dn_w") and state.reads_occupied("dn_e")
+    assert reads_occupied(state.table, "dn_w") and reads_occupied(state.table, "dn_e")
     return assembly
 
 
@@ -155,9 +167,9 @@ def test_a_train_with_a_request_is_cancelled_and_its_clear_route_opens() -> None
     press(assembly, REQUEST_WANTED, {"train": "freight_1", "dest": ["yard_e.A"]})
     ticks(assembly, 1)
     state = assembly.dispatcher.state
-    assert placed_in(
-        assembly.dispatcher, "freight_1"
-    ) == "dn_w" and state.reads_occupied("dn_w")
+    assert placed_in(assembly.dispatcher, "freight_1") == "dn_w" and reads_occupied(
+        state.table, "dn_w"
+    )
     before = len(released(assembly))
 
     remove(assembly, "freight_1")
@@ -176,7 +188,7 @@ def test_a_train_with_a_request_is_cancelled_and_its_clear_route_opens() -> None
         ["crossover.dn_straight", "dn_w", "west_ladder.to_dn"],
     ]
     assert locks(assembly) == {"up_e": "express_2"}
-    assert not state.active and not crossings(assembly.dispatcher)
+    assert not actives(state) and not crossings(assembly.dispatcher)
     assert drains(assembly) == []
 
 

@@ -21,10 +21,12 @@ from tc49.lib.payload import moving
 from tests.dispatcher.test_out_of_use import drawing
 from tests.dispatcher.test_power import Reordering
 from tests.harness import (
+    actives,
     leaves,
     live,
     load,
     movings,
+    out_of_use,
     power,
     press,
     retaining,
@@ -84,8 +86,7 @@ RESTORED: dict[str, Payload] = {
     ALLOCATION: {
         "trains": {"express_2": "up_w", "freight_1": "dn_e"},
         "crossing": {"freight_1": "crossover.dn_straight"},
-        "occupied": {},
-        "locks": {},
+        "kept": {},
         "requests": [],
     }
 }
@@ -100,7 +101,7 @@ def test_a_listed_train_under_way_is_not_moving() -> None:
     assert movings(assembly) == [False, True, False]
     state = assembly.dispatcher.state
     assert crossing(assembly.dispatcher, "freight_1") is not None
-    assert "freight_1" in state.active
+    assert "freight_1" in actives(state)
 
 
 def test_a_listed_train_lets_a_drain_end() -> None:
@@ -135,7 +136,7 @@ def test_a_listed_train_with_a_restored_hint_is_not_moving() -> None:
     ticks(assembly, 1)
     lists(assembly, "freight_1")
 
-    assert not assembly.dispatcher.state.active
+    assert not actives(assembly.dispatcher.state)
     assert crossings(assembly.dispatcher) == {"freight_1": "crossover.dn_straight"}
     assert movings(assembly) == [True, False]
 
@@ -154,8 +155,8 @@ def test_the_row_changes_nothing_else() -> None:
     before = (
         kept(assembly.dispatcher),
         crossings(assembly.dispatcher),
-        set(state.active),
-        state.out_of_use,
+        set(actives(state)),
+        out_of_use(state),
         [leaves(assembly, leaf) for leaf in TRACED],
     )
     lists(assembly, "freight_1")
@@ -163,8 +164,8 @@ def test_the_row_changes_nothing_else() -> None:
     after = (
         kept(assembly.dispatcher),
         crossings(assembly.dispatcher),
-        set(state.active),
-        state.out_of_use,
+        set(actives(state)),
+        out_of_use(state),
         [leaves(assembly, leaf) for leaf in TRACED],
     )
 

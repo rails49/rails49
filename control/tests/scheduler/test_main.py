@@ -422,8 +422,7 @@ def recorded(
         {
             "trains": {"freight_1": "yard_w"},
             "crossing": {},
-            "occupied": {},
-            "locks": {},
+            "kept": {},
             "requests": [],
         },
     )

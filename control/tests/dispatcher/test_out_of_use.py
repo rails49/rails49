@@ -32,7 +32,18 @@ from tc49.lib.layout import Layout, transit_ends
 from tc49.lib.scenario import TrainSpec
 from tc49.store import AssetStore
 from tests.dispatcher.test_power import Reordering
-from tests.harness import ASSETS, leaves, movings, power, press, retaining, stock, ticks
+from tests.harness import (
+    ASSETS,
+    actives,
+    leaves,
+    movings,
+    out_of_use,
+    power,
+    press,
+    retaining,
+    stock,
+    ticks,
+)
 from tests.kept_track import crossings, kept_for, placed_in
 
 UNKNOWN_SENSORS = "tc49/layout/state/unknown_sensors"
@@ -386,13 +397,13 @@ def test_a_committed_train_waits_with_its_route_and_others_run(
     )
     wants(assembly, "runner", "yard_e.A")
     state = assembly.dispatcher.state
-    route = state.active["runner"].route
+    route = actives(state)["runner"].route
     assert route.blocks == ("yard_w", "dn_w", "dn_e", "yard_e")
 
     lists(assembly, "dn_e.B")
     ticks(assembly, 8)
 
-    assert state.active["runner"].route == route
+    assert actives(state)["runner"].route == route
     assert placed_in(assembly.dispatcher, "runner") == "dn_w"
     assert kept_for(assembly.dispatcher, "dn_w") == "runner"
     assert not crossings(assembly.dispatcher)
@@ -403,13 +414,13 @@ def test_a_committed_train_waits_with_its_route_and_others_run(
 
     assert any(chosen[-1] == "up_w" for chosen in routes(assembly))
     assert placed_in(assembly.dispatcher, "other") == "up_w"
-    assert state.active["runner"].route == route
+    assert actives(state)["runner"].route == route
 
     lists(assembly)
     ticks(assembly, 12)
 
     assert placed_in(assembly.dispatcher, "runner") == "yard_e"
-    assert "runner" not in state.active
+    assert "runner" not in actives(state)
 
 
 @pytest.mark.parametrize("strategy", STRATEGIES)
@@ -421,12 +432,12 @@ def test_a_person_can_cancel_the_request_of_a_train_waiting_for_the_block(
     lists(assembly, "dn_e.B")
     ticks(assembly, 8)
     request = assembly.dispatcher.requests[0]
-    assert "runner" in assembly.dispatcher.state.active
+    assert "runner" in actives(assembly.dispatcher.state)
 
     press(assembly, CANCEL_WANTED, {"id": request.id})
 
     assert [end["id"] for end in leaves(assembly, "request_cancelled")] == [request.id]
-    assert "runner" not in assembly.dispatcher.state.active
+    assert "runner" not in actives(assembly.dispatcher.state)
 
 
 # -- signals -----------------------------------------------------------------
@@ -560,14 +571,14 @@ def test_an_unreadable_row_is_dropped_and_the_last_value_stands(
     lists(assembly, "e_main.A")
     press(assembly, UNKNOWN_SENSORS, unreadable)
 
-    assert assembly.dispatcher.state.out_of_use == {"e_main"}
+    assert out_of_use(assembly.dispatcher.state) == {"e_main"}
 
 
 def test_either_sensor_takes_its_block_out_of_use() -> None:
     assembly = runner_in_the_west()
     lists(assembly, "e_main.A", "w_main.B", "w_main.A")
 
-    assert assembly.dispatcher.state.out_of_use == {"e_main", "w_main"}
+    assert out_of_use(assembly.dispatcher.state) == {"e_main", "w_main"}
 
 
 def test_a_row_the_bus_already_holds_counts_from_the_first_event() -> None:
@@ -577,7 +588,7 @@ def test_a_row_the_bus_already_holds_counts_from_the_first_event() -> None:
     bus = retaining({UNKNOWN_SENSORS: row("w_main.A")})
     dispatcher = Dispatcher(bus, layout, stock(), {}, FullRoute(layout, 2))
 
-    assert dispatcher.state.out_of_use == {"w_main"}
+    assert out_of_use(dispatcher.state) == {"w_main"}
 
 
 def test_a_stale_row_loses_to_the_later_one() -> None:
@@ -595,7 +606,7 @@ def test_a_stale_row_loses_to_the_later_one() -> None:
     bus.publish(UNKNOWN_SENSORS, row("w_main.A"))
     bus.drain()
 
-    assert dispatcher.state.out_of_use == {"w_main"}
+    assert out_of_use(dispatcher.state) == {"w_main"}
 
 
 # -- placing is untouched ----------------------------------------------------

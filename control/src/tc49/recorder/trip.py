@@ -129,11 +129,8 @@ class State:
         return fields(self.allocation.get(name))
 
     def holder(self, block: str) -> str | None:
-        holder = self.table("locks").get(block)
-        if holder is not None:
-            return str(holder)
-        for train, resources in self.table("occupied").items():
-            if block in listed(resources):
+        for train, kept in self.table("kept").items():
+            if block in listed(fields(kept).get("pieces")):
                 return str(train)
         return None
 
@@ -143,7 +140,9 @@ class State:
             said.append(f"in {self.table('trains')[name]}")
         if name in self.table("crossing"):
             said.append(f"crossing {self.table('crossing')[name]}")
-        held = [str(r) for r, t in self.table("locks").items() if t == name]
+        held = [
+            str(r) for r in listed(fields(self.table("kept").get(name)).get("pieces"))
+        ]
         said.append(f"locks {' '.join(held)}" if held else "no locks")
         return ", ".join(said)
 
