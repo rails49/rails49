@@ -1137,6 +1137,20 @@ def test_a_restart_of_a_join_s_last_move_leaves_the_train_crossing_and_moving() 
     assert moving(table, nobody, nobody)
 
 
+def test_a_restart_records_the_train_in_the_picture_s_block() -> None:
+    """The picture had `t` in Y, told onto X, the transit and Y. Restarted,
+    it is recorded in Y, and nothing is shown of its nose (rule 19): a
+    reading on X is explained, and the nose is next shown in order."""
+    pictured = Pictured("Y", ("X", XY, "Y"), 3)
+
+    table, _ = restarting(clear(empty()), {"t": pictured})
+    read_x, _ = read(table, "X.B occupied")
+
+    assert picture(table)["trains"] == {"t": "Y"}
+    assert table.chains["t"].void
+    assert disputed(read_x) == frozenset()
+
+
 def test_a_restart_with_a_pictured_piece_the_railroad_lacks_places_the_train() -> None:
     """Rule 19 and rule 8: the drawing lost the transit to Q."""
     pictured = Pictured("X", ("X", "xq.t", "Q"), 3)

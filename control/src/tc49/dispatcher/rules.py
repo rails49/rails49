@@ -213,6 +213,9 @@ class Chain:
     # The block kept for a standing train that it was told into on a join's
     # last move (rule 17).
     joining: str | None = None
+    # After a restart, the index of the block the picture had the train in,
+    # until a reading shows its nose (rule 19).
+    pictured_at: int | None = None
 
 
 @dataclass(frozen=True)
@@ -616,6 +619,7 @@ def rule_15_void(chain: Chain, readings: Mapping[str, bool]) -> Chain:
         beyond=False,
         under=rule_16_under(chain, readings),
         placed=False,
+        pictured_at=None,
     )
 
 
@@ -696,8 +700,14 @@ def rule_19_restart(table: Table, pictured: Pictured) -> Chain | None:
     chain = rule_15_void(chain, levels(table))
     told_into = sum(is_block(piece) for piece in chain.pieces) > 1
     crossing = not is_block(chain.pieces[-1])
+    at = (
+        pictured.pieces.index(pictured.block)
+        if pictured.block in chain.pieces
+        else None
+    )
     return replace(
         chain,
+        pictured_at=at,
         placed=len(chain.pieces) == 1,
         ended=not (told_into or crossing),
         unknown=table.unknown_sensors,
@@ -1394,7 +1404,10 @@ def picture(table: Table) -> dict[str, Any]:
 def _recorded(chain: Chain) -> int:
     """The index in `chain.pieces` of the block the train is recorded in: the
     last block at or behind the piece its nose was last shown on, or its first
-    block where there is none."""
+    block where there is none. After a restart, until a reading shows the
+    nose, it is the block the picture had the train in."""
+    if chain.void and chain.pictured_at is not None:
+        return chain.pictured_at
     blocks = [i for i, piece in enumerate(chain.pieces) if is_block(piece)]
     return max((i for i in blocks if i <= chain.reached), default=blocks[0])
 
