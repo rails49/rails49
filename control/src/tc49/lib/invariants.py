@@ -1447,6 +1447,14 @@ class Record:
                 self.lengths = {} if lengths is None else lengths
         self.placed_heard = set(self.trains) - set(self.requests.values())
 
+    def _listed(self) -> frozenset[str]:
+        """The sensors the last `state/unknown_sensors` row lists."""
+        return unknown_sensors(self.rows.get(UNKNOWN_SENSORS)) or frozenset()
+
+    def _facing(self) -> dict[str, str]:
+        """Train to its facing, as the last `state/facing` row gives it."""
+        return kept_facing(self.rows.get(FACING)) or {}
+
     def disputed_blocks(self) -> frozenset[str]:
         """The blocks of the sensors whose `occupied` reading no train
         explained when it was heard (`explains`), each until the sensor reads
@@ -1459,7 +1467,7 @@ class Record:
         disputes nothing until its nose is shown (`_void`, `_kept_void`): a
         reading is judged for as long as it stands (differences
         12 and 17)."""
-        listed = unknown_sensors(self.rows.get(UNKNOWN_SENSORS)) or frozenset()
+        listed = self._listed()
         void = {
             block
             for train, moves in self.moves.items()
@@ -1569,7 +1577,7 @@ class Record:
         train that occupies B, or is followed on a move into it, explains the
         reading, whatever the order of that move's sensors (`_accounts`)."""
         block = block_of(sensor)
-        listed = unknown_sensors(self.rows.get(UNKNOWN_SENSORS)) or frozenset()
+        listed = self._listed()
         if sensor in listed:
             return self._accounts(block)
         if self._restored(block) or block in self._kept_void():
@@ -1617,7 +1625,7 @@ class Record:
         (rule 11; the sensor behind the new tail, rule 15)."""
         if sensor not in self.cleared.get(train, set()):
             return False
-        facing = (kept_facing(self.rows.get(FACING)) or {}).get(train)
+        facing = self._facing().get(train)
         if (
             train in self.nosed
             and facing is not None
@@ -1672,7 +1680,7 @@ class Record:
         and is not on `state/unknown_sensors`. The entry sensor is then not
         the next sensor ahead on the kept track, so by rule 9 a reading
         there shows no nose and is no head in (differences 12 and 13)."""
-        listed = unknown_sensors(self.rows.get(UNKNOWN_SENSORS)) or frozenset()
+        listed = self._listed()
         return (
             self._void(train, move)
             and not move.exit_read
@@ -1687,7 +1695,7 @@ class Record:
         sensor, which is this one's exit sensor, has not read occupied as
         the head came in or since and is not on `state/unknown_sensors`."""
         came = self.came.get(train, {}).get(move.origin or "")
-        listed = unknown_sensors(self.rows.get(UNKNOWN_SENSORS)) or frozenset()
+        listed = self._listed()
         return (
             came is not None
             and came.far == move.exit
@@ -1940,8 +1948,8 @@ class Record:
         of its first move, count as passed, and a reading or a change of
         `state/unknown_sensors` that finds it clear, and not `unknown`, shows
         the whole train beyond it (rules 12 and 15)."""
-        facing = kept_facing(self.rows.get(FACING)) or {}
-        listed = unknown_sensors(self.rows.get(UNKNOWN_SENSORS)) or frozenset()
+        facing = self._facing()
+        listed = self._listed()
         behind = dict(self.passing)
         for train, block in self.trains.items():
             ends = facing_ends(facing[train]) if train in facing else None
@@ -2035,7 +2043,7 @@ class Record:
             self.unexplained.add(sensor)
         if sensor not in self.readings:
             self.first.add(sensor)
-        facing = kept_facing(self.rows.get(FACING)) or {}
+        facing = self._facing()
         for train in self._occupying(block_of(sensor)):
             if block_of(sensor) in self.came.get(train, {}):
                 continue
@@ -2058,7 +2066,7 @@ class Record:
         self.readings[sensor] = occupied
         self.since.add((sensor, occupied))
         self.heard_occupied &= self._reading_occupied()
-        listed = unknown_sensors(self.rows.get(UNKNOWN_SENSORS)) or frozenset()
+        listed = self._listed()
         self._passed_behind_placed()
         for held in (self.moves, self.placing):
             for train, moves in held.items():
@@ -2172,7 +2180,7 @@ class Record:
                 and not self.waits(train)
             ):
                 self._begun(train, commanded)
-        listed = unknown_sensors(self.rows.get(UNKNOWN_SENSORS)) or frozenset()
+        listed = self._listed()
         self.going = {
             train: going.read(end, occupied, listed)
             for train, going in self.going.items()
@@ -2197,7 +2205,7 @@ class Record:
                     if speeds.get(addr, 0.0) != 0.0 and not driven_on:
                         self.arrived[addr] = train
                     self.zeroed.discard(addr)
-        self._over(unknown_sensors(self.rows.get(UNKNOWN_SENSORS)) or frozenset())
+        self._over(self._listed())
 
     def _report(self, payload: object) -> None:
         """A sensor's report, before its level has stood: an `occupied` from
@@ -2220,7 +2228,7 @@ class Record:
             train: replace(started, going=started.going.reported(end))
             for train, started in self.started.items()
         }
-        listed = unknown_sensors(self.rows.get(UNKNOWN_SENSORS)) or frozenset()
+        listed = self._listed()
         if self.readings.get(end) is True and end not in listed:
             return
         self.counting.add(end)
@@ -2415,7 +2423,7 @@ class Record:
         if ends is None:
             return move
         entry, leaving = ends
-        listed = unknown_sensors(self.rows.get(UNKNOWN_SENSORS)) or frozenset()
+        listed = self._listed()
         # A move brought the train in and its nose was shown at the far
         # sensor this move leaves by: that sensor reading clear now shows the
         # whole train beyond it once the head is in, whatever it read before
@@ -2607,7 +2615,7 @@ class Record:
         transit leaves, and the move granted to it that is outstanding leaves
         by the other end of that block (#1509). A train is not turned on its
         arrival there (#1518)."""
-        facing = (kept_facing(self.rows.get(FACING)) or {}).get(train)
+        facing = self._facing().get(train)
         going = self.going.get(train)
         if facing is None or end_letter(facing) not in FACINGS or going is None:
             return False
