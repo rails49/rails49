@@ -1311,6 +1311,7 @@ class Record:
         # transits an `align` named, not yet driven -> the position it asked
         # of each reported point (ADR-0097)
         self.aligned: dict[str, dict[str, str]] = {}
+        self.named: set[str] = set()  # every transit an `align` has named
         self.commanded: dict[str, Command] = {}  # train -> a `move` not yet driven
         # train -> the transit and block of a `move` withdrawn before it came,
         # which `layout` drops when it does (#1080)
@@ -1620,6 +1621,7 @@ class Record:
         elif topic == ALIGN:
             aligning = alignment(payload)
             if aligning is not None and aligning.transit_id is not None:
+                self.named.add(aligning.transit_id)
                 asked: dict[str, str] = {}
                 for each in aligning.points:
                     asked.setdefault(each.addr, each.position)
@@ -2664,21 +2666,16 @@ def adr_0025_move_follows_its_grant(
     return []
 
 
-def adr_0031_no_traction_before_align(
+def adr_0031_move_follows_its_align(
     record: Record, view: View, topic: str, payload: Payload
 ) -> list[str]:
-    """No traction is written for a move before the `align` naming its
-    transit
+    """Each `move` follows an `align` that names its transit
     ([ADR-0031](../../../docs/adr/0031-the-layout-carries-the-points-a-transit-needs.md)).
-    Read of a train's start from rest (`Record.starts`)."""
-    written = _written(topic, payload)
-    if written is None or written[1] == 0.0:
+    """
+    commanded = command(payload) if topic == MOVE else None
+    if commanded is None or commanded.transit_id in record.named:
         return []
-    return [
-        f"{train} driven over {commanded.transit_id} before an align named it"
-        for train, commanded in record.starts(written[0])
-        if commanded.transit_id not in record.aligned
-    ]
+    return [f"{commanded.train} moves over {commanded.transit_id} before an align"]
 
 
 def adr_0097_no_departure_before_the_report(
@@ -3387,9 +3384,9 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
     ),
     HistoryInvariant(
         "0031",
-        "No traction is written for a move before the `align` naming its transit.",
-        (ALIGN, MOVE, EVERY_TRACTION, TAKEN),
-        adr_0031_no_traction_before_align,
+        "Each `move` follows an `align` that names its transit.",
+        (ALIGN, MOVE),
+        adr_0031_move_follows_its_align,
     ),
     HistoryInvariant(
         "0097",
