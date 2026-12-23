@@ -41,7 +41,10 @@ CONSTANTS
   TakeBackOnly,     \* rule 7, second sentence, FALSE deletes it
   Cancels,          \* TRUE: a request may be cancelled
   GivesBack,        \* rule 8, FALSE deletes it but for the keeping of the named block
+  JoinKeeps,        \* rule 8, its sentence on a join's last move, FALSE deletes it
   Placements,       \* TRUE: a train may be removed and placed
+  JoinRemovals,     \* TRUE: a train of a join may be removed on the join's last
+                    \* move, and the joining train placed after the standing train
   MaxPuts,          \* how many times a stray is put on in a run
   MaxUnknown,       \* how many times a sensor goes unknown in a run
   MaxHoles,         \* how many times a sensor reads clear under a train in a run
@@ -485,22 +488,33 @@ Reverse(t) ==
   /\ void' = [void EXCEPT ![t] = IF ReversalVoids THEN TRUE ELSE @]
   /\ UNCHANGED <<len, dim, stray, puts, on, dead, fails, hole, holes, read, dest, origin, strayRead, others>>
 
-\* Rule 8. A person removes a train: everything kept for it opens.
+\* Rule 8. A person removes a train: everything kept for it opens. The
+\* standing train of a join's last move may be removed: the block the
+\* joining train was told into stays kept, for the joining train. Its join
+\* is cancelled: no "joined" follows, its readings on that block stay
+\* explained, and a person places it or removes it. The joining train may
+\* be removed too, and its join ends with it.
+\* With the sentence on a join's last move deleted, that block opens.
+Gone(t) == \E u \in joinWith[t] : ~on[u]
 Remove(t) ==
-  /\ Placements
+  LET joining == {w \in Trains : t \in joinWith[w]} IN
+  /\ Placements \/ (JoinRemovals /\ InJoin(t))
   /\ Synced
   /\ on[t]
-  /\ ~InJoin(t)
   /\ outside' = [outside EXCEPT ![t] = FALSE]
   /\ pastLeft' = [pastLeft EXCEPT ![t] = FALSE]
   /\ req[t] # "running"
   /\ on' = [on EXCEPT ![t] = FALSE]
   /\ dim' = [dim EXCEPT ![t] = 0]
-  /\ kept' = [kept EXCEPT ![t] = IF GivesBack THEN {} ELSE @]
+  /\ kept' = [w \in Trains |->
+                IF w = t THEN (IF GivesBack THEN {} ELSE kept[t])
+                ELSE IF w \in joining /\ JoinKeeps THEN kept[w] \cup {JoinBlock(w)}
+                ELSE kept[w]]
   /\ req' = [req EXCEPT ![t] = "none"]
+  /\ joinWith' = [joinWith EXCEPT ![t] = {}]
   /\ UNCHANGED <<len, nose, dir, limit, stray, puts, turnedAt, dead, fails, hole, holes,
                  read, goal, reached, turned, under, dest, origin, unk, void, past, strayRead,
-                 left, restarts, joinWith, split, heir>>
+                 left, restarts, split, heir>>
 
 \* Rule 8. A person places a train wholly in block b, which is kept for no
 \* other train, facing either way. The placement keeps b for it and opens the
@@ -510,11 +524,12 @@ Remove(t) ==
 \* before the word, so the readings of b's sensors come first.
 \* With PlaceBeyond, the train's nose may stand beyond the sensor it leaves by,
 \* as far as the next block's entry sensor. The train then stands outside the
-\* person's word.
+\* person's word. A train whose join was cancelled by the removal of the
+\* standing train is placed, and its join ends.
 Place(t, b) ==
-  /\ Placements
+  /\ Placements \/ (JoinRemovals /\ Gone(t))
   /\ Synced
-  /\ ~InJoin(t)
+  /\ ~InJoin(t) \/ Gone(t)
   /\ IsBlock(b)
   /\ req[t] # "running"
   /\ \A u \in Trains \ {t} : b \notin kept[u]
@@ -541,7 +556,8 @@ Place(t, b) ==
   /\ void' = [void EXCEPT ![t] = TRUE]
   /\ past' = [past EXCEPT ![t] = {}]
   /\ pastLeft' = [pastLeft EXCEPT ![t] = FALSE]
-  /\ UNCHANGED <<dest, origin, strayRead, left, restarts, joinWith, split, heir>>
+  /\ joinWith' = [joinWith EXCEPT ![t] = {}]
+  /\ UNCHANGED <<dest, origin, strayRead, left, restarts, split, heir>>
 
 
 \* Rule 17. A train t at rest in block X joins a train u that stands in the
@@ -582,6 +598,7 @@ Joined(t) ==
   \E u \in joinWith[t] :
     LET d == dir[t]  Y == JoinBlock(t)  n == IF d = 1 THEN Highest(u) ELSE Lowest(u) IN
     /\ Synced
+    /\ on[u]
     /\ nose[t] = Bound(t)
     /\ Span(t) \subseteq CellsOf(Y)
     /\ on' = [on EXCEPT ![u] = FALSE]
@@ -780,7 +797,7 @@ OpensInTime ==
 \*    while the sensor it is next told out by, the new way, has no
 \*    unexplained reading.
 Property5 == [][\A t \in Trains :
-  /\ (on[t] /\ goal'[t] = goal[t] + 2 * dir[t] /\ dir'[t] = dir[t] /\ nose'[t] = nose[t]) =>
+  /\ (on[t] /\ req[t] = "running" /\ goal'[t] = goal[t] + 2 * dir[t] /\ dir'[t] = dir[t] /\ nose'[t] = nose[t]) =>
        LET d == dir[t]  Y == goal'[t] IN
        /\ read[Entry(Y, d)] = "clear" /\ read[Far(Y, d)] = "clear"
        /\ read[Far(goal[t], d)] # "unknown"
@@ -829,6 +846,7 @@ Property9 == \A t \in Trains :
 \*     the last block the train was told it may enter is kept only up to the
 \*     last block of a request under way, or is the transit next to that block
 \*     with no block kept beyond it: after a reversal the train may be on it.
+\*     On a join's last move it is kept up to the block of the join.
 Property12 == \A t \in Trains :
  /\ ~on[t] => kept[t] = {}
  /\ \A p \in kept[t] :
@@ -836,6 +854,8 @@ Property12 == \A t \in Trains :
     \/ /\ req[t] = "running"
        /\ \A c \in CellsOf(p) : ~Before(Far(dest[t], dir[t]), c, dir[t])
     \/ ~IsBlock(p) /\ goal[t] + 2 * dir[t] \notin kept[t]
+    \/ /\ joinWith[t] # {}
+       /\ \A c \in CellsOf(p) : ~Before(Far(JoinBlock(t), dir[t]), c, dir[t])
 
 \* The requirement: no two trains cover the same piece, the cars of a split
 \* counted as a train. The two trains of a join, in the join's block, are the
