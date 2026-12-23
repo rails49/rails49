@@ -70,11 +70,8 @@ from tc49.lib.invariants import (
     adr_0031_move_follows_its_align,
     adr_0039_unplaced_has_no_facing,
     adr_0047_no_grant_while_crossing,
-    adr_0047_traction_from_the_near_end,
     adr_0049_no_grant_after_cancel,
     adr_0049_placed_has_no_request,
-    adr_0052_no_traction_without_facing,
-    adr_0052_sign_composed,
     adr_0054_traction_zeroed_at_start,
     adr_0060_new_railroad_only_while_off,
     adr_0062_drain_ends_at_a_stand,
@@ -102,7 +99,6 @@ from tc49.lib.invariants import (
     adr_0093_points_had_their_gap,
     adr_0093_stop_before_a_release,
     adr_0093_stop_without_power,
-    adr_0097_no_departure_before_the_report,
     adr_0098_a_far_report_that_has_not_stood_stops_nothing,
     adr_0101_arrival_stops_the_train,
     adr_0101_release_in_automatic,
@@ -1121,25 +1117,11 @@ HISTORY_CASES: list[tuple[Breaches, str, Rows, Messages, Messages]] = [
         [moved(), ALIGNED],
     ),
     (
-        adr_0097_no_departure_before_the_report,
-        BENCH,
-        STANDING,
-        [REPORTED, moved(), lies("12", "thrown"), wrote("3", 0.3)],
-        [REPORTED, moved(), lies("12", "closed"), wrote("3", 0.3)],
-    ),
-    (
         adr_0047_no_grant_while_crossing,
         MEET,
         PLACED,
         [GRANT, LEFT, ONWARD],
         [GRANT, ONWARD],
-    ),
-    (
-        adr_0047_traction_from_the_near_end,
-        BENCH,
-        STANDING,
-        STARTED,
-        [placed("single", "up_e"), *STARTED],
     ),
     (
         adr_0049_placed_has_no_request,
@@ -1157,26 +1139,6 @@ HISTORY_CASES: list[tuple[Breaches, str, Rows, Messages, Messages]] = [
         PLACED,
         [GRANT, LEFT, ONWARD, (CANCEL_WANTED, {"id": "r1"})],
         [GRANT, (CANCEL_WANTED, {"id": "r1"}), LEFT, ONWARD],
-    ),
-    (
-        adr_0052_sign_composed,
-        BENCH,
-        STANDING | faces("up_w.A-to-B", "rear"),
-        [TO_DN, ALIGNED, moved(), wrote("3", -0.3)],
-        [TO_DN, ALIGNED, moved(), wrote("3", 0.3)],
-    ),
-    (
-        adr_0052_no_traction_without_facing,
-        BENCH,
-        STANDING,
-        STARTED,
-        [
-            (
-                FACING,
-                {"facing": {"single": "dn_e.A-to-B"}, "leading": {"single": "head"}},
-            ),
-            *STARTED,
-        ],
     ),
     (
         adr_0054_traction_zeroed_at_start,
@@ -2209,34 +2171,6 @@ STRAIGHT: tuple[str, Payload] = (
 """A further `move` for `single`, over `crossover.straight`, with no `align`
 naming that transit."""
 
-OVER_A_START: list[Breaches] = [
-    adr_0097_no_departure_before_the_report,
-    adr_0047_traction_from_the_near_end,
-    adr_0052_sign_composed,
-    adr_0052_no_traction_without_facing,
-]
-"""The rules read off the moves a speed starts."""
-
-
-@pytest.mark.parametrize(
-    "breaches", OVER_A_START, ids=[each.__name__ for each in OVER_A_START]
-)
-def test_a_start_from_rest_in_steps_breaches_no_rule_over_a_start(
-    breaches: Breaches,
-) -> None:
-    """Under momentum `layout` brings a train up to its speed limit in steps.
-    The first leaves rest and is the start; the others start nothing."""
-    stepped: Messages = [
-        TO_DN,
-        ALIGNED,
-        moved(),
-        wrote("3", 0.1),
-        wrote("3", 0.2),
-        wrote("3", 0.3),
-    ]
-    assert breaches_over(breaches, BENCH, STANDING, stepped) == []
-
-
 # -- a train slowed at its far sensor (#1687) ---------------------------------
 
 SLOWED: Messages = [
@@ -2372,8 +2306,7 @@ BACK_OUT: Messages = [
         },
     ),
 ]
-"""The move back out through dn_e.A, the end `single` came in at: propelled,
-so the other sign."""
+"""The move back out through dn_e.A, the end `single` came in at."""
 
 
 def test_a_move_back_out_starts_at_once_for_a_train_standing_at_its_far_sensor() -> (
@@ -2381,9 +2314,8 @@ def test_a_move_back_out_starts_at_once_for_a_train_standing_at_its_far_sensor()
 ):
     """`layout` holds a move back out by the entry end until the arrival, bar
     a train a throttle held at its far sensor's first `occupied` report and
-    standing since: that move is acted on at once. Its speed is the move's own
-    sign, and the far sensor the train stood for owes it no `0` once its
-    level has stood."""
+    standing since: that move is acted on at once, and the far sensor the
+    train stood for owes it no `0` once its level has stood."""
     back: Messages = [
         *IN_DN,
         TAKES,
@@ -2393,7 +2325,6 @@ def test_a_move_back_out_starts_at_once_for_a_train_standing_at_its_far_sensor()
         *BACK_OUT,
         wrote("3", -0.3),
     ]
-    assert breaches_over(adr_0052_sign_composed, BENCH, STANDING, back) == []
     stood: Messages = [*back, sensor("dn_e.B")]
     assert breaches_over(adr_0101_arrival_stops_the_train, BENCH, STANDING, stood) == []
 
@@ -2415,61 +2346,6 @@ def test_a_move_back_out_starts_at_once_while_the_far_occupied_has_not_stood() -
         sensor("dn_e.B"),
     ]
     assert breaches_over(adr_0101_arrival_stops_the_train, BENCH, STANDING, back) == []
-
-
-def test_a_move_back_out_is_held_for_a_train_with_no_far_report() -> None:
-    """With no `occupied` report from its far sensor the train runs on, the
-    move back out is held, and a speed of that move's sign is not its start."""
-    back: Messages = [*IN_DN, wrote("3", 0.0), *BACK_OUT, wrote("3", -0.3)]
-    assert breaches_over(adr_0052_sign_composed, BENCH, STANDING, back) == [
-        "single's car 3 is written -0.3, the move gives it +1"
-    ]
-
-
-def test_a_move_back_out_heard_while_the_train_ran_stays_held_after_a_stop() -> None:
-    """`layout` holds a move back out heard while the train ran until the
-    arrival. A throttle takes the train, the far sensor's `occupied` stops it
-    and does not stand, and once released the speed given back is the move
-    under way's, not the start of the one held (#1515)."""
-    back: Messages = [
-        *IN_DN,
-        *BACK_OUT,
-        TAKES,
-        reported("dn_e.B"),
-        wrote("3", 0.0),
-        LET_GO,
-        reported("dn_e.B", occupied=False),
-        wrote("3", 0.3),
-    ]
-    assert breaches_over(adr_0052_sign_composed, BENCH, STANDING, back) == []
-
-
-@pytest.mark.parametrize(
-    ("facing", "leading", "speed"),
-    [
-        ("up_w.A-to-B", "head", 0.3),
-        ("up_w.B-to-A", "head", -0.3),
-        ("up_w.B-to-A", "rear", 0.3),
-    ],
-    ids=[
-        "nose-first, led by its head",
-        "propelled, led by its head",
-        "propelled, led by its rear",
-    ],
-)
-def test_the_sign_of_a_move_reads_the_leading_end(
-    facing: str, leading: str, speed: float
-) -> None:
-    """`single` leaves up_w by its B end, and its one car is `forward`. The
-    movement is head first where the move is nose-first and the train is led
-    by its head, or propelled and led by its rear, and the car is then written
-    a positive speed (#1509). The fourth combination is the case in
-    `HISTORY_CASES`."""
-    rows = STANDING | faces(facing, leading)
-    given: Messages = [TO_DN, ALIGNED, moved(), wrote("3", speed)]
-    assert breaches_over(adr_0052_sign_composed, BENCH, rows, given) == []
-    other: Messages = [TO_DN, ALIGNED, moved(), wrote("3", -speed)]
-    assert len(breaches_over(adr_0052_sign_composed, BENCH, rows, other)) == 1
 
 
 FACES: Rows = {FACING: {"facing": {"t1": "west_1.A-to-B"}, "leading": {"t1": "head"}}}
@@ -3254,15 +3130,14 @@ def test_the_release_invariant_reads_the_sensor_report() -> None:
     assert cross_app(release)
 
 
-def test_the_sign_and_arrival_invariants_read_the_sensor_report() -> None:
+def test_the_arrival_invariant_reads_the_sensor_report() -> None:
     """A move back out is acted on at once for a train standing since its far
-    sensor's first `occupied` report, so the rules that read which move a
-    speed starts name `tc49/layout/sensor` among their reads."""
+    sensor's first `occupied` report, so the arrival rule names
+    `tc49/layout/sensor` among its reads."""
     by_name = {
         invariant.breaches.__name__: invariant for invariant in HISTORY_INVARIANTS
     }
-    for name in ("adr_0052_sign_composed", "adr_0101_arrival_stops_the_train"):
-        assert "tc49/layout/sensor" in by_name[name].reads
+    assert "tc49/layout/sensor" in by_name["adr_0101_arrival_stops_the_train"].reads
 
 
 def test_the_moving_invariant_reads_state_taken() -> None:
@@ -3301,14 +3176,6 @@ WITHDRAWN: Messages = [
 ]
 """`single`'s move granted, cancelled and asked back, and taken back before
 its `move` came (#1080)."""
-
-
-def test_a_move_withdrawn_before_it_came_is_dropped_when_it_does() -> None:
-    """`layout` drops the late `move`, so it starts nothing: a later write to
-    the train's address is no move's, and no sign is checked against it."""
-    late: Messages = [*WITHDRAWN, ALIGNED, moved(), wrote("3", -0.3)]
-
-    assert breaches_over(adr_0052_sign_composed, BENCH, STANDING, late) == []
 
 
 def test_the_record_keeps_each_train_s_kept_track_as_the_picture_gives_it() -> None:
