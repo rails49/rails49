@@ -658,10 +658,9 @@ _Avoid_: abort, kill, delete, revoke (one of the three reasons), rejection
 **Disputed**:
 Of a block: it has an **unexplained reading**, at every power value. It can
 be a block kept for a train. The set points a person at each block and
-resolves nothing. A train is told into a block only while both its sensors
-read `clear`. A train is told no move that leaves by a sensor that is
-`unknown` or has an unexplained reading ([RULES.md](docs/dispatcher/RULES.md),
-[GOALS.md](docs/GOALS.md#what-the-app-is-assumed-to-be-told)).
+resolves nothing. When a block is disputed is rule 20 of
+[RULES.md](docs/dispatcher/RULES.md); what the dispatcher then tells a train
+is rules 4 and 5.
 _Avoid_: mismatch, discrepancy, error, conflict (two transits that may not be
 in use at once)
 
@@ -672,17 +671,15 @@ layout, each with its block and why: the block is gone or too short
 _Avoid_: invalid, orphaned, disputed (a placement against the detectors)
 
 **Unexplained reading**:
-A sensor reading `occupied` that no train explains, judged for as long as it
-stands. It stays unexplained until the sensor reads `clear`, or until a train
-is placed in its block. It puts the block on **Disputed** for a person, and
-the rest keeps running. A `clear` reading is never one. What explains a
-reading is in
-[GOALS.md](docs/GOALS.md#what-the-app-is-assumed-to-be-told).
+A sensor reading `occupied` that no train explains. It puts the block on
+**Disputed** for a person, and the rest keeps running. A `clear` reading is
+never one. What explains a reading, and when it stops being one, is rule 20 of
+[RULES.md](docs/dispatcher/RULES.md).
 _Avoid_: unexpected sensor, stray reading, phantom occupancy, false positive
 (one cause of such a reading)
 
 **Out of use**:
-The [org glossary](../GLOSSARY.md)'s word. Here: a block the dispatcher tells no train into while a failure holds on it. A train is told into a block only while both its sensors read `clear`. A train is told no move that leaves by a sensor that is `unknown` or has an unexplained reading ([RULES.md](docs/dispatcher/RULES.md)). What resumes use is the org's [OPERATING.md](../docs/OPERATING.md).
+The [org glossary](../GLOSSARY.md)'s word. Here: a block the dispatcher tells no train into while a failure holds on it. What that means is rules 4 and 5 of [RULES.md](docs/dispatcher/RULES.md). What resumes use is the org's [OPERATING.md](../docs/OPERATING.md).
 _Avoid_: blocked, disabled, failed
 
 **Accident**:
@@ -890,8 +887,10 @@ A client reconnecting to a run that never stopped. Nothing was lost
 _Avoid_: reconnect (the socket, not the catching up), recovery
 
 **Restart**:
-The apps coming back up while the rails stayed as they were. The dispatcher
-keeps the track each train was told onto and opens the rest ([SYSTEM.md](docs/SYSTEM.md#interruptions)).
+The apps coming back up while the rails stayed as they were. What the
+dispatcher keeps and opens is rule 19 of
+[RULES.md](docs/dispatcher/RULES.md); what a person sees is in
+[SYSTEM.md](docs/SYSTEM.md#interruptions).
 _Avoid_: reboot
 
 **Cold start**:
