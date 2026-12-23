@@ -115,7 +115,10 @@ block, also at rest, joins it: a request on its own block with the join
 after (`launching`), and the join's last move told (`joining`). The standing
 train stands. A person drives the train up to it and no further, and once
 the train stands wholly in that block says "joined" (`joined`): one train of
-the two, there.
+the two, there. On the last move a person may take off the standing train,
+and the join is cancelled (`cancelling`), or the joining train, its request
+cancelled first. The sensors the train taken off covered read `clear`. A
+train whose join was cancelled gets no request (`cancelled_joins`).
 
 **A split.** A person marks a train at rest wholly in a block "Split"
 (`marking`) and leaves its rear cars there, on no sensor. The cars are a
@@ -700,7 +703,7 @@ def steps(case: Case, state: State, switch: str = "") -> Iterator[Step]:
         chain = table.chains[train]
         active = chain.active
         if active is None:
-            if train not in standing:
+            if train not in standing and train not in rules.cancelled_joins(table):
                 yield from _launches(case, state, i, train)
         elif active.at + 1 < len(active.route.blocks):
             if _nose_in(chain):
@@ -1321,7 +1324,9 @@ def _joins(case: Case, state: State) -> Iterator[Step]:
             continue
         chain = table.chains[train]
         if chain.joining is not None:
-            yield from _joined(case, state, i, train)
+            if chain.active is not None:
+                yield from _joined(case, state, i, train)
+                yield from _taken_off_on_a_join(case, state, i, train)
             continue
         if chain.active is not None or not chain.ended or each.ahead or each.turning:
             continue
@@ -1413,6 +1418,51 @@ def _joined(case: Case, state: State, i: int, train: str) -> Iterator[Step]:
         (after, joined, false, spent),
         results,
         faults,
+    )
+
+
+def _taken_off_on_a_join(
+    case: Case, state: State, i: int, train: str
+) -> Iterator[Step]:
+    """A person taking off, on a join's last move, the standing train, after
+    which the join is cancelled `no_join`; or the joining train, its request
+    cancelled first, as the dispatcher does both. The sensors the train
+    taken off covered read `clear` after."""
+    table = state[0]
+    railroad = case.railroad
+    active = table.chains[train].active
+    assert active is not None and active.join is not None
+    standing = active.join.standing
+    j = sorted(case.placed).index(standing)
+    after, results, faults = _took(railroad, table, rules.removing(table, standing))
+    after, more, found = _took(railroad, after, rules.cancelling(after, train))
+    yield from _lifted(case, state, j, after, [*results, *more], [*faults, *found])
+    after, results, faults = _took(railroad, table, rules.cancelling(table, train))
+    after, more, found = _took(railroad, after, rules.removing(after, train))
+    yield from _lifted(case, state, i, after, [*results, *more], [*faults, *found])
+
+
+def _lifted(
+    case: Case,
+    state: State,
+    i: int,
+    table: Table,
+    results: list[Result],
+    faults: list[Fault],
+) -> Iterator[Step]:
+    """The step that took off train `i`, `table` after it: the sensors the
+    train covered, and no other, read `clear`."""
+    _, steel, false, spent = state
+    railroad = case.railroad
+    others = {c for k, each in enumerate(steel) if k != i for c in each.stretch}
+    lifted = [(c, False) for c in steel[i].stretch if c in railroad.sensors - others]
+    after, read, found = _readings(railroad, table, lifted)
+    yield from _outcome(
+        f"{sorted(case.placed)[i]} is taken off",
+        case,
+        (after, _with(steel, i, Steel((), (), "", removed=True)), false, spent),
+        [*results, *read],
+        [*faults, *found],
     )
 
 
@@ -1739,7 +1789,8 @@ def property_7(
 def _join_ends(railroad: Railroad, table: Table) -> dict[str, bool]:
     """The end each join's last move leaves by, with whether its transit is
     kept for its train and set and the block it is told into kept for the
-    standing train."""
+    standing train, or for its own train once the standing train is
+    removed."""
     found: dict[str, bool] = {}
     for chain in table.chains.values():
         active = chain.active
@@ -1751,8 +1802,11 @@ def _join_ends(railroad: Railroad, table: Table) -> dict[str, bool]:
         found[ends[0]] = (
             join.transit in chain.pieces
             and join.transit in table.set_transits
-            and join.standing in table.chains
-            and join.held in table.chains[join.standing].pieces
+            and (
+                join.held in chain.pieces
+                or join.standing in table.chains
+                and join.held in table.chains[join.standing].pieces
+            )
         )
     return found
 
@@ -2276,7 +2330,7 @@ def test_no_reading_order_breaks_a_property(name: str, visited: int) -> None:
         ("one train longer than one block", REMOVAL, 34251),
         ("one short train", RESTART, 34272),
         ("one train longer than one block", RESTART, 65313),
-        ("a join, two short trains", JOIN, 102693),
+        ("a join, two short trains", JOIN, 107873),
         ("a split, a long train", SPLIT, 4680),
         *(
             pytest.param("two short trains", switch, None, marks=pytest.mark.by_hand)
@@ -2406,6 +2460,11 @@ def _gives_nothing_back(
     return _rule_8_placement(layout, chain, block, facing)
 
 
+def _hands_on_nothing(layout: Layout, chain: Chain) -> Chain:
+    """The block of a join's last move opens with the standing train."""
+    return chain
+
+
 def _tells_no_join(chain: Chain, join: rules.Join) -> Chain:
     """The train is told nothing, and its readings are not explained."""
     return chain
@@ -2489,6 +2548,15 @@ def _no_sensors(*_: object) -> frozenset[str]:
             (),
             {"property 12"},
             id="rule 8",
+        ),
+        pytest.param(
+            "rule_8_join",
+            _hands_on_nothing,
+            "a join, two short trains",
+            JOIN,
+            (),
+            {"property 7"},
+            id="rule 8 on a join",
         ),
         pytest.param(
             "rule_9_nose",
