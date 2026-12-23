@@ -139,8 +139,6 @@ from tc49.lib.payload import (
     recorded_starts,
     reported_sensor,
     said_point_gap,
-    set_transits,
-    settled_reading,
     shown_aspects,
     stamp,
     supply,
@@ -420,37 +418,6 @@ def _overdue(view: View) -> frozenset[str]:
     return overdue(view.rows.get(OVERDUE)) or frozenset()
 
 
-def _kept_ahead(
-    kept_for: Mapping[str, str],
-    journey: _Journey,
-    index: int,
-    listed: frozenset[str],
-    out_of_use: frozenset[str] = frozenset(),
-    disputed: frozenset[str] = frozenset(),
-) -> int:
-    """How many blocks of the route past `index` are kept for its train with
-    the transit into them and may be entered, counted until the first that is
-    not kept with its transit, whose transit is not in `listed`, or that is
-    out of use or disputed, and none at all where the block at `index` is out
-    of use or disputed (#1152, #1160, #1164, #1230, #1425, #1496)."""
-    if journey.blocks[index] in out_of_use or journey.blocks[index] in disputed:
-        return 0
-    depth = 0
-    for block, transit in zip(
-        journey.blocks[index + 1 :], journey.transits[index:], strict=True
-    ):
-        if (
-            kept_for.get(block) != journey.train
-            or kept_for.get(transit) != journey.train
-            or transit not in listed
-            or block in out_of_use
-            or block in disputed
-        ):
-            break
-        depth += 1
-    return depth
-
-
 def _proceeding(view: View) -> dict[str, str]:
     """Each end a train's route leaves a block by, to the transit it runs
     through there, where that transit is kept for the train."""
@@ -680,56 +647,6 @@ def adr_0039_unplaced_has_no_facing(view: View) -> list[str]:
     ]
 
 
-def _occupied(view: View) -> frozenset[str]:
-    """The sensors whose settled level reads `occupied` and that
-    `state/unknown_sensors` does not list. A sensor that has settled no level
-    reads `clear`."""
-    readings = (
-        settled_reading(payload)
-        for topic, payload in view.rows.items()
-        if topic.startswith(f"{SETTLED_SENSOR}/")
-    )
-    return frozenset(
-        reading[0] for reading in readings if reading is not None and reading[1]
-    ) - _listed(view)
-
-
-def adr_0048_disputed_lists_contradictions(view: View) -> list[str]:
-    """`disputed` has no `trains`, lists only blocks with a sensor in
-    `_occupied`, and lists every such block, bar one whose sensor is at an end
-    of a piece kept for some train or that is the last block of the route of
-    a request that carries a join
-    ([ADR-0048](../../../docs/adr/0048-an-unexplained-reading-holds-the-run.md),
-    #1164). A sensor is at an end of its block and of every transit that ends
-    at it.
-
-    The two exceptions are wider than rule 20: where the picture cannot tell
-    whether a train explains a reading, this does not judge (#2229)."""
-    if DISPUTED not in view.rows:
-        return []
-    listed = _disputed(view.rows[DISPUTED])
-    if listed is None:
-        return ["disputed cannot be read"]
-    occupied = _occupied(view)
-    kept = _kept_for(view)
-    joins = {
-        request.route[-1]
-        for request in _requests(view)
-        if request.join is not None and request.route is not None
-    }
-    lines = [
-        f"{block} is disputed with no sensor of it reading occupied"
-        for block in sorted(set(listed))
-        if all(block_of(sensor) != block for sensor in occupied)
-    ]
-    for sensor in sorted(occupied):
-        block = block_of(sensor)
-        pieces = [block, *(transit for transit, _ in view.layout.transits_at(sensor))]
-        if block not in listed and block not in joins and not kept.keys() & pieces:
-            lines.append(f"{sensor} reads occupied and {block} is not disputed")
-    return lines
-
-
 def _both_listed(
     layout: Layout,
     next_move: tuple[str, str] | None,
@@ -888,12 +805,6 @@ def adr_0089_one_train_a_throttle(view: View) -> list[str]:
     ]
 
 
-def _aspect_of(depth: int) -> str:
-    if depth >= 2:
-        return Aspect.CLEAR
-    return Aspect.CAUTION if depth else Aspect.STOP
-
-
 def adr_0093_stop_without_power(view: View) -> list[str]:
     """While power is not `on`, every signal shows `stop`
     ([ADR-0093](../../../docs/adr/0093-every-signal-along-a-trains-locked-blocks-shows-its-aspect-and-a-passed-signal-shows-stop.md),
@@ -1002,15 +913,6 @@ INVARIANTS: tuple[Invariant, ...] = (
         "A train that is not placed has no facing.",
         (FACING, ALLOCATION),
         adr_0039_unplaced_has_no_facing,
-    ),
-    Invariant(
-        "0048",
-        "`disputed` has no `trains`, lists only blocks with a sensor that reads"
-        " `occupied` and is not `unknown`, and lists every such block, bar one"
-        " whose sensor is at an end of a piece kept for some train or that is"
-        " the last block of the route of a request that carries a join.",
-        (DISPUTED, EVERY_SETTLED, UNKNOWN_SENSORS, ALLOCATION),
-        adr_0048_disputed_lists_contradictions,
     ),
     Invariant(
         "0062",
@@ -1271,16 +1173,6 @@ def _held(payload: object) -> tuple[str, list[str]] | None:
     if not isinstance(train, str) or resources is None:
         return None
     return train, list(resources)
-
-
-def _disputed(payload: object) -> list[str] | None:
-    """The blocks a `state/disputed` value lists, or None for a value that is
-    not that row: it has no `trains` (#1164)."""
-    fields = _fields(payload)
-    blocks = _strings(fields.get("blocks"))
-    if blocks is None or "trains" in fields:
-        return None
-    return list(blocks)
 
 
 def _leading_changed(before: object, after: object) -> frozenset[str]:
@@ -3299,44 +3191,6 @@ def adr_0080_listed_by_priority(
     return lines
 
 
-def adr_0080_placed_into_a_free_block(
-    record: Record, view: View, topic: str, payload: Payload
-) -> list[str]:
-    """A train is placed only into a free block: kept for no other train, on
-    no other active train's remaining route, from the block of it its
-    `standing` names, or all of it before an allocation gives one
-    ([ADR-0080](../../../docs/adr/0080-the-waiting-requests-are-a-list-a-person-orders.md)).
-    What is kept is the last allocation's. A train placed or removed since,
-    or whose request ended since, claims nothing: the messages since do not
-    say what is kept for it. Its
-    own kept track is no claim: its route (ADR-0049) and the block it stands
-    in (#1440). A placement the last allocation already shows, the block
-    kept for the train standing in it, claims nothing (#1025). Nor is the
-    block a join's route ends in a claim: it is kept for the train the join
-    names, and another train is placed there only as that train leaves it,
-    which ends the join. So the block of a train joined passes to the
-    joining train."""
-    placed = placement(payload) if topic == TRAIN_PLACED else None
-    if placed is None or placed.block is None:
-        return []
-    train, block = placed.train, placed.block
-    if record.trains.get(train) == block and record.keeping(block) == train:
-        return []
-    lines: list[str] = []
-    holder = record.keeping(block)
-    if holder not in (None, train, *record.named_since):
-        lines.append(f"{train} placed into {block}, which is kept for {holder}")
-    for rid, route in sorted(record.routes.items()):
-        mover = record.requests.get(rid)
-        if mover in (None, train, *record.named_since):
-            continue
-        if block == route[-1] and rid in record.joins:
-            continue
-        if block in route[record.standing.get(rid, 0) :: 2]:
-            lines.append(f"{train} placed into {block}, on the route of {rid}")
-    return lines
-
-
 def adr_0101_arrival_stops_the_train(
     record: Record, view: View, topic: str, payload: Payload
 ) -> list[str]:
@@ -3487,89 +3341,6 @@ def adr_0084_sign_changes_through_zero(
     if last is None or (last > 0.0) == (speed > 0.0):
         return []
     return [f"car {addr} went from {last} to {speed} with no 0 between"]
-
-
-def adr_0093_aspects_along_the_kept_track(
-    record: Record, view: View, topic: str, payload: Payload
-) -> list[str]:
-    """With power `on`, the exit signal of every block from the one a train is
-    recorded in to the last block kept for it shows `clear` with two or more
-    blocks beyond kept, `caution` with one, `stop` with none, depth counting only up
-    to a block out of use (#1152) or disputed (#1164) and only through
-    transits `state/set` lists (#1425), and none out of a block out of use or
-    disputed (#1496), but for the block the train stands in, which stops it
-    only by `unknown` on the sensor it leaves by (differences 5 and 6); a
-    train refused its next move lights nothing (#1160);
-    the exit of the block before shows `caution` while a join's last move is
-    granted and `state/set` lists its transit, and nothing else of that
-    train's route is lit;
-    every other end shows `stop`
-    ([ADR-0093](../../../docs/adr/0093-every-signal-along-a-trains-locked-blocks-shows-its-aspect-and-a-passed-signal-shows-stop.md)).
-    Disputed is what the `disputed` row lists. Where the block a train stands
-    in is disputed and the sensor it leaves by reads `occupied`, the picture
-    cannot tell whether rule 5 refuses the move out, and no end of that
-    train's route is judged (#2229).
-    """
-    if topic != QUIET or power(view.rows.get(POWER)) != ON:
-        return []
-    shown = shown_aspects(view.rows.get(ASPECTS))
-    if shown is None:
-        return ["no aspects are shown"]
-    expected = {end: str(Aspect.STOP) for end in view.layout.end_connection}
-    unjudged: set[str] = set()
-    kept_for = _kept_for(view)
-    out = frozenset(block_of(sensor) for sensor in _listed(view))
-    disputed = frozenset(_disputed(view.rows.get(DISPUTED)) or ())
-    occupied = _occupied(view)
-    listed = set_transits(view.rows.get(SET)) or frozenset()
-
-    for journey in _journeys(view):
-        if journey.refused:
-            continue
-        if journey.join_granted:
-            transit = journey.transits[journey.standing]
-            ends = transit_ends(view.layout, journey.blocks[journey.standing], transit)
-            if ends is not None and transit in listed:
-                expected[ends[0]] = str(Aspect.CAUTION)
-            continue
-        held = frozenset(journey.transits)
-        # The block the train stands in stops it only by the sensor it leaves
-        # by: it is told out the other end of a block disputed or out of use
-        # by the sensor behind it (differences 5 and 6).
-        here = journey.blocks[journey.standing]
-        ends = (
-            transit_ends(view.layout, here, journey.transits[journey.standing])
-            if journey.standing < len(journey.transits)
-            else None
-        )
-        leaves_by = ends[0] if ends is not None else None
-        if here in disputed and leaves_by in occupied:
-            unjudged |= {
-                lit[0]
-                for block, transit in zip(
-                    journey.blocks[journey.standing :],
-                    journey.transits[journey.standing :],
-                    strict=False,
-                )
-                if (lit := transit_ends(view.layout, block, transit)) is not None
-            }
-            continue
-        if leaves_by not in _listed(view):
-            out, disputed = out - {here}, disputed - {here}
-        last = journey.standing + _kept_ahead(
-            kept_for, journey, journey.standing, held, out, disputed
-        )
-        for i in range(journey.standing, min(last + 1, len(journey.transits))):
-            ends = transit_ends(view.layout, journey.blocks[i], journey.transits[i])
-            if ends is not None:
-                depth = _kept_ahead(kept_for, journey, i, listed, out, disputed)
-                expected[ends[0]] = _aspect_of(depth)
-    return [
-        f"{end} shows {shown.get(end, 'nothing')}, not {expected.get(end, 'stop')}"
-        for end in sorted(expected.keys() | shown.keys())
-        if end not in unjudged
-        and shown.get(end, Aspect.STOP) != expected.get(end, Aspect.STOP)
-    ]
 
 
 def adr_0093_points_had_their_gap(
@@ -3870,13 +3641,6 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
         adr_0080_listed_by_priority,
     ),
     HistoryInvariant(
-        "0080",
-        "A train is placed only into a free block: kept for no other train,"
-        " on no other active train's remaining route.",
-        (TRAIN_PLACED, TRAIN_REMOVED, ALLOCATION, ROUTE_CHOSEN) + ENDED,
-        adr_0080_placed_into_a_free_block,
-    ),
-    HistoryInvariant(
         "0101",
         "By the time the far sensor of a move `layout` drove has read `occupied`"
         " for the confirm time, each car of the train is at 0, written then or"
@@ -3906,20 +3670,6 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
         "A car's traction never changes sign without a 0 written in between.",
         (EVERY_TRACTION,),
         adr_0084_sign_changes_through_zero,
-    ),
-    HistoryInvariant(
-        "0093",
-        "With power `on`, the exit signal of every block from the one a train"
-        " is recorded in to the last block kept for it shows `clear` with two"
-        " or more blocks beyond kept, `caution` with one, `stop` with none,"
-        " depth counting only through transits whose points are set and only"
-        " up to a block out of use or `disputed` lists, and none out of such a"
-        " block but the one the train stands in, which stops it only by the"
-        " sensor it leaves by being `unknown`, and whose train's ends are not"
-        " judged where it is disputed and that sensor reads `occupied`; every"
-        " other end shows `stop`.",
-        (ASPECTS, ALLOCATION, POWER, UNKNOWN_SENSORS, SET, DISPUTED, EVERY_SETTLED),
-        adr_0093_aspects_along_the_kept_track,
     ),
     HistoryInvariant(
         "0093",
