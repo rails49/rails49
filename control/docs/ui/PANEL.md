@@ -297,6 +297,9 @@ drops a cancel then. *Joined* publishes `tc49/dispatch/arrival_wanted`
 (`{id}`) naming that request ([BUS.md](../../../bus/docs/BUS.md)) and stays
 until the row leaves the list. Where the store did not answer the join, the
 dispatcher changes nothing, the row stays, and the person presses again.
+Where a person removes the train standing there before *joined*, the row
+goes, the block stays kept for the joining train, and the person places
+that train where it stands before it takes a request again.
 
 A **waiting** row can be dragged to another place in the list, which publishes
 `tc49/dispatch/reorder_wanted` (`{id, before}`): `before` is the first waiting

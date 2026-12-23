@@ -491,6 +491,61 @@ def test_the_train_named_moved_by_hand_cancels_the_join(block: str | None) -> No
     assert said.index(placed) < said.index("request_cancelled")
 
 
+def test_the_train_named_removed_on_the_last_move_leaves_its_block_kept() -> None:
+    """Rule 8: `ore` removed while `goods` is on the last move. `yard_w`
+    stays kept, now for `goods`, said by `track_kept` after
+    `train_removed`, and the join is cancelled `no_join`. `goods` counts as
+    moving until a person places it."""
+    assembly = joining()
+    start = len(events(assembly.trace))
+
+    press(assembly, PLACEMENT_WANTED, {"train": "ore", "block": None})
+
+    said = [line["event"] for line in events(assembly.trace)[start:]]
+    kept = events(assembly.trace, "track_kept")[-1]
+    [cancelled] = events(assembly.trace, "request_cancelled", rid="goods-1")
+    assert said[:5] == [
+        "placement_wanted",
+        "track_opened",
+        "train_removed",
+        "track_kept",
+        "request_cancelled",
+    ]
+    assert (kept["train"], kept["pieces"]) == ("goods", ["yard_w"])
+    assert cancelled["reason"] == "no_join"
+    assert kept_pieces(picture(assembly)) == {
+        "dn_w": "goods",
+        LAST: "goods",
+        "yard_w": "goods",
+    }
+    assert picture(assembly)["crossing"] == {"goods": LAST}
+    assert assembly.bus.last_values[MOVING]["moving"] is True
+
+    press(assembly, PLACEMENT_WANTED, {"train": "goods", "block": "yard_w"})
+
+    assert kept_pieces(picture(assembly)) == {"yard_w": "goods"}
+    assert assembly.bus.last_values[MOVING]["moving"] is False
+
+
+def test_a_join_cancelled_at_the_removal_takes_no_request_until_a_placement() -> None:
+    """`ore` removed on the last move, and `goods` driven on into `yard_w`
+    until its nose is shown there: it is no longer crossing, and a request
+    is still rejected `crossing` until a person places it."""
+    assembly = joining()
+    press(assembly, PLACEMENT_WANTED, {"train": "ore", "block": None})
+    press(assembly, *settled("yard_w.B"))
+    assert picture(assembly)["crossing"] == {}
+    onward = {"id": "goods-2", "train": "goods", "depart": "yard_w.B"}
+
+    submit(assembly, {**onward, "dest": ["dn_w.A", "dn_w.B"]})
+    press(assembly, PLACEMENT_WANTED, {"train": "goods", "block": "yard_w"})
+    submit(assembly, {**onward, "id": "goods-3", "dest": ["dn_w.A", "dn_w.B"]})
+
+    [rejected] = events(assembly.trace, "request_rejected", rid="goods-2")
+    assert rejected["reason"] == "crossing"
+    assert not events(assembly.trace, "request_rejected", rid="goods-3")
+
+
 def test_the_train_named_placed_in_its_own_block_leaves_the_join() -> None:
     assembly = railroad()
     submit(assembly, JOIN)
