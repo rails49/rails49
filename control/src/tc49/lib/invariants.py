@@ -1411,7 +1411,9 @@ class Record:
         self.moves: dict[str, list[_Move]] = {}  # train -> those expected, oldest first
         self.going: dict[str, _Going] = {}  # train -> its last grant, until there
         self.placing: dict[str, list[_Move]] = {}  # train -> its moves, while placed
-        self.cancelled: set[str] = set()  # ids cancelled while a move ran
+        self.granted_ids: set[str] = set()  # ids granted a move, until they end
+        # ids cancelled after a move was granted them, until they end
+        self.cancelled: set[str] = set()
         # train -> the transit and block of the move a `withdraw_wanted` asked
         # back, until `layout` answers, the train is told again, placed or
         # removed
@@ -1428,6 +1430,9 @@ class Record:
         self.drain_wanted = False  # `power_wanted: draining` likewise
         self.pressed: str | None = None  # the last `power_wanted` word, likewise
         self.granted: dict[str, tuple[str, str | None]] = {}  # train -> transit, aspect
+        # train -> the far sensor of the block its last `move_granted` enters,
+        # until its next grant, placement, removal or answered `move_withdrawn`
+        self.granted_far: dict[str, str] = {}
         # transits an `align` named, not yet driven -> the position it asked
         # of each reported point (ADR-0097)
         self.aligned: dict[str, dict[str, str]] = {}
@@ -1819,6 +1824,7 @@ class Record:
                 self.asked.pop(train, None)
                 self.started.pop(train, None)
                 self.going.pop(train, None)
+                self.granted_far.pop(train, None)
                 self.keeps.discard(train)
                 self.joining.discard(train)
                 self.joins_completed.pop(train, None)
@@ -1860,56 +1866,55 @@ class Record:
             if withdrawn is not None:
                 self.asked[withdrawn.train] = (withdrawn.transit, withdrawn.into)
         elif topic == MOVE_WITHDRAWN:
-            # `layout` took back the move a `withdraw_wanted` asked back, so
-            # it ends on that answer and not on its readings, and its train
-            # is no longer crossing (#1068, #1499). It may come for a train
-            # with no request and with no move followed: after a cancel and
-            # after a restart. One whose head is in is outstanding no more,
-            # and is dropped. One taken back before its `move` came drops
-            # that `move` when it does, as `layout` drops it (#1080). One
-            # `layout` had begun was taken back from a running train short of
-            # its block's far sensor: the train runs on to that sensor, its
-            # head in the block, under way and owing its stop there (#1495).
+            # `layout` took back the move a `withdraw_wanted` asked back, and
+            # its train is no longer crossing (#1068, #1499). It may come for
+            # a train with no request: after a cancel and after a restart.
+            # A move followed whose head is in is not taken back. One taken
+            # back before its `move` came drops that `move` when it does, as
+            # `layout` drops it (#1080). One `layout` had begun was taken
+            # back from a running train short of its block's far sensor: the
+            # train runs on to that sensor, its head in the block, under way
+            # and owing its stop there (#1495).
             withdrawn = withdrawal(payload)
-            moves = None if withdrawn is None else self.moves.get(withdrawn.train)
-            move = moves[-1] if moves else None
-            if (
-                withdrawn is not None
-                and self.asked.get(withdrawn.train)
-                == (withdrawn.transit, withdrawn.into)
-                and not (
+            if withdrawn is not None and self.asked.get(withdrawn.train) == (
+                withdrawn.transit,
+                withdrawn.into,
+            ):
+                train = withdrawn.train
+                del self.asked[train]
+                self.crossing.pop(train, None)
+                self.granted_far.pop(train, None)
+                moves = self.moves.get(train)
+                move = moves[-1] if moves else None
+                if not (
                     move is not None
                     and move.transit == withdrawn.transit
                     and move.into == withdrawn.into
                     and move.head_in
-                )
-            ):
-                train = withdrawn.train
-                del self.asked[train]
-                # The dispatcher takes the train as at rest after a move
-                # taken back (difference 18), so no earlier move is under
-                # way either.
-                self.moves[train] = []
-                self.crossing.pop(train, None)
-                commanded = self.commanded.pop(train, None)
-                started = self.started.pop(train, None)
-                begun = started is not None and started.into == withdrawn.into
-                if not begun and (
-                    commanded is None or commanded.transit_id != withdrawn.transit
                 ):
-                    self.withdrawn[train] = (withdrawn.transit, withdrawn.into)
-                self.going.pop(train, None)
-                ends = transit_ends(self.layout, withdrawn.into, withdrawn.transit)
-                if started is not None and begun and ends is not None:
-                    going = _Going(ends[1], head_in=True)
-                    self.going[train] = going
-                    self.started[train] = _Started(
-                        block_of(ends[1]), going, started.signs
-                    )
+                    # The dispatcher takes the train as at rest after a move
+                    # taken back (difference 18), so no earlier move is
+                    # under way either.
+                    self.moves[train] = []
+                    commanded = self.commanded.pop(train, None)
+                    started = self.started.pop(train, None)
+                    begun = started is not None and started.into == withdrawn.into
+                    if not begun and (
+                        commanded is None or commanded.transit_id != withdrawn.transit
+                    ):
+                        self.withdrawn[train] = (withdrawn.transit, withdrawn.into)
+                    self.going.pop(train, None)
+                    ends = transit_ends(self.layout, withdrawn.into, withdrawn.transit)
+                    if started is not None and begun and ends is not None:
+                        going = _Going(ends[1], head_in=True)
+                        self.going[train] = going
+                        self.started[train] = _Started(
+                            block_of(ends[1]), going, started.signs
+                        )
         elif topic == CANCEL_WANTED:
             rid = readable_id(payload)
-            if any(move.id == rid for moves in self.moves.values() for move in moves):
-                self.cancelled.add(cast(str, rid))
+            if rid in self.granted_ids:
+                self.cancelled.add(rid)
         elif topic == REVERSAL_WANTED:
             train = named_train(payload)
             if train is not None:
@@ -2450,6 +2455,11 @@ class Record:
         else:
             self.overrun.discard(granted.train)
         self.granted[granted.train] = (granted.transit, granted_aspect(payload))
+        self.granted_ids.add(rid)
+        if ends is None:
+            self.granted_far.pop(granted.train, None)
+        else:
+            self.granted_far[granted.train] = opposite_end(ends[0])
         self.crossing[granted.train] = granted.transit
         self.turns[granted.train] += 1
         if not self.under_way(granted.train):
@@ -2465,12 +2475,14 @@ class Record:
             if shown.get(ends[1], Aspect.STOP) != aspect:
                 self.awaited[ends[1]] = aspect
 
-    def joined_into(self, train: str, block: str) -> bool:
-        """Whether `block` is the one the last move of `train`, a join's, runs
-        into, commanded or begun: at the removal of the standing train it
-        stays kept for `train` (rule 8)."""
-        move = self.commanded.get(train) or self.started.get(train)
-        return train in self.joining and move is not None and move.into == block
+    def ends_a_join(self, train: str, block: str) -> bool:
+        """Whether `block` is the last block of the route of a request of
+        `train` that carries a join."""
+        return any(
+            self.routes.get(rid, ())[-1:] == (block,)
+            for rid in self.joins
+            if train in (self.requests.get(rid), self.submitted.get(rid))
+        )
 
     def last_of_join(self, rid: str | None, into: str) -> bool:
         """Whether a grant of request `rid` into `into` is a join's last
@@ -2550,6 +2562,7 @@ class Record:
         self.joining.discard(placed.train)
         self.started.pop(placed.train, None)
         self.going.pop(placed.train, None)
+        self.granted_far.pop(placed.train, None)
         train, block = placed.train, placed.block
         marked = self.keeping(block)
         if marked is not None and marked != train and self.split.get(marked) == block:
@@ -2589,6 +2602,7 @@ class Record:
         self.submitted.pop(rid, None)
         self.routes.pop(rid, None)
         self.standing.pop(rid, None)
+        self.granted_ids.discard(rid)
         self.cancelled.discard(rid)
 
     def cuts(self, payload: object) -> bool:
@@ -2679,15 +2693,15 @@ class Record:
     def turns_out(self, train: str) -> bool:
         """Whether the scheduler turns `train` at rest for a move out of a
         terminal block: the nose of the facing it holds is at an end no
-        transit leaves, and the move granted to it that is outstanding leaves
-        by the other end of that block (#1509). A train is not turned on its
+        transit leaves, and its last move granted (`granted_far`) leaves by
+        the other end of that block (#1509). A train is not turned on its
         arrival there (#1518)."""
         facing = self._facing().get(train)
-        going = self.going.get(train)
-        if facing is None or end_letter(facing) not in FACINGS or going is None:
+        far = self.granted_far.get(train)
+        if facing is None or end_letter(facing) not in FACINGS or far is None:
             return False
         tail, nose = facing_ends(facing)
-        return not self.layout.transits_at(nose) and opposite_end(going.far) in {
+        return not self.layout.transits_at(nose) and opposite_end(far) in {
             across for _, across in self.layout.transits_at(tail)
         }
 
@@ -3189,9 +3203,10 @@ def adr_0047_no_grant_while_crossing(
 ) -> list[str]:
     """No `move_granted` for a train the allocation lists as crossing
     ([ADR-0047](../../../docs/adr/0047-the-dispatcher-grants-on-events-and-the-boundary-leaves-the-contract.md)).
-    A train whose move `layout` took back is no longer crossing from that
-    `move_withdrawn`, and its request, where it was not cancelled, is granted
-    the move again (`Record`, #1499)."""
+    A train is no longer crossing from a `move_withdrawn` that answers a
+    `withdraw_wanted` heard since it was last told, placed or removed,
+    whatever the sensors read, and its request, where it was not cancelled,
+    is granted the move again (#1499)."""
     granted = grant(payload) if topic == MOVE_GRANTED else None
     if granted is None or granted.train not in record.crossing:
         return []
@@ -3255,8 +3270,8 @@ def adr_0049_placed_has_no_request(
 def adr_0049_no_grant_after_cancel(
     record: Record, view: View, topic: str, payload: Payload
 ) -> list[str]:
-    """A request cancelled while its move is outstanding gets no further
-    grant
+    """A request cancelled after a `move_granted` of it gets no further grant
+    before it ends
     ([ADR-0049](../../../docs/adr/0049-a-request-ends-by-cancellation-as-well-as-by-arrival.md)).
     """
     rid = readable_id(payload) if topic == MOVE_GRANTED else None
@@ -3433,10 +3448,8 @@ def adr_0077_not_into_occupied(
 ) -> list[str]:
     """No move is granted into, and no piece kept for a train on, a block
     with a sensor heard reading occupied, whoever it is kept for, unless the
-    block is on the train's kept track up to its nose or the move is a join's
-    last move into the block of the train the join names. The block of a
-    join's last move, kept for the joining train at the standing train's
-    removal, is the join's too
+    block is on the train's kept track up to its nose or is the last block of
+    the route of the train's request that carries a join
     ([ADR-0077](../../../docs/adr/0077-a-train-is-not-sent-into-a-block-that-reads-occupied-and-a-move-ends-on-both-readings.md),
     #1171).
 
@@ -3451,7 +3464,7 @@ def adr_0077_not_into_occupied(
             granted is not None
             and granted.into in record.heard_occupied
             and granted.into not in record.kept_to_the_nose(granted.train)
-            and not record.last_of_join(readable_id(payload), granted.into)
+            and not record.ends_a_join(granted.train, granted.into)
         ):
             return [
                 f"{granted.train} granted into {granted.into}, which reads occupied"
@@ -3464,7 +3477,7 @@ def adr_0077_not_into_occupied(
                 for resource in held[1]
                 if resource in record.heard_occupied
                 and resource not in record.kept_to_the_nose(held[0])
-                and not record.joined_into(held[0], resource)
+                and not record.ends_a_join(held[0], resource)
             ]
     return []
 
