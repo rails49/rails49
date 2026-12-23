@@ -145,7 +145,6 @@ FACING = "tc49/schedule/state/facing"
 POWER = "tc49/layout/state/power"
 UNKNOWN_SENSORS = "tc49/layout/state/unknown_sensors"
 OVERDUE = "tc49/layout/state/overdue"
-SET = "tc49/layout/state/set"
 SETTLED_SENSOR = "tc49/layout/state/settled/sensor"
 ROUTE_CHOSEN = "tc49/dispatch/route_chosen"
 MOVE_GRANTED = "tc49/dispatch/move_granted"
@@ -354,7 +353,6 @@ class _Journey:
     blocks: tuple[str, ...]
     transits: tuple[str, ...]
     standing: int  # index into `blocks` of the block the train is recorded in
-    join_granted: bool = False  # a join's last move is granted
 
     def ahead(self) -> list[int]:
         """The indices into `blocks` past `standing`, each block at the first
@@ -381,7 +379,6 @@ def _journeys(view: View) -> Iterator[_Journey]:
                 route[0::2],
                 route[1::2],
                 standing // 2,
-                request.join_granted,
             )
 
 
