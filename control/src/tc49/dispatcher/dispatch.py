@@ -251,8 +251,7 @@ class State:
     # nothing, and requests wait. Not an emergency stop for what is already
     # told — a move already sent is not retractable and runs to its sensor
     # whatever the power — so it gates the sweep's grant pass and the aspects,
-    # and admission goes on: it is cheap and reversible, and launching is the
-    # commitment. The dispatcher hands it to `rules.aspects`.
+    # and admission goes on. The dispatcher hands it to `rules.aspects`.
     #
     # `off` until the layout says otherwise, because the railroad comes up
     # `off` and nothing is routed over rails nobody has heard from.
@@ -365,7 +364,7 @@ def disputes(blocks: AbstractSet[str]) -> Payload:
     until that sensor reads `clear`, a train is placed in the block, or what
     the train has shown explains the reading. It can be a block a train is in.
 
-    **Track kept ahead explains nothing** past where the train's nose was
+    Track kept ahead explains nothing past where the train's nose was
     last shown. A hand can put a locomotive on a block kept for a train on
     its way, so the block is named, and nothing is told into it, the
     train's own move included.
@@ -424,7 +423,7 @@ def restored(
     tells a person less than starting cold does. It is the same case and not
     a new one.
 
-    Adoption is **selective**: `trains`, `kept` and `split` are taken, and
+    Adoption is selective: `trains`, `kept` and `split` are taken, and
     `requests` left behind. Each train comes up with the track the picture
     kept for it and how far it was told, which the rules' restart takes
     (`rules.restarting`, rule 19), its block alone where the picture keeps it
@@ -445,7 +444,7 @@ def restored(
     stood somewhere else is not.
 
     It is taken **per train** (#164), so only the trains in a collision pay
-    for one. A contested block goes to the train with **fewer answers**: one
+    for one. A contested block goes to the train with fewer answers: one
     the picture does not name has only the document to stand on, while one it
     does name still has its own starting block. A train both of whose answers
     are taken is placed by neither and comes up off the layout (ADR-0039);
@@ -847,10 +846,9 @@ class Dispatcher:
         if request.train not in self._state.table.chains:
             # Known but off the layout (ADR-0039): a train nothing placed,
             # one adoption could not place (#164), or one a person has
-            # lifted off. Answered here rather than guarded at each launch
-            # lookup, because this is the only way in: a removal cancels the
-            # train's requests first, so a request that gets past this line
-            # names a train with track kept for it.
+            # lifted off. A removal cancels the train's requests first, so a
+            # request that gets past this line names a train with track kept
+            # for it.
             self._reject(rid, Reason.NO_ORIGIN, request.train)
             return
         expected = self._expected_block(request.train)
@@ -1242,7 +1240,7 @@ class Dispatcher:
         the rails or lifts it off whenever they need to, and what decides
         whether a block can take it is whether the block is **free** — kept
         for no other train and on no other train's remaining route
-        (`rules.free`) — rather than whether anything else is running. A
+        (`rules.free`). A
         removal opens everything kept for the train (rule 8), and a block
         that still reads `occupied` is disputed. A
         **request in flight was a precondition** and is not one any more

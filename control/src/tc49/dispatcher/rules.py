@@ -138,9 +138,7 @@ class WithdrawWanted:
 @dataclass(frozen=True)
 class Placed:
     """`train` stands in `block`, kept for it, for `train_placed`: the
-    ledger line for a placement. A `track_opened` and a `track_kept` would
-    say a route gave a block up and took another, which is not what happened:
-    a hand lifted a locomotive."""
+    ledger line for a placement."""
 
     train: str
     block: str
