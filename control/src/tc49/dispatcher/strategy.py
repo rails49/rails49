@@ -364,13 +364,8 @@ class Incremental:
             if blocking is None:
                 # The first move follows the launch once its transit is set
                 # (#1425), so the state to check is the one after its grant.
-                cur, rem, idle, held = safety_view(state, skip=req.train)
-                cur[req.train] = route.blocks[1]
-                rem[req.train] = _remaining(route, 1)
-                held[req.train] = rule_6_told(
-                    state.layout, (*chain.pieces, *increment), route.blocks[1]
-                )
-                if safe(cur, rem, idle, held):
+                pieces = (*chain.pieces, *increment)
+                if _safe_with(state, req.train, route, 1, pieces):
                     return Launched(route, tried, increment)
                 blocking = (
                     Refusal.UNSAFE,
@@ -391,11 +386,7 @@ class Incremental:
         blocking = _increment_obstacle(state, train, route, i)
         if blocking is None:
             asked = _asked(chain, route, i)
-            cur, rem, idle, held = safety_view(state, skip=train)
-            cur[train] = into
-            rem[train] = _remaining(route, i + 1)
-            held[train] = rule_6_told(state.layout, (*chain.pieces, *asked), into)
-            if safe(cur, rem, idle, held):
+            if _safe_with(state, train, route, i + 1, (*chain.pieces, *asked)):
                 return Move(route.blocks[i], transit, into, asked)
             blocking = (
                 Refusal.UNSAFE,
@@ -424,13 +415,7 @@ class Incremental:
             return []
         if _increment_obstacle(state, train, route, i) is not None:
             return []
-        cur, rem, idle, held = safety_view(state, skip=train)
-        cur[train] = route.blocks[i]
-        rem[train] = _remaining(route, i)
-        held[train] = rule_6_told(
-            state.layout, (*chain.pieces, transit, into), route.blocks[i]
-        )
-        if not safe(cur, rem, idle, held):
+        if not _safe_with(state, train, route, i, (*chain.pieces, transit, into)):
             return []
         return [transit, into]
 
@@ -536,6 +521,18 @@ def safety_view(
         idle += [cur.pop(train), *held.pop(train)]
         del rem[train]
     return cur, rem, idle, held
+
+
+def _safe_with(
+    state: ReadOnlyState, train: str, route: Route, at: int, pieces: Sequence[str]
+) -> bool:
+    """Whether the state is safe with `train` in `route.blocks[at]`, the rest
+    of `route` ahead of it, and `pieces` kept for it (rule 6)."""
+    cur, rem, idle, held = safety_view(state, skip=train)
+    cur[train] = route.blocks[at]
+    rem[train] = _remaining(route, at)
+    held[train] = rule_6_told(state.layout, pieces, route.blocks[at])
+    return safe(cur, rem, idle, held)
 
 
 def _unsafe_obstacle(
