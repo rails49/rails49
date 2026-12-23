@@ -268,7 +268,7 @@ to pass", which ends by itself. A holder with none: "waits for IC 2 to leave
 B7 — give IC 2 a request", since a parked train never moves on its own
 ([SAFETY.md](../dispatcher/SAFETY.md)); the block is the obstacle, or where
 the obstacle is a transit, the block the holder last stood in. A holder of
-`""`, a block with a sensor reading occupied that no train explains, the
+`""`, a disputed block ([RULES.md](../dispatcher/RULES.md) rule 20), the
 train's own block included, or a block the asking train occupies behind it
 whose sensor reads occupied
 ([#1504](https://github.com/rails49/control/issues/1504)): "waits for a
@@ -285,7 +285,8 @@ Each row has a **cancel**, which publishes `tc49/dispatch/cancel_wanted`
 (`{id}`) naming that request, the requests chained after it ending with it.
 The dispatcher ends the request at once, and the row goes with the next
 picture. Track the train was told onto stays kept until the train has passed
-it or `layout` has taken the move back, and is drawn as kept track is
+it or `layout` has taken the move back, as rule 7 of
+[RULES.md](../dispatcher/RULES.md) says, and is drawn as kept track is
 ([BUS.md](../../../bus/docs/BUS.md), `cancel_wanted`,
 [#2197](https://github.com/rails49/rails49/issues/2197)).
 
@@ -298,8 +299,8 @@ drops a cancel then. *Joined* publishes `tc49/dispatch/arrival_wanted`
 until the row leaves the list. Where the store did not answer the join, the
 dispatcher changes nothing, the row stays, and the person presses again.
 Where a person removes the train standing there before *joined*, the row
-goes, the block stays kept for the joining train, and the person places
-that train where it stands before it takes a request again.
+goes, and the person places the joining train where it stands before it takes
+a request again ([RULES.md](../dispatcher/RULES.md) rule 8).
 
 A **waiting** row can be dragged to another place in the list, which publishes
 `tc49/dispatch/reorder_wanted` (`{id, before}`): `before` is the first waiting
@@ -551,7 +552,7 @@ scheduler's facing names
 ([#154](https://github.com/rails49/control/issues/154),
 [#897](https://github.com/rails49/control/issues/897),
 [#2215](https://github.com/rails49/rails49/issues/2215)). A train the run has
-taken off is named nowhere, and nothing is kept for it.
+taken off is named nowhere.
 
 **A block shows its train's photo in place of the name** where there is one:
 the photo of the model the route names as `photo`, the one the roster pane
@@ -571,11 +572,11 @@ train up, as a press on the name does.
 
 **What the detectors dispute is marked on the block it is about.** At every
 power value ([#1154](https://github.com/rails49/control/issues/1154)) the dispatcher publishes on
-`tc49/dispatch/state/disputed` each block with an `occupied` reading no train
-explains, a block a train occupies included
+`tc49/dispatch/state/disputed` each block that rule 20 of
+[RULES.md](../dispatcher/RULES.md) calls disputed, a block a train occupies
+included
 ([#153](https://github.com/rails49/control/issues/153), [#1164](https://github.com/rails49/control/issues/1164),
-[#1492](https://github.com/rails49/control/issues/1492)). What explains a
-reading is in [GOALS.md](../GOALS.md#what-the-app-is-assumed-to-be-told). Each wears an amber
+[#1492](https://github.com/rails49/control/issues/1492)). Each wears an amber
 outline over whatever state it already has. The outline says which block, and
 the band's line says what is wrong
 ([#1955](https://github.com/rails49/rails49/issues/1955)). The outline rides
@@ -1015,13 +1016,14 @@ the dispatcher's own rule
 [BUS.md](../../../bus/docs/BUS.md) `placement_wanted`,
 [#2197](https://github.com/rails49/rails49/issues/2197)). The dragged train's
 own request and kept track do not count, because a placement ends its
-requests and opens the rest of its kept track. A row let
+requests and opens the rest of its kept track
+([RULES.md](../dispatcher/RULES.md) rule 8). A row let
 go over a block that is not free writes nothing, since the dispatcher would
 drop it; this is a second pre-judgement beside the right-click's. With power
 `on` the drag comes before the cars go down, so the block does not read
 occupied with nothing claiming it. Taking a train off is live everywhere too:
-it only frees track. The dispatcher opens everything kept for the train, and
-a block it still reads occupied in is disputed
+it only frees track. What opens, and what is disputed, is rules 8 and 20 of
+[RULES.md](../dispatcher/RULES.md)
 ([#2197](https://github.com/rails49/rails49/issues/2197)).
 The rows are still only while no session is joined. The dispatcher accepts a
 block only while the run is held until
