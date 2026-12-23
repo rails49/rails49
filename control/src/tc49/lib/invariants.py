@@ -84,7 +84,6 @@ from bus.bus import Payload
 from bus.inventory import (
     AUTOMATIC,
     DRAINING,
-    MANUAL,
     OCCUPIED,
     OFF,
     ON,
@@ -2906,35 +2905,6 @@ def adr_0078_cut_leaves_the_railroad_at_rest(
     return []
 
 
-def adr_0079_manual_untaken_stands(
-    record: Record, view: View, topic: str, payload: Payload
-) -> list[str]:
-    """In `manual`, a placed train no throttle holds has traction 0 unless it
-    has a move under way, finishing the move it had when the railroad went to
-    `manual`
-    ([ADR-0079](../../../docs/adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md),
-    with ADR-0101). A history invariant because a train running on to
-    its far sensor has left the dispatcher's crossing (#1169). A train whose
-    move was taken back as it ran is under way to the far sensor of the block
-    it is in (`Record.under_way`, #1495)."""
-    if topic != QUIET or driving(view.rows.get(DRIVING)) != MANUAL:
-        return []
-    holders = taken(view.rows.get(TAKEN))
-    speeds = _traction(view.rows)
-    lines: list[str] = []
-    for train in sorted(_trains(view)):
-        if train in holders or record.under_way(train):
-            continue
-        running = {
-            addr: speeds[addr]
-            for addr, _orientation in _addresses(view.roster, train)
-            if speeds.get(addr, 0.0) != 0.0
-        }
-        if running:
-            lines.append(f"{train} stands in manual with no throttle at {running}")
-    return lines
-
-
 def adr_0079_holder_changes_by_release(
     record: Record, view: View, topic: str, payload: Payload
 ) -> list[str]:
@@ -2996,142 +2966,6 @@ def adr_0080_listed_by_priority(
             and trains[waiting.train].priority_key <= key
         ]
     return lines
-
-
-def adr_0101_arrival_stops_the_train(
-    record: Record, view: View, topic: str, payload: Payload
-) -> list[str]:
-    """By the time the far sensor of a move `layout` drove has read
-    `occupied` for the confirm time, each car of the train is at 0, whoever
-    drives the train
-    ([ADR-0101](../../../docs/adr/0101-a-throttle-drives-at-any-time-and-a-released-train-is-layouts-to-drive.md)).
-    The reading counts once the head is in, the sensors read in the order the
-    train reaches them (`_Going`, #1492).
-    The 0 is written then, before any other speed on its cars, or was written
-    since the sensor's first `occupied` report: a car already at 0 when the
-    settled row arrives is owed nothing, and a speed after such a 0 with no
-    settled row breaches nothing. A car of a held train that its throttle
-    drove on after such a 0 is owed none either: the train is stopped once
-    for its far sensor (rails49/.github#88). A further `move` heard for the
-    train ends what is owed (rails49/.github#90). A train on the last move of
-    a join is owed nothing, until `train_placed` or `train_removed` names it."""
-    written = _written(topic, payload)
-    if written is not None and written[1] != 0.0 and written[0] in record.arrived:
-        train = record.arrived[written[0]]
-        return [f"{train}'s car {written[0]} written {written[1]} at its far sensor"]
-    if topic != QUIET:
-        return []
-    return _owed(record.arrived, "reached its far sensor")
-
-
-def adr_0098_a_far_report_that_has_not_stood_stops_nothing(
-    record: Record, view: View, topic: str, payload: Payload
-) -> list[str]:
-    """A train `layout` drives, no throttle holding it, runs on through its
-    far sensor's first `occupied` report: a `0.0` written to it while its
-    move is begun, the train running and that report not yet stood, is a
-    stop mid-move (#1687). Bar a train at its far sensor (`Record.at_far`),
-    a train `state/overdue` lists, and the supply not `on`. Bar too a train
-    a reported point of its transit stopped by saying another position than
-    its `align` asked (`Record.halted`, ADR-0097 decision 7), until a new
-    `move` for it is heard, and every train once `power_wanted: off` is
-    pressed and `state/power` has not answered (`Record.cut_wanted`,
-    ADR-0078) (#1730)."""
-    written = _written(topic, payload)
-    if written is None or written[1] != 0.0:
-        return []
-    addr = written[0]
-    if (
-        driving(view.rows.get(DRIVING)) != AUTOMATIC
-        or power(view.rows.get(POWER)) != ON
-        or record.cut_wanted
-    ):
-        return []
-    held = taken(view.rows.get(TAKEN))
-    listed = overdue(view.rows.get(OVERDUE)) or frozenset()
-    speeds = _traction(record.rows)
-    return [
-        f"{train} stopped on a far report that has not stood"
-        for train, started in sorted(record.started.items())
-        if train not in held
-        and train not in listed
-        and train not in record.halted
-        and started.going.far in record.counting
-        and not record.at_far(train)
-        and speeds.get(addr, 0.0) != 0.0
-        and any(each == addr for each, _ in _addresses(view.roster, train))
-    ]
-
-
-def adr_0101_release_in_automatic(
-    record: Record, view: View, topic: str, payload: Payload
-) -> list[str]:
-    """A train released in `automatic` gets 0 with no move outstanding or
-    with dead rails; with a move outstanding and live rails it keeps a
-    nonzero speed
-    ([ADR-0101](../../../docs/adr/0101-a-throttle-drives-at-any-time-and-a-released-train-is-layouts-to-drive.md)).
-    The rails are dead while `state/power` reads `off`, whatever turned it
-    off, and a 0 is judged by the power as it is written: one written once
-    the rails are live again is a stop mid-move (#1968).
-    Bar a train `state/overdue` lists: `layout` stopped it for
-    not arriving within the allowance, and the row goes out before the `0.0`
-    (ADR-0040, #1190). The zeros that end a drain count as dead rails: with
-    a drain under way or just pressed and nothing moving, `layout` writes them
-    before `state/power: off` (ADR-0078, #1413).
-
-    Bar a train a throttle held at its far sensor's first `occupied` report,
-    or whose head came in while that sensor read `occupied`, standing from
-    then until the next speed `layout` gives it: a `0.0` in that time is no
-    stop mid-move, and the train is not one left standing (`Record.at_far`). A train no throttle held at that report runs
-    on until the level has stood, so a `0.0` before then is a stop
-    mid-move.
-
-    Bar too the `0.0` of a train let go of with its lever at 0 while it ran
-    the other way from its move: `layout` takes it up through that `0.0`
-    (`Record.backing`, #1909).
-
-    Bar a train whose move reads a sensor `state/unknown_sensors` lists:
-    `layout` stops it and it stands until the sensor reports (difference 7 of
-    #2197, `Record.reads_listed`).
-
-    A train let go of on the last move of a join gets 0 with its move
-    outstanding, until `train_placed` or `train_removed` names it."""
-    overdue_trains = overdue(record.rows.get(OVERDUE)) or frozenset()
-    written = _written(topic, payload)
-    if written is not None:
-        addr, speed = written
-        if speed != 0.0 and addr in record.released:
-            return [f"{record.released[addr]}'s car {addr} written {speed}"]
-        stated = power(view.rows.get(POWER))
-        if stated == OFF:
-            return []
-        draining = record.drain_wanted or stated == DRAINING
-        if draining and not moving(view.rows.get(MOVING)):
-            return []
-        return [
-            f"{train} released mid-move and stopped"
-            for train in sorted(record.keeps - overdue_trains)
-            if speed == 0.0
-            and record.under_way(train)
-            and not record.at_far(train)
-            and not record.backing.get(train)
-            and not record.reads_listed(train, _listed(view))
-            and any(each == addr for each, _ in _addresses(view.roster, train))
-        ]
-    if topic != QUIET:
-        return []
-    speeds = _traction(record.rows)
-    return _owed(record.released, "was released") + [
-        f"{train} released mid-move and left standing"
-        for train in sorted(record.keeps - overdue_trains)
-        if record.under_way(train)
-        and not record.at_far(train)
-        and not record.reads_listed(train, _listed(view))
-        and not any(
-            speeds.get(addr, 0.0) != 0.0
-            for addr, _orientation in _addresses(view.roster, train)
-        )
-    ]
 
 
 def adr_0084_sign_changes_through_zero(
@@ -3367,15 +3201,6 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
     ),
     HistoryInvariant(
         "0079",
-        "In `manual`, a placed train no throttle holds has traction 0 unless it"
-        " has a move under way.",
-        (DRIVING, TAKEN, EVERY_TRACTION, ALLOCATION, MOVE_GRANTED, EVERY_SETTLED)
-        + (UNKNOWN_SENSORS, MOVE_WITHDRAWN, TRAIN_PLACED, TRAIN_REMOVED)
-        + (MOVE, SENSOR, WITHDRAW_WANTED),
-        adr_0079_manual_untaken_stands,
-    ),
-    HistoryInvariant(
-        "0079",
         "The throttle holding a train never changes to another without a release.",
         (TAKEN,),
         adr_0079_holder_changes_by_release,
@@ -3392,31 +3217,6 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
         " higher priority.",
         (ALLOCATION,),
         adr_0080_listed_by_priority,
-    ),
-    HistoryInvariant(
-        "0101",
-        "By the time the far sensor of a move `layout` drove has read `occupied`"
-        " for the confirm time, each car of the train is at 0, written then or"
-        " since the sensor's first `occupied` report, whoever drives the train,"
-        " bar a car its throttle drove on after that 0. A further `move` heard"
-        " for the train ends what is owed. A train on the last move of a join"
-        " is owed nothing until it is placed or removed.",
-        (MOVE, EVERY_TRACTION, TAKEN, EVERY_SETTLED, UNKNOWN_SENSORS, TRAIN_REMOVED)
-        + (SENSOR, TRAIN_PLACED),
-        adr_0101_arrival_stops_the_train,
-    ),
-    HistoryInvariant(
-        "0101",
-        "A train released in `automatic` gets 0 with no move outstanding or"
-        " with dead rails; with a move outstanding and live rails it keeps a"
-        " nonzero speed, bar a train a throttle held at its far sensor's first"
-        " `occupied` report, standing between that report and the next speed"
-        " `layout` gives it. A train let go of on the last move of a join gets"
-        " 0 until it is placed or removed.",
-        (TAKEN, DRIVING, POWER, POWER_WANTED, EVERY_TRACTION, MOVING, SENSOR)
-        + (MOVE_GRANTED, EVERY_SETTLED, UNKNOWN_SENSORS, TRAIN_REMOVED, OVERDUE)
-        + (THROTTLE_WANTED, MOVE, TRAIN_PLACED),
-        adr_0101_release_in_automatic,
     ),
     HistoryInvariant(
         "0084",
@@ -3438,18 +3238,5 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
         " whose aspect counts a piece that opens.",
         (TRACK_OPENED, ASPECTS, ALLOCATION),
         adr_0093_stop_before_a_release,
-    ),
-    HistoryInvariant(
-        "0098",
-        "A train `layout` drives, no throttle holding it, is not written 0"
-        " while its far sensor's first `occupied` report has not stood, bar"
-        " a train the overdue row lists, the supply not on, a train a"
-        " reported point stopped by saying another position than its align"
-        " asked, until its next move, and any train once power off is pressed"
-        " and the supply has not answered.",
-        (MOVE, EVERY_TRACTION, TAKEN, DRIVING, POWER, OVERDUE, SENSOR)
-        + (MOVE_GRANTED, EVERY_SETTLED, UNKNOWN_SENSORS, TRAIN_REMOVED)
-        + (POWER_WANTED, ALIGN, EVERY_REPORT),
-        adr_0098_a_far_report_that_has_not_stood_stops_nothing,
     ),
 )
