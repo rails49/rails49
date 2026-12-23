@@ -85,7 +85,7 @@ def test_safety_invariant_holds_after_every_grant(
 @pytest.mark.parametrize("strategy", [Incremental, FullRoute])
 @given(scenarios())
 @EXAMPLES
-def test_the_lock_table_keeps_its_rules_after_every_event(
+def test_the_table_keeps_its_rules_after_every_event(
     strategy: type[Incremental | FullRoute],
     case: tuple[dict[str, Any], Any, Any, Any],
 ) -> None:
