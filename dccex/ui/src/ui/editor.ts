@@ -1,5 +1,5 @@
 /**
- * The **editor** the **script** view edits a railroad's Python in: CodeMirror
+ * The editor the script view edits a railroad's Python in: CodeMirror
  * 6, built from its modules (ADR-0019 d.1).
  *
  * What is here is the editor's state — the language, the indent unit, the
@@ -7,13 +7,13 @@
  * the line it named — and nothing about the view it sits on. The pane makes
  * one `EditorView` over this and keeps it (`dccex-script.ts`).
  *
- * **The colours are not here.** Every tag gets a class and the classes are
+ * The colours are not here. Every tag gets a class and the classes are
  * coloured in the pane's stylesheet, which is the one place the view's colours
  * are written and the one place a check can read them
  * (`dccex-script.styles.ts`, ADR-0019 d.3). The editor draws in the pane's
  * shadow root, so those rules reach it.
  *
- * **`basicSetup` is not used** (ADR-0019 d.1). It brings bracket closing,
+ * `basicSetup` is not used (ADR-0019 d.1). It brings bracket closing,
  * quote closing and a search panel, and what the view offers is decided here
  * rather than by what a bundle happened to carry (ADR-0019 d.2).
  */

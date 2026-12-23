@@ -13,7 +13,7 @@
  * the document between checks. A component left mounted goes on answering
  * events, and the next check would be reading a page with two bands on it.
  *
- * **There is no layout here.** happy-dom draws no boxes, so nothing in these
+ * There is no layout here. happy-dom draws no boxes, so nothing in these
  * checks may assert a width, a wrap or a height; a rule that is about the shape
  * of the page is still held against the stylesheet it is written in
  * (`tests/ui/test_tiles.py`, `tests/ui/test_releases.py`), and the ones that

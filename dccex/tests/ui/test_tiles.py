@@ -1,4 +1,4 @@
-"""What the **tile**s draw, and what they blank.
+"""What the tiles draw, and what they blank.
 
 Which words a set of facts produces is asserted by running the real functions
 (`tests/ui/test_readings.py`), and that they go together on a page is asserted
@@ -44,10 +44,10 @@ def test_the_reading_is_the_module_s_and_the_page_hands_it_down() -> None:
 
 
 def test_a_tile_is_one_track_and_the_link_and_the_build_are_the_band_s() -> None:
-    """One per track and nothing else on the row (GLOSSARY.md **tile**,
+    """One per track and nothing else on the row (GLOSSARY.md tile,
     issue 170).
 
-    The **link** and the **build** are the **band**'s, which carries both at
+    The link and the build are the band's, which carries both at
     every width either is drawn at (issue 168). A tile that repeated one of
     them would be a second answer to a reading the chrome already gives, in the
     pane the chrome sits over.

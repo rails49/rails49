@@ -1,5 +1,5 @@
 /**
- * The **rail**, drawn: one `look-view` per **view**, and which of them is the
+ * The rail, drawn: one `look-view` per view, and which of them is the
  * view in front of the person.
  *
  * What a choice does with the answer is the page's — it writes the hash and

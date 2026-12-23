@@ -7,7 +7,7 @@ import the store to read one, so it reads it over the same face the page edits
 it through — the store's routes are `control`'s, documented there, and a test
 here runs against a fake of them rather than a copy (ADR-0014, consequences).
 
-**Not `lib.documents.Documents`.** That one retries until the store answers,
+Not `lib.documents.Documents`. That one retries until the store answers,
 which is right for a layout an app has nothing to do without and wrong here:
 the translator comes up without a script, carries out OFF, STOP and speeds,
 refuses power ON and keeps asking (ADR-0015 d.4). So one ask is one ask, and

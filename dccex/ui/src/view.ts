@@ -1,20 +1,20 @@
 /**
- * The **view**s, and the hash the page keeps the current one in.
+ * The views, and the hash the page keeps the current one in.
  *
- * There are four — the **monitor**, the releases, the **script** and the
- * **journal** — and the **rail** picks between them (docs/ui/README.md, #166,
- * #169, issue 185, issue 266). The **band** is the same over all of them: what
+ * There are four — the monitor, the releases, the script and the
+ * journal — and the rail picks between them (docs/ui/README.md, #166,
+ * #169, issue 185, issue 266). The band is the same over all of them: what
  * is true of the whole station does not change with what a person is looking
  * at.
  *
- * **The hash is where the view is kept**, so the address bar says which one a
+ * The hash is where the view is kept, so the address bar says which one a
  * page is on. A view somebody is looking at can then be sent to somebody else,
  * a reload comes back where it was, and the browser's back button steps
  * through the views rather than off the page. The page reads it and the rail's
  * press writes it, which is one direction each and one answer to which view is
  * in front of a person (`dccex-app.ts`).
  *
- * **Anything else in the hash is the monitor.** A hash nobody here wrote — a
+ * Anything else in the hash is the monitor. A hash nobody here wrote — a
  * fragment typed by hand, a link from an older page, an empty `#` — is not a
  * view, and the page that answers it with a blank pane is the page saying
  * nothing rather than saying the default. The station's conversation is what

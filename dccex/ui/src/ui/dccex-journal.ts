@@ -1,38 +1,38 @@
 /**
- * The **journal** view: what the station said about power, read afterwards.
+ * The journal view: what the station said about power, read afterwards.
  *
- * The **translator** keeps the journal on the box whether or not anyone is
- * watching, and the mirror's **face** serves the file as it stands (ADR-0022
+ * The translator keeps the journal on the box whether or not anyone is
+ * watching, and the mirror's face serves the file as it stands (ADR-0022
  * d.1, d.4). This view is where it is read: the controls above, the counts per
- * district under them, and the **incident**s below that, newest first, each
+ * district under them, and the incidents below that, newest first, each
  * opening on the lines it is made of.
  *
- * **It asks on opening and on the reload, and never on a schedule.** The page
- * takes this pane out of the document when another **view** is showing, so
+ * It asks on opening and on the reload, and never on a schedule. The page
+ * takes this pane out of the document when another view is showing, so
  * coming to the journal is what asks the face for it (`dccex-app.ts`). A record
  * read afterwards is not a reading that moves under the eye, and a view polling
  * for a file that grows all evening would be asking the box for a megabyte a
  * minute to redraw the same rows (ADR-0010).
  *
- * **What it draws is one reading of the whole file** (ADR-0022 d.5,
+ * What it draws is one reading of the whole file (ADR-0022 d.5,
  * `incidents.js`). The lines, the period, the counts, the rows and every word
  * on them come out of one call, so the table and the list cannot disagree about
  * what happened. The period is the reader's: the last day, the last week, the
- * whole file, or one **build** the journal carries — and the two spans are
+ * whole file, or one build the journal carries — and the two spans are
  * counted back from when the face answered rather than from the draw, so the
  * rows do not move under somebody reading them.
  *
- * **A journal with nothing in it and a journal nobody could read are different
- * sentences** (ADR-0009 d.2). The first is a railroad that has said nothing
+ * A journal with nothing in it and a journal nobody could read are different
+ * sentences (ADR-0009 d.2). The first is a railroad that has said nothing
  * about power — an ordinary state of a box that has just come up — and the
  * second is a page that has not been told. Neither draws a table: a row of
  * zeros for a file nobody read would be a count nobody made.
  *
- * **Nothing here changes the file.** The translator keeps it to a size
+ * Nothing here changes the file. The translator keeps it to a size
  * itself (ADR-0022 d.4).
  *
- * **And nothing here fetches.** The page asks the face and hands this pane the
- * two asks, as it does with the releases and the **script**: a pane holding its
+ * And nothing here fetches. The page asks the face and hands this pane the
+ * two asks, as it does with the releases and the script: a pane holding its
  * own counterparty would be a second answer to what the page talks to (the
  * organisation's ADR-0002).
  */
@@ -97,7 +97,7 @@ export class DccexJournal extends LitElement {
 
   /** Whether an ask is out already. One at a time, so two answers cannot
    *  arrive out of order and leave the older one on the page — the defect the
-   *  count of **client**s had (#88, `dccex-app.ts`). */
+   *  count of clients had (#88, `dccex-app.ts`). */
   #asking = false;
 
   override connectedCallback(): void {

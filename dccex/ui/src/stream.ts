@@ -9,25 +9,25 @@
  * page because of it: the fan-out, the bound on how far behind a client may
  * fall, the outage that disconnects everyone (ADR-0007 d.2).
  *
- * **There is nothing on it but bytes.** No status, no progress, no link and no
+ * There is nothing on it but bytes. No status, no progress, no link and no
  * protocol of the page's own (ADR-0008 d.2). What arrives is what the station
  * said, cut into lines at the newlines it wrote and stamped with the moment
  * they arrived — which is the only time there is, because the stream carries
  * none.
  *
- * **Nothing here reads a line.** What one means is the decoder's, which is a
+ * Nothing here reads a line. What one means is the decoder's, which is a
  * pure function of a line (ADR-0009), and what is sent for what was typed is
  * `message.js`'s, which is another. This module is the socket: where it is,
  * what arrives on it, and one whole message at a time going up it (#4, #6).
  *
- * **And nothing here is a rule that could be run.** The address the socket is
+ * And nothing here is a rule that could be run. The address the socket is
  * opened at and the lines the bytes are cut into are `framing.js`'s, which is
  * JavaScript so that a bare node can put the pairs that matter through them
  * rather than read the source that would produce them (#78). What is left here
  * is the socket itself: a browser value, a timer and a `WebSocket`, none of
  * which a gate without a browser can exercise.
  *
- * **What goes up goes in one write.** The page holds what is being typed until
+ * What goes up goes in one write. The page holds what is being typed until
  * it is a whole `<…>` message and writes the message in one frame, so two
  * pages open at once cannot interleave a command — the same rule the mirror
  * holds every client of its port to (`framing.py`, ADR-0007 d.2).
@@ -73,13 +73,13 @@ const CHARACTERS = new TextDecoder("latin1");
  * not in the one that follows — the mirror keeps no history and there is
  * nothing to ask for (ADR-0010).
  *
- * **A line the stream was cut off in the middle of is handed on as far as it
- * got.** Those bytes arrived, the newline that would have finished them never
+ * A line the stream was cut off in the middle of is handed on as far as it
+ * got. Those bytes arrived, the newline that would have finished them never
  * will, and dropping them would be this page quietly losing what the station
  * said.
  *
- * **It says when a socket of its own is open, and that is the second thing
- * it hands up.** A socket that is still connecting cannot be written to, so
+ * It says when a socket of its own is open, and that is the second thing
+ * it hands up. A socket that is still connecting cannot be written to, so
  * anything sent at one is refused and says so — which is what happened to the
  * page's first poll, sent in the line after `open()` and dropped, leaving a
  * healthy station reading as absent until the interval came round (#82). The
@@ -87,7 +87,7 @@ const CHARACTERS = new TextDecoder("latin1");
  * dials gives it, the reopen timer's included. A socket of its own closing is
  * the third: a list the box is sending stops there (`paced.js`, #357).
  *
- * **Nothing is held to be sent when one does.** A message an operator typed
+ * Nothing is held to be sent when one does. A message an operator typed
  * while the stream was down is a command to a command station, and sending it
  * seconds later, when the page has moved on, is worse than not sending it (#6):
  * `send` returns `null` and the box at the foot says so. What is asked again is
@@ -148,7 +148,7 @@ export class Stream {
    * send would be telling an operator a command reached the station when it
    * reached nothing, which is the observation nobody made (ADR-0009 d.2).
    *
-   * **One write, and the whole message in it.** The buffering is the box at
+   * One write, and the whole message in it. The buffering is the box at
    * the foot: what is typed is held there until an operator sends it, and what
    * leaves here is a message rather than a keystroke. Two pages open at once
    * therefore cannot interleave a command, which is the rule the mirror holds

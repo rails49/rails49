@@ -152,7 +152,7 @@ INSIDE = "/dev/dccex"
 #: Where the host's `/dev` is mounted in the mirror, read-only (ADR-0025).
 HOST_DEV = "/host/dev"
 
-#: The volume the **journal** is kept on, and where both containers mount it.
+#: The volume the journal is kept on, and where both containers mount it.
 #: Named rather than a path on the box: nothing on the box has to be made for
 #: it, and the record outlives both images (ADR-0022 d.1, d.4).
 JOURNAL = "journal"

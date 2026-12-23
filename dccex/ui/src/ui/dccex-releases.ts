@@ -1,7 +1,7 @@
 /**
- * The releases: every **release** the **mirror** is configured to read, in a
- * row on a **view** of its own, and the one place on the page one is written
- * onto the **station**.
+ * The releases: every release the mirror is configured to read, in a
+ * row on a view of its own, and the one place on the page one is written
+ * onto the station.
  *
  * Newest first, each with its title and the day it was published, the one that
  * is on the station now marked as such, and a release there is nothing to write
@@ -10,19 +10,19 @@
  * there and in `releases.js` rather than here, because an issue number in the
  * hundreds is three hex digits and the colour scan (`tests/ui/paths.py`) reads
  * one in a component as a colour). The ordering, the dates and the mark are the
- * listing module's — a pure function of what the **face** answered and what
+ * listing module's — a pure function of what the face answered and what
  * the station said (`releases.js`) — and this component is handed them and
  * draws them, as the tiles are handed their readings.
  *
- * **It is open on its own view.** The row was collapsed while it sat between
+ * It is open on its own view. The row was collapsed while it sat between
  * the tiles and the monitor, where a list that grew pushed the conversation
  * down the screen and cost every reader for the sake of the one asking. It is
- * a **view** of its own now and the rail is what goes to it, so there is
+ * a view of its own now and the rail is what goes to it, so there is
  * nothing left to push down and a reader who pressed *releases* is reading
  * them (issue 169). The row still opens and shuts: a long list on a phone is
  * why it is a row at all.
  *
- * **And choosing one flashes it** (#9). A release that carries a firmware with
+ * And choosing one flashes it (#9). A release that carries a firmware with
  * a digest to check it against is pressed, the operator is told what flashing
  * does — the station resets, the rails go dead, every throttle loses it, it
  * takes a minute or two — and asked to say so a second time; what follows is
@@ -32,14 +32,14 @@
  * about a railroad (ADR-0006). The operator is the guard, and the warning is
  * what lets them be one.
  *
- * **The steps, and every sentence they are said in, are the sequence's**, so
+ * The steps, and every sentence they are said in, are the sequence's, so
  * what an operator reads is asserted by running it rather than by reading this
  * component (`tests/ui/test_flash.py`). What is decided here is the drawing:
  * where the control sits, where the warning opens, and that the step is shown
  * under the row rather than inside it — the row can be shut while the station
  * is being written, and a minute of nothing at all is what reads as a hang.
  *
- * **And how far the write has got is drawn as one bar** (ADR-0012, issue 172).
+ * And how far the write has got is drawn as one bar (ADR-0012, issue 172).
  * The stage is beside it in the mirror's own words, and the bar counts only
  * while esptool is writing, because that is the one stage anything counts
  * (`flash.js`'s `bar()`). It is handed down like everything else here: the page
@@ -47,22 +47,22 @@
  * somebody else's flash is running shows that flash and offers no press while
  * it does.
  *
- * **The flash is not over when the answer comes back.** What is on the station
+ * The flash is not over when the answer comes back. What is on the station
  * is the station's to say, so the row says it is waiting for the station until
- * the **build** arrives and then says whether it is the tag that was written
+ * the build arrives and then says whether it is the tag that was written
  * — a build that is something else is a failure whatever the mirror answered
  * (ADR-0006 d.3, ADR-0012 d.4). The reading is `flash.js`'s `became()` and what
  * is here is the three ways it is drawn.
  *
- * **A release is chosen once at a time.** While a sequence is running there is
+ * A release is chosen once at a time. While a sequence is running there is
  * nothing to press: a second flash is a second station reset, and what the
  * mirror does with one asked for anyway is refuse it rather than queue it
  * (`firmware.py`). What says one is running is the step being shown, so the
  * controls and the sentence under them cannot disagree.
  *
- * **And nothing here fetches.** The page asks the face and hands the answer
+ * And nothing here fetches. The page asks the face and hands the answer
  * down, as it does with the conversation, and what sends a message up the
- * **stream** and what asks the face to write are handed down the same way: a
+ * stream and what asks the face to write are handed down the same way: a
  * pane of the page holding its own counterparty would be a second answer to
  * what the page knows (the organisation's ADR-0002, `dccex-app.ts`).
  */
@@ -95,9 +95,9 @@ import {
 import { releasesStyles } from "./dccex-releases.styles.js";
 
 /** What the row is called. The word is the glossary's
- *  (GLOSSARY.md, **release**): what is published elsewhere and can be written
+ *  (GLOSSARY.md, release): what is published elsewhere and can be written
  *  onto the station, which is not what the station is running now — that is
- *  the **build**, and it is on the band. */
+ *  the build, and it is on the band. */
 const HEADING = "releases";
 
 export class DccexReleases extends LitElement {
@@ -121,7 +121,7 @@ export class DccexReleases extends LitElement {
   carried: Carried[] | null = null;
 
   /** What the station says it is running, off the `G-` field of its banner. It
-   *  goes with the **link**: a station that is not answering has no build and
+   *  goes with the link: a station that is not answering has no build and
    *  nothing is marked (ADR-0008 d.3). */
   build: string | null = null;
 
@@ -165,7 +165,7 @@ export class DccexReleases extends LitElement {
   step: string | null = null;
 
   /** The release the last flash was asked to write, or `null` where none has
-   *  been. It is what the **build** the station comes back with is read
+   *  been. It is what the build the station comes back with is read
    *  against (ADR-0012 d.4). */
   written: string | null = null;
 
@@ -338,7 +338,7 @@ export class DccexReleases extends LitElement {
 
   /** The sequence, once the operator has said yes.
    *
-   * **A second one cannot start while this is running.** The controls are dead
+   * A second one cannot start while this is running. The controls are dead
    * while a step is showing, and this refuses one anyway: the first step is
    * shown before the sequence's first `await`, so two presses in one turn
    * cannot both pass the check — the same reason the mirror's own flag is

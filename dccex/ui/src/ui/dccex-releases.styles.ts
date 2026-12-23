@@ -9,22 +9,22 @@ import { css } from "lit";
  * Shoelace's theme tokens and they follow the system's light or dark setting
  * (`look.css`). The chrome's colours stay on the chrome.
  *
- * **A release wraps rather than running off the side.** The phone at the
- * layout is where this is read and a **tag** is long: the date and the marks
+ * A release wraps rather than running off the side. The phone at the
+ * layout is where this is read and a tag is long: the date and the marks
  * go under the tag when there is no room beside it, inside the first column,
  * so a narrow screen costs a line and never a reading (docs/ui/README.md).
  *
- * **What is on the station is marked twice over.** A word and a weight, not a
+ * What is on the station is marked twice over. A word and a weight, not a
  * colour alone: whether the station is up to date is the question the list
  * exists to answer, and a reader who does not see the colour is owed the answer
  * all the same — the same rule the monitor marks the page's own lines by.
  *
- * **The bar is the work pane's too.** It is `accent-color` over Shoelace's
+ * The bar is the work pane's too. It is `accent-color` over Shoelace's
  * primary, which is what a native `progress` is coloured by, so the one bar on
  * this page follows the theme with everything else around it and the chrome's
  * six colours stay on the chrome.
  *
- * **The yes is drawn as the dangerous press it is**, and the warning above it
+ * The yes is drawn as the dangerous press it is, and the warning above it
  * in the theme's own warning ink: this is the one gesture on the page that
  * stops a railroad, and nothing behind the page guards it (ADR-0006). They are
  * Shoelace's `danger` button and `warning` ink in look's dialog (ADR-0023).

@@ -1,7 +1,7 @@
 """A railroad's script, loaded from its text: the handlers it registers and
 the events each is keyed on.
 
-Loading takes the **text** and never a path or a store, which is what lets a
+Loading takes the text and never a path or a store, which is what lets a
 test hand over three lines and the translator hand over what the store
 answered (ADR-0015 d.2). What a handler is given is the translator's and is
 asserted where the bytes are (`test_translator.py`); here a handler is handed

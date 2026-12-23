@@ -4,18 +4,18 @@ station.
 Scenarios: the stream takes this many messages and the face answers this, so
 the page sent these things in this order, showed these steps and came back
 saying that. The sequence reaches nothing itself — what sends a message up the
-**stream**, what asks the **face** to write and what shows a step are handed to
+stream, what asks the face to write and what shows a step are handed to
 it (`ui/src/flash.js`) — which is what lets the whole of it be run on a machine
 with no command station, no esptool and no browser.
 
-**The ordering is run rather than read**, as the decoder's pairs and the band's
+The ordering is run rather than read, as the decoder's pairs and the band's
 readings are (`tests/ui/test_decoder.py`, `tests/ui/test_readings.py`) and with
 the same at stake as the box at the foot: these bytes go down the cable to a
 command station, and a rule about what goes down a cable asserted against the
 source that would produce it is not asserted. The scenarios go through the real
 function under `node`, by way of `tests/ui/flash.mjs`.
 
-**Nothing behind the page guards this** (ADR-0006). The mirror checks the tag,
+Nothing behind the page guards this (ADR-0006). The mirror checks the tag,
 the release, the digest, the device and whether it is already writing, and it
 checks nothing about a railroad; the ordering below is where the care is, and
 the operator is the guard. What the mirror does check is held at the other end,
@@ -25,7 +25,7 @@ the digest the release API reports before the device is let go, and a second
 flash refused rather than queued (`tests/dccex_usb/test_firmware.py`,
 `tests/dccex_usb/test_face.py`).
 
-**And the gesture is pressed rather than read** (#126). The words and the
+And the gesture is pressed rather than read (#126). The words and the
 ordering are asserted here; that an operator choosing a release is warned,
 presses again and then reads the three steps in the order the sequence runs
 them is asserted by mounting the row in happy-dom and pressing it
@@ -208,7 +208,7 @@ def test_a_flash_that_was_written_waits_for_the_station() -> None:
     back (ADR-0006 d.3, ADR-0008 d.3, ADR-0012 d.4).
 
     So the answer to the POST is not the end of it. The page says it is waiting
-    for the station until the station says which **build** it is running, and
+    for the station until the station says which build it is running, and
     there is nothing else it can truthfully say in that minute.
     """
     happened = flashed(tag=TAG)
@@ -220,7 +220,7 @@ def test_a_flash_that_was_written_waits_for_the_station() -> None:
 
 @pytest.mark.node
 def test_a_station_running_the_tag_is_the_flash_that_landed() -> None:
-    """The **build** off the banner is the tag that was written, which is the
+    """The build off the banner is the tag that was written, which is the
     one thing that says the flash landed — read off the station and not off the
     mirror's answer (ADR-0006 d.3, ADR-0012 d.4)."""
     happened = flashed(tag=TAG, build=TAG)
@@ -464,7 +464,7 @@ def test_the_sequence_reaches_nothing_of_its_own() -> None:
 def test_the_page_asks_its_own_face_to_write_and_names_only_the_tag() -> None:
     """A UI talks to the bus, the store and its own app's face and nothing
     else (the organisation's ADR-0002), and what a caller may name is a
-    **tag**: where releases are read from is the app's configuration, and a
+    tag: where releases are read from is the app's configuration, and a
     body that named a source would let anyone on the wifi choose what the
     command station is offered to run (control ADR-0042, `firmware.py`)."""
     asking = code(FACE.read_text())

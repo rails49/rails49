@@ -1,6 +1,6 @@
-"""Where the page opens the **stream**, and what it reads off it.
+"""Where the page opens the stream, and what it reads off it.
 
-**Where the stream is and where a line ends are run.** Both of them are
+Where the stream is and where a line ends are run. Both of them are
 `ui/src/framing.js`'s — a scheme and a path, and bytes in with whole lines
 out — and each is a pure function of what it is handed, so the pairs that
 matter go through the real rules under `node`, by way of `tests/ui/framing.mjs`
@@ -10,7 +10,7 @@ skipped (`scripts/check.sh`, #101). Both were read off their source for as long
 as there was no node to run them with, and reading is what a framing that kept
 its delimiter or a scheme picked the wrong way round would have walked past.
 
-**The rest is read off the sources, because the rest is the socket** — a
+The rest is read off the sources, because the rest is the socket — a
 `WebSocket`, a timer and `window.location`. The gate has no browser to open one
 with, and neither has the one check that runs the page inside the image
 (`tests/ui/test_page_serves.py`, the `docker` marker). So what is held that way
@@ -195,7 +195,7 @@ def modules() -> dict[str, str]:
     tiles read, how the releases are listed, what is done to the railroad
     before one is written, where the stream is and where a line ends, what
     the monitor works out without drawing, what the journal comes to, and what
-    the journal **view** draws of it — because those nine are run under a bare
+    the journal view draws of it — because those nine are run under a bare
     node (`tests/ui/test_decoder.py`, `tests/ui/test_message.py`,
     `tests/ui/test_readings.py`, `tests/ui/test_releases.py`,
     `tests/ui/test_flash.py`, `tests/ui/test_journal.py`,

@@ -5,8 +5,8 @@ and the whole of what it was for a while (control ADR-0043). What the others
 are for is what this app does that is not mirroring: writing a released build
 onto the command station, which only the process holding the device can do
 (control ADR-0065, `firmware.py`), the face that is asked about it
-(`face.py`), the store the page edits this railroad's **script** in through
-that face (ADR-0015 d.5, `store.py`), and the **journal** that face serves to
+(`face.py`), the store the page edits this railroad's script in through
+that face (ADR-0015 d.5, `store.py`), and the journal that face serves to
 the page, which the translator beside this app writes (ADR-0022 d.4,
 `journal.py`). There is still no bind address, because both servers bind every
 interface and what limits their reach is the LAN (control
@@ -15,7 +15,7 @@ ADR-0042).
 - `--device <path>`, the serial device to open.
 - `--port <n>`, the TCP port to mirror it on.
 - `--firmware-releases <url>`, where releases are read from, defaulting to
-  this installation's fork. **Configuration and never payload**: the LAN
+  this installation's fork. Configuration and never payload: the LAN
   carries no authentication on purpose, so a source on the wire would let
   anyone on the wifi run an arbitrary binary on the command station.
 - `--face-port <n>`, the port this app's own face is served on, the monitor's
@@ -23,23 +23,23 @@ ADR-0042).
   station's conversation and an HTTP request arriving there would be bytes
   typed at the command station — and the stream on it is joined back to
   `--port` as one more client of the mirror (ADR-0007).
-- `--store <url>`, `control`'s store, where a railroad's **script** is the
-  document the page edits through the face (ADR-0015 d.5, #185). **Left out is
-  a mirror with no store**: the three script routes answer a status and a
+- `--store <url>`, `control`'s store, where a railroad's script is the
+  document the page edits through the face (ADR-0015 d.5, #185). Left out is
+  a mirror with no store: the three script routes answer a status and a
   sentence and the rest of the face answers as it always did, so a box holding
   a cable with nothing else running is still this app's installation
   (ADR-0001). Configuration and never payload, like the source of releases.
-- `--journal <path>`, the file the **journal** is kept in, which the face
+- `--journal <path>`, the file the journal is kept in, which the face
   serves as it is (ADR-0022 d.4). On the box it is a file on the named volume
-  the translator beside this app mounts and appends to. **Left out is a mirror
-  with no journal**: the journal route answers a status and a sentence, and a box holding a cable
+  the translator beside this app mounts and appends to. Left out is a mirror
+  with no journal: the journal route answers a status and a sentence, and a box holding a cable
   with no translator beside it has no record to serve. Configuration and never
   payload, like the store.
-- `--log <path>`, the file the translator copies its **log** to, which the face
+- `--log <path>`, the file the translator copies its log to, which the face
   serves at `/log` (`log.py`, #364). Left out, that route answers a status and
   a sentence, as the journal's does.
 
-**There is no broker and no identity.** Both went with the bus (ADR-0001):
+There is no broker and no identity. Both went with the bus (ADR-0001):
 the flash was asked for on a bus in `control` and is asked for on this app's
 own face, and a name to key a refusal row by is a name for a row that no
 longer exists. What is left is an app that answers nothing but its own two
@@ -47,7 +47,7 @@ ports, and dials nothing but the release API a flash reads and the store a
 script is edited in — neither of which it needs to mirror a cable, which is
 what lets a command station be mirrored on a box with nothing else running.
 
-**asyncio owns this process.** The mirror is a loop, the flash runs on it, and
+asyncio owns this process. The mirror is a loop, the flash runs on it, and
 the loop here is what carries a mirror that ended out to the exit status.
 """
 
@@ -160,7 +160,7 @@ async def mirroring(
     """The mirror on a task of its own, and the face beside it, until the
     process ends.
 
-    **The mirror ending ends this**, which is why the loop waits on the task
+    The mirror ending ends this, which is why the loop waits on the task
     rather than on the clock alone: a port already taken raises out of the
     mirror, and a loop that went round anyway would leave a live process with
     no TCP server, no device and nothing said (#526). The failure is what the
@@ -168,7 +168,7 @@ async def mirroring(
     and `restart: unless-stopped` gets its turn — which is what a box whose
     2560 is busy for a moment during a deploy depends on.
 
-    **The face is up for as long as the app is.** It is started on this loop
+    The face is up for as long as the app is. It is started on this loop
     and closed on the way out, so the port goes back when the process ends
     rather than being left for the next start of it to trip over, and a face
     that cannot be served ends this the way a mirror that cannot be served

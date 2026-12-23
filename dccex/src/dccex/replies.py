@@ -7,14 +7,14 @@ broadcasts alike, and one byte stream cannot say which a line is —
 anyone, and the reading is deliberately narrow: the power each track is in,
 whether the emergency-stop lock is on, the diagnostic lines that say a district
 tripped (ADR-0016), the stash entry a boot clears (ADR-0021), what each track
-is set to and the most each may draw, the **build** off the banner's `G-`
+is set to and the most each may draw, the build off the banner's `G-`
 field, the turnouts the station keeps of its own, which are read for a
-**script** to be keyed on and for nothing else
+script to be keyed on and for nothing else
 (ADR-0013 d.3), the reply to a programming command of this app's, and the
 refusal line `<X>`. Everything else — a slot's speed, a sensor it
 polls, a fast clock — is another client's business and is passed over unread.
 
-The mode, the limit and the build are read for the **journal**, which stamps
+The mode, the limit and the build are read for the journal, which stamps
 what a district was set to and allowed when a line about it arrived
 (ADR-0022 d.2). `kept` is the other half of that: which messages the journal
 keeps, the district each names and which of the two kinds it is, which is a
@@ -49,7 +49,7 @@ END = ord(">")
 
 TRACKS = "ABCDEFGH"
 """The letters a track can be called. A `<p…>` line naming anything else —
-`MAIN`, `PROG`, `JOIN` — is naming a **mode** rather than a district, and is
+`MAIN`, `PROG`, `JOIN` — is naming a mode rather than a district, and is
 passed over: reading it as a track would put a district on the railroad that
 the hardware does not have and leave the power reading `off` for good."""
 
@@ -78,7 +78,7 @@ class Turnout:
     — a point is thrown with a stateless accessory packet, and the position
     the station answers with is one it faked (control ADR-0022). So this is
     never read back as an observation and is not what `device/point` is
-    published from (ADR-0030). It is read because a **script** may be keyed
+    published from (ADR-0030). It is read because a script may be keyed
     on it: a throw from JMRI or a hand-held throttle reaches a railroad's own
     commands only this way, after the station has acted (ADR-0013 d.3).
 
@@ -166,7 +166,7 @@ station answers `<JG>`: `<jG 1233 1233 250 250>`. The letter says which `j`
 line it is; `<jI …>` is the current each is drawing and is not read here."""
 
 _BANNER = re.compile(rb"iDCC-EX V-\S+ / \S+ / \S+ G-(\S+)$")
-"""The banner, for the one field this app reads off it: `G-` is the **build**
+"""The banner, for the one field this app reads off it: `G-` is the build
 (GLOSSARY.md). A banner without one is no reading — the station would be saying
 it came up without saying as what."""
 
@@ -176,9 +176,9 @@ class Mode:
     """What one `<= X MODE>` line says: which track, and the word the `<=`
     command takes for what it is set to.
 
-    Read for the **journal**, which stamps a district's mode on a line about
+    Read for the journal, which stamps a district's mode on a line about
     it (ADR-0022 d.2). Nothing else here acts on a mode: which mode a track
-    is set to is the railroad's **script**'s to decide (ADR-0013).
+    is set to is the railroad's script's to decide (ADR-0013).
     """
 
     track: str
@@ -191,7 +191,7 @@ class Limits:
     milliamps, track A first.
 
     One line carries every track, so this is the list and not a pair. Read
-    for the **journal** (ADR-0022 d.2).
+    for the journal (ADR-0022 d.2).
     """
 
     milliamps: tuple[int, ...]
@@ -202,8 +202,8 @@ class Banner:
     """What the station says it is running: the `G-` field of the banner it
     sends when it comes up and answers `<s>` with.
 
-    The **build**, which is a fact reported by the hardware and goes with the
-    **link** (GLOSSARY.md). Read for the **journal**, which carries it on every
+    The build, which is a fact reported by the hardware and goes with the
+    link (GLOSSARY.md). Read for the journal, which carries it on every
     line (ADR-0022 d.2); the row this app publishes carries no build, which
     went to the mirror's face with the flash (control#567).
     """
@@ -213,7 +213,7 @@ class Banner:
 
 @dataclass(frozen=True)
 class Kept:
-    """What the **journal** keeps one message for: the district it names, and
+    """What the journal keeps one message for: the district it names, and
     which of the two kinds it is.
 
     A wider reading than the facts above and a shallower one. The journal
@@ -436,7 +436,7 @@ def _banner(body: bytes) -> Banner | None:
 
 
 def kept(message: bytes) -> Kept | None:
-    """Whether the **journal** keeps this message, and the district it names,
+    """Whether the journal keeps this message, and the district it names,
     or None where the journal keeps it not at all.
 
     Every `<* TRACK … *>`, and every `<p…>` that names a district
@@ -444,9 +444,9 @@ def kept(message: bytes) -> Kept | None:
     a `<* … *>` line the station wrote about something other than a track
     names none.
 
-    **A `<p…>` naming no district is kept not at all**: the bare `<p0>` and
+    A `<p…>` naming no district is kept not at all: the bare `<p0>` and
     `<p1>`, and the ones naming `MAIN`, `PROG` or `JOIN`, which are naming a
-    **mode**. The station prints them in `broadcastPower()` alone, always
+    mode. The station prints them in `broadcastPower()` alone, always
     after a `<pN X>` line for each district, so they say nothing the lines
     beside them do not (rails49/CommandStation-EX,
     `CommandDistributor::broadcastPower`, #269).

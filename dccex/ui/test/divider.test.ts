@@ -1,5 +1,5 @@
 /**
- * The divider between the script view's editor and its **log** (#365, #416):
+ * The divider between the script view's editor and its log (#365, #416):
  * the share it opens with, the way its `look-gap` is dragged, the share a
  * drag moves it to, the edge that hides the log, and the share the browser
  * remembers.

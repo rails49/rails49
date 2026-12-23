@@ -17,10 +17,10 @@ the page is built and served is inside it, and this is the check that goes
 there. It is also where the page's TypeScript is type-checked at all, the
 build running `tsc --noEmit` before `vite`.
 
-**This is not part of the gate.** It carries the `docker` marker, which
+This is not part of the gate. It carries the `docker` marker, which
 `scripts/check.sh` does not collect, and the workflow runs it in a job of its
 own that the pull request requires (#54, #56). Where it runs, a missing daemon
-is a **failure**: the check that proves the page is built and served cannot be
+is a failure: the check that proves the page is built and served cannot be
 allowed to disappear from a required gate without turning it red, which is
 what it did in every run recorded before that split. Run by hand on a machine
 with no daemon it still skips and says why, because a laptop without Docker

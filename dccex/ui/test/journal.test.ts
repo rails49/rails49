@@ -1,10 +1,10 @@
 /**
- * The **journal** view, mounted: what it asks for, when it asks, and what it
+ * The journal view, mounted: what it asks for, when it asks, and what it
  * hands the three components under it.
  *
  * The reading is the module's and is run through it
  * (`tests/ui/test_incidents.py`); what is asserted here is the pane — that
- * opening it asks the **face** once, that the reload asks again, that a period
+ * opening it asks the face once, that the reload asks again, that a period
  * and the toggle change what is counted without asking anything.
  *
  * The ask is the one the page hands down, and nothing here fetches: a

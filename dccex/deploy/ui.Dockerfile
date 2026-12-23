@@ -22,7 +22,7 @@
 #
 # look is a second build context (the root docs/PINS.md, A sibling folder).
 #
-# **Both bases are pinned by digest, with the tag kept in front of it.** A tag
+# Both bases are pinned by digest, with the tag kept in front of it. A tag
 # is republished: `node:22-alpine` is whatever was pushed under that name this
 # morning, so two builds of this commit a month apart are two different images
 # and ADR-0005 d.1 — one commit, one image, one name — holds for the name and
@@ -32,8 +32,8 @@
 # digest says nothing to a reader about what the image is (#59).
 #
 # What a pin costs is the other half of that, and it is why the digests are
-# written down here rather than resolved when the image is built: **a pinned
-# base does not pick up its own security updates.** It picks them up when
+# written down here rather than resolved when the image is built: a pinned
+# base does not pick up its own security updates. It picks them up when
 # somebody moves the pin, and moving it is a commit of this repository like
 # any other change to what the image is — reviewed, named by the commit it
 # ships under, and gone back on by d.7 like anything else.
@@ -95,7 +95,7 @@ FROM nginx:alpine@sha256:1ed1b0e1d7652937d6cbdaf4018c7b6fc009a7dd6c3047351e2eddd
 # the only place this was written before #57 — stops being the only copy of
 # the fact.
 #
-# **The default is empty, and not `dev`.** `dev` is what a clone that has not
+# The default is empty, and not `dev`. `dev` is what a clone that has not
 # been told a commit builds *under*, and it is a true thing to call a name. In
 # a field that means the commit this was built from it would be a commit
 # reference that is not one, which is worse than nothing: `docker inspect`

@@ -1,4 +1,4 @@
-"""What the **band** says, and what it asks for.
+"""What the band says, and what it asks for.
 
 The words it shows for a set of facts are asserted by running the real
 functions (`tests/ui/test_readings.py`), and that they reach look's elements,

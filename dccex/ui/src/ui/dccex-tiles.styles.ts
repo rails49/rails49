@@ -8,12 +8,12 @@ import { css } from "lit";
  * Shoelace's theme tokens and they follow the system's light or dark setting
  * (`look.css`). The chrome's colours stay on the chrome.
  *
- * **A tile is a column and it is centred.** The track's letter heads it, the
+ * A tile is a column and it is centred. The track's letter heads it, the
  * power symbol is the largest thing on it, and the three words go under it:
  * what the track is set to, the current it draws, and the most it may draw
  * (issue 170).
  *
- * **The row keeps its height when it is empty.** The tiles go together when the
+ * The row keeps its height when it is empty. The tiles go together when the
  * link goes down — a tile is one track and the station is not saying it has
  * any — and a row that collapsed as it happened would move the monitor under
  * the reader's thumb at the moment the station went away. Each reading's line

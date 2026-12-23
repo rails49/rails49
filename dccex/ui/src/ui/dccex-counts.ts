@@ -1,21 +1,21 @@
 /**
- * The statistics table at the top of the **journal** view: one row per
+ * The statistics table at the top of the journal view: one row per
  * district, and one for the station.
  *
  * What the numbers are and what words they are drawn in is `incidents.js`'s —
  * a pure function of the journal and the period (ADR-0022 d.5) — and this
  * component is handed a heading and a row of words and draws them, as the
- * **tile**s are handed their readings. A cell is one string: a table that
+ * tiles are handed their readings. A cell is one string: a table that
  * decided which number went in which column would be a second answer to what
  * a column means.
  *
- * **The station has a row of its own** because the link going down and the
- * station restarting are about no district (GLOSSARY.md, **station**). It is
+ * The station has a row of its own because the link going down and the
+ * station restarting are about no district (GLOSSARY.md, station). It is
  * the two counts in words rather than numbers under the district columns:
  * there is no trip, no peak and no rate to put there, and a zero in those
  * columns would be a reading nobody took (ADR-0009 d.2).
  *
- * **It presses nothing.** The period, the toggle and the reload are
+ * It presses nothing. The period, the toggle and the reload are
  * the controls' (`dccex-controls.ts`), and a table that offered one of them
  * would be a second place this view is driven from.
  */

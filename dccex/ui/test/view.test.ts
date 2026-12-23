@@ -1,5 +1,5 @@
 /**
- * Which **view** a hash names, and which hash a view is kept under.
+ * Which view a hash names, and which hash a view is kept under.
  *
  * The pair that matters is the round trip: what the rail writes when a button
  * is pressed is what the page reads back on the next `hashchange`, and a page

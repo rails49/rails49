@@ -1,4 +1,4 @@
-"""What the **rail** offers, and what it decides.
+"""What the rail offers, and what it decides.
 
 That every view is offered, named, drawn and handed on is asserted by drawing
 the rail and choosing a view (`ui/test/rail.test.ts`). What is held here is
@@ -18,7 +18,7 @@ APP = UI / "src" / "ui" / "dccex-app.ts"
 
 
 def test_the_rail_draws_a_view_for_every_view_and_names_none_itself() -> None:
-    """One `look-view` per **view**, off the list both ends of the page read.
+    """One `look-view` per view, off the list both ends of the page read.
 
     A rail with the views written out in its template would go on drawing four
     the day a fifth arrived, and the work pane would be the only thing that

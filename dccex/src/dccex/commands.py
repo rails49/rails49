@@ -1,7 +1,7 @@
 """The mapping: one desired value in, the exact bytes the station is sent out.
 
 Every row of the device vocabulary this app recognises has a function here,
-and each is **pure** — no socket, no state, no clock — so the whole protocol
+and each is pure — no socket, no state, no clock — so the whole protocol
 is asserted as "this value, these bytes" on a machine with nothing plugged
 in. The `<…>` syntax is this app's private business and appears nowhere else
 in the repository (control ADR-0043);
@@ -13,7 +13,7 @@ too: a read and a write on the programming track, and a write on the main.
 Six of the eleven functions answer `None`. A value this app cannot put on a
 wire — a position that is neither `closed` nor `thrown`, an aspect no head
 here is wired for, a function value the station's binary `<F>` cannot express,
-a CV number or value the station cannot take — sends **nothing** rather than
+a CV number or value the station cannot take — sends nothing rather than
 something near it: a translator that guessed
 would move a turnout the layout did not ask for, and a faked action is worse
 than silence, which is the same rule that keeps a commanded position from
@@ -22,10 +22,10 @@ being echoed back as a measured one (control ADR-0022, control ADR-0050).
 The words that are not table rows are here too — `STATUS` and `STASH`, the
 two a poll is made of, `MARK`, which sets the stash a restart is read off
 (ADR-0021), and `MODES` and `LIMITS`, the two a connect asks for the
-**journal** (ADR-0022) — because they are bytes on the same wire and belong
+journal (ADR-0022) — because they are bytes on the same wire and belong
 beside the rest of the protocol. What a railroad wants of its station that no
 row here covers — a track's mode, a district's current limit — is its
-**script**'s and is written in the station's own language, so nothing here
+script's and is written in the station's own language, so nothing here
 has a vocabulary for setting either; the two that ask are the station's own
 questions and name no mode and no number (ADR-0013, `script.py`).
 """
@@ -144,10 +144,10 @@ def traction(addr: str, speed: float) -> bytes:
 def function(addr: str, number: str, value: bool) -> bytes:
     """A locomotive's function: `<F addr n 0|1>`.
 
-    The station's function is a **switch** and so is the row that reaches it: a
+    The station's function is a switch and so is the row that reaches it: a
     function is one bit here as it was everywhere else it was checked (control
     ADR-0063). So every value the row can carry is one this station can be told,
-    and this is **never `None`** for the reason `traction` is not — there is
+    and this is never `None` for the reason `traction` is not — there is
     nothing left to refuse. What people mean by a range is decoder
     configuration, which is a different capability and no packet of this shape.
     """
@@ -155,7 +155,7 @@ def function(addr: str, number: str, value: bool) -> bytes:
 
 
 def point(addr: str, position: str) -> bytes | None:
-    """A turnout's position, as a **stateless** accessory packet:
+    """A turnout's position, as a stateless accessory packet:
     `<a addr sub act>`.
 
     Stateless is the point of it. The station also keeps turnouts of its own and

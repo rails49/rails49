@@ -1,6 +1,6 @@
 """The page the conversation is shown on.
 
-**What it works out without drawing is run.** Whether the reader is at the
+What it works out without drawing is run. Whether the reader is at the
 bottom, the time a line arrived, which repeats are worth showing and the
 conversation itself — what is on screen, what waits behind a pause, and what a
 line arriving, a press of the pause and a press of the clear do to either —
@@ -15,16 +15,16 @@ and what the page's own keeping was read off its source for as long as it was
 written there, which is how a pause that suppressed the line it had dropped
 and a resume that left a silent gap were both walked past twice (#142, #143).
 
-**What it draws is mounted** (#126). A conversation handed to the component in
-happy-dom is read back off the rows: the line the **decoder** knows carrying its
-**gloss**, the line it does not carrying nothing at all, the stamp on every row
+What it draws is mounted (#126). A conversation handed to the component in
+happy-dom is read back off the rows: the line the decoder knows carrying its
+gloss, the line it does not carrying nothing at all, the stamp on every row
 and the mark on the ones this page sent — and the two controls pressed, the
 pause saying what pressing it will do, and what is waiting read off the count
 (`ui/test/monitor.test.ts`, #144). An absence is what a source-text check was
 worst at — a template drawing an empty sentence and one drawing none read the
 same off the source.
 
-**The rest is read off its own sources**, as `tests/ui/test_stream.py` explains
+The rest is read off its own sources, as `tests/ui/test_stream.py` explains
 and with the same limit: happy-dom does no layout, so there is still no browser
 here to scroll, and what is held that way is the shape the follow rule has to
 have rather than that a view followed. What the stream carries and where it is

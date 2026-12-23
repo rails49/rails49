@@ -1,19 +1,19 @@
 /**
- * The **journal** view's controls: the period, the toggle, the reload, the
+ * The journal view's controls: the period, the toggle, the reload, the
  * file's size and the download.
  *
- * **It decides nothing.** Which period is read, whether the routine lines are
+ * It decides nothing. Which period is read, whether the routine lines are
  * shown and when the journal is asked for again are the view's, kept there and
  * handed down; a press hands the answer up (`dccex-journal.ts`). One direction
- * each, the way the **rail** hands a **view** up — a control that kept its
+ * each, the way the rail hands a view up — a control that kept its
  * own answer would draw one period while the table counted another.
  *
- * **The periods are one list.** The three spans, every **build** the journal
+ * The periods are one list. The three spans, every build the journal
  * carries and every day it has a line on are the same kind of answer — which
  * lines are read — so they are one chooser rather than several controls
  * (`incidents.js`'s `choices()`).
  *
- * **The download is the browser's own fetch.** It is a link to the face's
+ * The download is the browser's own fetch. It is a link to the face's
  * address with `download` on it, so the file a person keeps is the bytes the
  * mirror served and not something this page rendered (ADR-0022 d.4,
  * `face.ts`).

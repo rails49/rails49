@@ -10,16 +10,16 @@ ADR-0002 is available to carry it".
 
 Nothing can be renamed to end it — one of the two is another repository's — so
 what a page owes a reader is the owner beside the number. The glossary
-carries the URL once (`GLOSSARY.md`, **face**), which is where the name is
+carries the URL once (`GLOSSARY.md`, face), which is where the name is
 resolved rather than only disambiguated.
 
-**A link is an owner too.** A citation written as the text of a link to one of
+A link is an owner too. A citation written as the text of a link to one of
 the two files lands a reader on the decision itself, which is more than the
 owner beside the number gives them. The glossary, the root `README.md` and the
 mirror's page all cite it that way and none of them says an owner in words
 (#123).
 
-**What is read.** Every tree a reader of this repository reads: the two pages at
+What is read. Every tree a reader of this repository reads: the two pages at
 the root, the package under `src/`, every page of `docs/`, the page's own
 modules and the stylesheets beside them under `ui/src/`, the suites that mount
 its components under `ui/test/`, every check under `tests/` and the node runners
@@ -36,7 +36,7 @@ rule (#151) — but a reader does not know which check is looking where, and two
 checks of the same prose over two different reaches is a gap nobody can hold in
 their head.
 
-**What is deliberately not.** `docs/adr/` and this module, each written out
+What is deliberately not. `docs/adr/` and this module, each written out
 beside `PROSE` with its reason. Both carry bare citations and neither is
 edited to end them: an ADR is a record of what was decided at the time, and
 the bare citation here is what the scan is run over.

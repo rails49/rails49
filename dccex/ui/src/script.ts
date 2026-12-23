@@ -1,14 +1,14 @@
 /**
- * The **script** the page edits, and the rules that are not drawing.
+ * The script the page edits, and the rules that are not drawing.
  *
  * A script is a railroad's Python document in `control`'s store, one per
- * railroad, holding the **handler**s the translator runs for this railroad's
+ * railroad, holding the handlers the translator runs for this railroad's
  * station (GLOSSARY.md, ADR-0013, ADR-0015). The page is where it is written:
  * the loaded railroad's script opens in the editor, and Apply sends it to the
- * **face**, which compiles it and puts it to the store (ADR-0015 d.5 as
+ * face, which compiles it and puts it to the store (ADR-0015 d.5 as
  * amended, the organisation's ADR-0014).
  *
- * **The railroad is the one `control` has loaded and there is no other.** The
+ * The railroad is the one `control` has loaded and there is no other. The
  * page reads the name off the bus and hands it down, so which script is open
  * is a reading rather than a choice, and a script nothing is running cannot be
  * edited here (#238, `bus.ts`, `readings.js`'s `named`).
@@ -20,21 +20,21 @@
  * is `face.ts`'s, the drawing is `dccex-script.ts`'s, and the indenting is the
  * editor's (ADR-0019, `ui/src/ui/editor.ts`).
  *
- * **The sample is the translator's own**, copied here rather than fetched: the
+ * The sample is the translator's own, copied here rather than fetched: the
  * mirror imports nothing but the standard library and itself, so the app that
  * serves the face cannot read the translator's sample and there is nothing on
  * the wire to ask for it (`tests/test_nothing_reaches_in.py`). What holds the
  * copy to the original is a check in the gate, which reads both
  * (`tests/ui/test_script.py`).
  *
- * **Nothing here stops a railroad and nothing here reaches a store.** Applying
+ * Nothing here stops a railroad and nothing here reaches a store. Applying
  * a script stands the railroad down at the translator's next fetch (ADR-0015
  * d.3), which is what the words below are for: the guard is the person, and a
  * person can only be one if they are told what the gesture does before they
  * are asked (ADR-0006 d.2, as the flash's warning is).
  */
 
-/** The sample **script**, as `dccex/sample.py` writes it: what a railroad
+/** The sample script, as `dccex/sample.py` writes it: what a railroad
  *  with none of its own opens with, commented out (ADR-0015 d.5).
  *
  *  It is the translator's text verbatim but for the back quotes in its prose,
@@ -252,7 +252,7 @@ export type Applied = {
  * A line that is already one, and a line with nothing on it, are left as they
  * are: the sample is half prose already, and `# #` in front of its first
  * sentence is a page that cannot comment out a comment. What comes back
- * registers no **handler** at all, which is a railroad the translator sends
+ * registers no handler at all, which is a railroad the translator sends
  * its own commands for (ADR-0013 d.2).
  */
 export function commented(text: string): string {

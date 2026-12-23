@@ -1,6 +1,6 @@
 /**
  * Where a socket on this page's own origin is, and where a line ends: the two
- * rules of the **stream** that are not the socket.
+ * rules of the stream that are not the socket.
  *
  * The socket is `stream.ts`'s. It holds one, opens another when the one it has
  * goes, and writes a whole message up it. What is here is what that module
@@ -23,7 +23,7 @@
  * the same reason: bytes arrive in whatever chunks the network hands over, and
  * a rule that needed a line whole would be a rule about the network.
  *
- * **Nothing here reads a line.** What one means is the decoder's, which is a
+ * Nothing here reads a line. What one means is the decoder's, which is a
  * pure function of a line (ADR-0009), and what is sent for what was typed is
  * `message.js`'s, which is another.
  *

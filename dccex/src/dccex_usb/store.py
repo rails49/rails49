@@ -1,4 +1,4 @@
-"""The store's route the face reaches: one railroad's **script**, read and
+"""The store's route the face reaches: one railroad's script, read and
 written.
 
 A script is a railroad's document in `control`'s store, one per railroad, and
@@ -9,7 +9,7 @@ it reads and writes it over HTTP the way the translator reads it
 a copy of them — the routes are `control`'s and documented there (ADR-0014,
 consequences).
 
-**Two asks, because the page does two things.** One railroad's text
+Two asks, because the page does two things. One railroad's text
 (`GET /scripts/<railroad>`, `404` for a railroad with none), and a text put
 there (`PUT /scripts/<railroad>`). Which railroad is the page's to name, off
 the bus: it edits the loaded railroad's script and no other, so nothing here
@@ -18,7 +18,7 @@ backoff: one ask is one ask, and a store that did not answer is a sentence the
 page is given rather than a request the mirror sits on — the person editing is
 watching, and the mirror is holding a cable while it waits (`face.py`).
 
-**Nothing is read that is not needed.** The document is its text; what else
+Nothing is read that is not needed. The document is its text; what else
 the store keeps about a railroad is `control`'s and is not passed on. A payload
 is read one field at a time and never trusted, as one off the bus is.
 

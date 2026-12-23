@@ -8,14 +8,14 @@ import { css } from "lit";
  * Shoelace's theme tokens and they follow the system's light or dark setting
  * (`look.css`). The chrome's colours stay on the chrome.
  *
- * **Every row is laid on the same columns**, `--columns`, so a column of
+ * Every row is laid on the same columns, `--columns`, so a column of
  * stamps, kinds or numbers reads down the list. The list is wider than a phone
  * and scrolls sideways inside itself, as the table does
  * (`dccex-counts.styles.ts`); the heading stays at the top while it scrolls.
  *
- * **A routine line is drawn quietly.** It is in the list because somebody
+ * A routine line is drawn quietly. It is in the list because somebody
  * asked for it, and what they came for is the incidents: the station's words
- * are monospaced, as they are on the **monitor**, and the row is the ink the
+ * are monospaced, as they are on the monitor, and the row is the ink the
  * dates are.
  */
 export const incidentsStyles = css`

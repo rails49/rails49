@@ -1,15 +1,15 @@
 """Where the page reaches the bus, and the two rows it reads off it.
 
-The **band** asks `layout` for power (ADR-0017): a press publishes
+The band asks `layout` for power (ADR-0017): a press publishes
 `tc49/layout/power_wanted` and the button reads `tc49/layout/state/power`, so
-the page is a client of `control`'s broker as well as of the mirror's **face**
+the page is a client of `control`'s broker as well as of the mirror's face
 (the organisation's ADR-0002). The band also names the railroad `control` has
 loaded, which is a second state row on the same connection (the organisation's
 ADR-0014, #239).
 
-**What a payload means is run** — `reported` is a pure function of the bytes
-and the gate puts them through it (`tests/ui/test_readings.py`) — and **what
-the connection does is driven**, against a broker with nothing behind it
+What a payload means is run — `reported` is a pure function of the bytes
+and the gate puts them through it (`tests/ui/test_readings.py`) — and what
+the connection does is driven, against a broker with nothing behind it
 (`ui/test/bus.test.ts`). What is left is read off the source, because what is
 left is the connection: an `mqtt` client, a reconnect and `window.location`,
 and the gate has no broker and no browser to exercise one with. It is the same
@@ -83,7 +83,7 @@ def test_the_page_holds_one_connection_to_the_broker() -> None:
     """One, in the module that is the connection.
 
     A pane or a component that opened one of its own would be a second client
-    of `control`'s broker for one page, which is the rule the **stream** is
+    of `control`'s broker for one page, which is the rule the stream is
     held to for the mirror's port (`tests/ui/test_stream.py`, ADR-0007 d.2).
     """
     for name, module in modules().items():

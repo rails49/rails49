@@ -1,6 +1,6 @@
 /**
- * The **tile**s, mounted: one per track, and the row emptying when the
- * **link** drops.
+ * The tiles, mounted: one per track, and the row emptying when the
+ * link drops.
  *
  * Which words a set of facts produces is the readings module's and is run
  * through it (`tests/ui/test_readings.py`); what is asserted here is what

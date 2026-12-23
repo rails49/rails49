@@ -1,12 +1,12 @@
-"""What the page makes of the **journal**.
+"""What the page makes of the journal.
 
 Journals, written out here as the translator would have written them, and the
-**incident**s and the counts the page reads out of them (ADR-0022 d.5). Being
+incidents and the counts the page reads out of them (ADR-0022 d.5). Being
 an incident is a reading of the file and not something in it (d.3), so what is
 held here is that reading: which lines are one thing a person should look at,
 which are the railroad working, and what the counts beside them come to.
 
-**The function is run rather than read**, as the decoder is and for the same
+The function is run rather than read, as the decoder is and for the same
 reason (`tests/ui/test_decoder.py`, ADR-0009 d.3): a rule that decides what an
 operator is shown is worth nothing asserted against the source that would
 produce it. The journals go through the real function under `node`, by way of
@@ -14,7 +14,7 @@ produce it. The journals go through the real function under `node`, by way of
 does not collect them and the workflow runs them in a job a pull request
 requires (`scripts/check.sh`, #101).
 
-**The numbers the flip rules are written with are the page's.** The station
+The numbers the flip rules are written with are the page's. The station
 prints no flip count and no peak current, and the right window is not known
 before the record exists (ADR-0022, context), so they are named constants and
 they are asserted as the numbers they are: a rule that changes is run over the
@@ -70,8 +70,8 @@ def said(
     build: str = BUILD,
 ) -> Line:
     """A line about something the station said: the message whole and
-    verbatim, and where it names a district, that district's **mode** and
-    **limit** as the station had last reported them.
+    verbatim, and where it names a district, that district's mode and
+    limit as the station had last reported them.
 
     Both are `null` where it had not reported yet, which is an ordinary state
     of the first second of a link, and the field is there rather than left out:
@@ -89,8 +89,8 @@ def said(
 
 
 def down(ms: int, *, why: str = "silent") -> Line:
-    """The link went down. The **build** goes with the link, so the
-    line carries none (GLOSSARY.md, **build**)."""
+    """The link went down. The build goes with the link, so the
+    line carries none (GLOSSARY.md, build)."""
     return {"at": at(ms), "railroad": RAILROAD, "build": "", "link": "down", "why": why}
 
 
@@ -743,7 +743,7 @@ def test_the_journal_is_read_with_no_clock_and_no_socket() -> None:
     to, which is the distinction `monitor.js` is held to in the same words
     (`tests/ui/test_monitor.py`).
 
-    The one `import` is the **decoder**: a `<p…>` is the station's syntax and
+    The one `import` is the decoder: a `<p…>` is the station's syntax and
     is known in one place (ADR-0009 d.3). The `<* TRACK X … *>` lines are read
     here, being the ones the decoder has no gloss for.
     """

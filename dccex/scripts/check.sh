@@ -30,7 +30,7 @@
 # every machine this gate runs on (#101). The workflow runs those too, in a
 # job of its own required on the pull request.
 #
-# **Two checks do need a node: `look-check` and the page's `vitest` suite.**
+# Two checks do need a node: `look-check` and the page's `vitest` suite.
 # The chrome is `@rails49/look`'s (ADR-0023), and its gate fails on app code
 # that styles it: a selector naming a `look-` element, a look token or `--sl-*`
 # property set, or `sl-*::part()`. It is look's own bin, run from
@@ -43,7 +43,7 @@
 # against a real `mosquitto` (#180), and this script does not collect it
 # either. The workflow installs one and runs those in a job of its own.
 #
-# **One thing it does fetch, once per environment.** `pyright` is distributed as
+# One thing it does fetch, once per environment. `pyright` is distributed as
 # a wrapper: the first time it runs in an environment it downloads a node and
 # its own npm package into it, which is the `Install prebuilt node` line in the
 # output. It is cached there, so a second run is silent and a machine with no

@@ -2,9 +2,9 @@
  * The decoder: one line of the station's conversation in, what the page makes
  * of it out, or nothing.
  *
- * What it makes of a line is two things and they are one reading: the **gloss**
+ * What it makes of a line is two things and they are one reading: the gloss
  * the monitor puts beside the bytes, and the fact the band and the tiles are
- * built out of — the rails hot, the **build** on the station, each track's
+ * built out of — the rails hot, the build on the station, each track's
  * power, mode, the milliamps it draws and the most it may draw. Both come off
  * the same line and the same regular expression, so the page cannot show a
  * sentence it has not made a reading of or a reading it cannot say
@@ -15,13 +15,13 @@
  * line is the same for ever and is asserted as that line and that reading on a
  * machine with nothing plugged in (`tests/ui/test_decoder.py`).
  *
- * **Silence rather than a guess.** A line this does not recognise whole gets
+ * Silence rather than a guess. A line this does not recognise whole gets
  * nothing back and the monitor shows it raw. There is no partial gloss and no
  * category read off a first character: a sentence about a railroad that
  * nothing observed is the worked-around observation ADR-0009 d.2 refuses, in
  * the one place an operator is most likely to trust it.
  *
- * It is the page's own, and it runs the opposite way from the **translator**
+ * It is the page's own, and it runs the opposite way from the translator
  * next door, which turns desired values into these messages
  * (docs/ui/README.md).
  *
@@ -64,7 +64,7 @@ const CLOSE = ">";
  * Track power, on or off: `<p0>`, `<p1>`, and either with the track it is
  * about — `<p1 MAIN>`.
  *
- * It is what the **band**'s power button is coloured by: whether the rails are
+ * It is what the band's power button is coloured by: whether the rails are
  * hot. A line about one named track says it of the rails all the same — this
  * page has no track row and no railroad to hang one on, and what the station
  * last said about power is the whole of what it knows (ADR-0008).
@@ -125,8 +125,8 @@ function turnout(rest) {
  * The banner the station sends when it comes up:
  * `<iDCC-EX V-5.0.7 / MEGA / STANDARD_MOTOR G-9db6d10>`.
  *
- * The `G-` field is the **build** — what the station says it is running, and
- * the fact a **release** is compared against (GLOSSARY.md, ADR-0008 d.3). A
+ * The `G-` field is the build — what the station says it is running, and
+ * the fact a release is compared against (GLOSSARY.md, ADR-0008 d.3). A
  * banner without one is not glossed: the page would be saying a station came
  * up without saying as what, and the build is the half of this line that is
  * worth a sentence.
@@ -172,7 +172,7 @@ function current(rest) {
  * what each is drawing (`<jI 13 2 0 0>`) and the most each may draw
  * (`<jG 1233 1233 1233 1233>`). `<JI>` and `<JG>` ask for them.
  *
- * The two are one shape and are read together because they are one **tile**'s
+ * The two are one shape and are read together because they are one tile's
  * reading in two halves: the current, and the limit under it
  * (docs/ui/README.md, issue 170). The letter says which. A `j` line in any
  * other letter is not read here; `clock` reads `jC`.

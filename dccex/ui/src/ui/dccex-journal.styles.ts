@@ -8,7 +8,7 @@ import { css } from "lit";
  * Shoelace's theme tokens and it follows the system's light or dark setting
  * (`look.css`). The chrome's colours stay on the chrome.
  *
- * **The controls stay where they are and the list scrolls under them.** A
+ * The controls stay where they are and the list scrolls under them. A
  * journal is as long as the evening was, and a reader at the foot of it still
  * has the reload and the period where they were. Nothing here scrolls
  * sideways: the table and the list are wider than a phone and each scrolls

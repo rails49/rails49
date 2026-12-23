@@ -1,18 +1,18 @@
 /**
- * The flash sequence: what the page does to the railroad before a **release**
- * is written onto the **station**, and the order it does it in.
+ * The flash sequence: what the page does to the railroad before a release
+ * is written onto the station, and the order it does it in.
  *
  * Choosing a release resets the board. The rails go dead, every throttle loses
  * the station, anything moving keeps moving until friction stops it, and it
- * takes a minute or two. **Nothing behind the page guards that** — the mirror
- * checks the **tag**, the release, the digest, the device and whether it is
+ * takes a minute or two. Nothing behind the page guards that — the mirror
+ * checks the tag, the release, the digest, the device and whether it is
  * already writing, and it checks nothing about a railroad, because on a box
  * with a command station and no layout there is no dispatcher to ask
  * (ADR-0006, `firmware.py`). So the care is here: the page says plainly what
  * is about to happen, stops the locomotives, cuts track power, and only then
  * asks the face to write.
  *
- * **The order is the whole of it.** The stop goes first because a locomotive
+ * The order is the whole of it. The stop goes first because a locomotive
  * coasting on dead rails is what is left if power is cut under it, and the
  * write goes last because it is the step that takes the station away. A step
  * that did not leave the page stops the sequence where it is: a page that
@@ -22,11 +22,11 @@
  * stopped and the rails hot, which is the state of the railroad the operator
  * is the only guard on.
  *
- * **What it is doing is said while it does it**, because the last step is a
+ * What it is doing is said while it does it, because the last step is a
  * minute or two of nothing at all and a page with nothing on it reads as a
  * hang.
  *
- * **And how far the writing itself has got is asked for.** The mirror reads
+ * And how far the writing itself has got is asked for. The mirror reads
  * esptool's output as it runs and answers the stage and the percentage on a
  * route of its own, so the page asks twice a second while a flash is in flight
  * and draws a bar over what it is told (ADR-0012, `face.py`). What that answer
@@ -34,16 +34,16 @@
  * this module, beside the words: it is the same flash and the same person
  * reading about it, and the asking is `face.ts`'s as the rest of the asking is.
  *
- * **Success is not replied to; it is observed.** What comes back from the face
+ * Success is not replied to; it is observed. What comes back from the face
  * says the write was asked for and finished, and what is on the station is
  * read off the station — the stream drops, comes back, and the banner says
- * which **build** it is running (ADR-0006 d.3, ADR-0008 d.3). So the answer to
+ * which build it is running (ADR-0006 d.3, ADR-0008 d.3). So the answer to
  * the POST is not the end of the flash: the page waits for the station, and a
  * build that is not the tag is a flash that did not land whatever the mirror
  * answered (ADR-0012 d.4). That reading is `became()` at the foot of this
  * module.
  *
- * It reaches nothing itself. What sends a message up the **stream**, what asks
+ * It reaches nothing itself. What sends a message up the stream, what asks
  * the face to write and what shows a step are handed in, so the whole sequence
  * — what goes down the cable, in what order, and what is said at each step
  * — is run on a machine with no command station, no browser and no network in
@@ -63,7 +63,7 @@ export const STOPS = "<!>";
 
 /** What cuts track power. It is a step of this sequence rather than a control
  *  of its own, and the one press on the page that sends `<0>` to the station.
- *  The **band** sends no `<0>`: it asks `layout` for power on
+ *  The band sends no `<0>`: it asks `layout` for power on
  *  `tc49/layout/power_wanted` (ADR-0026 d.2, superseding ADR-0017 d.1).
  *  What a flash cuts is cut because a release is about to be written. */
 export const CUTS = "<0>";
@@ -198,7 +198,7 @@ export async function sequence(tag, hands) {
 
 /**
  * The stages a flash goes through, in the order it goes through them, as the
- * **face** names them (ADR-0012 d.2, `firmware.py`'s `Stage`).
+ * face names them (ADR-0012 d.2, `firmware.py`'s `Stage`).
  *
  * The words are the mirror's and are drawn as they arrive. The list is here so
  * that what the page shows can be asserted against the four the app sends, and
@@ -241,7 +241,7 @@ const FULL = 100;
 /**
  * The flash in flight in `answer`, or `null` where none is running.
  *
- * **Nothing running and nothing said read alike here**, which is the one place
+ * Nothing running and nothing said read alike here, which is the one place
  * this page draws that line the short way: what the page does with either is
  * draw no bar, and it has the face's own answer to the POST for whether a write
  * is under way of its own (`face.ts`). A sentence about a flash nobody can see
@@ -287,7 +287,7 @@ export function progress(answer) {
 /**
  * One bar: what it reads, and how full it is.
  *
- * The word is the issue's and is not the **band** — this is the bar a flash
+ * The word is the issue's and is not the band — this is the bar a flash
  * fills on the releases view (issue 172).
  *
  * @typedef {object} Bar
@@ -299,7 +299,7 @@ export function progress(answer) {
 /**
  * The bar over the flash in flight, or `null` where none is running.
  *
- * **The writing is the one stage that counts.** esptool prints how far it has
+ * The writing is the one stage that counts. esptool prints how far it has
  * got as it sends blocks. The bar is empty before that, and full once the
  * verify starts (ADR-0012 d.2, d.5).
  *
@@ -353,7 +353,7 @@ export function instead(tag, build) {
 
 /**
  * What became of a flash once the station has been looked at: whether the
- * release that was written is the **build** the station reports, and the
+ * release that was written is the build the station reports, and the
  * sentence that says so.
  *
  * `landed` is `null` while the station has not said. It is not a failure and
@@ -371,7 +371,7 @@ export function instead(tag, build) {
  * What became of the last flash, read against what the station says it is
  * running.
  *
- * **Three answers and the station gives the last two** (ADR-0012 d.4). A
+ * Three answers and the station gives the last two (ADR-0012 d.4). A
  * refusal is what the face or the sequence said and is what the operator reads,
  * whatever the station is running: nothing was written, so the build on the
  * board is not about this gesture. A write that finished is waited on until the
@@ -380,9 +380,9 @@ export function instead(tag, build) {
  * is the tag or is not, which is the whole of what says a flash landed
  * (ADR-0006 d.3).
  *
- * **It is a reading of this moment and not a record.** A station that goes away
+ * It is a reading of this moment and not a record. A station that goes away
  * again after it came back leaves the page waiting for it once more, the way
- * the **build** on the band and the mark in the list go with the **link**
+ * the build on the band and the mark in the list go with the link
  * (ADR-0008 d.3): what the page can see is what it says, and a sentence held
  * over from a minute ago would be one about a station nobody is looking at.
  *

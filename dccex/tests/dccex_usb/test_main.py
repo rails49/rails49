@@ -13,7 +13,7 @@ taken, or whose command station is not enumerated yet, depends on the exit:
 The parser is the part of `__main__.py` that arrived with no tests behind it:
 the rest of the package came across as a copy and brought `control`'s. What is
 asserted of it is the device and the port it is started with, the releases URL
-and the face's port it falls back to, the store the page edits a **script** in
+and the face's port it falls back to, the store the page edits a script in
 through the face and the mirror that is given none, and the two arguments the
 bus took with it (ADR-0001 d.1).
 Those two are absent only for as long as nobody adds them back, which is what

@@ -2,21 +2,21 @@
  * The releases the mirror is configured to read, as the page lists them:
  * newest first, each with its date, and the one that is on the station marked.
  *
- * What comes in is what the **face** answered — the **release**s the
+ * What comes in is what the face answered — the releases the
  * configured source carries, in the source's own order — and what the station
- * says it is running, which is the **build** off its banner (ADR-0008 d.3).
+ * says it is running, which is the build off its banner (ADR-0008 d.3).
  * What comes out is the rows a person reads. Nothing here fetches: the page
  * asks the face and hands the answer down, as it does with everything else it
  * knows (`face.ts`, `dccex-app.ts`).
  *
- * **Reading the answer is here too, and for the same reason.** `carried()`
+ * Reading the answer is here too, and for the same reason. `carried()`
  * below is what the page makes of a `releases` document — the rule `face.py`
  * draws on the same shape at the other end of the wire — and it sits beside
  * the listing rather than beside the `fetch` because neither has anything of
  * a browser in it, and what a bare node can run is asserted by running it
  * (#95, `tests/ui/test_releases.py`).
  *
- * **The source is the app's configuration and is nowhere on this page.** There
+ * The source is the app's configuration and is nowhere on this page. There
  * is no host, no repository and no URL in this module or in the one that
  * fetches for it: a page that could name where releases are read from would be
  * a page that decides what the command station is offered to run, and the LAN
@@ -24,17 +24,17 @@
  * What the browser asks is the mirror's face on its own origin, and the face
  * asks the source it was started with.
  *
- * **Nor does anything the face says name it.** The promise above is about
+ * Nor does anything the face says name it. The promise above is about
  * what these modules spell, and it would be worth little if a sentence
  * written on the box arrived with the URL in it — the page shows what the
  * face said word for word (#66), so a refusal that spelled the source would
  * put it on the page by the back way. A flash turned down because the release
  * source could not be read, or answered with something that is not a release,
- * says so and names the **tag**; where it is read from is on the box's log,
+ * says so and names the tag; where it is read from is on the box's log,
  * for whoever is fixing it (`firmware.py`, `tests/dccex_usb/test_firmware.py`,
  * #94).
  *
- * **Newest first is this page's ordering and not the source's.** The face
+ * Newest first is this page's ordering and not the source's. The face
  * passes the list on as it came, because which one is newest is a question
  * about the dates rather than about the wire, and it is asked here where the
  * list is drawn.
@@ -98,17 +98,17 @@
 
 /** What is said of the release the station is running now. It is the point of
  *  the list: whether the station is up to date is a thing to see rather than
- *  to work out by reading a **build** and a **tag** against each other
+ *  to work out by reading a build and a tag against each other
  *  (docs/ui/README.md). */
 export const ON_STATION = "on the station now";
 
 /** What is said of a release there is nothing to write from: no firmware, or
  *  none with a digest to check it against. A release exists whether or not
  *  anything can be written from it (GLOSSARY.md), and a row that looked like
- *  the others would send an operator to a **tag** the mirror would refuse
+ *  the others would send an operator to a tag the mirror would refuse
  *  (`face.py`).
  *
- *  **One sentence for two releases, because the face sends one boolean.**
+ *  One sentence for two releases, because the face sends one boolean.
  *  `flashable` is false for a release published with no `firmware.bin` and
  *  for one whose `firmware.bin` the source reports no digest for (#81,
  *  `face.py`'s `FLASHABLE`), and the wire says which of those it is nowhere.
@@ -118,8 +118,8 @@ export const ON_STATION = "on the station now";
  *  whoever asks it to write the tag anyway (`firmware.py`). */
 export const NO_FIRMWARE = "nothing here to write and check";
 
-/** What is said where the face could not be asked. **Nothing said is not
- *  nothing published**: an empty list drawn for a face that did not answer
+/** What is said where the face could not be asked. Nothing said is not
+ *  nothing published: an empty list drawn for a face that did not answer
  *  would be this page reporting a source it never read (ADR-0009 d.2). */
 export const UNREADABLE = "the releases could not be read";
 
@@ -138,7 +138,7 @@ const FLASHABLE = "flashable";
  * The releases in `answer`, as the page reads what the face answered, or
  * `null` where it is not a list of releases at all.
  *
- * **This is `face.py`'s `carried()` at the other end of the wire.** Both read
+ * This is `face.py`'s `carried()` at the other end of the wire. Both read
  * the same shape and the duplication stays: the app reads a release API and the
  * page reads a network response, and each reads defensively because neither is
  * holding the other's memory. What must not differ is the rule, so this is
@@ -168,7 +168,7 @@ const FLASHABLE = "flashable";
  * than by reading the module that would (`tests/ui/test_releases.py`, ADR-0009
  * d.3). What is left in `face.ts` is the asking.
  *
- * **What it is handed is not called `document`.** A `releases` document is
+ * What it is handed is not called `document`. A `releases` document is
  * what arrives, and the prose above says so, but that word is a browser's
  * global and it is one of the literals the purity checks grep a module for,
  * to hold it to the claim this one makes about itself. This module is grepped
@@ -270,9 +270,9 @@ function newestFirst(a, b) {
 /**
  * The releases as the page lists them.
  *
- * **The release on the station is the one whose tag is the build.** The build
+ * The release on the station is the one whose tag is the build. The build
  * is what the station said it is running, off the `G-` field of its banner,
- * and it goes with the **link**: a station that is not answering has no build,
+ * and it goes with the link: a station that is not answering has no build,
  * so nothing is marked and no row claims to be what is on a board the page
  * cannot see (ADR-0008 d.3). A build that matches nothing in the list marks
  * nothing either — it is a station running something the source does not

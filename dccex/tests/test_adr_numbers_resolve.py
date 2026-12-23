@@ -8,23 +8,23 @@ that is not there, and a reader who goes looking for it is told nothing. The
 day this repository reaches 0042 the same citation names the wrong decision
 instead of none, which is worse.
 
-The rule is the one `GLOSSARY.md` already keeps in most places: **a bare ADR
-number is this repository's**, and anything else names where it was decided —
+The rule is the one `GLOSSARY.md` already keeps in most places: a bare ADR
+number is this repository's, and anything else names where it was decided —
 `control` ADR-0066, or the organisation's ADR-0002 with its link. This module
 holds the two halves of it. A bare number resolves to a file in `docs/adr/`,
 so a reader who follows one lands on the decision. And a number known to be
 `control`'s is never bare, whatever `docs/adr/` holds — which is the half that
 stays true after this repository reaches 0042 (#128).
 
-**The owner is checked against what this repository already links.**
+The owner is checked against what this repository already links.
 `control`'s `docs/adr/` is not readable from a checkout of this one: the
 network is not there to reach it, and `control` deleted its copy of this
 package (ADR-0003). What each of those numbers decided is recorded here
-instead, in the **Related:** links this repository's own ADRs carry, and
+instead, in the Related: links this repository's own ADRs carry, and
 `CONTROL` below is held to them title by title.
 
-**The number this repository shares with the organisation is another
-question.** A citation can resolve to a file in `docs/adr/` and still leave a
+The number this repository shares with the organisation is another
+question. A citation can resolve to a file in `docs/adr/` and still leave a
 reader on the wrong decision: there is one numbered 0002 here and another in
 the root `docs/adr/`, and the organisation's ADR-0002 is cited here often
 enough that the number owes a reader an owner of its own. Holding it to one is
@@ -34,7 +34,7 @@ here. Every other number is shared too, since both repositories number from
 0001; a bare one is red here only on a page that also cites the
 organisation's under the same number (`ambiguous()`, #159).
 
-**What is read.** Every tree a reader of this repository reads: the two pages
+What is read. Every tree a reader of this repository reads: the two pages
 at the root, the package under `src/` with the provenance note beside it,
 every page of `docs/`, the page's own modules and the stylesheets beside them
 under `ui/src/`, the suites that mount its components under `ui/test/`,
@@ -49,14 +49,14 @@ module was written for; thirty-six more sat under `ui/`, `tests/` and
 `deploy/` for as long as it read those three alone, one of them in the image
 the box runs (#150, #151).
 
-**What is deliberately not.** `docs/adr/` and this module, each written out
+What is deliberately not. `docs/adr/` and this module, each written out
 beside `PROSE` with its reason. An ADR is a record of what was decided at the
 time and is not edited to satisfy a check (#123): each one names `control`'s
-repository in its **Related:** links and then uses the number alone in the
+repository in its Related: links and then uses the number alone in the
 prose below it, which is a shorthand that reads inside one page. The bare
 citations in this module are what the scan is run over.
 
-**Three trees are left for the next widening**, and are named here rather than
+Three trees are left for the next widening, and are named here rather than
 left to be rediscovered: the compose files and `scripts/` at the root, and
 `ui`'s own configuration beside the page. Each carries citations, the one live
 violation among them is already fixed by hand (`compose.box.yaml`, #150), and
@@ -497,7 +497,7 @@ def test_the_exclusions_are_not_read_and_carry_what_they_would_be_red_on() -> No
     """The two exclusions, and that each is carrying something to exclude.
 
     An exclusion with nothing behind it is an exclusion nobody would notice
-    going wrong. ADR-0004 names `control` ADR-0042 in its **Related:** links
+    going wrong. ADR-0004 names `control` ADR-0042 in its Related: links
     and then writes the number alone five times in the prose under them, which
     is the shorthand a record is allowed and a docstring is not. This module's
     own bare citations are the scan's test data, and they only needed excluding

@@ -1,4 +1,4 @@
-"""What the page edits a railroad's **script** in, held against the sources.
+"""What the page edits a railroad's script in, held against the sources.
 
 The rules the view is made of — the text a railroad with no script opens with,
 whether the editor holds unapplied edits — are run through the real functions,
@@ -7,13 +7,13 @@ made of keystrokes on one, all three in the UI's own toolchain
 (`ui/test/script.test.ts`, `ui/test/editor.test.ts`, #126). They run in the
 workflow's `node` job and not in the gate (`scripts/check.sh`).
 
-**So what is here is what that toolchain cannot say and the gate must.** The
+So what is here is what that toolchain cannot say and the gate must. The
 sample the page offers is the translator's own text, copied because the mirror
 imports nothing but the standard library and itself and so cannot serve it
 (`tests/test_nothing_reaches_in.py`): a copy nothing holds to its original is
 a second recommendation about what a railroad's districts may draw, and this
 is what holds it. The rest is the shape of the view: that the pane holds no
-counterparty, that the page asks the **face** and hands the answers down, that
+counterparty, that the page asks the face and hands the answers down, that
 the railroad it edits is the one the bus says is loaded, that the addresses are
 built from the one prefix, and that the pane is hidden rather than taken away —
 because unapplied edits are held in it and nowhere else (ADR-0015 d.5).

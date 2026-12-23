@@ -1,4 +1,4 @@
-"""The translator's **log** the face serves, which the translator writes
+"""The translator's log the face serves, which the translator writes
 (#364, `dccex.log`).
 
 The translator copies what it writes to stdout and stderr to a file on the

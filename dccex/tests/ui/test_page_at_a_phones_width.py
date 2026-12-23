@@ -16,14 +16,14 @@ job's and not a job of its own: #1 asks that one check run the thing in the
 image it will run in, and a layout check that drove `vite dev` would be
 asserting a page nobody ships.
 
-**The browser is a container and not a dependency.** Nothing is added to
+The browser is a container and not a dependency. Nothing is added to
 `pyproject.toml` and nothing is installed on the machine: the driver below is
 handed to `python` inside the Playwright image, which carries the browsers,
 and that container joins the page container's own network namespace, so the
 address it loads is `http://127.0.0.1/` and no port has to be agreed between
 them. The gate is untouched by all of it, which is the criterion #127 ends on.
 
-**There is no face behind the page here**, and no broker either, so the stream
+There is no face behind the page here, and no broker either, so the stream
 never opens, the link reads as not answering and the band's
 railroad slot is blank with it — the "nothing said" state, and enough for
 layout. The one exception is the release list: rows are what the wrap rule is
@@ -32,20 +32,20 @@ browser answers that one request with three releases and nothing else is stood
 up. They go in through the page's own `fetch`, so what is measured is the rows
 the page draws rather than a shape poked into a component.
 
-**The script view is the one thing handed to a component here** (#238). The
+The script view is the one thing handed to a component here (#238). The
 railroad it edits is the one `control` has loaded, which the page reads off the
 bus, and there is no broker behind this page to read it from: the editor the
 long line is measured in opens for a railroad and for none, so the browser
 hands the pane a name. Nothing else about the view is poked — the script comes
 back through the page's own `fetch`, as the releases do.
 
-**Both views are measured, and the rail is what gets to the second.** The page
-opens on the **monitor** and the releases are a view of its own (#169), so the
+Both views are measured, and the rail is what gets to the second. The page
+opens on the monitor and the releases are a view of its own (#169), so the
 browser presses the rail's button for them and measures the rows there. A
 press that did not switch the view leaves the rows undrawn, so the wait for
 one times out and every assertion below is red at once.
 
-**This is not part of the gate.** It carries the `docker` marker, which
+This is not part of the gate. It carries the `docker` marker, which
 `scripts/check.sh` does not collect, and the workflow runs it in the job that
 already builds and serves this image, where a missing daemon is a failure and
 not a skip (#54, #56). Run by hand on a machine with no daemon it skips and
@@ -115,10 +115,10 @@ DESKTOP = (1280, 800)
 #: assertions below ask for them under.
 WIDTHS = {"narrow": NARROW, "phone": PHONE, "desktop": DESKTOP}
 
-#: The two **view**s this check walks, by the name the rail's button for each
+#: The two views this check walks, by the name the rail's button for each
 #: of them carries and the page keeps in its hash (`ui/src/view.ts`, #169).
 #: The browser opens on the first and presses the rail to reach the second,
-#: which is the one gesture a reader has for getting there. The **script** view
+#: which is the one gesture a reader has for getting there. The script view
 #: is reached the same way, with one railroad loaded for it (#185, #238).
 MONITOR, RELEASES_VIEW, SCRIPT_VIEW = "monitor", "releases", "script"
 
@@ -453,8 +453,8 @@ def test_the_page_does_not_scroll_sideways_at_any_width(
     rendered produces, and it is invisible to every check that reads the
     stylesheet.
 
-    On every **view**, because each is measured while it is the one showing.
-    The widest things on the page are a long **tag** on the releases and a
+    On every view, because each is measured while it is the one showing.
+    The widest things on the page are a long tag on the releases and a
     long line of a script.
     """
     for width, page in drawn.items():
@@ -560,7 +560,7 @@ def test_the_command_box_is_on_a_phone_s_screen_and_can_be_typed_into(
 def test_the_release_rows_wrap_on_a_phone_rather_than_running_off_the_side(
     drawn: dict[str, Any],
 ) -> None:
-    """A long **tag** costs a line and never a reading.
+    """A long tag costs a line and never a reading.
 
     The date and the marks go under the tag when there is no
     room beside it, so nothing is off the side of a row and no row is off the
