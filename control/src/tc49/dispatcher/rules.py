@@ -2,7 +2,9 @@
 runs, and what the readings show, by the rules of `docs/dispatcher/RULES.md`.
 
 Each rule is one function, `rule_<n>_...`, and no other code decides what it
-decides. A transition takes a table and returns a new table and its results,
+decides. Rule 2 has none: a train is told only onto pieces kept for it
+(`telling`), and `in_order` puts a telling taken back before a piece
+opened. A transition takes a table and returns a new table and its results,
 in the order they go on the bus (`in_order`). A transition a rule refuses returns the table given and one
 `Refused`. Which blocks are disputed is worked out from the table
 (`disputed`) and stored nowhere, so a reading is judged for as long as it
@@ -457,14 +459,6 @@ def rule_1_open(table: Table, train: str, piece: str) -> Refused | None:
     return None
 
 
-def rule_2_kept(chain: Chain, upto: str) -> bool:
-    """Rule 2: a train is told it may run only onto track kept for it: kept
-    before the telling, and the telling taken back before the piece opens.
-    Rule 7 opens no piece the train was told onto but at a move taken back,
-    so this asks only that `upto` is kept for the train."""
-    return upto in chain.pieces
-
-
 def rule_3_set(table: Table, transit: str) -> bool:
     """Rule 3: a point moves only to set a transit kept for a train, and only
     before that train is told onto it. A transit returns its `Align` when it
@@ -896,7 +890,7 @@ def removing(table: Table, train: str) -> tuple[Table, list[Result]]:
     """`train` taken off the layout by a person."""
     kept, opened = rule_8_placement(table.layout, table.chains[train], None)
     chains = {t: chain for t, chain in table.chains.items() if t != train}
-    if kept is not None:
+    if kept is not None:  # only with rule 8 deleted, as the search deletes it
         chains[train] = kept
     new = replace(table, chains=chains)
     return _judged(table, new, [Opened(train, opened), Removed(train)])
@@ -937,8 +931,6 @@ def telling(table: Table, train: str, upto: str) -> tuple[Table, list[Result]]:
     shown of its nose. A piece not kept for it raises `ValueError` (rule
     2)."""
     chain = table.chains[train]
-    if not rule_2_kept(chain, upto):
-        raise ValueError(f"{upto} is not kept for {train}")
     at = chain.pieces.index(upto)
     standing = _last_block(chain)
     if not rule_5_may_leave(table, chain.sensors[standing + 1]):
@@ -1304,7 +1296,7 @@ def joined(table: Table, train: str) -> tuple[Table, list[Result]]:
     if chain.joining is None or active is None or active.join is None:
         raise ValueError(f"{train} is on no join's last move")
     standing, held = active.join.standing, active.join.held
-    left, gone = rule_8_placement(table.layout, table.chains[standing], None)
+    _, gone = rule_8_placement(table.layout, table.chains[standing], None)
     placed, opened = rule_8_placement(table.layout, chain, held)
     assert placed is not None
     placed = replace(placed, unknown=table.unknown_sensors, departure=chain.departure)
@@ -1313,8 +1305,6 @@ def joined(table: Table, train: str) -> tuple[Table, list[Result]]:
         given_up, [Opened(train, opened)] if opened else []
     )
     chains = {t: each for t, each in given_up.chains.items() if t != standing}
-    if left is not None:
-        chains[standing] = left
     rest = tuple(piece for piece in gone if piece != held)
     if rest:
         results.append(Opened(standing, rest))
