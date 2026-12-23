@@ -1025,65 +1025,24 @@ def test_a_placement_into_the_block_of_a_train_joined_is_into_a_free_block() -> 
     ]
 
 
-SPLIT_ROUTE = request("r1", route=ROUTE)
-"""t1's request, whose route ends in east_1."""
-
-
-@pytest.mark.parametrize(
-    ("allocated", "found"),
-    [
-        pytest.param(
-            {
-                **allocation(
-                    {"t1": "west_1", "t2": "east_1"},
-                    requests=[SPLIT_ROUTE],
-                    kept={"t1": (["west_1"], 1), "t2": (["east_1"], 1)},
-                ),
-                "split": ["t2"],
-            },
-            [],
-            id="marked split",
-        ),
-        pytest.param(
-            allocation(
-                {"t1": "west_1", "t2": "dn_w", "t2 cars": "east_1"},
-                requests=[SPLIT_ROUTE],
-                kept={"t1": (["west_1"], 1), "t2 cars": (["east_1"], 1)},
-            ),
-            [],
-            id="the allocation first",
-        ),
-        pytest.param(
-            allocation(
-                {"t1": "west_1", "t2": "east_1"},
-                requests=[SPLIT_ROUTE],
-                kept={"t1": (["west_1"], 1), "t2": (["east_1"], 1)},
-            ),
-            [
-                "t2 cars placed into east_1, which is kept for t2",
-                "t2 cars placed into east_1, on the route of r1",
-            ],
-            id="not marked",
-        ),
-    ],
-)
-def test_the_cars_of_a_split_take_its_block_whatever_route_crosses_it(
-    allocated: Payload, found: list[str]
-) -> None:
-    """t2 in east_1 is marked split, and t1's route ends in east_1. Where the
-    block would open it is kept for a new train instead (rule 18): it never
-    opens, so no other train's route claims it (rule 1). Where a reading
-    showed it, the allocation naming the new train in east_1 goes out before
-    its `train_placed` (#1025): a placement the allocation already shows
-    keeps nothing new. Found by the gestures state machine."""
+def test_a_train_placed_since_the_last_allocation_claims_nothing() -> None:
+    """east_1 is kept for t2 and ends the route of t1's request. Once t1 and
+    t2 are placed elsewhere, neither claims it until the next allocation."""
+    rows = {
+        ALLOCATION: allocation(
+            {"t1": "west_1", "t2": "east_1"},
+            requests=[request("r1", route=ROUTE)],
+            kept={"t1": (["west_1"], 1), "t2": (["east_1"], 1)},
+        )
+    }
+    elsewhere = [placed("t1", "w_main"), placed("t2", "dn_w")]
     free = adr_0080_placed_into_a_free_block
 
-    assert (
-        breaches_over(
-            free, MEET, {ALLOCATION: allocated}, [placed("t2 cars", "east_1")]
-        )
-        == found
-    )
+    assert breaches_over(free, MEET, rows, [*elsewhere, placed("t3", "east_1")]) == []
+    assert breaches_over(free, MEET, rows, [placed("t3", "east_1")]) == [
+        "t3 placed into east_1, which is kept for t2",
+        "t3 placed into east_1, on the route of r1",
+    ]
 
 
 def test_a_placement_onto_the_kept_track_of_a_train_removed_is_into_a_free_block() -> (

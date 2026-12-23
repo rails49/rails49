@@ -701,6 +701,37 @@ def test_on_a_joins_last_move_with_a_throttle_and_the_store_not_answering() -> N
     assert bus.last_values[DISPUTED]["blocks"] == ["dn_e"]
 
 
+def test_on_placing_a_train_marked_split_with_the_store_not_answering() -> None:
+    """`single` asks to join `freight_1` in up_w; `freight_1` is removed, so
+    up_w stays kept for `single` (rule 8); `single` is marked split and
+    placed in dn_e. `train_placed` for `single cars` in up_w comes before
+    the allocation that shows it (#2221)."""
+    store = Store(stock())
+    store.answers = False
+    bus, app, clock = assembled(store=store)
+    press(bus, DRIVING_WANTED, {"driving": AUTOMATIC})
+    press(bus, "tc49/dispatch/placement_wanted", {"train": "single", "block": "dn_e"})
+    press(
+        bus, "tc49/dispatch/placement_wanted", {"train": "freight_1", "block": "up_w"}
+    )
+    press(bus, POWER_WANTED, {"power": "on"})
+    press(bus, DEVICE_TRACK, {"power": "on"})
+    press(
+        bus, REQUEST_WANTED, {"train": "single", "dest": ["up_w"], "join": "freight_1"}
+    )
+    press(bus, f"{DEVICE_POINT}/12", {"addr": "12", "position": "thrown"})
+    press(bus, "tc49/dispatch/placement_wanted", {"train": "freight_1", "block": None})
+    press(bus, "tc49/dispatch/split_wanted", {"train": "single", "split": True})
+    press(bus, "tc49/dispatch/placement_wanted", {"train": "single", "block": "dn_e"})
+
+    settle(bus, app, clock, 0.3)
+
+    assert bus.last_values[ALLOCATION]["trains"] == {
+        "single": "dn_e",
+        "single cars": "up_w",
+    }
+
+
 @settings(deadline=None, stateful_step_count=40)
 class LayoutUnderTheAssembly(RuleBasedStateMachine):
     """One run of the bench railroad, driven one publish at a time."""
