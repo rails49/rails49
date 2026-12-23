@@ -355,6 +355,11 @@ def disputed(table: Table) -> frozenset[str]:
     )
 
 
+def stuck(table: Table) -> frozenset[str]:
+    """The blocks disputed or with a sensor `unknown`."""
+    return disputed(table) | {block_of(s) for s in table.unknown_sensors}
+
+
 def reads_occupied(table: Table, block: str) -> bool:
     """Whether either of the block's sensors reads `occupied`."""
     now = levels(table)
@@ -1218,11 +1223,11 @@ def _depth(table: Table, chain: Chain, standing: int) -> int:
     """How many blocks of `chain` past `chain.pieces[standing]` are kept with
     the transit into them set, counted until the first that is not, or that
     is disputed or has a sensor `unknown`."""
-    stuck = disputed(table) | {block_of(s) for s in table.unknown_sensors}
+    blocked = stuck(table)
     depth = 0
     for i in range(standing + 1, len(chain.pieces) - 1, 2):
         transit, block = chain.pieces[i], chain.pieces[i + 1]
-        if transit not in table.set_transits or block in stuck:
+        if transit not in table.set_transits or block in blocked:
             break
         depth += 1
     return depth
@@ -1249,9 +1254,9 @@ def joining(table: Table, train: str) -> tuple[Table, list[Result]]:
         or active.at + 1 != len(active.route.blocks)
     ):
         return table, []
-    stuck = disputed(table) | {block_of(s) for s in table.unknown_sensors}
+    blocked = stuck(table)
     for block in (active.route.arrival_block, join.held):
-        if block in stuck:
+        if block in blocked:
             return table, [_held(train, block)]
     new, out = table, list[Result]()
     if join.transit not in chain.pieces:
@@ -1359,13 +1364,13 @@ def aspects(table: Table, power: str, refused: AbstractSet[str]) -> dict[str, st
     }
     if power != ON:
         return shown
-    stuck = disputed(table) | {block_of(s) for s in table.unknown_sensors}
+    blocked = stuck(table)
     for train, chain in table.chains.items():
         if chain.active is None or train in refused:
             continue
         standing = _recorded(chain)
         for i in range(standing, len(chain.pieces) - 1, 2):
-            if i > standing and chain.pieces[i] in stuck:
+            if i > standing and chain.pieces[i] in blocked:
                 break
             ends = transit_ends(table.layout, chain.pieces[i], chain.pieces[i + 1])
             assert ends is not None  # a kept transit leaves the block before it

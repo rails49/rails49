@@ -101,6 +101,7 @@ from tc49.dispatcher.rules import (
     removing,
     restarting,
     set_listed,
+    stuck,
     told_into,
     withdrawing,
 )
@@ -2270,10 +2271,8 @@ class Dispatcher:
             if active is None or nose_in(chain):
                 continue
             into = active.route.blocks[active.at]
-            stuck = disputed(state.table) | {
-                block_of(sensor) for sensor in state.table.unknown_sensors
-            }
-            if train in state.overdue or train in state.named_by_join or into in stuck:
+            blocked = into in stuck(state.table)
+            if train in state.overdue or train in state.named_by_join or blocked:
                 continue
             if not self._strategy.reach_ahead(train, state):
                 continue
