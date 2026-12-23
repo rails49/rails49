@@ -1,9 +1,9 @@
 """The invariants: what an ADR says the bus shows, read off the retained values
 (ADR-0096).
 
-An **invariant** reads only what the bus shows, never an app's internal state,
+An invariant reads only what the bus shows, never an app's internal state,
 so it describes the railroad rather than the code and holds through a rewrite
-of the app that keeps it (GLOSSARY.md, **Invariant**). Each one here is a
+of the app that keeps it (GLOSSARY.md, Invariant). Each one here is a
 function named for the ADR that states it, `adr_<nnnn>_<short_name>`, and the
 module is the list of which ADRs state invariants: an issue that adds an ADR
 stating one adds its function to `INVARIANTS`.
@@ -21,7 +21,7 @@ apps' only once nothing is left to deliver (ADR-0096, decision 3). Nothing
 here runs on the railroad: the property suite and the stateful tests call
 these (decision 4).
 
-A **history invariant** reads what the messages so far have said as well: a
+A history invariant reads what the messages so far have said as well: a
 `Record` kept by observing each one, since some of what a rule is about — what
 a move's sensors have read so far, for one — no retained row holds (ADR-0096,
 decision 1). Its

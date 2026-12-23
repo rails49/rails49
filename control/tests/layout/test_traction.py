@@ -10,7 +10,7 @@ coupled.
 
 The bench railroad's `to_dn` runs `up_w.B` to `dn_e.A`, so a train standing in
 `up_w` departs through `up_w.B`: facing `up_w.A-to-B` is nose-first over it
-and `up_w.B-to-A` is the same move **propelled**, which is an ordinary
+and `up_w.B-to-A` is the same move propelled, which is an ordinary
 movement and not an error.
 
 No block of the bench railroad gives a speed and these suites name no signal

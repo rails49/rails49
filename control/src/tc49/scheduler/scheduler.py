@@ -14,7 +14,7 @@ where to put it, and the id and the departure end are what the scheduler
 adds. The ids of the scenario's requests are minted deterministically in
 their order (`<train>-1`, `<train>-2`, ...) from one undivided counter and a
 drag's carry
-a **per-process nonce** in between (`<train>-<nonce>-<n>`), which is
+a per-process nonce in between (`<train>-<nonce>-<n>`), which is
 ADR-0033's split moved inside this app: a document's requests read in the
 document's order, and a restart of this process alone — ordinary now the apps
 are separate ones (ADR-0059) — would otherwise re-mint a drag's id the
@@ -24,9 +24,9 @@ reproducible now that a replay feeds its document as drags. The arrival-end expa
 block becomes both of its ends), and `exhausted` is set as soon as the last
 of the scenario's requests is out.
 
-It **holds facing** (ADR-0019), seeded where a run was built from a document
+It holds facing (ADR-0019), seeded where a run was built from a document
 and carried forward from the bus: a train that left nose-first faces away from
-the end it entered through, and a **propelled** one — pushed out of the end its
+the end it entered through, and a propelled one — pushed out of the end its
 nose points away from — faces the end it entered through. Committing to a route
 changes nothing, facing being a fact about the stock and not about the plan
 (#295), and nor does a grant: the facing a move gives is worked out on
@@ -50,7 +50,7 @@ topic it publishes is what every view reads to draw a direction arrow, a train
 that has never moved having no other source for one. Where the bus binding has
 kept that topic across a restart the scheduler adopts what it finds there
 instead of the placement, which is what a broker that outlived it would have
-delivered (#123). That retained value is **read**, through `lib.payload` like every
+delivered (#123). That retained value is read, through `lib.payload` like every
 payload a subscription hands over, and one that cannot be read is a cold
 start rather than a refusal to start: a value the scheduler cannot read tells
 it nothing, and an app that will not come up tells a person even less (#277).
@@ -63,8 +63,8 @@ it on `tc49/schedule/leading_end_wanted` (#1511): the train's leading end
 becomes the other value and its facing stays. It is dropped where
 `reversal_wanted` is, and it is not recorded.
 
-Beside each facing it holds the train's **leading end**, `head` or `rear`
-(GLOSSARY.md, **Leading end**; #1510). A train seeded by a document and a
+Beside each facing it holds the train's leading end, `head` or `rear`
+(GLOSSARY.md, Leading end; #1510). A train seeded by a document and a
 train placed from off the layout start with `head`. A placement of a train
 already on the layout, and a move, keep it. A train taken off loses both. A
 restart restores both from the retained row, and a train that row names in
@@ -72,7 +72,7 @@ one map only, or with a leading end that is neither word, has no facing. One
 message on the facing topic states both maps, each sorted by train, and goes
 out when either changes.
 
-It **records** a person's drags as a timetable (#1345, #1352), where it was
+It records a person's drags as a timetable (#1345, #1352), where it was
 given a store client. The rule and its state are `tc49.scheduler.release`'s:
 this module tells the rule what the bus said and does what it answers, in
 `_settle`, after every message it takes.
@@ -113,7 +113,7 @@ this module tells the rule what the bus said and does what it answers, in
   timetable loaded. An entry that is `out` whose request the first
   allocation row read does not list has `ended`.
 
-It **loads** a timetable and **releases** its entries on the fast clock
+It loads a timetable and releases its entries on the fast clock
 (#1345, #1353), by the same rule and in the same place.
 
 - `tc49/schedule/timetable_wanted` without `new` loads the timetable of
@@ -373,7 +373,7 @@ class Scheduler:
         anything else that composes one is served the same (BUS.md,
         rule 4).
 
-        What the scheduler cannot act on it **drops**, in silence and to the
+        What the scheduler cannot act on it drops, in silence and to the
         trace, whichever leaf it was. A gesture carries no id, so there is
         nothing to address an answer to and a broadcast refusal would be
         uncorrelatable — the dispatcher's own reasoning one component
@@ -459,7 +459,7 @@ class Scheduler:
         and a restart that re-minted `<train>-1` for a drag would have it
         dropped as a duplicate and never answered (ADR-0033).
 
-        Where the train has a request **in flight** the drag **chains**: it
+        Where the train has a request in flight the drag chains: it
         is submitted `after` the latest of them, with `depart` `null`, and the
         dispatcher departs it from where that one arrives (ADR-0080). The
         facing says where the train stands now, not where it will stand once
@@ -617,11 +617,11 @@ class Scheduler:
         the move that answers it would be read as a propelling one, turning
         the arrow again on arrival. Nothing takes the gesture back any more
         (#295): facing does not change under a queued request at all, which
-        is what makes dropping it the whole of the protection. A **rejected**
+        is what makes dropping it the whole of the protection. A rejected
         request leaves the train idle — `_train_of` has dropped it — and that
         is precisely when you want to turn around.
 
-        In flight means **every request the dispatcher has announced**, not
+        In flight means every request the dispatcher has announced, not
         every request this app sent. A request topic has one responder and
         any number of writers (BUS.md, rule 1), so a page may submit for a
         train this scheduler holds the facing of, and a guard reading only
@@ -677,7 +677,7 @@ class Scheduler:
         run the allocation has named the train in the route's last block and
         nothing is left kept.
 
-        A request ends by arrival, by rejection, or by **cancellation**
+        A request ends by arrival, by rejection, or by cancellation
         (ADR-0049), and the third leaves as little behind as the other two:
         the request and its destination are dropped and nothing is
         re-submitted. A destination that is still wanted is asked for again
@@ -689,7 +689,7 @@ class Scheduler:
 
         `request_submitted` is on this filter too, the scheduler's own
         included, because the topic names the dispatcher that responds to it,
-        and it is **read** rather than ignored: it is what tells this app
+        and it is read rather than ignored: it is what tells this app
         that a train has a request in flight when something else submitted
         one (BUS.md, rule 1 — one responder, any number of writers). The
         id and the train are recorded, and the answers below drop them again
@@ -700,7 +700,7 @@ class Scheduler:
         reversal arriving inside that window would slip past a guard that is
         about to be correct.
 
-        Every payload is **read** and never trusted, exactly as a gesture is
+        Every payload is read and never trusted, exactly as a gesture is
         (#259). These leaves name the dispatcher because the dispatcher
         emits them, and a name is not a sender: the bus authenticates
         nobody, so a frame claiming to be an announcement is one more thing
@@ -764,9 +764,9 @@ class Scheduler:
         self._settle()
 
     def _granted(self, payload: Payload) -> None:
-        """Facing after a move the dispatcher authorised, **kept** rather than
+        """Facing after a move the dispatcher authorised, kept rather than
         held: away from the end the train came in through where it left
-        nose-first, and **at** that end where it was propelled.
+        nose-first, and at that end where it was propelled.
 
         A grant is permission, and the train is still in the block it is
         leaving: its nose is still at the signal the grant cleared. So the
@@ -789,7 +789,7 @@ class Scheduler:
         the scheduler holds is what makes that a real question rather than a
         guess.
 
-        A train is **propelled** where the end it left by is the end its nose
+        A train is propelled where the end it left by is the end its nose
         points *away* from — the tail end of the facing held — which is what a
         request departing against facing asks for and ADR-0019 allows. It
         enters the next block tail-first, so its nose points at the end it
@@ -932,7 +932,7 @@ class Scheduler:
         better to derive from — and `reversal_wanted` is the correction where
         it lands the wrong way round (ADR-0019).
 
-        A train that was **off the layout** has none to carry, so it gets
+        A train that was off the layout has none to carry, so it gets
         `B-to-A` and the same correction: it is one more arbitrary choice of
         the kind the carry already is, and the dispatcher accepting the
         placement is what says the train is known (ADR-0039). It leads with
@@ -1168,7 +1168,7 @@ class Scheduler:
 
 def _kept(retained: object) -> tuple[dict[str, str], dict[str, str]]:
     """The facing and the leading end a previous session left on the state
-    topic, **read** rather than adopted whole (#123, #1510).
+    topic, read rather than adopted whole (#123, #1510).
 
     The reading is `lib.payload`'s, as every payload the scheduler takes off
     the bus is: a retained value is a payload like any other, and rule 4 does

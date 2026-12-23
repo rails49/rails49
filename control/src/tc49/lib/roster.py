@@ -1,24 +1,24 @@
 """The stock documents: the models a catalogue holds, and the cars and trains
 a railroad owns.
 
-A **model** is what a product is — a length, a **kind**, and what each
+A model is what a product is — a length, a kind, and what each
 function does on it — and it is a fact about the product rather than about any
 railroad, so two railroads owning the same item read one entry (GLOSSARY.md,
-**Model**). A **car** is one item a railroad owns: that model with zero or
+Model). A car is one item a railroad owns: that model with zero or
 more fields overridden, plus its own address where it has a decoder. A
-**train** is an ordered list of cars, each recording which way round it is
+train is an ordered list of cars, each recording which way round it is
 coupled, and its length and its kind are derived from them
 ([ADR-0045](../../../docs/adr/0045-the-railroad-owns-cars-and-a-train-is-an-ordered-list-of-them.md)).
 
 A railroad's roster is the cars it owns, with the trains made up from them
-alongside (GLOSSARY.md, **Roster**). Being on it is what makes stock **known**,
-which is separate from a train being **placed** — a railroad at rest says what
+alongside (GLOSSARY.md, Roster). Being on it is what makes stock known,
+which is separate from a train being placed — a railroad at rest says what
 stock it has without saying where any of it stands
 ([ADR-0039](../../../docs/adr/0039-a-train-may-be-off-the-layout.md)).
 
 The types live here beside :mod:`tc49.lib.scenario` for the same reason that
 one does: they are the shared vocabulary every app reads. The store owns the
-YAML binding they are kept in; the **validator** is :mod:`tc49.lib.stock`,
+YAML binding they are kept in; the validator is :mod:`tc49.lib.stock`,
 beside them, because an app in its own process reads a roster off the store's
 HTTP face and has no store to import (ADR-0013, ADR-0059 decision 5).
 
@@ -33,7 +33,7 @@ from enum import StrEnum
 LOCOMOTIVE = "locomotive"
 KINDS = (LOCOMOTIVE, "passenger", "freight", "special")
 """What a model may be. A train's kind is derived and is not one of these
-(GLOSSARY.md, **Kind**): the two lists differ."""
+(GLOSSARY.md, Kind): the two lists differ."""
 
 ACCELERATION_KMH_S = 30.0
 """How fast a locomotive's speed rises, in scale km/h per second, where
@@ -49,8 +49,8 @@ model gives a maximum speed."""
 
 FULL_POWER_PERCENT = 33.0
 """A locomotive's full-power speed, as a percentage of its maximum speed,
-where neither its car nor its model gives one (GLOSSARY.md, **Full-power
-speed**)."""
+where neither its car nor its model gives one (GLOSSARY.md, Full-power
+speed)."""
 
 STEP_S = 0.1
 """How long after one step of a speed changing under momentum the next is
@@ -68,7 +68,7 @@ KEPT_OFF = "off"
 MODES = (LATCHING, MOMENTARY, KEPT_OFF)
 """How a function answers its button: on at one press and off at the next, on
 only while the button is held, or kept off by control and shown on no throttle
-(GLOSSARY.md, **Function**)."""
+(GLOSSARY.md, Function)."""
 
 FORWARD = "forward"
 REVERSE = "reverse"
@@ -76,8 +76,8 @@ ORIENTATIONS = (FORWARD, REVERSE)
 
 
 class Colour(StrEnum):
-    """What a train's route and marks wear on the panel (GLOSSARY.md, **Train
-    colour**), in the order a new train is given one in (docs/store/LAYOUT.md).
+    """What a train's route and marks wear on the panel (GLOSSARY.md, Train
+    colour), in the order a new train is given one in (docs/store/LAYOUT.md).
     The UI's copy is generated from this (`colour.generated.ts`, written by
     `tc49 generate`), as the rejection reasons' is (`tc49.lib.rejection`)."""
 
@@ -116,7 +116,7 @@ export const TRAIN_COLOURS: readonly TrainColour[] = [
 
 @dataclass(frozen=True)
 class Function:
-    """What one function number does on a product: a **name on a number**,
+    """What one function number does on a product: a name on a number,
     and nothing else.
 
     A function is one bit wherever it was checked, so there is nothing for a
@@ -141,10 +141,10 @@ class Model:
     """What a product is, independent of any railroad that owns one.
 
     Shared between railroads, which is why it is keyed by its own name and
-    not by the railroad's (GLOSSARY.md, **Catalogue**).
+    not by the railroad's (GLOSSARY.md, Catalogue).
 
     `manufacturer`, `scale` and `description` are what a real product needs
-    beyond a synthetic one, and all three are **plain data**: nothing filters,
+    beyond a synthetic one, and all three are plain data: nothing filters,
     indexes or branches on them. They were already legal as unknown keys —
     `check_required` is lenient for stock documents precisely because "an
     unknown key there is a field someone added for a manufacturer or a shelf
@@ -190,20 +190,20 @@ class Model:
 
 @dataclass(frozen=True)
 class Car:
-    """One item a railroad owns: its **model with fields overridden**.
+    """One item a railroad owns: its model with fields overridden.
 
     The merged result, so a car is complete however it was written and one
     rule reads it — the model's every field, with anything the car said
     instead. `model` is kept because it is what the car *is*, and a car
     always names one.
 
-    `addr` is the number programmed into its decoder, **bare** — no system
+    `addr` is the number programmed into its decoder, bare — no system
     prefix, unlike a point's (ADR-0045) — and absent where the car has no
     decoder.
 
     `manufacturer`, `scale` and `description` are carried so that "the model's
-    every field" stays true of a car, but they are **inherited and never
-    overridden**: who made a product and what scale it is are facts about the
+    every field" stays true of a car, but they are inherited and never
+    overridden: who made a product and what scale it is are facts about the
     product, so a car saying otherwise would be describing a different one.
 
     `camera` is the URL of the MJPEG stream of the camera this car carries
@@ -243,7 +243,7 @@ class Coupled:
 
     `reverse` says the car's nose points toward the tail, which is what makes
     a top-and-tail set a reversed locomotive at the end (GLOSSARY.md,
-    **Orientation**).
+    Orientation).
     """
 
     car: Car
@@ -254,7 +254,7 @@ class Coupled:
 class Train:
     """A train the railroad has made up: an ordered list of cars, head first.
 
-    Its length and its kind are **derived, never authored** — a length is one
+    Its length and its kind are derived, never authored — a length is one
     fact and the roster's whole job is that it stays one.
 
     `colour` is what its route wears on the panel. Nothing in the dispatcher,
@@ -273,12 +273,12 @@ class Train:
 
     @property
     def kind(self) -> str | None:
-        """What the train is, from **the cars it hauls, ignoring
-        locomotives**: every hauled train has one, so counting them would
+        """What the train is, from the cars it hauls, ignoring
+        locomotives: every hauled train has one, so counting them would
         make every train *mixed* and the classification would say nothing.
         Exactly one sort hauled gives that sort, more than one gives `mixed`,
         nothing but locomotives is a `light engine`, and a train with no cars
-        has none (GLOSSARY.md, **Kind**).
+        has none (GLOSSARY.md, Kind).
         """
         if not self.cars:
             return None
@@ -292,10 +292,10 @@ class Train:
     @property
     def functions(self) -> tuple[Function, ...]:
         """What a person driving this train can switch: the functions its cars
-        declare, **by name**, first car first and each name once.
+        declare, by name, first car first and each name once.
 
         In the train's frame like everything else a throttle works in
-        (GLOSSARY.md, **Throttle**): a set with a locomotive at each end has one
+        (GLOSSARY.md, Throttle): a set with a locomotive at each end has one
         headlight to press, not two, and which car — which address, which
         orientation — a press reaches is `layout`'s, the same composition it
         does for a speed. So the name is the whole of the entry, and the
@@ -335,7 +335,7 @@ class Train:
     def locomotives(self) -> tuple[str, ...]:
         """The address of each of the train's cars whose kind is locomotive
         and that has an address, head first: the cars a speed curve is kept
-        for (GLOSSARY.md, **Speed curve**). A car's own kind is read where it
+        for (GLOSSARY.md, Speed curve). A car's own kind is read where it
         states one, as `locomotive` reads it."""
         return tuple(
             coupled.car.addr
@@ -368,8 +368,8 @@ class Train:
     @property
     def priority_key(self) -> tuple[int, int]:
         """Where the train sorts against another: lowest number highest, and
-        **a train with no priority after every train that has one**
-        (GLOSSARY.md, **Priority**).
+        a train with no priority after every train that has one
+        (GLOSSARY.md, Priority).
 
         Absent is not a number and is not written as one, so it cannot be
         confused with a number a document authored. Two trains at one
@@ -380,7 +380,7 @@ class Train:
 
 @dataclass(frozen=True)
 class Roster:
-    """A railroad's stock: the **cars** it owns, and the trains made up from
+    """A railroad's stock: the cars it owns, and the trains made up from
     them.
 
     Owned by the railroad rather than by a run, so one roster serves every

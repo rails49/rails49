@@ -12,7 +12,7 @@
 # `start` is the word for what it does without one, and may be said —
 # `scripts/dev.sh start`.
 #
-# **No app is started here.** Each of them is its own process with a command
+# No app is started here. Each of them is its own process with a command
 # line of its own (ADR-0059, decision 5) and comes up alone against an empty
 # broker, so which ones a developer wants is theirs to say. A simulated
 # railroad the run view can drive is one of them:

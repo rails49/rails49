@@ -6,18 +6,18 @@ store, publishes its own retained rows and stays up; it exits on nothing but a
 signal. Nothing here is ordered by anything else coming up first, which is why
 compose carries no `depends_on`.
 
-A box with no hardware runs this container **in place of** `layout`, not
+A box with no hardware runs this container in place of `layout`, not
 beside it: a run has one binding of the layout interface and neither knows the
 other exists (ADR-0030), so which one a box starts is the only difference
 between a simulated railroad and steel, and nothing above them can tell.
 
 Two flags, the ones a compose service passes: where the broker is, and where
-the store serves the drawing the railroad derives from. **The record first**,
+the store serves the drawing the railroad derives from. The record first,
 as `layout` reads it: the store says which railroad was loaded last
 (`/loaded`), this binding starts on that one — nothing on the command line
 names a railroad, and a box that records none stands — and each railroad it
 is built on is written back to the record before the build (ADR-0072,
-decision 5). **The drawing, the clock and the settings, and no roster**, where
+decision 5). The drawing, the clock and the settings, and no roster, where
 `layout` reads a roster as well: an address is what a roster answers with and
 this binding sends no command to anything, so the track alone is what it
 stands in for. The clock is the railroad's start time and speed-up,
@@ -41,8 +41,8 @@ fills them from the box's env file (#1229).
 The startup order is `lib/startup.py`'s, and its third step holds one thing
 here, as in `layout`: the settled readings a previous process left are cleared,
 the train that left each being a train this process does not hold (#1170).
-Otherwise **no rows of a previous process to adopt, and no steel standing before
-it.**
+Otherwise no rows of a previous process to adopt, and no steel standing before
+it.
 Retained state lives in the broker and nowhere else (ADR-0059, decision 3),
 which leaves this binding's placement file — the steel's own memory, on no
 topic and in no inventory (ADR-0030) — with nowhere to live in a container, so
@@ -55,11 +55,11 @@ dropped for the same reason a stale one is — the train is not standing at the
 transit's near end (ADR-0047) — and never a train invented under a command.
 Decision 3 answers #123 for every row the broker holds; this one is on no
 topic by ADR-0030, so where the steel's memory lives in a container is open,
-and not this command line's to invent. A **rebuild** is not a restart: the
+and not this command line's to invent. A rebuild is not a restart: the
 process is still holding its steel, and under the same railroad name it hands
 that to the next build, less any train whose block the new drawing lacks
 (ADR-0071). A railroad the store does not have
-leaves it **standing** — up, naming no railroad (`""`) on
+leaves it standing — up, naming no railroad (`""`) on
 `tc49/layout/state/railroad`, built on the first one a person picks that the
 store can give (#564, #727, `lib/loading.py`). One whose drawing is not a
 valid drawing stays named, with `built: false`, as in `layout` (ADR-0085).

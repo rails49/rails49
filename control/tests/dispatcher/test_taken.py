@@ -1,5 +1,5 @@
 """A train a throttle holds counts as moving with both its sensors unknown
-(#1187, GLOSSARY.md, **Moving**).
+(#1187, GLOSSARY.md, Moving).
 
 `layout` stops a train both of whose block's sensors stopped reporting only
 where no throttle holds it (ADR-0101). One a person is driving runs on, so a

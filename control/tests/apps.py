@@ -139,7 +139,7 @@ class App:
     rows: tuple[str, ...]
     store: bool = False
     answers: bool = False
-    """Whether it **answers** `tc49/layout/railroad_wanted` rather than
+    """Whether it answers `tc49/layout/railroad_wanted` rather than
     following the row: the binding of the layout interface that is running,
     which is the one app bound to a railroad and the writer of
     `tc49/layout/state/railroad` (ADR-0060). It is how a test names a railroad

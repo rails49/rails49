@@ -7,7 +7,7 @@
  * exactly as the editor's `Gesture` is called, so every rule after the
  * conversion is testable without a browser.
  *
- * The gesture is **filter-free**. It never asks whether a train fits, whether
+ * The gesture is filter-free. It never asks whether a train fits, whether
  * an end is enterable, or whether a route exists — every drop submits and the
  * dispatcher answers. The one refusal here is the train's own block, which is
  * the cancel gesture and not a judgement about feasibility — or either of the
@@ -216,7 +216,7 @@ export interface Painted {
  * What the run view does with a drag that began on the canvas, handed to the
  * machine below.
  *
- * `submit` and `remove` are the two things a drop of a **marker** can mean.
+ * `submit` and `remove` are the two things a drop of a marker can mean.
  * Where the drag began has already said it is a marker's — never the run's
  * state — and where it ended says what it names: a block, or the roster pane,
  * which is nowhere on the railroad

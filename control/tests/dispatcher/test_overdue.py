@@ -4,7 +4,7 @@
 stands in the block it was entering, with its route and locks held. No sensor
 reading will end that move: only a person can, so a drain that waited on it
 would never end. The dispatcher reads the row for `state/moving` and for
-nothing else (GLOSSARY.md, **Moving**).
+nothing else (GLOSSARY.md, Moving).
 
 Driven at the bus, the row pressed as `layout` publishes it, as
 `test_out_of_use.py` presses `state/unknown_sensors`.

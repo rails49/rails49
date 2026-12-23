@@ -7,7 +7,7 @@ accepted it announces `tc49/dispatch/train_placed` for everyone else to
 follow. The scheduler follows that event and carries the train's facing
 into the new block; it never reads the gesture.
 
-Placing at any power, into a block that is **free** — no lock on it and on no
+Placing at any power, into a block that is free — no lock on it and on no
 active train's route — whatever the train's length (#1597); taking a train off at any
 power too (ADR-0069, `test_remove_running`). Anything else is refused on
 `tc49/dispatch/placement_refused`, naming the train, the block and why
@@ -637,7 +637,7 @@ def test_a_train_adoption_placed_nowhere_can_be_put_on_the_layout(
 
 
 def test_a_placement_into_a_committed_block_is_dropped() -> None:
-    """A resource is claimed when it is **committed** — on a route the
+    """A resource is claimed when it is committed — on a route the
     dispatcher has chosen, with no lock on it yet — and that is the weaker of
     the two claims a route carries (GLOSSARY.md), not no claim at all. Under
     `Incremental` a fixed route runs on ahead of its locks, so reading the
@@ -646,7 +646,7 @@ def test_a_placement_into_a_committed_block_is_dropped() -> None:
     Placing a train into one strands the request that owns it: the route is
     fixed (ADR-0002), and the placed train is idle, so its standing lock is a
     permanent obstacle (SAFETY.md) and the committed train would be refused
-    for the rest of the session. A placement cancels its **own** train's
+    for the rest of the session. A placement cancels its own train's
     request (ADR-0049) and never another's, so what is refused here is a
     claim the gesture has no way to release.
     """
@@ -877,7 +877,7 @@ def test_a_run_may_come_up_with_an_empty_layout_and_be_placed_into() -> None:
 def test_a_hand_placed_train_no_document_placed_survives_a_restart(
     tmp_path: Path,
 ) -> None:
-    """Adoption keeps the picture's word for every train the **railroad**
+    """Adoption keeps the picture's word for every train the railroad
     owns, not only for the ones a document placed (ADR-0039).
 
     The train an operator put on the rails by hand is exactly the one no

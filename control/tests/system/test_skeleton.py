@@ -323,7 +323,7 @@ def test_a_drag_mid_route_runs_from_the_block_its_train_arrives_in() -> None:
 
 
 def test_a_drag_mid_route_to_an_end_out_of_reach_is_answered_at_admission() -> None:
-    """The same drag to up_w.A instead. Behind an **active** route the origin
+    """The same drag to up_w.A instead. Behind an active route the origin
     is not a future choice at all — a route is fixed once chosen (ADR-0002) —
     so admission derives yard_e, derives the end, and finds no route: the
     operator is answered as the request arrives rather than later, when the

@@ -2,7 +2,7 @@
 
 `tc49/dispatch/cancel_wanted` is a person saying that work is over: the train
 broke down, the railroad changed under the route, or they simply want the
-locomotive back. It names one **request** by its id (ADR-0080), and an id the
+locomotive back. It names one request by its id (ADR-0080), and an id the
 dispatcher does not hold is dropped in silence and to the trace like any other
 gesture it cannot act on (ADR-0034).
 
@@ -216,7 +216,7 @@ def test_a_cancellation_needs_no_power_off() -> None:
 def test_a_gesture_naming_a_request_the_dispatcher_does_not_hold_says_nothing() -> None:
     """Dropped, not answered (ADR-0034): there is nothing to end.
 
-    **Nothing** is read literally, which is what express_2's standing refusal
+    Nothing is read literally, which is what express_2's standing refusal
     is here for. A gesture that ends nothing frees nothing, so it sweeps
     nothing: a sweep would publish one more `grant_refused` for express_2.
     The gesture's own trace line is the whole of its record.

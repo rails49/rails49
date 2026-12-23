@@ -5,7 +5,7 @@ unless they said otherwise (:mod:`tc49.store.root`, #320) — and nothing keeps
 a copy of them. A railroad drawn over months, the stock entered item by item
 and the addresses the decoders answer to are on one disk.
 
-**The app drives git; it does not own it.** It commits and pushes when asked
+The app drives git; it does not own it. It commits and pushes when asked
 and surfaces what git said. It never runs `git init`, never makes a remote,
 never resolves a conflict and never moves a branch. Owning the repository
 would put a model railroad program in the business of detached heads and
@@ -14,14 +14,14 @@ reinventing versioning worse than git already does it (ADR-0053). A store
 that starts over a lock file a stopped git left removes it
 (:meth:`Backup.unlock`, #1543).
 
-**A store that is not a git repository is a normal state.** Every operation
+A store that is not a git repository is a normal state. Every operation
 answers what is missing in words, saving is untouched, and nothing is created
 behind anybody's back. The same goes for a store that is not the *top* of its
 repository: a checkout's `bench/` is inside the control repo, and backing that
 up would commit the research fixtures under somebody's railroad. It is
 refused in the same words rather than by a special case.
 
-**A store becomes a repository by adopting one the person made** (#355). On
+A store becomes a repository by adopting one the person made (#355). On
 a layout box there is no terminal to run `git init` in, and this never runs
 it anyway. The person makes an empty repository on github.com and gives its
 address; :meth:`Backup.adopt` clones it and moves the clone's `.git` under the
@@ -33,18 +33,18 @@ of them, a new box replacing an old one; and a store that is a repository
 already, given an empty one, moves there with its whole history. Two
 histories are never mixed.
 
-**The push goes out under a key the store made for itself**, where it was
+The push goes out under a key the store made for itself, where it was
 given somewhere to keep one (`keys`). The public half is shown by
 :meth:`Backup.status` for the person to paste into that repository's deploy
 keys — a key scoped to one repository, so a box on a wireless anybody can
 join reaches nothing else of theirs. The private half never leaves the
-machine and lives outside the store, so it cannot be committed. **A key is
-both halves**: where the private one cannot be read the public one is shown
+machine and lives outside the store, so it cannot be committed. A key is
+both halves: where the private one cannot be read the public one is shown
 as no key at all, because a store that reports on a file it can see rather
 than on a credential it can use shows a working key and pushes nothing
 (#443).
 
-**Commit on idle.** :meth:`Backup.saved` arms a deadline that each further
+Commit on idle. :meth:`Backup.saved` arms a deadline that each further
 save pushes out, and :meth:`Backup.due` — the watch thread's tick — commits
 once the store has been quiet for `idle_s`. Commit-per-save is history nobody
 reads for somebody who saves often, and a fixed interval cuts commits at clock
@@ -55,7 +55,7 @@ something moved. A commit git refuses is tried again on the next timer, and
 :data:`LARGEST` is left out of every backup and named in the dialog, because
 the remote refuses a push that holds one (#1545).
 
-**Push on its own timer**, and never in the way of a save. The local commit is
+Push on its own timer, and never in the way of a save. The local commit is
 the backup that matters and the push is the off-machine copy, so an
 unreachable remote is logged and retried on the next timer, and no caller
 ever waits on the network to write a drawing. A push the remote answered with
@@ -366,7 +366,7 @@ class Backup:
     for a push, so commits made before a restart are pushed on the push
     timer (#1544).
 
-    **The push is outside it, and off every thread that serves a request.**
+    The push is outside it, and off every thread that serves a request.
     A `git push` to a host that is not answering takes as long as the
     operating system's connect timeout, and a lock held across it is a lock
     that stops saves: the store's server answers one request at a time, so a
@@ -499,7 +499,7 @@ class Backup:
         answer with nothing missing is empty rather than a sentence saying so.
 
         The three ways of having no repository are told apart, because they
-        send a person to different places. A store **inside** another
+        send a person to different places. A store inside another
         repository is not one to adopt into — it is `bench/`, and the
         repository it is in is this checkout. A store that is in none needs
         nothing said here, nor does one whose directory is not made yet: the
@@ -679,8 +679,8 @@ class Backup:
         like the host key sshd makes on first start, and a person cannot
         paste it into a repository's deploy keys before it exists.
 
-        **A key is both halves, and this shows one only where the other can
-        be read.** The public half is world-readable, so a store that cannot
+        A key is both halves, and this shows one only where the other can
+        be read. The public half is world-readable, so a store that cannot
         open the private half can still print this — which is a key that
         looks fine in the dialog and is refused by the far end on every push
         (#443). Such a key is `None` here too, and :meth:`needs` is where the
@@ -881,15 +881,15 @@ class Backup:
         """One tick of the watch. Commit where the store has gone quiet, push
         where the timer is up and there is something to push.
 
-        **Every push period, what moved without a save is committed too** — a
+        Every push period, what moved without a save is committed too — a
         file another program keeps in the store, DecoderPro's profile under
         `jmri/`, or a document edited by hand (#713). Only where no save is
         waiting on the idle deadline, which is the editing session's to end.
 
         Both timers are silent where automation is off, which is the state a
         fresh installation is in: nothing is committed until somebody asks for
-        it, by the switch or by the button. **A push a press asked for is
-        made either way** — *Back up now*, a restore — because the switch
+        it, by the switch or by the button. A push a press asked for is
+        made either way — *Back up now*, a restore — because the switch
         governs what happens unasked, and a backup somebody asked for that
         never left the box reads a day later as a network fault (#688).
         """
@@ -970,7 +970,7 @@ class Backup:
         | its own repository | empty | move: the whole history pushed there |
         | its own repository | has backups | refused |
 
-        **Empty** for a store is no document under it; the backup switch
+        Empty for a store is no document under it; the backup switch
         alone counts as empty, being written before anything is drawn.
         For a repository it is no refs, asked with `ls-remote` before
         anything else is done; a refusal there is git's :func:`error_line`.
@@ -1115,7 +1115,7 @@ class Backup:
         """Back up to the empty repository at `url` from now on, the whole
         history pushed there first (#688, #698).
 
-        **The address changes only once the push has worked**, so a move
+        The address changes only once the push has worked, so a move
         that fails partway — the key not added there yet, the network gone —
         leaves the store backing up where it did. Then the branch follows
         `origin/<branch>`, its record set to what was just pushed, which is
@@ -1241,16 +1241,16 @@ class Backup:
         that is out and the upstream it has — none of that is this app's to
         decide, and a store with no remote reads git's own refusal.
 
-        **Under the store's own settings, whatever the repository's config
-        holds** (:meth:`_settings`). A repository adoption made carries them in
+        Under the store's own settings, whatever the repository's config
+        holds (:meth:`_settings`). A repository adoption made carries them in
         its config already; one cloned by hand does not, and pushed with
         whatever key the machine had and failed on its missing upstream for
         five weeks before anybody looked (#688).
 
-        **Called with no lock held**, and given a deadline, because this is
+        Called with no lock held, and given a deadline, because this is
         the one thing here that waits on another machine.
 
-        **Refused before it starts under a key this store cannot read.** git
+        Refused before it starts under a key this store cannot read. git
         would go to the remote and be told `Permission denied (publickey)`,
         which says nothing about the file on this box; the refusal is
         recorded like any other answer, so the dialog carries it as a copy
@@ -1302,18 +1302,18 @@ class Backup:
     def restore(self, commit: str = "HEAD") -> Said:
         """Bring the store back to a backup, refusing over a dirty tree.
 
-        **Refused where anything is outstanding.** Restoring writes over the
+        Refused where anything is outstanding. Restoring writes over the
         documents in the store, and the ones that have not been backed up are
         exactly the ones git could not give back. The refusal names them and
         stops; backing up first is one press, and then the same restore is
         safe.
 
-        What it does is put the store back **as that backup held it**, staged
+        What it does is put the store back as that backup held it, staged
         as well as in the working tree, so a document made after it goes as
         well as one edited since. Nothing is lost by that: the later backup is
         still in the history, and restoring it is the same one press.
 
-        **Three things make it a complete act** (#688). The backup switch is
+        Three things make it a complete act (#688). The backup switch is
         left as it is, because undoing a drawing mistake must not stop
         backups by bringing back an older switch. So is the record of the
         loaded railroad, which says what the railroad is running rather than
@@ -1407,7 +1407,7 @@ class Backup:
     def _pushing(self) -> None:
         """Attempt the push and log what came of it, whatever came of it.
 
-        **A lost network is logged and nothing else** — it never reaches a
+        A lost network is logged and nothing else — it never reaches a
         caller and never becomes a dialog. The commit is on this disk, which
         is the backup; the push is the copy off it, and the next timer tries
         again. What a person is told instead is in :meth:`status`: a copy that

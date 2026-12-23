@@ -1,5 +1,5 @@
 """A train `layout` drives runs at the speed limit where its front is
-(#1659, GLOSSARY.md, **Speed limit**).
+(#1659, GLOSSARY.md, Speed limit).
 
 Run on a line of four blocks, `a`, `b`, `c` and `d`, each entered at `.A` and
 left at `.B`, whose document gives a block its passing speed and stopping

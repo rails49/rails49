@@ -1,5 +1,5 @@
 """A short train stops centered in a `centered` block, with every app that has
-a say in it on one bus (#1663, GLOSSARY.md, **Stop position**).
+a say in it on one bus (#1663, GLOSSARY.md, Stop position).
 
 `layout`, the scheduler and the dispatcher on the line of
 `test_far_sensor_stop.py`, `b` `centered`, with `tc49.lib.invariants` held

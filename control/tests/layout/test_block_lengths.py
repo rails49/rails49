@@ -1,6 +1,6 @@
 """A block's length published on `tc49/occupancy/state/block_lengths` stands in
 place of the drawing's, for each block the row names (#1899, GLOSSARY.md,
-**Block**). A block the row does not name keeps the drawing's length. A
+Block). A block the row does not name keeps the drawing's length. A
 length takes hold for a train at its next move into the block.
 
 The far stop is run on `test_far_stop.py`'s line, `b` drawn 1000 mm long

@@ -3,11 +3,11 @@
 `catalogue/<model>.yaml` is one file per model, shared between railroads — a
 product does not become a different product on another layout, so the
 catalogue sits outside `layouts/` and every railroad reads the same models
-(GLOSSARY.md, **Catalogue**). `layouts/<railroad>.roster.yaml` keeps its path
+(GLOSSARY.md, Catalogue). `layouts/<railroad>.roster.yaml` keeps its path
 and its name and changes referent: the cars the railroad owns, with the trains
 made up from them beside (ADR-0045).
 
-**Unknown keys are ignored, not refused**, in both documents and at every
+Unknown keys are ignored, not refused, in both documents and at every
 level, which is the opposite of what the drawing and the scenario do. The
 difference is that stock is a person's own catalogue of physical things: a
 field for the manufacturer, or for which shelf a locomotive lives on, is
@@ -16,19 +16,19 @@ required is still required, so a misspelt `model:` is a car that names none
 and is refused where the mistake was made.
 
 A car's fields are merged onto its model's here rather than by whatever reads
-one, so **the merged result is what is validated** and every consumer sees a
+one, so the merged result is what is validated and every consumer sees a
 complete car however it was written. A model's `acceleration`, `deceleration`,
 `max_speed` and `full_power` are merged the same way, and where neither the
 car nor its model gives one the car carries the default from
 `tc49.lib.roster`.
 
-**In `lib` and not in the store**, though the store is what keeps the files:
+In `lib` and not in the store, though the store is what keeps the files:
 what validates a document is what reads one, and an app in its own process
 reads its railroad's roster off the store's HTTP face and cannot import the
 store to make sense of it (ADR-0013, ADR-0059 decision 5). The same place
 `Layout.from_document` already was, and for the same reason.
 
-An **entry in a train names either a car or a model**
+An entry in a train names either a car or a model
 ([ADR-0061](../../../docs/adr/0061-stock-with-nothing-of-its-own-is-named-by-its-model.md)):
 `cars` holds identified stock — an item with an address, or with a field
 corrected on it — and an item with nothing of its own is named by its model
@@ -286,7 +286,7 @@ def _coupled(
     """One place in a train: what stands there, and which way round it is
     coupled.
 
-    The entry names **either a car or a model** (ADR-0061). A car is
+    The entry names either a car or a model (ADR-0061). A car is
     identified stock — an item with an address, or with a field corrected on
     that item — and anything else is named by its model here, because ten
     identical hoppers have nothing to tell one from another and a name for
@@ -522,7 +522,7 @@ def _camera_trouble(camera: Any) -> str | None:
 def _functions(spec: Any, where: str) -> dict[str, Function]:
     """What each function number does on this product.
 
-    The key is the number **written as a string**, because YAML integer keys
+    The key is the number written as a string, because YAML integer keys
     and JSON object keys do not agree.
 
     A name and how its button answers are the whole of the entry: a function

@@ -7,7 +7,7 @@ fault, never a ``KeyError`` mid-run. The conflict matrix is expanded from
 connection conflicts unless declared, and transits are self-exclusive.
 Terminal blocks are derived, never declared. A connection also carries the
 ``points`` each of its transits needs thrown (ADR-0031), and a block end the
-address of the **signal** standing there where one does (``signal_at``,
+address of the signal standing there where one does (``signal_at``,
 ADR-0022): between them the whole of the hardware the layout knows about. A
 block carries its passing speed, stopping speed and stop position
 (``passing_speed``, ``stopping_speed``, ``stop_position``), where it gives
@@ -23,7 +23,7 @@ sensors of a block or a transit in the order a train runs over it,
 ``is_block`` tells a block's name from a transit's, ``connected_end`` says which
 end of a block a connection holds, and ``departure_end`` composes that over
 ``opposite_end`` into the end a train leaves a block by. The
-``<block>.<A-to-B|B-to-A>`` **facing** form is
+``<block>.<A-to-B|B-to-A>`` facing form is
 parsed beside it and nowhere else: ``FACINGS`` is the vocabulary,
 ``facing_ends`` takes one apart into the two ends it runs between, and
 ``facing_towards`` writes one from the end a train's nose points at.
@@ -344,7 +344,7 @@ def check_signals(spec: Any, block: str, where: str) -> dict[str, str]:
     `<block>.<A|B>` end the rest of the system names an end by. An end
     carrying no signal is absent rather than empty: an end nothing ever leaves
     has none, a signal that could only show `stop` being furniture (GLOSSARY.md,
-    **Signal**). A key that is no end of a block is refused, naming the block.
+    Signal). A key that is no end of a block is refused, naming the block.
 
     Two ends may share an address, as two points may (ADR-0031): two signals
     on one address show one aspect together, which is a wiring fact and not a
@@ -364,21 +364,21 @@ def check_signals(spec: Any, block: str, where: str) -> dict[str, str]:
 STOPPING_SPEED_KMH = 30.0
 CREEP_SPEED_KMH = 10.0
 """Creep speed, in scale km/h: what a train stopping at its far sensor runs
-at from the creep point to that sensor (GLOSSARY.md, **Creep speed**,
+at from the creep point to that sensor (GLOSSARY.md, Creep speed,
 `tc49.layout.momentum`, #1662)."""
 COASTING_RATE_KMH_S = 5.0
 """The coasting rate, in scale km/h per second: what every train slows at
-towards a lower speed its throttle's lever asks (GLOSSARY.md, **Coasting
-rate**, `tc49.layout.momentum`, #1912)."""
+towards a lower speed its throttle's lever asks (GLOSSARY.md, Coasting
+rate, `tc49.layout.momentum`, #1912)."""
 SHUNTING_SPEED_KMH = 30.0
 """The shunting speed, in scale km/h: the fastest a throttle runs a train in
-shunting (GLOSSARY.md, **Shunting speed**, `tc49.layout.momentum`, #1914)."""
+shunting (GLOSSARY.md, Shunting speed, `tc49.layout.momentum`, #1914)."""
 SHUNTING_ACCELERATION_KMH_S = 30.0
 """Shunting's acceleration, in scale km/h per second, the same for every train
-(GLOSSARY.md, **Shunting**, #1914)."""
+(GLOSSARY.md, Shunting, #1914)."""
 SHUNTING_DECELERATION_KMH_S = 45.0
 """Shunting's deceleration, in scale km/h per second, the same for every train
-(GLOSSARY.md, **Shunting**, #1914)."""
+(GLOSSARY.md, Shunting, #1914)."""
 BLOCK_SPEED_MAX_KMH = 500.0
 FAR = "far"
 CENTERED = "centered"
@@ -459,8 +459,8 @@ def connected_end(layout: Layout, candidate: str) -> str:
     """The end of `candidate`'s block that a connection holds: `candidate`
     itself where one holds it, the block's other end otherwise.
 
-    A pure layout question, and the reason it is asked is that a **terminal
-    block** is defined as a block with only one connected end. A terminal
+    A pure layout question, and the reason it is asked is that a terminal
+    block is defined as a block with only one connected end. A terminal
     block is the only block where the candidate can be a wall and a connected
     end still exists, and it has exactly one of those, so the answer is never
     a second wall. A train whose nose points at a stub's buffer departs by
@@ -479,7 +479,7 @@ def departure_end(layout: Layout, lie: str) -> str:
     of that block, or a terminal block's one connected end.
 
     `lie` is the way the train lies said either way — the end it came in
-    through, `'<block>.A'`, or the **facing** it holds, `'<block>.A-to-B'`.
+    through, `'<block>.A'`, or the facing it holds, `'<block>.A-to-B'`.
     The two are one trajectory: a train that came in at A nose-first and a
     train facing A-to-B both leave by B. The dispatcher holds the entered
     end and the scheduler the facing (#241). A facing whose nose is at a
@@ -489,7 +489,7 @@ def departure_end(layout: Layout, lie: str) -> str:
 
     The composed rule — `connected_end` applied to the far side of the end
     the train came in through — and the whole of what a strict pass-through
-    means for one block (ADR-0001, GLOSSARY.md **facing**). Everything that
+    means for one block (ADR-0001, GLOSSARY.md facing). Everything that
     settles where a train goes out asks it: the scheduler of a move it saw
     granted, the dispatcher of the route it has just committed to. It takes
     the end and not a route, since `lib` has no reason to know what a `Route`
@@ -505,7 +505,7 @@ FACINGS = ("A-to-B", "B-to-A")
 end its tail stands at to the end its nose points at: a train facing 'A-to-B'
 has its nose at B. In a terminal block B may be the end no connection holds.
 
-The whole vocabulary of a **facing** value, which is written `<block>.A-to-B`
+The whole vocabulary of a facing value, which is written `<block>.A-to-B`
 on `tc49/schedule/state/facing` and bare in a scenario's placement, the block
 being the `at` beside it. Stated as the run and not as the end reached because
 the end alone cannot be read without the convention in front of you (#241)."""
@@ -513,7 +513,7 @@ the end alone cannot be read without the convention in front of you (#241)."""
 HEAD = "head"
 REAR = "rear"
 LEADING_ENDS = (HEAD, REAR)
-"""The two values of a train's **leading end**: which end of the train, in
+"""The two values of a train's leading end: which end of the train, in
 its roster entry's car order, goes first when it runs the way it faces.
 Written beside each facing on `tc49/schedule/state/facing` (#1510)."""
 

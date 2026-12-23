@@ -476,7 +476,7 @@ describe("what fills it in a live session", () => {
 });
 
 /**
- * The pane's two drags (ADR-0039). **The source decides what a drag means**:
+ * The pane's two drags (ADR-0039). The source decides what a drag means:
  * a row picked up in the pane places its train, a marker picked up on the
  * canvas asks for a request, and dropping a marker back on the pane takes the
  * train off the layout. Never the run's state — one motion cannot mean two

@@ -7,14 +7,14 @@ uses: `GET /layouts/<name>` for the layout the drawing derives to,
 `GET /rosters/<name>` with `GET /catalogue` for the stock, merged and
 validated here by `lib/stock.py` (ADR-0059 decision 5).
 
-**A store that is not up yet is waited for.** Every app comes up alone,
+A store that is not up yet is waited for. Every app comes up alone,
 against nothing, in whatever order the machine starts them, so an app reaching
 a store that has not opened its socket is an ordinary state and not a fault:
 the request is retried with backoff until the store answers. Said on stderr
 each time rather than absorbed, so a person watching the container sees which
 of the two is waiting for the other (ADR-0050).
 
-**An answer ends the waiting, whatever it says.** A railroad with no drawing
+An answer ends the waiting, whatever it says. A railroad with no drawing
 is a `FileNotFoundError` and a drawing that does not derive yet is a
 `ValueError` carrying the store's own words: both are answers, and retrying
 either would be waiting for a person to edit a document rather than for a

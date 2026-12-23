@@ -16,8 +16,8 @@
  * export.
  *
  * The exports come in two kinds, and the module is sectioned by them because
- * their types cannot tell them apart. A **declaration body** is interpolated
- * inside a selector the caller writes; a **whole rule set** brings its own
+ * their types cannot tell them apart. A declaration body is interpolated
+ * inside a selector the caller writes; a whole rule set brings its own
  * selectors and is interpolated at the top level of a sheet. A body put where
  * a rule set was meant nests silently and paints nothing at all, so each doc
  * comment below says which kind it is.

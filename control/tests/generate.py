@@ -6,7 +6,7 @@ search pressure goes on placements and chained request sequences. Arrival-end
 *sets* are drawn too, and shrink toward singletons, so a counterexample
 reduces to the tightest request that still breaks.
 
-What is drawn is a scenario **document** — the very mapping a
+What is drawn is a scenario document — the very mapping a
 ``*.scenario.yaml`` file holds — and it is validated by the asset store on
 the way out. A shrunk failure is therefore a committable fixture, printed by
 ``fixture_yaml`` in the same format as the scenarios in ``scenarios/``.

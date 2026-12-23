@@ -704,7 +704,7 @@ def test_a_trains_functions_are_served_with_it(tmp_path: Path, backup: Backup) -
 
 
 def test_an_off_function_is_not_served(tmp_path: Path, backup: Backup) -> None:
-    """Kept off by control, so on no throttle (GLOSSARY.md, **Function**)."""
+    """Kept off by control, so on no throttle (GLOSSARY.md, Function)."""
     catalogued(tmp_path)
     (tmp_path / "catalogue" / "re460.yaml").write_text(
         "model: re460\nkind: locomotive\nlength: 220\n"

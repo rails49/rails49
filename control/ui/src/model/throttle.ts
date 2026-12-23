@@ -5,7 +5,7 @@
  * No DOM, and nothing derived that an app already publishes. Which trains
  * are on the layout is the run's picture, which throttle holds each is
  * `layout`'s answer on `tc49/layout/state/taken`, which way a train points is
- * the scheduler's **facing**, the aspect it is reading is the dispatcher's,
+ * the scheduler's facing, the aspect it is reading is the dispatcher's,
  * what a person can switch on it is the railroad's roster, and which of those
  * are on is `layout`'s answer on `tc49/layout/state/functions`. This puts them
  * beside each other train by train, and decides none of them.
@@ -39,7 +39,7 @@ import type { Power } from "./trace.js";
 export interface CabFunction {
   name: string;
   /** `latching`, on at one press and off at the next, or `momentary`, on
-   *  only while its button is held, like a horn (GLOSSARY.md, **Function**).
+   *  only while its button is held, like a horn (GLOSSARY.md, Function).
    *  Whatever the trains route says that is not `momentary` latches. */
   mode: "latching" | "momentary";
   on: boolean;
@@ -55,7 +55,7 @@ export interface CabFunction {
 export interface Cab {
   train: string;
   /** The block it stands in, `null` while it is crossing a transit and
-   *  stands in none — on the layout all the same (GLOSSARY.md, **Placed**). */
+   *  stands in none — on the layout all the same (GLOSSARY.md, Placed). */
   block: string | null;
   /** The id of the throttle `state/taken` names for it, `null` where it
    *  names none. Which panel that is, if any, each panel works out by
@@ -109,10 +109,10 @@ export interface Cab {
    *  train stands (#1915). */
   speed: number;
   /** Its speed limit in scale km/h, as its row on `state/speeds` says,
-   *  `null` where it has no row (GLOSSARY.md, **Speed limit**, #1661). */
+   *  `null` where it has no row (GLOSSARY.md, Speed limit, #1661). */
   limit: number | null;
   /** Whether `layout` holds it in shunting, as its row on `state/speeds`
-   *  says, `false` where it has no row (GLOSSARY.md, **Shunting**, #1917). */
+   *  says, `false` where it has no row (GLOSSARY.md, Shunting, #1917). */
   shunting: boolean;
   /** The shunting speed in scale km/h, as its row on `state/speeds` says,
    *  `null` where it has no row. */
@@ -235,7 +235,7 @@ function switches(
 }
 
 /** The other end of the block a nose is at: `a.A` for `a.B`. A block has
- *  the two ends a facing runs between (GLOSSARY.md, **Facing**). */
+ *  the two ends a facing runs between (GLOSSARY.md, Facing). */
 function tail(nose: EndRef): EndRef {
   return `${blockOf(nose)}.${endOf(nose) === "A" ? "B" : "A"}`;
 }

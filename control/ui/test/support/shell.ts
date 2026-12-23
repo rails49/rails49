@@ -79,7 +79,7 @@ export interface Answers {
    *  driving it can switch, which is what `/rosters/<name>/trains` answers
    *  (ADR-0039, ADR-0045). */
   rosterOf: (railroad: string) => Record<string, TrainDoc>;
-  /** The roster **as the document it is**, which is what `/rosters/<name>`
+  /** The roster as the document it is, which is what `/rosters/<name>`
    *  answers and what the stock screen edits: the two are different shapes on
    *  two routes, one derived and one as written (#388). */
   documentOf: (railroad: string) => RosterDoc;
@@ -129,9 +129,9 @@ export interface Answers {
    *  words. `null` for a path the store itself answers, which is every path
    *  by default. */
   intercepted: (path: string) => { status: number; statusText: string } | null;
-  /** What the camera answers `GET /camera/snapshot` with. **Not the store**: a
+  /** What the camera answers `GET /camera/snapshot` with. Not the store: a
    *  camera app answers that route and no app of this repository does, so it is
-   *  its own answer here (docs/SYSTEM.md, #629). A **200** carries the picture
+   *  its own answer here (docs/SYSTEM.md, #629). A 200 carries the picture
    *  it took and any other status is no picture, there being nothing else to
    *  read out of it. A promise for a suite that wants to look at the screen
    *  while the camera is being waited on. */
@@ -141,7 +141,7 @@ export interface Answers {
    *  for a 200 the stream of parts. Not the store either (ADR-0082). By
    *  default a 502, which is the app with no frame to give. */
   picture: (path: string, signal: AbortSignal) => Stream;
-  /** What the installation answers `GET /box` with. **Not the store** either:
+  /** What the installation answers `GET /box` with. Not the store either:
    *  the installation answers it, on the page's origin, and only on a box it
    *  runs on (#745). By default what `localhost` answers, vite's own page
    *  under a 200, which reads as no, so no suite sees the Box part unless it
@@ -154,7 +154,7 @@ export interface Answers {
    *  it is answered, which is what a suite that wants to look at the screen
    *  while a write is still outstanding holds it with — the way a promise from
    *  `camera` holds a picture. `null` for a write answered at once, which is
-   *  every write by default. What the answer then **is** stays `intercepted`'s,
+   *  every write by default. What the answer then is stays `intercepted`'s,
    *  so a held write the store refuses is the two of them together. */
   held: (path: string) => Promise<void> | null;
   /** What the store refuses a write with, in its own words under its own

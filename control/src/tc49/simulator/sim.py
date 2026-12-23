@@ -12,13 +12,13 @@ is standing at the transit's near end (ADR-0047): a stale redelivery
 arrives after the train has left, so it is a no-op on state alone — no
 clock, no stamp, no agreement between apps.
 
-Everything the bus hands it is **read** and never trusted (#262, rule 4): the
+Everything the bus hands it is read and never trusted (#262, rule 4): the
 `move` it acts on and the two placements that move steel without one. A leaf
 names the component that answers for it and not the process that published
 this frame — under MQTT the dispatcher and a page are each another
 container — so a payload proves nothing, and a binding that raised on one
 would be taken down by whoever published it, leaving the railroad running
-without the thing that watches it. A frame that cannot be read is **dropped**,
+without the thing that watches it. A frame that cannot be read is dropped,
 silently and to the trace: this binding reports observations and answers
 nothing, so a refusal would have nowhere to go even where a frame carried an
 id (ADR-0034). The reading itself is `lib.payload`'s, and whether the names
@@ -49,13 +49,13 @@ is inside a block, so the same two delays stand in for all of it. Both are
 configurable, private to this app, and never on any topic (ADR-0030). No RNG:
 transit times are fixed, so a run is reproducible by construction.
 
-It answers the band's **power** presses as the layout interface does
+It answers the band's power presses as the layout interface does
 (ADR-0070). It comes up `off`, and states on `state/power` the last `on` or
 `off` it applied, having no hardware to report one, with `draining` held over
 it from the press until `tc49/dispatch/state/moving` reads false; `off` is
 applied at once (ADR-0078). The rule is `lib.power.TrackPower`'s, which the
 layout keeps too. A `move` starts while the supply is on, which a drain
-leaves it; one arriving while the supply is off is **kept**, as the layout
+leaves it; one arriving while the supply is off is kept, as the layout
 keeps it, and put back through the same checks when the supply is next on
 (#863). A move under way follows the supply, as a train on steel does (#832): a drain leaves the supply
 on, so it runs to its sensors, and while the supply is off its readings
@@ -76,7 +76,7 @@ wall clock, polls for commands each period, and never terminates on
 quiescence. The dispatcher cannot tell the modes apart: ADR-0009 stands,
 and the same run leaves the same trace.
 
-It says the **fast clock** as `layout` does, on `tc49/layout/state/clock`,
+It says the fast clock as `layout` does, on `tc49/layout/state/clock`,
 when it is built with one (`lib.clock_row`): read off the run clock and said
 once a second of it, which is a real second live and a simulated one in
 batch, so a replay stays byte-identical (ADR-0090, decision 1). It is no
@@ -302,7 +302,7 @@ class Simulator:
         # How a power press is answered, the rule the layout keeps as well:
         # the word applied, and the moving row a drain ends on (ADR-0078).
         self._track_power = TrackPower()
-        # The commands, subscribed **before** a word is published. A publish
+        # The commands, subscribed before a word is published. A publish
         # is asynchronous where a subscribe waits to be acknowledged, so an
         # app that published first would be deaf for as long as its own
         # subscriptions took to land, and every one of these is an event that
@@ -536,7 +536,7 @@ class Simulator:
         It is the supply that decides, not the word stated (#863): a drain
         leaves the supply on, so a move granted then starts as it does while
         `on` and the drain ends after it. While the supply is off the move is
-        **kept**, not dropped — the dispatcher granted it before reading the
+        kept, not dropped — the dispatcher granted it before reading the
         `off`, and it holds the train in a crossing no sensor would end — and
         started when the supply is next on. It is kept before the checks,
         which are applied when it starts: a train taken off or placed

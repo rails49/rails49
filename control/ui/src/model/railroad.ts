@@ -13,7 +13,7 @@
  * anything of the next is read, so no view paints one railroad's drawing
  * under another's name.
  *
- * **A read the store did not answer is made again; a refusal is not.** The
+ * A read the store did not answer is made again; a refusal is not. The
  * store is not on the bus, so nothing republishes a document (ADR-0010), and
  * a page with a railroad on it wants to be on that railroad whatever was not
  * answering when it came up (`RETRY_MS`). One timer serves all three reads:
@@ -27,7 +27,7 @@
  * page hidden, ON, a pick in the settings dialog — where one is owed
  * (ADR-0085, decision 1; #1233).
  *
- * **A save that lands names the railroad again**, on `railroad_wanted`
+ * A save that lands names the railroad again, on `railroad_wanted`
  * through `name`, so every app builds what was written and keeps the trains
  * that fit (ADR-0071): a drawing that reached the store, and a roster save
  * that changed a field the apps built from. Each save names it once, and one that landed after the

@@ -14,22 +14,22 @@
  * Via are disabled on a turn-round. A cell's `look-edit` goes to
  * the list's `edit` with the entry and the field. Every other cell is plain.
  *
- * - **Time**: the entry's, on an entry's row and on a request an entry went
+ * - Time: the entry's, on an entry's row and on a request an entry went
  *   out as. A request no entry went out as has none.
- * - **Train**: the row's train, after a dot in its colour (`train-dot.ts`,
+ * - Train: the row's train, after a dot in its colour (`train-dot.ts`,
  *   #1410).
- * - **To**: `→ <ends>` for an entry, `turn` for a turn-round,
+ * - To: `→ <ends>` for an entry, `turn` for a turn-round,
  *   `<from> → <to>` for a request, and `→ <to>` for a chained request whose
  *   earlier one is no longer listed. Ends are joined with `, `. On a
  *   request an entry went out as, `<to>` is the entry's arrival ends. Only
  *   the ends, or `turn`, are the editable cell. A request that joins a train
  *   reads `<from> → <block> joining <train>`.
- * - **Via**: the entry's or the request's vias in the entry editor's words:
+ * - Via: the entry's or the request's vias in the entry editor's words:
  *   the ends of one via joined with `, `, and vias with ` > `. Empty where
  *   there are none.
- * - **State**: the entry's state, or the request's `waiting` or `underway`
+ * - State: the entry's state, or the request's `waiting` or `underway`
  *   (#1596).
- * - **Action**, where a press means anything: on a request, the cancel. A
+ * - Action, where a press means anything: on a request, the cancel. A
  *   join's row from its last move's grant shows "joined" alone, whose press goes to `arrived` with the request's id. Then
  *   on a row with an entry the trash icon, "Delete entry" as its tooltip and
  *   its accessible name. A press on any of them does not reach the row, so it

@@ -19,7 +19,7 @@ The startup order is `lib/startup.py`'s, and this app runs all three of its
 steps with nothing of its own to add: one document, the layout, and two rows it
 already owns, the facing (`tc49/schedule/state/facing`) and the loaded
 timetable (`tc49/schedule/state/timetable`, #1352). A railroad the store
-does not have leaves it **standing** — up, with no railroad, built on the
+does not have leaves it standing — up, with no railroad, built on the
 first one the row names that the store can give (#564, `lib/loading.py`).
 
 Then the loop, which waits on the bus until a message is queued or a period

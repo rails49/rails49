@@ -196,8 +196,8 @@ def stock(**lengths: int) -> Roster:
 
     A suite that stands up its own scenario stands up the stock it places
     beside it, the two being one railroad's — and a train here that the
-    scenario places nowhere is exactly the train that comes up **off the
-    layout**.
+    scenario places nowhere is exactly the train that comes up off the
+    layout.
     """
     return Roster("test", {name: train(length) for name, length in lengths.items()})
 

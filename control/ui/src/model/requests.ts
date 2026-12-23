@@ -166,7 +166,7 @@ function or(words: readonly string[]): string {
  *
  * `at` counts rows from the top: `0` is in front of the first row and
  * `rows.length` is the end of the list. The row lands in front of the first
- * **waiting** row from there on, `null` for the end: the dispatcher drops a
+ * waiting row from there on, `null` for the end: the dispatcher drops a
  * move in front of a request that has started, and among the waiting ones
  * that is the same place in the order it serves them.
  *

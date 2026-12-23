@@ -5,7 +5,7 @@ Nothing here is a contract — the components find each other by topic, not by
 this module — but the order matters for the trace: the tap subscribes first,
 so it sees every event (BUS.md, the bus).
 
-A run assembled here is built on the **simulator**, which is the binding of
+A run assembled here is built on the simulator, which is the binding of
 the layout interface that lives in one process with the apps it is wired to.
 The physical binding is two processes on a broker — `layout` and a translator
 — and is assembled by nothing: it was a branch of `assemble_live` until #587,
@@ -209,7 +209,7 @@ def assemble_live(
     add_train: Callable[[str, Callable[[], bool]], None] | None = None,
     join: Callable[[str, str, str, str], bool] | None = None,
 ) -> Assembly:
-    """The live wiring (#71): **a railroad and its roster**, and no requests
+    """The live wiring (#71): a railroad and its roster, and no requests
     from a scenario. That is the whole of what a run an operator drives is
     built from (#171) — a drawing, the trains the railroad owns, and a person
     who places them.
@@ -223,7 +223,7 @@ def assemble_live(
     run an operator drives is passed none — it comes up with an empty layout
     and held, and the trains arrive as gestures (ADR-0039).
 
-    Locking is **incremental** here, where `assemble` keeps the `FullRoute`
+    Locking is incremental here, where `assemble` keeps the `FullRoute`
     baseline (#165). It is what the panel's locked route means: an increment
     is the next transit with the block beyond it, so the locked stretch creeps
     along the committed route and its length says how far the train may go
@@ -236,7 +236,7 @@ def assemble_live(
     (ADR-0059 decision 3). Placement and facing are then that picture's rather
     than the seed's.
 
-    The binding is the **simulator**, and a station is no longer something
+    The binding is the simulator, and a station is no longer something
     this can be handed: naming one put `LayoutInterface` and the `DccEx`
     translator where the simulator would be until #587, and the translator is
     [`dccex`](https://github.com/rails49/rails49/tree/main/dccex) now. A run on steel is

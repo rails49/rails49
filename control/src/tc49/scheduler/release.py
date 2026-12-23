@@ -61,32 +61,32 @@ A position `due` gives is good until the timetable's entries change.
 
 The rules, in the words of #1345 and #1363:
 
-- **New.** A new timetable takes the clock's time of day, rounded down to
+- New. A new timetable takes the clock's time of day, rounded down to
   the minute, as `start`, and repeats every day. It has no entries, Record is
   on and it is `running` at once. The scheduler makes `untitled` when power
   reads `on` and no timetable is loaded (`untitled`). A person asks for one
   by name, which is dropped unless power reads `off` (`new`). Both wait for a
   clock row and for the trains on the layout.
-- **Clock set.** While Record adds entries and the timetable has none, a
+- Clock set. While Record adds entries and the timetable has none, a
   clock row before the clock, or more than two beats after it, moves `start`
   and the clock as `made` sets them (`clocked`, #1371).
-- **Record.** While the timetable is `running` and Record is on, a drag at
+- Record. While the timetable is `running` and Record is on, a drag at
   clock time c adds an entry at `start` plus ((c − `start`) mod `repeat`),
   rounded down to the minute, `out` as the request the drag made in round
   ⌊(c − `start`) / `repeat`⌋, and a turn-round adds an entry that has
   `ended` in that round. A new entry goes after the last entry at or
   before its time. In any other phase, or with Record off, a drag is a
   request with no entry (`dragged`, `turned_round`).
-- **Trains.** Where a drag adds an entry, a train on the layout that the
+- Trains. Where a drag adds an entry, a train on the layout that the
   timetable's `trains` does not name is added to `trains` at its block and
   facing. A train already named keeps its line (`located`).
-- **Edit.** A person changes or deletes an entry by naming it as it reads
+- Edit. A person changes or deletes an entry by naming it as it reads
   now: the first entry equal to it, and none where no entry is. A change to
   an `at` outside the repeat is dropped. A changed `at` moves the entry to
   its place in the order. The entry keeps its round, its state, its
   request and its ending, and a request that has gone out is left alone.
   It is taken in every phase and with Record on or off (`changed`).
-- **Repeat.** A person sets the loaded timetable's `repeat` while power
+- Repeat. A person sets the loaded timetable's `repeat` while power
   reads `off`, in `starting` and `running`. It is dropped where an entry would
   fall at or after `start` plus `repeat`. In `running`, every entry's round
   moves by the same number, r − R, where R is the clock's round under the
@@ -97,10 +97,10 @@ The rules, in the words of #1345 and #1363:
   rounds move the same way, with `stop.at` read in place of the clock. In
   `starting` after a load, and in `running` before the first clock row,
   the rounds stay (`repeated`).
-- **Load.** A timetable a person asks for by name is loaded only while power
+- Load. A timetable a person asks for by name is loaded only while power
   reads `off`, and once the trains on the layout were told (`loads`). Its
   phase is `starting` and Record is off (`loaded`).
-- **Stop.** A person stops a `running` timetable, after a clock row was
+- Stop. A person stops a `running` timetable, after a clock row was
   told and once the trains on the layout were told (`stops`). The phase is
   `stopped`. `stop.at` is the clock's time rounded down to the minute.
   `stop.trains` takes each train the timetable's `trains` names that is on
@@ -110,7 +110,7 @@ The rules, in the words of #1345 and #1363:
   stands. A request announced after the stop does not hold it back. A
   train off the layout is left out. Nothing is cancelled: an entry that is
   `out` follows its request (`stopped`, `ended`).
-- **Stopped.** A `stopped` timetable releases no entry. While the state has
+- Stopped. A `stopped` timetable releases no entry. While the state has
   a `stop`, an entry's state and round are ruled with `stop.at` read in
   place of the clock, so a stop changes no entry's state and a clock row
   changes nothing. An entry due at `stop.at` that only the stop keeps back
@@ -118,63 +118,63 @@ The rules, in the words of #1345 and #1363:
   entry that ends by arrival has `stop.at` as its `ended`. A drag and a
   turn-round add no entry. Power `on` changes nothing. A load or a new
   timetable replaces it, and the state then has no `stop`.
-- **Start block.** A train's start block is the block, facing and leading
+- Start block. A train's start block is the block, facing and leading
   end `stop.trains` gives it where the state has a `stop`, and the one the
   timetable's `trains` gives it otherwise. A train `stop.trains` does not
   name has none while the state has a `stop` (`start_blocks`).
-- **In place.** A train is in place when it stands in its start block and
+- In place. A train is in place when it stands in its start block and
   points as recorded: its facing and leading end both match the record, or
   both are the opposite (`in_place`).
-- **Send to start blocks.** A person asks for the trains to be sent to their
+- Send to start blocks. A person asks for the trains to be sent to their
   start blocks while a timetable is loaded and not `running`, once the
   trains on the layout were told (`sends`). What the scheduler sends adds
   nothing here.
-- **Start.** A `starting` or `stopped` timetable starts only when a person
+- Start. A `starting` or `stopped` timetable starts only when a person
   asks, whatever power reads and wherever its trains stand (`starts`).
-- **Going on.** A timetable that starts after a stop keeps every entry's
+- Going on. A timetable that starts after a stop keeps every entry's
   round, state, request and ending, and the state then has no `stop`. A
   train `stop.trains` did not yet name is not added (`started`).
-- **Time.** The clock row's time is the clock's: seconds since midnight of
+- Time. The clock row's time is the clock's: seconds since midnight of
   day 0, with no upper limit (`clocked`). An entry's `at` is on the same
   scale. Starting a timetable sets the clock to `start` on day 0, or to
   `stop.at` where the state has a `stop`, and making one sets it to its
   time of day on day 0.
-- **Start handshake.** After the scheduler sets the clock at a start,
+- Start handshake. After the scheduler sets the clock at a start,
   clock rows are ignored until one reads from that time to two beats past
   it (`clocked`).
-- **Round.** A timetable repeats every `repeat` and never ends. Round n of
+- Round. A timetable repeats every `repeat` and never ends. Round n of
   an entry is due at its `at` plus n × `repeat`. Each entry's `Progress`
   holds its round, from 0.
-- **Due.** An entry is due when the clock has reached its due time in its
+- Due. An entry is due when the clock has reached its due time in its
   round. It is `later` until it is due and `held` while it is due and
   waits on its train. A clock set forward makes the entries passed over
   due, in order, and a clock set back makes the entries not yet out
   `later` again.
-- **Next round.** An entry whose state is final (`ended`, `rejected`,
+- Next round. An entry whose state is final (`ended`, `rejected`,
   `cancelled`, `skipped`) moves to the next round, `later`, once the clock
   reaches the start of that round, `start` plus (n + 1) × `repeat`. An
   entry that is not final stays in its round until it is final, and moves
   at once if the next round has already begun. A train still late when
   the next round begins runs late into it, and nothing is dropped. Nothing
   moves back a round, so nothing goes out twice.
-- **Order.** A train's entries are released in order, round after round:
+- Order. A train's entries are released in order, round after round:
   an entry waits for every entry of its train that comes before it in
   (round, position) order, so a train's first entry in round n + 1 waits
   for its last entry of round n. It is released when it is due, those
   entries have ended, been rejected, been cancelled or been skipped, and,
   where the train's entry before it ended by arrival, its dwell has passed
   since the arrival.
-- **Dwell.** `Progress.ended` is the clock's time at the arrival, so a
+- Dwell. `Progress.ended` is the clock's time at the arrival, so a
   dwell runs on the clock, across midnight too.
-- **Turn-round.** A turn-round also waits while the train has any request in
+- Turn-round. A turn-round also waits while the train has any request in
   flight. An entry with `to` does not wait for a person's request.
-- **Skipped.** A train off the layout when its entry would be released has
+- Skipped. A train off the layout when its entry would be released has
   that entry `skipped` in that round only. It runs again in the next round
   once the train is placed, and the train's later entries run if it is
   placed later.
-- **No retry.** A rejected or cancelled entry is not released again in its
+- No retry. A rejected or cancelled entry is not released again in its
   round. No entry is skipped for being late.
-- **Restart.** The first clock row gives the time. The phase, `stop` and
+- Restart. The first clock row gives the time. The phase, `stop` and
   each entry's round and state come from the retained row (`restarted`). A
   train `stop.trains` did not yet name is not added after a restart.
 

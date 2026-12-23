@@ -1,7 +1,7 @@
 /**
  * Each decoder's status by address, as `curves` says it on the bus, and the
- * last answer to a CV request of this page (GLOSSARY.md, **Decoder**,
- * **Decoder setup**, **Speed curve**; #1777).
+ * last answer to a CV request of this page (GLOSSARY.md, Decoder,
+ * Decoder setup, Speed curve; #1777).
  *
  * The session hands it the `curve`, `setup`, `makes` and `cv_answered` events
  * whether or not a panel model is built, and the id of each CV request it

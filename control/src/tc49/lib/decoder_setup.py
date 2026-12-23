@@ -1,6 +1,6 @@
 """Decoder setup on the bus: the request `tc49/curves/decoder_wanted` and the
 rows `tc49/curves/state/setup/<addr>` and `tc49/curves/state/makes`
-(GLOSSARY.md, **Decoder setup**, **Decoder make**; rails49/.github#116).
+(GLOSSARY.md, Decoder setup, Decoder make; rails49/.github#116).
 
 A page asks on `decoder_wanted` for an action on the decoder at `addr`:
 `setup`, the first setup, on the programming track, with `make` naming the

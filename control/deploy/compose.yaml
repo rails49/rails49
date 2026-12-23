@@ -219,7 +219,7 @@ services:
   # The five apps on the bus, one service each (ADR-0059, decision 5). Every one of them
   # comes up alone: started against nothing, it connects, publishes the rows
   # it owns and stays up, and one that reads the railroad's documents retries
-  # the store until it answers. **No `depends_on` anywhere** — an order here
+  # the store until it answers. No `depends_on` anywhere — an order here
   # would say a container being up is a store answering, which it is not, and
   # `tests/system/test_compose.py` refuses one.
   #
@@ -230,7 +230,7 @@ services:
   # person loads another railroad from the app's settings dialog while these
   # run, and every one of them follows without a restart (ADR-0060).
   #
-  # **A new box records none**, and an app with no railroad **stands** — up,
+  # A new box records none, and an app with no railroad stands — up,
   # publishing nothing but the binding's row naming none, built on the first
   # railroad loaded or created from the settings dialog (`lib/loading.py`,
   # docs/DEPLOY.md). An empty store is an ordinary state and nothing seeds

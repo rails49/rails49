@@ -4,7 +4,7 @@
  * toggle's on and off and the position it shows until a row arrives
  * (EDITOR.md#properties, ADR-0087, #939).
  *
- * **A widget's name is typed**, unlike a turnout's: it ends the widget's
+ * A widget's name is typed, unlike a turnout's: it ends the widget's
  * topic, and whoever writes the listener or the script has to say it. So the
  * dialog shows the whole topic beside it, read-only and selectable, and the
  * topic follows the name as it is typed — a rename is a new topic, and it is
@@ -15,7 +15,7 @@
  * or that another widget has, and a toggle whose on and off are the same. Apply does nothing until all of
  * them are gone, and the old name stays.
  *
- * **A text widget's Default takes ANSI codes with ESC written `\e`** (#1280),
+ * A text widget's Default takes ANSI codes with ESC written `\e` (#1280),
  * ESC being what cannot be typed: the field shows each ESC of the default as
  * `\e` and turns each `\e` typed into ESC, so the drawing stores ANSI, the
  * same as a row a script posts, and `ansi()` stays the one parser. `\e`

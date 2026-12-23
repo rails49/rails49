@@ -1,6 +1,6 @@
 """A train `layout` drives runs at the speed limit where its front is, with
-every app that has a say in it on one bus (#1659, GLOSSARY.md, **Speed
-limit**).
+every app that has a say in it on one bus (#1659, GLOSSARY.md, Speed
+limit).
 
 `layout`, the scheduler and the dispatcher on the line of
 `test_far_sensor_stop.py`, with `tc49.lib.invariants` held throughout. A

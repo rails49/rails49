@@ -1,7 +1,7 @@
 """Every app comes up alone, as a process, against an empty broker.
 
 Each app's own suite calls its `serve` on a thread, which tests the app. This
-tests the **deployment**: the command line a compose service runs, in a
+tests the deployment: the command line a compose service runs, in a
 process of its own started by nothing and depending on nothing, against a
 real `mosquitto` on a free port with no store and no other app up (ADR-0059,
 decision 5). What decays silently is exactly that — an app that quietly grows
@@ -9,19 +9,19 @@ an order it has to be started in still passes its own suite, because its suite
 constructs whatever it needs first.
 
 So each app is started with nothing there, left alone once it says it is
-waiting, and only then given a store and named a railroad. **Named on the
-bus**, as a running system names one: nothing on a command line does, the
+waiting, and only then given a store and named a railroad. Named on the
+bus, as a running system names one: nothing on a command line does, the
 binding of the layout interface starting on the railroad the store records and
 every other app following its row (ADR-0072, decision 5), and a store that records none
 — every one here — is a box whose apps stand until one is named. What it
 owns is asserted from a client that connects
-**after** it published: a row a late subscriber is handed is a retained row,
+after it published: a row a late subscriber is handed is a retained row,
 and being handed it is what a browser opened an hour into a run depends on
 (ADR-0032, ADR-0059 decision 3). Nothing else is running, so everything the
 broker holds is this app's, and the assertion is on the whole of it — an app
 that leaves a row it does not own behind fails here.
 
-A box whose store is **empty** is the same rule again and is here too: the
+A box whose store is empty is the same rule again and is here too: the
 store comes up and answers, nothing seeds it, and an app whose railroad the
 store has not got stands rather than exiting (#564). That was four of the six
 containers in a restart loop on the first box ever booted against an empty

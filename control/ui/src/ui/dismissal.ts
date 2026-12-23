@@ -47,7 +47,7 @@ export function dismissal(dismiss: () => void): TemplateResult {
  * is answered for as whatever took it answered.
  *
  * The overlay is taken out of the hit test for the length of the hand-on and
- * put back at the end of it. **After** is what matters: every frame inside
+ * put back at the end of it. After is what matters: every frame inside
  * `dispatchEvent` still sees every overlay the press has already passed as
  * inert, so it moves one overlay deeper each time and the walk terminates,
  * and by the time anything is put back the recursion has unwound. Restoring

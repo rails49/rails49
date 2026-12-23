@@ -1,8 +1,8 @@
 """The settings a person sets from the Settings dialog: the railroad's, its
-**point gap** (#1125, #1126, #1132), `short_blocks`, whether a route may use a
-block shorter than the train (#1286), and the installation's, its **throttle
-silence** (#1132), **sensor silence** (#1149), **arrival allowance** (#1188),
-**confirm time**, **clear hold** (rails49/.github#88) and **scale**
+point gap (#1125, #1126, #1132), `short_blocks`, whether a route may use a
+block shorter than the train (#1286), and the installation's, its throttle
+silence (#1132), sensor silence (#1149), arrival allowance (#1188),
+confirm time, clear hold (rails49/.github#88) and scale
 (rails49/.github#90) — and the shape of `tc49/layout/state/settings`, which
 says them all (#1130).
 
@@ -87,7 +87,7 @@ CLEAR_HOLD_MAX_S = 5.0
 
 REPORT_DELAY_S = 0.0
 """The average report delay of the installation's detectors (GLOSSARY.md,
-**Report delay**), in seconds, where the installation keeps none
+Report delay), in seconds, where the installation keeps none
 (`installation.yaml`, #1847). A centered stop moves its target back by the
 run at this delay, and a far stop's count adds the run at it (#1883)."""
 

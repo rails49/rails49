@@ -3,7 +3,7 @@
  * it (#756): the railroad the broker's row names, the run's picture the bus
  * feeds, power and the driving mode.
  *
- * **A session is the page joined to the railroad the broker names**
+ * A session is the page joined to the railroad the broker names
  * (ui/PANEL.md). One broker runs one railroad and the layout interface
  * publishes its name on a retained row
  * ([ADR-0059](../../../docs/adr/0059-the-bus-is-a-broker-each-app-is-its-own-process-and-the-bridge-is-deleted.md),
@@ -231,8 +231,8 @@ export function gone(url: string): string {
   return `no broker at ${url} — is the bus running?`;
 }
 
-/** The page's client, as MQTT.js opens one. **Getting back in is the
- *  client's own**: it reconnects at `RETRY_MS` and resubscribes, and a fresh
+/** The page's client, as MQTT.js opens one. Getting back in is the
+ *  client's own: it reconnects at `RETRY_MS` and resubscribes, and a fresh
  *  subscription is answered with every retained row (ADR-0032) — the picture
  *  the page had, republished. A page keeps nothing across a reload and wants
  *  the retained rows again, which is what a clean session is. */
@@ -806,7 +806,7 @@ export class Session {
    * `power_wanted` naming where power should stand (ADR-0078). What a press
    * on the control asks for is `asked` in `model/commands.ts`.
    *
-   * **The drain is `layout`'s.** The page asks for `draining` and waits for
+   * The drain is `layout`'s. The page asks for `draining` and waits for
    * nothing: `layout` switches the supply off once nothing is moving, and
    * what the band then shows is `state/power` coming back (ADR-0035). The
    * emergency stop is `off` at once, which `layout` applies whatever is
@@ -953,7 +953,7 @@ export class Session {
   /** The throttle turned: one `throttle_wanted` carrying the number the lever
    *  shows and the panel's throttle id. One signed speed for the train — which
    *  locomotive it reaches, and which way round that one stands, is
-   *  `layout`'s (GLOSSARY.md, **Throttle**). `extras` is what else the frame
+   *  `layout`'s (GLOSSARY.md, Throttle). `extras` is what else the frame
    *  says. A frame with `braking` false made while the broker has gone is
    *  kept for `unbrake`, until the same throttle sends a later one for the
    *  train. */

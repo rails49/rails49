@@ -1,5 +1,5 @@
 """A far stop and a centered stop, read off `Momentum` with a clock, a roster
-and no bus (#1840, GLOSSARY.md, **Far stop**, **Centered stop**).
+and no bus (#1840, GLOSSARY.md, Far stop, Centered stop).
 
 Run in N. `express` is `test_block_speeds.py`'s locomotive at address `3`:
 maximum speed 80 km/h, acceleration 10 and deceleration 15 km/h per second,

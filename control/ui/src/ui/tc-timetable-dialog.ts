@@ -2,22 +2,22 @@
  * The dialog one of the timetable menu's six rows opens
  * ([#1357](https://github.com/rails49/control/issues/1357)).
  *
- * - **View** shows the loaded timetable's file as the store has it, read
+ * - View shows the loaded timetable's file as the store has it, read
  *   once when the dialog is made, in look's `look-text-dialog`
  *   ([#1380](https://github.com/rails49/control/issues/1380)). It raises
  *   nothing. Where the store refuses the file or does not answer, the dialog
  *   says what the store said and shows no text.
- * - **New** asks for a name and raises `timetable_wanted` with it and
+ * - New asks for a name and raises `timetable_wanted` with it and
  *   `new: true`.
- * - **Rename** asks for a name and raises `timetable_rename_wanted`. A name
+ * - Rename asks for a name and raises `timetable_rename_wanted`. A name
  *   the store lists is refused here: the scheduler would drop the gesture.
- * - **Load** lists the names the store has for the railroad. A press on one
+ * - Load lists the names the store has for the railroad. A press on one
  *   reads that document from the store first. Where the store refuses it,
  *   the dialog says what the store said and raises nothing. Otherwise it
  *   raises `timetable_wanted` with the name.
- * - **Delete** lists the same names less the loaded one. A press on one asks
+ * - Delete lists the same names less the loaded one. A press on one asks
  *   "Delete <name>?", and only its Delete sends the store the `DELETE`.
- * - **Repeat** asks for a length in the time form, filled in with the loaded
+ * - Repeat asks for a length in the time form, filled in with the loaded
  *   timetable's `repeat`, and raises `timetable_repeat_wanted`
  *   ([#1368](https://github.com/rails49/control/issues/1368)). A length that
  *   is no time, 00:00, or too short for the latest entry is refused here

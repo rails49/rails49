@@ -187,7 +187,7 @@ def stock() -> Roster:
     committed roster addresses a car, the addresses being a fact of the
     physical stock rather than of a document anyone shares (ADR-0030).
 
-    `freight_1` is the suite's ordinary train and carries **no** address —
+    `freight_1` is the suite's ordinary train and carries no address —
     what most of these suites drive is a train nothing can be sent to, which
     is the case the traction write leaves alone. The three below it are what
     the traction suite drives: one addressed locomotive, a top-and-tail set

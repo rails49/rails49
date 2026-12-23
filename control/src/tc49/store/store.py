@@ -2,8 +2,8 @@
 
 Two coarse document types (ADR-0010) keyed by name — `crossover-yard` for
 drawings, layout-qualified `crossover-yard/meet` for scenarios, with a
-railroad's **roster** beside its drawing under the same name and the
-installation's **catalogue** beside them both. Verbs:
+railroad's roster beside its drawing under the same name and the
+installation's catalogue beside them both. Verbs:
 ``get``, ``put`` (whole-document create-or-replace), ``delete``, ``list``.
 Validation — schema and referential integrity — runs at ``put`` and again
 at ``get``, because the YAML files are hand-authored and never passed
@@ -17,28 +17,28 @@ A layout is not a document type: ``get`` derives it from the drawing
 (ADR-0015, DRAWING.md) and hands it to the validator, so a railroad has
 exactly one committed description.
 
-The **roster** is a document of the railroad rather than of a run (ADR-0039),
+The roster is a document of the railroad rather than of a run (ADR-0039),
 so a scenario names trains from it and states no length of its own: one train
 has one length however many scenarios place it. ``_load_scenario`` joins the
 two, which is why a :class:`~tc49.lib.scenario.Scenario` carries placement
 alone and the length comes back on the :class:`~tc49.lib.roster.Roster`.
 
-The **script** is the railroad's as well, and the one document here that is
+The script is the railroad's as well, and the one document here that is
 not YAML: the text a translator loads to speak to that railroad's command
 station (ADR-0043). It is kept and never read — nothing here parses, compiles
 or runs it, so what the text means stays the translator's.
 
-The **clock** is the railroad's too: the start time and the speed-up its fast
+The clock is the railroad's too: the start time and the speed-up its fast
 clock is loaded at, `layouts/<railroad>.clock.yaml`, written by the layout
 binding when a person sets the clock (ADR-0090, decision 3). Its shape is
 `tc49.lib.fast_clock`'s, which `layout` reads it with.
 
-The **settings** are the railroad's as well, its point gap and `short_blocks`,
+The settings are the railroad's as well, its point gap and `short_blocks`,
 `layouts/<railroad>.settings.yaml`, written by the layout binding when a person
 sets them (#1126, #1132). Their shape is `tc49.lib.settings`'s, which `layout`
 reads them with.
 
-A **timetable** is the railroad's too, and a railroad has any number of them:
+A timetable is the railroad's too, and a railroad has any number of them:
 one file each, `timetables/<railroad>/<name>.timetable.yaml`, as a scenario is
 at `scenarios/<layout>/<name>.scenario.yaml` (#1345). The scheduler writes the
 one it has loaded at each change, and a person may write one by hand. Its
@@ -46,26 +46,26 @@ shape is `tc49.lib.timetable`'s, and the store checks that and the name and
 railroad the document gives against the path. The blocks and trains it names
 are not checked against the railroad.
 
-The **installation's settings** belong to no railroad: the throttle silence,
+The installation's settings belong to no railroad: the throttle silence,
 the sensor silence, the arrival allowance, the confirm time, the clear hold
 and the scale, `installation.yaml` at the store root, written by the layout
 binding when a person sets one and read once as it starts (#1132, #1149,
 #1188, rails49/.github#88, rails49/.github#90). Their shape is
 `tc49.lib.settings`'s too.
 
-The **catalogue** is the installation's and belongs to no railroad, a model
+The catalogue is the installation's and belongs to no railroad, a model
 being what a product is (ADR-0045); a roster is read against it, since a car
 names a model and is complete only once merged onto one. Both stock documents
-are validated in :mod:`tc49.lib.stock`. A model's **photo** is the one thing
+are validated in :mod:`tc49.lib.stock`. A model's photo is the one thing
 here that is not a document: the JPEG beside its document, kept because the
 file is there and named by nothing inside it (#626).
 
-The **decoders** are the installation's too, one file per decoder address,
+The decoders are the installation's too, one file per decoder address,
 `decoders/<addr>.yaml`: what the `curves` app has measured of the locomotive
 at that address (#1476). Every railroad whose roster has a car at that
 address shares the file. Their shape is `tc49.lib.decoders`'s.
 
-The **loaded railroad** is the installation's as well: which railroad the
+The loaded railroad is the installation's as well: which railroad the
 layout binding last loaded, recorded so that it starts on that one after a
 reboot, the broker keeping nothing across a restart (ADR-0072 decision 5).
 """
@@ -118,7 +118,7 @@ class _Reader(yaml.SafeLoader):
     """`yaml.SafeLoader` with the date dropped out of it, and a boolean read
     from `true` and `false` alone.
 
-    **A date is text.** `bought: 2026-10-05` in a field nothing here reads is
+    A date is text. `bought: 2026-10-05` in a field nothing here reads is
     the string somebody typed, not a `datetime.date`: a document is handed on
     as JSON by every face of this store, and a date is a value JSON cannot
     carry, so an unquoted one in a hand-written catalogue entry answered
@@ -133,7 +133,7 @@ class _Reader(yaml.SafeLoader):
     text as well, where an explicit tag asks for exactly what
     `_check_values` refuses.
 
-    **`on`, `off`, `yes` and `no` are text.** YAML 1.1 reads them unquoted as
+    `on`, `off`, `yes` and `no` are text. YAML 1.1 reads them unquoted as
     booleans; YAML 1.2, which `yamlfile` writes in, reads them as words and
     writes them unquoted. A toggle saved with `on: on, off: off` came back
     with keys `True` and `False` and its drawing was refused (#945).
@@ -194,7 +194,7 @@ def _check_values(value: Any, path: Path, field: str = "") -> None:
     refused here, the way a model that does not validate is refused naming the
     model.
 
-    **A number is a finite number.** `.inf`, `-.inf` and `.nan` resolve to a
+    A number is a finite number. `.inf`, `-.inf` and `.nan` resolve to a
     `float`, so they are the far end of YAML's vocabulary that arrives as a
     type a document does hold; `json.dumps` writes them as the tokens
     `Infinity`, `-Infinity` and `NaN`, which a browser's `JSON.parse` rejects,
@@ -590,7 +590,7 @@ class AssetStore:
 
         Beside `layouts/` rather than under it: a model is what a product is,
         and a product does not become a different product on another layout,
-        so every railroad reads the same ones (GLOSSARY.md, **Catalogue**). An
+        so every railroad reads the same ones (GLOSSARY.md, Catalogue). An
         installation with no `catalogue/` directory knows none, which is not a
         fault: a railroad whose cars name no model needs none.
         """

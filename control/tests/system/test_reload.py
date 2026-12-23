@@ -4,13 +4,13 @@ state a second time (ADR-0060).
 The apps are not restarted. A person publishes `tc49/layout/railroad_wanted`,
 the binding of the layout interface that is running answers it — that being
 the one app bound to a railroad, and the writer of the row — and
-`tc49/layout/state/railroad` moves. Every other app follows the **state** row
+`tc49/layout/state/railroad` moves. Every other app follows the state row
 and never the gesture, so the scheduler and the dispatcher are
 driven here by moving the row directly and the two bindings by the gesture,
 each the way a running system reaches it.
 
 Whichever way it arrives: the app built on the railroad that is leaving stops
-answering, the retained rows it owns are **cleared**, and it is built again on
+answering, the retained rows it owns are cleared, and it is built again on
 the new one. Asserting that new rows appeared is not enough — a stale row for
 a block or an address the new railroad does not have is exactly the failure
 the reload introduces, is invisible to a cold-start check, and is what a page
@@ -176,7 +176,7 @@ def load(bus: MqttBus, railroad: str) -> None:
     every state row is, so an app that is restarted afterwards comes up on
     the railroad the row names.
 
-    This is how the **followers** are driven: the scheduler and the
+    This is how the followers are driven: the scheduler and the
     dispatcher, which watch the row and never the gesture behind it. The
     binding of the layout interface that is running is the row's writer and
     answers `railroad_wanted` instead, so it is driven by `pick` below
@@ -354,7 +354,7 @@ def test_the_scheduler_clears_the_facing_it_held_and_rebuilds(
     broker: Broker, store: Store, tmp_path: Path
 ) -> None:
     """The facing is the scheduler's whole retained state, and it is keyed by
-    train and by block end. A rebuild alone would **adopt** it — that is what
+    train and by block end. A rebuild alone would adopt it — that is what
     a restart under a running railroad is for (#123) — so a reload that only
     rebuilt would carry a departure end of the old railroad into the new
     one."""
@@ -437,7 +437,7 @@ def test_the_dispatcher_clears_the_picture_it_held_and_rebuilds(
 def test_the_layout_interface_answers_the_gesture_and_rebuilds(
     broker: Broker, store: Store, tmp_path: Path
 ) -> None:
-    """This app **answers** `tc49/layout/railroad_wanted` where the scheduler
+    """This app answers `tc49/layout/railroad_wanted` where the scheduler
     and the dispatcher follow the row it writes: it is the one app
     bound to a railroad, so a person's `railroad_wanted` is what moves
     `state/railroad` and nothing else is (ADR-0060).

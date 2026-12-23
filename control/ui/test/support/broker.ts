@@ -3,7 +3,7 @@
  * is answered with the retained rows, is delivered whatever is published
  * after that, and publishes its own gestures back.
  *
- * **It stands where MQTT.js does.** `vite.config.ts` puts this module behind
+ * It stands where MQTT.js does. `vite.config.ts` puts this module behind
  * the bare specifier `mqtt` for the test run, so the session's own client is the
  * one thing standing in and what a suite drives is the broker's side of it —
  * which is the side the suites are about. The surface below is the whole of
@@ -74,7 +74,7 @@ export class Broker {
 
   /** The retained rows in the order a subscription is answered with them.
    *
-   *  **The railroad row goes last, deliberately.** The contract fixes no
+   *  The railroad row goes last, deliberately. The contract fixes no
    *  order (BUS.md rule 2), and a view that treats that row as the one
    *  that starts everything will drop whatever the broker handed over before
    *  it. Every suite here used to retain the railroad row first, so the

@@ -6,9 +6,9 @@
  * There is one railroad and two views of it, so there is one canvas. The
  * viewport — zoom, the wheel, the middle-button pan, the two-finger pinch and
  * fit — is the same for both and is this component's, and so are the artwork, the wires and where
- * every symbol sits. `mode` decides what only one of them draws: **edit**
+ * every symbol sits. `mode` decides what only one of them draws: edit
  * has the pins, the face marks a wire in flight asks for, the ghost and the
- * rubber band, and **run** has what the run has painted over the drawing,
+ * rubber band, and run has what the run has painted over the drawing,
  * which arrives as data in `live` and is worked out in `model/panel.ts`.
  *
  * What a press means is neither mode's business here. The view hands over a
@@ -106,7 +106,7 @@ const NAMED_FOR = 3000;
  * in its train's colour, at the width the dispatcher's claim on it reads in
  * (ui/PANEL.md).
  *
- * A **way** and not a **route** (GLOSSARY.md): what is drawn is the path
+ * A way and not a route (GLOSSARY.md): what is drawn is the path
  * through a connection, symbol by symbol and leg by leg, whoever asked for it.
  * `model/panel.ts`'s `LitRoute` is the request-level answer, and it is a
  * separate type that this one is built from in run mode — it carries claims
@@ -938,7 +938,7 @@ export class TcCanvas extends LitElement {
 
   /** The head's dot: for each train with an arrow, a dot in the train's
    *  colour at the end of its block its head stands at, smaller than the
-   *  arrow (GLOSSARY.md, **Leading end**). */
+   *  arrow (GLOSSARY.md, Leading end). */
   private heads(): unknown {
     return [...(this.running?.blocks ?? [])].map(([name, view]) => {
       const spec = this.document.symbols[name];

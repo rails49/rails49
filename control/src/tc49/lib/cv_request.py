@@ -1,5 +1,5 @@
 """A CV request and its answer on the bus: `tc49/layout/cv_wanted`,
-`tc49/layout/cv_asked` and `tc49/layout/cv_answered` (GLOSSARY.md, **CV**;
+`tc49/layout/cv_asked` and `tc49/layout/cv_answered` (GLOSSARY.md, CV;
 rails49/.github#116).
 
 A page asks on `cv_wanted` to read or write one CV of a decoder: on the main,

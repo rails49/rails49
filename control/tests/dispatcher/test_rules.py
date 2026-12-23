@@ -1281,7 +1281,7 @@ def test_a_restart_keeps_the_told_pieces_and_asks_each_told_move_back() -> None:
 
 
 def test_a_restart_of_a_join_s_last_move_leaves_the_train_crossing_and_moving() -> None:
-    """Rule 19 and GLOSSARY.md's **Moving**: `t` was told over the transit
+    """Rule 19 and GLOSSARY.md's Moving: `t` was told over the transit
     into Y on its join's last move, Y kept for `u`. Restarted, the request
     is gone and `t` comes up in X crossing the transit: a restored
     crossing, which counts as moving. No reading ends it."""

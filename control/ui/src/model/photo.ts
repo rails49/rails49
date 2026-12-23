@@ -1,10 +1,10 @@
 /**
  * A picture file made a model's photo (ui/STOCK.md#a-models-photo, #978).
  *
- * A file dropped on the photo frame or chosen with **Choose file…** is
+ * A file dropped on the photo frame or chosen with Choose file… is
  * whatever the person had: a phone's 4000-pixel JPEG, a PNG, a screenshot. The
- * browser decodes it and it is written again as a JPEG **at most 1600 px
- * wide, quality 0.88, never cropped** — a car is wide and low, and the photo
+ * browser decodes it and it is written again as a JPEG at most 1600 px
+ * wide, quality 0.88, never cropped — a car is wide and low, and the photo
  * is shown whole (`object-fit: contain`), so nothing here decides what part of
  * it matters. The store takes a photo under `image/jpeg` and nothing else
  * (#630).

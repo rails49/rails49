@@ -18,7 +18,7 @@ which starts there still: what this file counts is the apps in this tree.
 One package is not here: the store's face is a subcommand of the `tc49`
 script rather than a `__main__` (ADR-0014).
 
-**The number in `lib/startup.py`'s prose is checked here as well.** It says in
+The number in `lib/startup.py`'s prose is checked here as well. It says in
 present tense how many apps start there, and that sentence went stale twice
 while this list grew (#430, #456, #528). A `grep` for the number would not do
 it: the same file says six about how things stood before `startup.py`

@@ -9,7 +9,7 @@ independently. This binding keeps exactly that much order and lets `choose`
 pick everything else, so the property suite can search the orders a broker
 may hand the apps (#1043).
 
-A **channel** is (publisher, topic, subscriber), and each is a FIFO queue.
+A channel is (publisher, topic, subscriber), and each is a FIFO queue.
 The subscriber is the object a handler is bound to, or the handler itself
 where it is bound to none. The publisher is the subscriber whose handler is
 running when `publish` is called, or `OUTSIDE` when none is — the

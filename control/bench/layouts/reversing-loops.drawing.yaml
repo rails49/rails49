@@ -3,7 +3,7 @@
 #
 # ## What this file is
 #
-# A **frozen snapshot**, kept because the topology is a good exercise: two
+# A frozen snapshot, kept because the topology is a good exercise: two
 # stations joined by three lines, with a reversing loop at one end. It was
 # drawn symbol by symbol from a railroad and it no longer tracks one — it is
 # the harness's fixture and nobody's railroad, and it never changes again

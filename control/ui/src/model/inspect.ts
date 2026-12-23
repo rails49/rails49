@@ -55,7 +55,7 @@ export function lit(ways: readonly Transit[]): Map<string, Set<string>> {
 /**
  * The wires one way is drawn over, as the keys `wireKey` gives them.
  *
- * The rule: a wire is on a way when **both** of its pins are in the way's two
+ * The rule: a wire is on a way when both of its pins are in the way's two
  * ends together with every pin of every symbol the way crosses. A pin names
  * the symbol carrying it, so "a pin of a symbol on the way" is read off the
  * pin rather than out of a pin list, and the wires are all that is needed.

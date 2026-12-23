@@ -6,7 +6,7 @@
  * Two parts. The model against a fake `fetch`, because what it reads out of
  * the installation's answers — a yes only on `200` with `can_turn_off: true`,
  * a refusal's words as written — has nothing to do with the dialog. Then the
- * dialog through the app, which draws a **Shutdown** section only where the
+ * dialog through the app, which draws a Shutdown section only where the
  * installation says yes and sends only once the track is dead, draining it
  * first where it has power (#899, ADR-0085 decision 5).
  *

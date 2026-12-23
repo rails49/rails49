@@ -11,8 +11,8 @@ the next `on` (ADR-0063).
 `off` is the emergency stop, applied at once whatever is moving. `draining`
 keeps the supply on until `tc49/dispatch/state/moving` reads false, and then
 cuts it as `off` does; the rule is `lib.power`'s, held to both bindings in
-`tests/system/test_layout_bindings.py`. A cut leaves the railroad **at
-rest**: the traction rows go to zero ahead of it, so the supply coming back
+`tests/system/test_layout_bindings.py`. A cut leaves the railroad at
+rest: the traction rows go to zero ahead of it, so the supply coming back
 does not come back over a standing speed (#435). And `on` gives each train a
 cut left between blocks its speed limit, so it finishes its move.
 """
@@ -549,7 +549,7 @@ def test_the_fold_says_nothing_twice() -> None:
 
 
 def test_an_applied_off_writes_zero_over_a_standing_traction_row() -> None:
-    """ "The railroad comes up at rest" is a promise about a **power off** and
+    """ "The railroad comes up at rest" is a promise about a power off and
     the `on` after it as well as about a process start (#435, ADR-0054).
     Nothing else writes this row down: the arrival zero reaches only a train
     this app drives, so a plain `off` would otherwise leave a person's lever

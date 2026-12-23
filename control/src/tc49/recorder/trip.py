@@ -5,12 +5,12 @@
 Reads a file the recorder wrote and prints the `--before` seconds up to
 `--at`, each time in seconds relative to `--at`:
 
-1. **messages**: every message, one line each — time, topic, compact payload.
-2. **points**: per point address whose `wanted/point` or `device/point`
+1. messages: every message, one line each — time, topic, compact payload.
+2. points: per point address whose `wanted/point` or `device/point`
    changed in the window, each `align` that named it with its transit and the
    position asked, each `wanted/point` and `device/point`, and each
    `point_wanted`.
-3. **trains**: per train with a grant, a move or a sensor reading in the
+3. trains: per train with a grant, a move or a sensor reading in the
    window, those events in order, each sensor reading with the block it
    names. A reading is put with the train holding the block's lock at the
    time, or under `no train` where none holds it. Only a change of a

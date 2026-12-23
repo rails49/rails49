@@ -1,5 +1,5 @@
 """What a decoder action asks, one CV request at a time (GLOSSARY.md,
-**Decoder setup**; rails49/.github#116).
+Decoder setup; rails49/.github#116).
 
 An action is a generator. It yields an `Ask`, one CV request, and is sent the
 value the answer carried; it returns a `Done`, how an action that succeeded

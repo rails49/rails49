@@ -293,7 +293,7 @@ def test_a_power_payload_saying_stopped_reads_as_off() -> None:
 def test_a_power_payload_that_cannot_be_read_reads_as_off() -> None:
     """The opposite direction from every other reader here, and that is the
     point. A dropped gesture means doing nothing; a dropped power value
-    would mean **not holding**, leaving the dispatcher committing over
+    would mean not holding, leaving the dispatcher committing over
     track whose state could not be read. So an unreadable payload is one of
     the "anything but `on`" cases the contract already has (DISPATCH.md),
     and `off` is which of them because the dispatcher does not tell them
@@ -731,7 +731,7 @@ def test_a_take_naming_null_releases_the_train() -> None:
 
 
 def test_a_take_that_cannot_be_read_is_dropped() -> None:
-    """A **missing** `throttle` fails the read and an explicit `null`
+    """A missing `throttle` fails the read and an explicit `null`
     succeeds, the rule `wanted_mode` keeps on its `train`: releasing a train
     out of a person's hands is too much to read into a frame that lost a
     field on the way."""
@@ -1466,7 +1466,7 @@ def test_a_retained_facing_reads_as_the_map_it_states() -> None:
 
 def test_a_retained_facing_reads_each_trains_leading_end() -> None:
     """The second map of the row: which end of each train goes first when it
-    runs the way it faces (GLOSSARY.md, **Leading end**; #1510)."""
+    runs the way it faces (GLOSSARY.md, Leading end; #1510)."""
     assert kept_leading(
         {
             "facing": {"freight_1": "yard_w.A-to-B", "express_2": "up_e.B-to-A"},

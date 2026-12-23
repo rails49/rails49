@@ -1,6 +1,6 @@
 """A locomotive's speed curve: the row `tc49/curves/state/curve/<addr>`, one
 per decoder address, which `curves` publishes and keeps (GLOSSARY.md,
-**Speed curve**; rails49/.github#90).
+Speed curve; rails49/.github#90).
 
 A row holds one curve for both ways a decoder runs: `points`, a list of
 `[fraction, speed]` points, the fraction of the locomotive's maximum above 0

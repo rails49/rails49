@@ -17,14 +17,14 @@
  * (`tc-train-picker`), which gives the train back and takes another:
  * `selector-wanted`, to the panel and not the app (#967).
  *
- * **The speed is in the train's frame.** The slider runs in whole scale km/h
+ * The speed is in the train's frame. The slider runs in whole scale km/h
  * from 0 to the train's top speed (`Cab.top`, #1480) and the reverser gives
  * it its sign: Forward nose first, `+`, Reverse tail first,
- * `−` (GLOSSARY.md, **Reverser**). `layout` composes the sign each locomotive
+ * `−` (GLOSSARY.md, Reverser). `layout` composes the sign each locomotive
  * is given from the train's facing, its leading end and the way round its car
  * is coupled — so
  * one slider drives a top-and-tail set and this sends one number and never a
- * direction for a locomotive (GLOSSARY.md, **Throttle**). `layout` turns the
+ * direction for a locomotive (GLOSSARY.md, Throttle). `layout` turns the
  * km/h into each locomotive's own fraction through its speed curve.
  */
 
@@ -558,7 +558,7 @@ export class TcDriving extends LitElement {
     </div>`;
   }
 
-  /** The shunting switch (GLOSSARY.md, **Shunting**, #1917), drawn as a
+  /** The shunting switch (GLOSSARY.md, Shunting, #1917), drawn as a
    *  latching function and no function: `aria-pressed` is what the train's
    *  row on `state/speeds` says, and a press sends a `throttle_wanted`. */
   private shunting(cab: Cab) {

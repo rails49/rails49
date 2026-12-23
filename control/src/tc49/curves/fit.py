@@ -1,5 +1,5 @@
-"""A locomotive's speed curve fitted to its measurements (GLOSSARY.md, **Speed
-curve**; rails49/.github#90, #1534, #1542).
+"""A locomotive's speed curve fitted to its measurements (GLOSSARY.md, Speed
+curve; rails49/.github#90, #1534, #1542).
 
 One curve per decoder, fitted over its measurements whatever their direction.
 It is piecewise linear and rising, passes through speed 0 at fraction 0, and

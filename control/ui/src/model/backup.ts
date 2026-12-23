@@ -8,7 +8,7 @@
  * everything here is a route and an answer. What it holds is the answer, so
  * the dialog draws one picture rather than four components each asking again.
  *
- * **A refusal is not a failure.** The store not being a repository, a remote
+ * A refusal is not a failure. The store not being a repository, a remote
  * that cannot be reached and a restore over documents that were never backed
  * up all arrive inside a 200 with `ok` false, and they read as git's own
  * words. `trouble` is the other thing: the store did not answer at all, which

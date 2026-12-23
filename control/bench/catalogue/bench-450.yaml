@@ -2,7 +2,7 @@
 # use (#223). Nobody owns one: `t1`..`t6` drive the sweep and the rest are
 # the suites' own stock, so the model carries length and kind and no functions.
 # `freight` because these cars are hauled — a train made of them derives
-# `freight` rather than `light engine` (GLOSSARY.md, **Kind**).
+# `freight` rather than `light engine` (GLOSSARY.md, Kind).
 
 model: bench-450
 kind: freight
