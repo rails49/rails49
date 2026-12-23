@@ -7,7 +7,7 @@ locomotives where the library's railroads have neither."""
 
 from collections.abc import Callable
 from copy import deepcopy
-from typing import Any, cast
+from typing import Any
 
 import pytest
 from bus.bus import Payload
@@ -44,6 +44,7 @@ from tc49.lib.invariants import (
     ROUTE_CHOSEN,
     SET,
     SETTINGS,
+    SETTLED_SENSOR,
     TAKEN,
     TIMETABLE,
     TRACK_KEPT,
@@ -255,6 +256,14 @@ AHEAD_TWO = {
 }
 
 
+def occupied(*ends: str) -> Rows:
+    """Each of these sensors' settled level, `occupied`."""
+    return {
+        f"{SETTLED_SENSOR}/{end}": {"addr": end, "occupancy": "occupied"}
+        for end in ends
+    }
+
+
 def traction(addr: str) -> str:
     return f"{WANTED_TRACTION}/{addr}"
 
@@ -384,6 +393,12 @@ CASES: list[tuple[Callable[[View], list[str]], str, Rows, Rows]] = [
             ALLOCATION: allocation(),
             FACING: {"facing": {"t1": "w_main.A-to-B"}, "leading": {"t1": "head"}},
         },
+    ),
+    (
+        adr_0048_disputed_lists_contradictions,
+        MEET,
+        {DISPUTED: {"blocks": ["loop_up"]}} | occupied("loop_up.A"),
+        {DISPUTED: {"blocks": []}} | occupied("loop_up.A"),
     ),
     (
         adr_0062_moving_while_crossing,
@@ -635,6 +650,129 @@ def test_a_held_crossing_with_both_sensors_unknown_is_moving() -> None:
     assert adr_0062_moving_while_crossing(view(MEET, rows)) == []
 
 
+NOTHING_DISPUTED: Rows = {DISPUTED: {"blocks": []}}
+
+
+def test_a_reading_at_the_end_of_a_kept_transit_need_not_be_disputed() -> None:
+    """t1 in west_1 is kept west_throat.from_1, which ends at w_main.A: the
+    picture cannot tell whether t1's nose is there. With nothing kept
+    there, w_main not disputed is a breach."""
+    rows = NOTHING_DISPUTED | occupied("w_main.A")
+    kept = {
+        ALLOCATION: allocation(
+            {"t1": "west_1"}, locks={"west_1": "t1", "west_throat.from_1": "t1"}
+        )
+    }
+    alone = {ALLOCATION: allocation({"t1": "west_1"}, locks={"west_1": "t1"})}
+
+    assert adr_0048_disputed_lists_contradictions(view(MEET, rows | kept)) == []
+    assert adr_0048_disputed_lists_contradictions(view(MEET, rows | alone)) == [
+        "w_main.A reads occupied and w_main is not disputed"
+    ]
+
+
+def test_a_reading_in_a_joins_block_need_not_be_disputed() -> None:
+    """r1's route ends in east_1, and r1 carries a join. The same request
+    with no join, east_1 not disputed is a breach."""
+    joining = request(route=ROUTE) | {"join": "t2"}
+    rows = NOTHING_DISPUTED | occupied("east_1.B")
+    with_join = {ALLOCATION: allocation(requests=[joining])}
+    without = {ALLOCATION: allocation(requests=[request(route=ROUTE)])}
+
+    assert adr_0048_disputed_lists_contradictions(view(MEET, rows | with_join)) == []
+    assert adr_0048_disputed_lists_contradictions(view(MEET, rows | without)) == [
+        "east_1.B reads occupied and east_1 is not disputed"
+    ]
+
+
+def test_a_disputed_block_needs_a_known_sensor_reading_occupied() -> None:
+    """loop_up.A reads clear, or `occupied` and `unknown`: neither disputes
+    loop_up."""
+    rows = {DISPUTED: {"blocks": ["loop_up"]}}
+    clear = {f"{SETTLED_SENSOR}/loop_up.A": {"addr": "loop_up.A", "occupancy": "clear"}}
+    unknown = occupied("loop_up.A") | {
+        UNKNOWN_SENSORS: {"sensors": [{"sensor": "loop_up.A"}]}
+    }
+
+    for read_as in (clear, unknown, {}):
+        assert adr_0048_disputed_lists_contradictions(view(MEET, rows | read_as)) == [
+            "loop_up is disputed with no sensor of it reading occupied"
+        ]
+
+
+def test_a_disputed_row_with_trains_is_a_breach() -> None:
+    """The row is blocks only (#1164)."""
+    rows: Rows = {DISPUTED: {"blocks": [], "trains": []}}
+
+    assert adr_0048_disputed_lists_contradictions(view(MEET, rows)) == [
+        "disputed cannot be read"
+    ]
+
+
+IN_W_MAIN: Rows = {
+    ALLOCATION: allocation(
+        {"t1": "w_main"},
+        locks={"w_main": "t1", "west_switch.to_up": "t1", "loop_up": "t1"},
+        requests=[request(route=ROUTE, standing=2)],
+    ),
+    **ROUTE_SET,
+    POWER: {"power": "on"},
+}
+"""t1 standing in w_main with loop_up kept ahead, its exit w_main.B."""
+W_MAIN_DISPUTED: Rows = {DISPUTED: {"blocks": ["w_main"]}}
+STOP_AT_W_MAIN: Rows = {ASPECTS: {"aspects": {"w_main.B": "stop"}}}
+CAUTION_AT_W_MAIN: Rows = {ASPECTS: {"aspects": {"w_main.B": "caution"}}}
+
+
+def test_the_exit_of_a_disputed_block_reading_occupied_is_not_judged() -> None:
+    """w_main is disputed and w_main.B, the sensor t1 leaves by, reads
+    occupied: the picture cannot tell whether rule 5 refuses the move."""
+    rows = IN_W_MAIN | W_MAIN_DISPUTED | occupied("w_main.A", "w_main.B")
+    aspects = adr_0093_aspects_along_the_kept_track
+
+    assert breaches_over(aspects, MEET, rows | STOP_AT_W_MAIN, []) == []
+    assert breaches_over(aspects, MEET, rows | CAUTION_AT_W_MAIN, []) == []
+
+
+def test_a_disputed_block_with_its_exit_not_occupied_does_not_stop_its_train() -> None:
+    """w_main is disputed by w_main.A, behind t1: w_main.B shows `caution`."""
+    rows = IN_W_MAIN | W_MAIN_DISPUTED | occupied("w_main.A")
+    aspects = adr_0093_aspects_along_the_kept_track
+
+    assert breaches_over(aspects, MEET, rows | CAUTION_AT_W_MAIN, []) == []
+    assert breaches_over(aspects, MEET, rows | STOP_AT_W_MAIN, []) == [
+        "w_main.B shows stop, not caution"
+    ]
+
+
+def test_the_exit_of_a_block_by_an_unknown_sensor_shows_stop() -> None:
+    """w_main.B is `unknown`: its exit shows `stop`, disputed or not (#1496)."""
+    out = {UNKNOWN_SENSORS: {"sensors": [{"sensor": "w_main.B"}]}}
+    aspects = adr_0093_aspects_along_the_kept_track
+
+    for disputed in ({}, W_MAIN_DISPUTED | occupied("w_main.A")):
+        rows = IN_W_MAIN | out | disputed
+        assert breaches_over(aspects, MEET, rows | STOP_AT_W_MAIN, []) == []
+        assert breaches_over(aspects, MEET, rows | CAUTION_AT_W_MAIN, []) == [
+            "w_main.B shows caution, not stop"
+        ]
+
+
+def test_depth_counts_up_to_a_disputed_block_in_the_aspects() -> None:
+    """Two ahead kept from west_1, and loop_up, the second, disputed:
+    `caution` there, and `stop` at the signal over the move into it (#1164).
+    """
+    rows = started(AHEAD_TWO) | {
+        POWER: {"power": "on"},
+        ASPECTS: {"aspects": {"west_1.B": "caution", "w_main.B": "stop"}},
+    }
+    disputed = {DISPUTED: {"blocks": ["loop_up"]}}
+    aspects = adr_0093_aspects_along_the_kept_track
+
+    assert breaches_over(aspects, MEET, rows | disputed, []) == []
+    assert breaches_over(aspects, MEET, rows, [])
+
+
 def test_depth_counts_up_to_a_block_out_of_use_in_the_aspects() -> None:
     """Two ahead kept from west_1, but the second is out of use: `caution`
     there, and `stop` at the signal over the move into it (#1152)."""
@@ -649,55 +787,6 @@ def test_depth_counts_up_to_a_block_out_of_use_in_the_aspects() -> None:
         == []
     )
     assert breaches_over(adr_0093_aspects_along_the_kept_track, MEET, rows, [])
-
-
-def test_depth_counts_up_to_a_block_reading_occupied_in_the_aspects() -> None:
-    """Two ahead kept from west_1, and a locomotive on the second: `caution`
-    there, and `stop` at the signal over the move into it (#1160)."""
-    rows = started(AHEAD_TWO) | {
-        POWER: {"power": "on"},
-        ASPECTS: {"aspects": {"west_1.B": "caution", "w_main.B": "stop"}},
-    }
-    stray = [read("loop_up")]
-
-    assert breaches_over(adr_0093_aspects_along_the_kept_track, MEET, rows, stray) == []
-    assert breaches_over(adr_0093_aspects_along_the_kept_track, MEET, rows, [])
-
-
-def test_a_clear_reading_under_a_train_leaves_its_aspects_lit() -> None:
-    """A clear reading disputes nothing, so the signals along its route show
-    what is kept for it says (#1164)."""
-    rows = started(AHEAD_TWO) | {POWER: {"power": "on"}}
-    lit = {ASPECTS: {"aspects": {"west_1.B": "clear", "w_main.B": "caution"}}}
-
-    assert (
-        breaches_over(
-            adr_0093_aspects_along_the_kept_track,
-            MEET,
-            rows | lit,
-            [read("west_1", False)],
-        )
-        == []
-    )
-
-
-def test_depth_counts_past_a_block_a_train_explains_in_the_aspects() -> None:
-    """t1 stands where it was placed, nothing of its nose shown, and gets a
-    request with two blocks kept ahead. The block ahead reads occupied, which
-    is explained while what was shown of the nose is void (rule 20), so depth
-    counts on through it (#1164)."""
-    rows = {
-        ALLOCATION: allocation({"t1": "west_1"}, kept={"t1": (["west_1"], 1)}),
-        **ROUTE_SET,
-        POWER: {"power": "on"},
-        ASPECTS: {"aspects": {"west_1.B": "clear", "w_main.B": "caution"}},
-    }
-    requested = [(ALLOCATION, started(AHEAD_TWO)[ALLOCATION]), read("loop_up")]
-
-    assert (
-        breaches_over(adr_0093_aspects_along_the_kept_track, MEET, rows, requested)
-        == []
-    )
 
 
 AHEAD_ONE = {k: v for k, v in AHEAD_TWO.items() if k != "west_switch.to_up"}
@@ -1117,6 +1206,7 @@ def test_an_invariant_over_one_apps_topics_is_not_cross_app() -> None:
     by_name = {invariant.breaches.__name__: invariant for invariant in INVARIANTS}
     assert not cross_app(by_name["adr_0076_placed_holds_its_block"])
     assert cross_app(by_name["adr_0062_moving_while_crossing"])
+    assert cross_app(by_name["adr_0048_disputed_lists_contradictions"])
     assert cross_app(by_name["adr_0039_unplaced_has_no_facing"])
     assert not cross_app(by_name["adr_0019_facing_and_leading_name_the_same_trains"])
     assert cross_app(by_name["adr_0093_stop_without_power"])
@@ -1386,17 +1476,6 @@ HISTORY_CASES: list[tuple[Breaches, str, Rows, Messages, Messages]] = [
         STANDING,
         STARTED,
         [placed("single", "up_e"), *STARTED],
-    ),
-    (
-        adr_0048_disputed_lists_contradictions,
-        MEET,
-        ON | {DISPUTED: {"blocks": []}} | PLACED,
-        [
-            read("west_1", False),
-            read("loop_up"),
-            (DISPUTED, {"blocks": ["loop_up"]}),
-        ],
-        [read("west_1", False), read("loop_up")],
     ),
     (
         adr_0049_placed_has_no_request,
@@ -3385,67 +3464,6 @@ def test_a_reading_between_a_placement_and_its_refusal_counts_for_the_move() -> 
     assert breaches_over(adr_0077_released_on_the_tail, MEET, PLACED, trace) == []
 
 
-def test_a_move_whose_head_is_in_is_not_taken_back() -> None:
-    """The dispatcher drops a `move_withdrawn` once t1's head is in w_main:
-    the move goes on and sees t1's tail in, so w_main.A reading occupied
-    again disputes w_main (line 4 does not hold)."""
-    trace = [
-        GRANT,
-        AT_QUIET,
-        sensor("west_1.B"),
-        ASKED_BACK,
-        sensor("w_main.A"),
-        TAKEN_BACK,
-        sensor("west_1.B", False),
-        sensor("w_main.A", False),
-        LEFT,
-        sensor("w_main.A"),
-        (DISPUTED, {"blocks": ["w_main"]}),
-    ]
-
-    assert (
-        breaches_over(adr_0048_disputed_lists_contradictions, MEET, DISPUTES, trace)
-        == []
-    )
-
-
-def test_a_reading_after_a_release_in_one_delivery_is_judged_after_it() -> None:
-    """west_1.B clearing gives west_1 up, and the dispatcher hears west_1.A
-    after that, though its `track_opened` comes after both readings: no
-    train occupies west_1 then, so west_1 is disputed."""
-    ends = ("west_1.A", "west_1.B", "w_main.A", "w_main.B")
-    clears = [sensor(end, False) for end in ends]
-    head_in = allocation(
-        {"t1": "w_main"},
-        locks={"west_1": "t1", "west_throat.from_1": "t1", "w_main": "t1"},
-    )
-    after = allocation(
-        {"t1": "w_main"}, locks={"west_throat.from_1": "t1", "w_main": "t1"}
-    )
-    trace = [
-        *clears,
-        AT_QUIET,
-        GRANT,
-        AT_QUIET,
-        sensor("west_1.B"),
-        AT_QUIET,
-        sensor("w_main.A"),
-        (ALLOCATION, head_in),
-        AT_QUIET,
-        sensor("west_1.B", False),
-        sensor("west_1.A"),
-        (TRACK_OPENED, ONLY_THE_BLOCK),
-        (DISPUTED, {"blocks": ["west_1"]}),
-        (ALLOCATION, after),
-        AT_QUIET,
-    ]
-
-    assert (
-        breaches_over(adr_0048_disputed_lists_contradictions, MEET, DISPUTES, trace)
-        == []
-    )
-
-
 def test_moving_is_owed_until_the_end_of_the_move_and_not_past_it() -> None:
     """The far sensor ends the move in its order (#1492): once the head is
     in, or with the entry sensor listed. Its reading alone, the entry sensor
@@ -3916,7 +3934,6 @@ def test_which_history_invariants_are_cross_app() -> None:
     }
     assert not cross_app(by_name["adr_0002_route_is_fixed"])
     assert not cross_app(by_name["adr_0080_placed_into_a_free_block"])
-    assert cross_app(by_name["adr_0048_disputed_lists_contradictions"])
     assert cross_app(by_name["adr_0019_facing_turns_on_a_move"])
     assert not cross_app(by_name["adr_0019_leading_end_changes_only_with_a_turn"])
     assert not cross_app(by_name["adr_0084_sign_changes_through_zero"])
@@ -4162,7 +4179,6 @@ def test_the_invariants_a_move_taken_back_changes_read_both_topics() -> None:
     }
     for name in (
         "adr_0047_no_grant_while_crossing",
-        "adr_0048_disputed_lists_contradictions",
         "adr_0062_moving_to_the_tail",
         "adr_0077_released_on_the_tail",
         "adr_0079_manual_untaken_stands",
@@ -4312,8 +4328,6 @@ def test_a_train_whose_move_was_taken_back_stands_in_manual_at_its_far_sensor() 
     ) == ["single stands in manual with no throttle at {'3': 0.3}"]
 
 
-NONE_DISPUTED: Payload = {"blocks": []}
-DISPUTES: Rows = {DISPUTED: NONE_DISPUTED} | PLACED
 AT_QUIET: tuple[str, Payload] = (QUIET, {})
 """Nothing left to deliver: a reading heard after it did not cross a grant
 heard before it."""
@@ -4326,794 +4340,9 @@ RUN_IN: Messages = [
     LEFT,
     AT_QUIET,
 ]
-"""From `DISPUTES`: t1 run from west_1 into w_main on its move, its nose
+"""From `PLACED`: t1 run from west_1 into w_main on its move, its nose
 shown at west_1.B and then at w_main.A (rule 9, differences 12 and 13) with
 w_main.B the far sensor, its tail seen in and what it left released."""
-
-
-def test_a_row_with_a_trains_key_is_a_breach_of_disputed() -> None:
-    """The row is blocks only (#1164), whatever else it gets right."""
-    assert breaches_over(
-        adr_0048_disputed_lists_contradictions,
-        MEET,
-        DISPUTES,
-        [(DISPUTED, {"trains": [], "blocks": []})],
-    ) == ["disputed cannot be read"]
-
-
-def test_a_block_held_ahead_is_named_and_missing_it_is_a_breach() -> None:
-    """A lock explains nothing, so a reading on a block held ahead is on the
-    row, and a row without it is breached (#1164)."""
-    rows = started(AHEAD_TWO) | {DISPUTED: NONE_DISPUTED}
-    stray = read("loop_up")
-
-    assert breaches_over(adr_0048_disputed_lists_contradictions, MEET, rows, [stray])
-    assert (
-        breaches_over(
-            adr_0048_disputed_lists_contradictions,
-            MEET,
-            rows,
-            [stray, (DISPUTED, {"blocks": ["loop_up"]})],
-        )
-        == []
-    )
-
-
-@pytest.mark.parametrize(
-    ("rows", "messages"),
-    [
-        pytest.param(
-            DISPUTES,
-            [read("west_1", False), read("west_1")],
-            id="line 5: placed in the block, in the rows",
-        ),
-        pytest.param(
-            {
-                DISPUTED: NONE_DISPUTED,
-                ALLOCATION: allocation({"t1": "west_1"}, locks={"west_1": "t1"}),
-            },
-            [read("west_1", False), GRANT, AT_QUIET, read("west_1")],
-            id="line 5: placed in the block it occupies behind its move",
-        ),
-        pytest.param(
-            DISPUTES,
-            [read("w_main", False), GRANT, AT_QUIET, read("w_main")],
-            id="line 1: the entry sensor of a followed move",
-        ),
-        pytest.param(
-            DISPUTES,
-            [GRANT, AT_QUIET, sensor("w_main.A"), sensor("w_main.B")],
-            id="line 1: the far sensor of a followed move, the head in",
-        ),
-        pytest.param(
-            DISPUTES,
-            [listing("w_main.A"), GRANT, AT_QUIET, sensor("w_main.B")],
-            id="line 1: the far sensor of a followed move, the entry unknown",
-        ),
-        pytest.param(
-            DISPUTES,
-            [*RUN_IN, ONWARD, AT_QUIET, sensor("w_main.B"), sensor("loop_up.A")],
-            id="line 1: the entry sensor, the exit sensor read since the head came in",
-        ),
-        pytest.param(
-            DISPUTES,
-            [*RUN_IN, listing("w_main.B"), ONWARD, AT_QUIET, sensor("loop_up.A")],
-            id="line 1: the entry sensor, the exit sensor unknown",
-        ),
-        pytest.param(
-            {
-                DISPUTED: {"blocks": []},
-                ALLOCATION: allocation(
-                    {"t1": "w_main"},
-                    {"t1": "west_throat.from_1"},
-                    locks={"w_main": "t1"},
-                ),
-            },
-            [read("west_1", False), read("west_1")],
-            id="line 6: a restored crossing",
-        ),
-        pytest.param(
-            DISPUTES,
-            [
-                *RUN_IN,
-                sensor("w_main.B"),
-                sensor("w_main.B", False),
-                sensor("w_main.B"),
-            ],
-            id="line 3: the far sensor of the move that brought it in",
-        ),
-        pytest.param(
-            DISPUTES,
-            [
-                GRANT,
-                sensor("w_main.A"),
-                sensor("w_main.B"),
-                ONWARD,
-                AT_QUIET,
-                sensor("w_main.A", False),
-                sensor("w_main.A"),
-            ],
-            id="line 4: the entry sensor, the tail not seen in",
-        ),
-        pytest.param(
-            DISPUTES,
-            [*RUN_IN, placed("t1", "w_main"), sensor("w_main.A")],
-            id="line 5: placed where a move brought it",
-        ),
-        pytest.param(
-            DISPUTES,
-            [*RUN_IN, listing("w_main.A"), sensor("w_main.A")],
-            id="a sensor returning: any train that occupies the block",
-        ),
-    ],
-)
-def test_a_block_a_train_explains_is_no_dispute(rows: Rows, messages: Messages) -> None:
-    """Each line of the rule for what explains a reading (`Record.explains`,
-    #1492), and a sensor returning: an empty row holds, and one listing the
-    block is breached. For line 4 the move into w_main is followed no more
-    when its entry sensor reads again: it reached its far sensor, and the
-    grant onward ended the following of it."""
-    block = cast(dict[str, str], messages[-1][1])["addr"].partition(".")[0]
-    assert (
-        breaches_over(adr_0048_disputed_lists_contradictions, MEET, rows, messages)
-        == []
-    )
-    assert breaches_over(
-        adr_0048_disputed_lists_contradictions,
-        MEET,
-        rows,
-        [*messages, (DISPUTED, {"blocks": [block]})],
-    )
-
-
-def test_the_entry_sensor_of_a_train_whose_tail_is_in_is_a_dispute() -> None:
-    """No line holds: another train was driven into w_main behind t1 (#1441).
-    By the rule before #1492 t1 explained the reading, since it occupies the
-    block, and a dispatcher that lists nothing by that rule is breached."""
-    behind = [*RUN_IN, sensor("w_main.A")]
-
-    assert breaches_over(
-        adr_0048_disputed_lists_contradictions, MEET, DISPUTES, behind
-    ) == ["disputed lists [], not ['w_main']"]
-    assert (
-        breaches_over(
-            adr_0048_disputed_lists_contradictions,
-            MEET,
-            DISPUTES,
-            [*behind, (DISPUTED, {"blocks": ["w_main"]})],
-        )
-        == []
-    )
-
-
-def test_the_sensor_behind_a_placed_train_a_throttle_holds_is_a_dispute() -> None:
-    """t1 is placed in west_1 facing A to B, and a throttle holds it. Its nose
-    is shown at west_1.B while west_1.A reads clear, so the whole train is
-    past west_1.A (rules 11 and 15). A throttle does not explain a reading on
-    a sensor the whole train has been shown beyond (rule 20, difference 16).
-    Found by the layout state machine."""
-    rows: Rows = {
-        DISPUTED: NONE_DISPUTED,
-        ALLOCATION: allocation({"t1": "west_1"}, kept={"t1": (["west_1"], 1)}),
-        FACING: {"facing": {"t1": "west_1.A-to-B"}, "leading": {"t1": "head"}},
-        TAKEN: {"taken": {"t1": "throttle-1"}},
-    }
-    behind: Messages = [
-        placed("t1", "west_1"),
-        (ALLOCATION, rows[ALLOCATION]),
-        sensor("west_1.B"),
-        sensor("west_1.A"),
-    ]
-
-    assert breaches_over(
-        adr_0048_disputed_lists_contradictions, MEET, rows, behind
-    ) == ["disputed lists [], not ['west_1']"]
-    assert (
-        breaches_over(
-            adr_0048_disputed_lists_contradictions,
-            MEET,
-            rows,
-            [*behind, (DISPUTED, {"blocks": ["west_1"]})],
-        )
-        == []
-    )
-
-
-@pytest.mark.parametrize(
-    ("between", "disputed"),
-    [
-        pytest.param([], [], id="no reading between"),
-        pytest.param([sensor("w_main.A", False)], ["west_1"], id="a reading between"),
-        pytest.param(
-            [listing("west_1.A"), sensor("w_main.A", False)],
-            [],
-            id="west_1.A unknown at the reading between",
-        ),
-        pytest.param(
-            [listing("west_1.A"), listing()],
-            ["west_1"],
-            id="west_1.A reporting again",
-        ),
-    ],
-)
-def test_the_sensor_behind_a_placed_train_is_passed_once_a_reading_finds_it_clear(
-    between: Messages, disputed: list[str]
-) -> None:
-    """t1 is placed in west_1 facing A to B. west_1.A, behind it, counts as
-    passed, and a reading anywhere that finds it clear shows the whole train
-    beyond it (rules 12 and 15). It then reads occupied, explained while the
-    nose is void (rule 20), and the nose is shown at west_1.B: the reading on
-    west_1.A is judged again as it stands and is unexplained (difference 17).
-    With no reading between the placement and west_1.A's, or one while
-    west_1.A is `unknown`, the train is not shown beyond it. A change of the
-    unknown sensors is taken as a reading is. Found by the layout state
-    machine."""
-    rows: Rows = {
-        DISPUTED: NONE_DISPUTED,
-        ALLOCATION: allocation({"t1": "west_1"}, kept={"t1": (["west_1"], 1)}),
-        FACING: {"facing": {"t1": "west_1.A-to-B"}, "leading": {"t1": "head"}},
-    }
-    shown: Messages = [
-        sensor("west_1.A", False),
-        sensor("west_1.B", False),
-        placed("t1", "west_1"),
-        (ALLOCATION, rows[ALLOCATION]),
-        *between,
-        sensor("west_1.A"),
-        sensor("west_1.B"),
-        (DISPUTED, {"blocks": disputed}),
-    ]
-
-    assert (
-        breaches_over(adr_0048_disputed_lists_contradictions, MEET, rows, shown) == []
-    )
-
-
-@pytest.mark.parametrize(
-    ("between", "disputed"),
-    [
-        pytest.param([], [], id="no reading between"),
-        pytest.param([sensor("w_main.B", False)], ["west_1"], id="a reading between"),
-    ],
-)
-def test_the_sensor_behind_a_placed_train_s_first_move_is_passed_once_a_reading_finds_it_clear(
-    between: Messages, disputed: list[str]
-) -> None:
-    """t1, placed in west_1, is told out by west_1.B. west_1.A, behind the new
-    tail, counts as passed, and a reading after the telling that finds it
-    clear shows the whole train beyond it (rules 12 and 15). It then reads
-    occupied, explained while the nose is void (rule 20), and the nose is
-    shown at west_1.B: the reading on west_1.A is judged again as it stands
-    (difference 17). With no reading between the telling and west_1.A's, the
-    train is not shown beyond it and the reading stays explained. Found by
-    the gestures state machine."""
-    shown: Messages = [
-        sensor("west_1.A", False),
-        sensor("west_1.B", False),
-        placed("t1", "west_1"),
-        (ALLOCATION, PLACED[ALLOCATION]),
-        GRANT,
-        AT_QUIET,
-        *between,
-        sensor("west_1.A"),
-        sensor("west_1.B"),
-        (DISPUTED, {"blocks": disputed}),
-    ]
-
-    assert (
-        breaches_over(adr_0048_disputed_lists_contradictions, MEET, DISPUTES, shown)
-        == []
-    )
-
-
-def test_the_exit_sensor_of_a_block_the_train_has_left_is_a_dispute() -> None:
-    """Line 1 holds for a move's exit sensor only while its train occupies the
-    block it leaves. t1 is a long train: its head is at w_main.B and its tail
-    on w_main.A, so its move is still followed, and west_1 is released. A
-    dispatcher that lists nothing when west_1.B reads again is breached."""
-    left = [
-        GRANT,
-        AT_QUIET,
-        sensor("west_1.B"),
-        sensor("w_main.A"),
-        (
-            ALLOCATION,
-            allocation(
-                {"t1": "w_main"},
-                {"t1": "west_throat.from_1"},
-                dict.fromkeys(["west_1", "west_throat.from_1", "w_main"], "t1"),
-            ),
-        ),
-        sensor("west_1.B", False),
-        (TRACK_OPENED, {"train": "t1", "pieces": ["west_1"]}),
-        (
-            ALLOCATION,
-            allocation(
-                {"t1": "w_main"},
-                {"t1": "west_throat.from_1"},
-                kept={"t1": (["west_throat.from_1", "w_main"], 2)},
-            ),
-        ),
-        sensor("w_main.B"),
-        AT_QUIET,
-        sensor("west_1.B"),
-    ]
-
-    assert breaches_over(
-        adr_0048_disputed_lists_contradictions, MEET, DISPUTES, left
-    ) == ["disputed lists [], not ['west_1']"]
-    assert (
-        breaches_over(
-            adr_0048_disputed_lists_contradictions,
-            MEET,
-            DISPUTES,
-            [*left, (DISPUTED, {"blocks": ["west_1"]})],
-        )
-        == []
-    )
-
-
-def test_the_exit_sensor_under_a_placed_train_reading_again_disputes_only_its_block() -> (
-    None
-):
-    """t1, placed in west_1 over west_1.B, is told on: west_1.B reads occupied
-    as it is told, so it is under the train and the nose is due next at
-    w_main.A (rule 16), which shows it (rule 9). west_1.B clears and west_1
-    opens (rules 11 and 13). west_1.B reading occupied again is behind the
-    whole train and disputes west_1 (rule 20). The nose shown at w_main.A
-    stands: w_main is not disputed. Found by the gestures state machine."""
-    under = [
-        sensor("west_1.A", False),
-        sensor("west_1.B"),
-        placed("t1", "west_1"),
-        (ALLOCATION, PLACED[ALLOCATION]),
-        GRANT,
-        AT_QUIET,
-        sensor("w_main.A"),
-        sensor("west_1.B", False),
-        (TRACK_OPENED, {"train": "t1", "pieces": ["west_1"]}),
-        (
-            ALLOCATION,
-            allocation(
-                {"t1": "w_main"},
-                {"t1": "west_throat.from_1"},
-                kept={"t1": (["west_throat.from_1", "w_main"], 2)},
-            ),
-        ),
-        AT_QUIET,
-        sensor("west_1.B"),
-        (DISPUTED, {"blocks": ["west_1"]}),
-    ]
-
-    assert (
-        breaches_over(adr_0048_disputed_lists_contradictions, MEET, DISPUTES, under)
-        == []
-    )
-
-
-def test_a_reading_on_the_kept_track_after_a_reversal_is_explained_while_void() -> None:
-    """t1 came into w_main by its move, arrived at w_main.B, and is told back
-    out by w_main.A into west_1: a reversal. It voids what was shown of the
-    nose (rule 15), so west_1.A reading occupied, the far sensor of the move
-    back and on the track kept for t1, is explained (rule 20). Found by the
-    gestures state machine."""
-    back = (
-        MOVE_GRANTED,
-        {
-            "id": "r2",
-            "train": "t1",
-            "transit": "west_throat.from_1",
-            "into": "west_1",
-            "aspect": "caution",
-        },
-    )
-    reversed_ = [
-        *RUN_IN,
-        sensor("w_main.B"),
-        (REQUEST_COMPLETED, {"id": "r1"}),
-        (
-            ALLOCATION,
-            allocation(
-                {"t1": "w_main"},
-                kept={"t1": (["w_main", "west_throat.from_1", "west_1"], 3)},
-            ),
-        ),
-        back,
-        AT_QUIET,
-        sensor("west_1.A"),
-    ]
-
-    assert (
-        breaches_over(adr_0048_disputed_lists_contradictions, MEET, DISPUTES, reversed_)
-        == []
-    )
-
-
-def test_the_entry_sensor_ahead_of_a_train_short_of_its_exit_is_a_dispute() -> None:
-    """Line 1, the order (#1492): t1 came into w_main by its move and was
-    granted on into loop_up. w_main.B, which it leaves by, has not read
-    since its head came in, so loop_up.A reading occupied is not t1 (#1490).
-    By the rule before #1497 the move explained the reading, and a dispatcher
-    that lists nothing by that rule is breached. The dispute ends when the
-    sensor reads clear, and its next reading, after w_main.B has read, is
-    the train."""
-    ahead = [
-        sensor("loop_up.A", False),
-        *RUN_IN,
-        ONWARD,
-        AT_QUIET,
-        sensor("loop_up.A"),
-    ]
-    named = (DISPUTED, {"blocks": ["loop_up"]})
-
-    assert breaches_over(
-        adr_0048_disputed_lists_contradictions, MEET, DISPUTES, ahead
-    ) == ["disputed lists [], not ['loop_up']"]
-    assert (
-        breaches_over(
-            adr_0048_disputed_lists_contradictions, MEET, DISPUTES, [*ahead, named]
-        )
-        == []
-    )
-    assert (
-        breaches_over(
-            adr_0048_disputed_lists_contradictions,
-            MEET,
-            DISPUTES,
-            [
-                *ahead,
-                sensor("loop_up.A", False),
-                sensor("w_main.B"),
-                sensor("loop_up.A"),
-            ],
-        )
-        == []
-    )
-
-
-def test_the_entry_sensor_ahead_of_a_train_that_came_in_under_a_reading() -> None:
-    """Line 1, the order (#1492): w_main.B reads occupied with t1's nose
-    shown at west_1.B, before its head is in w_main. w_main.A, between,
-    reads clear, so the reading stands ahead of the nose and w_main is
-    disputed (rule 9, differences 13 and 17). It reads occupied ever since,
-    so loop_up.A reading occupied shows the nose, passing over it, and the
-    dispute ends: loop_up.A is the train. A dispatcher that lists loop_up is
-    breached."""
-    under: Messages = [
-        sensor("loop_up.A", False),
-        GRANT,
-        AT_QUIET,
-        sensor("west_1.B"),
-        sensor("w_main.B"),
-        (DISPUTED, {"blocks": ["w_main"]}),
-        AT_QUIET,
-        sensor("w_main.A"),
-        sensor("west_1.B", False),
-        sensor("w_main.A", False),
-        LEFT,
-        ONWARD,
-        AT_QUIET,
-        sensor("loop_up.A"),
-        (DISPUTED, {"blocks": []}),
-    ]
-
-    assert (
-        breaches_over(adr_0048_disputed_lists_contradictions, MEET, DISPUTES, under)
-        == []
-    )
-    assert breaches_over(
-        adr_0048_disputed_lists_contradictions,
-        MEET,
-        DISPUTES,
-        [*under, (DISPUTED, {"blocks": ["loop_up"]})],
-    ) == ["disputed lists ['loop_up'], not []"]
-
-
-def test_the_far_sensor_ahead_of_a_train_whose_head_is_not_in_is_a_dispute() -> None:
-    """Line 1, the order (#1492): w_main.B reads occupied before t1's head is
-    in w_main, with w_main.A known. t1 stood there from the start, so its
-    first move explains the reading (difference 12). When the head comes in
-    under it, the reading that stands is judged again and is unexplained
-    (difference 17): a dispatcher that lists nothing is breached, until the
-    sensor reads clear."""
-    ahead = [sensor("w_main.B", False), GRANT, AT_QUIET, sensor("w_main.B")]
-    named = (DISPUTED, {"blocks": ["w_main"]})
-    # The nose shown at west_1.B, then at w_main.A (rule 9, difference 13).
-    head_in = [sensor("west_1.B"), sensor("w_main.A")]
-
-    assert (
-        breaches_over(adr_0048_disputed_lists_contradictions, MEET, DISPUTES, ahead)
-        == []
-    )
-    assert breaches_over(
-        adr_0048_disputed_lists_contradictions, MEET, DISPUTES, [*ahead, *head_in]
-    ) == ["disputed lists [], not ['w_main']"]
-    assert (
-        breaches_over(
-            adr_0048_disputed_lists_contradictions,
-            MEET,
-            DISPUTES,
-            [*ahead, *head_in, named],
-        )
-        == []
-    )
-    assert (
-        breaches_over(
-            adr_0048_disputed_lists_contradictions,
-            MEET,
-            DISPUTES,
-            [
-                *ahead,
-                *head_in,
-                named,
-                sensor("w_main.B", False),
-                (DISPUTED, {"blocks": []}),
-            ],
-        )
-        == []
-    )
-
-
-def test_a_reading_out_of_order_heard_before_its_grant_is_explained_while_void() -> (
-    None
-):
-    """A reading heard before a grant with no quiet between is one the
-    dispatcher took after the grant (#1154). t1 stood in its block from the
-    start, so the grant voids what was shown of its nose, and the far sensor
-    reading in the block kept for it is explained while it stands: a
-    dispatcher that lists nothing holds, and one that lists the block is
-    breached (differences 12 and 17)."""
-    crossed = [sensor("w_main.B", False), AT_QUIET, sensor("w_main.B"), GRANT]
-
-    assert (
-        breaches_over(adr_0048_disputed_lists_contradictions, MEET, DISPUTES, crossed)
-        == []
-    )
-    assert breaches_over(
-        adr_0048_disputed_lists_contradictions,
-        MEET,
-        DISPUTES,
-        [*crossed, (DISPUTED, {"blocks": ["w_main"]})],
-    ) == ["disputed lists ['w_main'], not []"]
-
-
-@pytest.mark.parametrize(
-    "first",
-    [
-        pytest.param([GRANT, AT_QUIET, sensor("w_main.B")], id="after the grant"),
-        pytest.param([sensor("w_main.B"), GRANT], id="crossing the grant"),
-    ],
-)
-def test_a_sensors_first_reading_is_explained_by_the_move_into_its_block(
-    first: Messages,
-) -> None:
-    """The wider rule (#1492): the first reading heard for a sensor is judged
-    as one already there at the dispatcher's start, so the move into w_main
-    explains w_main.B out of the order of its sensors too. A dispatcher that
-    lists the block is breached."""
-    assert (
-        breaches_over(adr_0048_disputed_lists_contradictions, MEET, DISPUTES, first)
-        == []
-    )
-    assert breaches_over(
-        adr_0048_disputed_lists_contradictions,
-        MEET,
-        DISPUTES,
-        [*first, (DISPUTED, {"blocks": ["w_main"]})],
-    ) == ["disputed lists ['w_main'], not []"]
-
-
-BEHIND: Messages = [
-    *RUN_IN,
-    sensor("w_main.A"),
-    (DISPUTED, {"blocks": ["w_main"]}),
-]
-"""`RUN_IN`, then the entry sensor behind t1 reading occupied, and the row
-that lists its block."""
-
-
-def test_a_dispute_ends_when_the_sensor_reads_clear() -> None:
-    clear = [*BEHIND, sensor("w_main.A", False)]
-
-    assert breaches_over(
-        adr_0048_disputed_lists_contradictions, MEET, DISPUTES, clear
-    ) == ["disputed lists ['w_main'], not []"]
-    assert (
-        breaches_over(
-            adr_0048_disputed_lists_contradictions,
-            MEET,
-            DISPUTES,
-            [*clear, (DISPUTED, NONE_DISPUTED)],
-        )
-        == []
-    )
-
-
-def test_a_dispute_outlasts_the_removal_of_the_train_in_its_block() -> None:
-    """Only the sensor reading `clear`, or a placement in the block, ends it."""
-    removed = [*BEHIND, (TRAIN_REMOVED, {"train": "t1"})]
-
-    assert (
-        breaches_over(adr_0048_disputed_lists_contradictions, MEET, DISPUTES, removed)
-        == []
-    )
-    assert breaches_over(
-        adr_0048_disputed_lists_contradictions,
-        MEET,
-        DISPUTES,
-        [*removed, (DISPUTED, NONE_DISPUTED)],
-    ) == ["disputed lists [], not ['w_main']"]
-
-
-def test_a_dispute_ends_when_a_train_is_placed_in_the_block() -> None:
-    """Both sensors of loop_up read occupied with nothing there, and
-    e_main.A too. Placing t2 in loop_up ends what loop_up disputes."""
-    stray = [
-        *(sensor(end, False) for end in ("loop_up.A", "loop_up.B", "e_main.A")),
-        *(sensor(end) for end in ("loop_up.A", "loop_up.B", "e_main.A")),
-        (DISPUTED, {"blocks": ["e_main", "loop_up"]}),
-    ]
-    put = [*stray, placed("t2", "loop_up")]
-
-    assert (
-        breaches_over(adr_0048_disputed_lists_contradictions, MEET, DISPUTES, stray)
-        == []
-    )
-    assert breaches_over(
-        adr_0048_disputed_lists_contradictions, MEET, DISPUTES, put
-    ) == ["disputed lists ['e_main', 'loop_up'], not ['e_main']"]
-
-
-def test_a_reading_a_train_explained_is_a_dispute_once_it_is_placed_away() -> None:
-    """west_1.A reads occupied under t1, placed in west_1 (line 5). t1 is
-    then placed in w_main and west_1.A still reads occupied: no train
-    occupies west_1 and no move enters it, so a dispatcher that lists
-    nothing is breached."""
-    away = [
-        read("west_1", False),
-        read("west_1"),
-        placed("t1", "w_main"),
-        (ALLOCATION, allocation({"t1": "w_main"}, kept={"t1": (["w_main"], 1)})),
-    ]
-
-    assert breaches_over(
-        adr_0048_disputed_lists_contradictions, MEET, DISPUTES, away
-    ) == ["disputed lists [], not ['west_1']"]
-    assert (
-        breaches_over(
-            adr_0048_disputed_lists_contradictions,
-            MEET,
-            DISPUTES,
-            [*away, (DISPUTED, {"blocks": ["west_1"]})],
-        )
-        == []
-    )
-
-
-def test_no_signal_shows_proceed_out_of_a_disputed_block() -> None:
-    """t1 stands in w_main holding loop_up ahead. Out of use by `w_main.B`,
-    the sensor it leaves by, the exit of w_main shows `stop`, and `caution`
-    there is a breach (#1496). Disputed by a train driven in behind it
-    (`BEHIND`), or undisputed, `caution` holds (difference 5)."""
-    ahead = {
-        ALLOCATION: allocation(
-            {"t1": "w_main"},
-            locks={"w_main": "t1", "west_switch.to_up": "t1", "loop_up": "t1"},
-            requests=[request(route=ROUTE, standing=2)],
-        )
-    }
-    on = [
-        (ALLOCATION, ahead[ALLOCATION]),
-        (SET, ROUTE_SET[SET]),
-        (POWER, {"power": "on"}),
-    ]
-    stop = (ASPECTS, {"aspects": {"w_main.B": "stop"}})
-    caution = (ASPECTS, {"aspects": {"w_main.B": "caution"}})
-
-    out = (UNKNOWN_SENSORS, {"sensors": [{"sensor": "w_main.B"}]})
-
-    assert (
-        breaches_over(
-            adr_0093_aspects_along_the_kept_track,
-            MEET,
-            DISPUTES,
-            [*RUN_IN, out, *on, stop],
-        )
-        == []
-    )
-    assert breaches_over(
-        adr_0093_aspects_along_the_kept_track,
-        MEET,
-        DISPUTES,
-        [*RUN_IN, out, *on, caution],
-    ) == ["w_main.B shows caution, not stop"]
-    assert (
-        breaches_over(
-            adr_0093_aspects_along_the_kept_track,
-            MEET,
-            DISPUTES,
-            [*BEHIND, *on, caution],
-        )
-        == []
-    )
-    assert (
-        breaches_over(
-            adr_0093_aspects_along_the_kept_track,
-            MEET,
-            DISPUTES,
-            [*RUN_IN, *on, caution],
-        )
-        == []
-    )
-
-
-def test_a_reading_heard_before_a_grant_is_one_its_move_explains() -> None:
-    """w_main.A reads occupied and the grant into w_main follows with no
-    quiet between: the dispatcher made the grant first, so it took the
-    reading for the move's head (#1154). With a quiet between, the reading
-    came first and stays unexplained."""
-    crossed = [read("w_main", False), read("w_main"), GRANT]
-    before = [
-        read("w_main", False),
-        read("w_main"),
-        (DISPUTED, {"blocks": ["w_main"]}),
-        AT_QUIET,
-        GRANT,
-    ]
-
-    assert (
-        breaches_over(adr_0048_disputed_lists_contradictions, MEET, DISPUTES, crossed)
-        == []
-    )
-    assert (
-        breaches_over(adr_0048_disputed_lists_contradictions, MEET, DISPUTES, before)
-        == []
-    )
-
-
-def test_a_move_whose_tail_is_in_explains_nothing_before_its_release_is_heard() -> None:
-    """The entry sensor reads occupied, clear and occupied again in one
-    delivery. The dispatcher follows the move no more from the clear reading,
-    though its `track_opened` is heard only after the third."""
-    again = [
-        GRANT,
-        AT_QUIET,
-        sensor("w_main.A"),
-        sensor("w_main.A", False),
-        sensor("w_main.A"),
-        LEFT,
-    ]
-
-    assert breaches_over(
-        adr_0048_disputed_lists_contradictions, MEET, DISPUTES, again
-    ) == ["disputed lists [], not ['w_main']"]
-
-
-def test_the_disputed_invariant_reads_who_holds_a_train_and_the_sensors_listed() -> (
-    None
-):
-    by_name = {
-        invariant.breaches.__name__: invariant for invariant in HISTORY_INVARIANTS
-    }
-    reads = by_name["adr_0048_disputed_lists_contradictions"].reads
-
-    assert {TAKEN, UNKNOWN_SENSORS} <= set(reads)
-
-
-def test_a_clear_reading_is_no_dispute() -> None:
-    """Not on the row at any power value, and a row naming it is breached
-    (#1164)."""
-    clear = read("west_1", False)
-    assert (
-        breaches_over(adr_0048_disputed_lists_contradictions, MEET, DISPUTES, [clear])
-        == []
-    )
-    assert breaches_over(
-        adr_0048_disputed_lists_contradictions,
-        MEET,
-        DISPUTES,
-        [clear, (DISPUTED, {"blocks": ["west_1"]})],
-    )
 
 
 # -- the last move of a join (#2130) ------------------------------------------
