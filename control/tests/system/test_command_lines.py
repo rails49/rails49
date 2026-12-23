@@ -65,7 +65,7 @@ other is `command_line`'s, and the file is one thing to read."""
 
 COUNTED = (
     "`lib` is the only place a shape {} of them share can live",
-    "**All {} start here**",
+    "All {} start here",
 )
 """The sentences there that say how many apps come up this way, with the
 number cut out. Written out rather than searched for so that rewording one
