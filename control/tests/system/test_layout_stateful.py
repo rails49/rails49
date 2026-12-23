@@ -68,7 +68,6 @@ from tests.layout.railroad import (
 
 DEVICE_POINT = "tc49/layout/state/device/point"
 ARRIVAL_WANTED = "tc49/dispatch/arrival_wanted"
-DISPUTED = "tc49/dispatch/state/disputed"
 MOVE_GRANTED = "tc49/dispatch/move_granted"
 REQUEST_WANTED = "tc49/schedule/request_wanted"
 

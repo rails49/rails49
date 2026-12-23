@@ -37,7 +37,6 @@ from tc49.lib.invariants import (
     REQUEST_REJECTED,
     REQUEST_SUBMITTED,
     ROUTE_CHOSEN,
-    SET,
     SETTINGS,
     TAKEN,
     TIMETABLE,
@@ -159,9 +158,6 @@ ROUTE = [
 
 Rows = dict[str, Payload]
 
-ROUTE_SET: Rows = {SET: {"transits": sorted(e for e in ROUTE if "." in e)}}
-"""Every transit of ROUTE set (#1425)."""
-
 
 def allocation(
     trains: dict[str, str] | None = None,
@@ -216,15 +212,14 @@ def started(
     route: list[str] | None = None,
     dest: list[str] | None = None,
 ) -> Rows:
-    """t1 in west_1 on ROUTE, or `route`, holding `locks`, with every
-    transit of ROUTE set."""
+    """t1 in west_1 on ROUTE, or `route`, holding `locks`."""
     return {
         ALLOCATION: allocation(
             {"t1": "west_1"},
             locks=locks,
             requests=[request(route=route or ROUTE, dest=dest)],
         )
-    } | ROUTE_SET
+    }
 
 
 AHEAD_TWO = {
@@ -655,7 +650,7 @@ def looped(
 ) -> Rows:
     """t1 recorded in the block at index `standing` of LOOP, or of `route`,
     its cars in that block, holding `locks`, or with `kept` its kept track,
-    every piece told, with every transit of LOOP set and power on."""
+    every piece told, with power on."""
     route = route or LOOP
     trains = trains or {"t1": route[standing]}
     return {
@@ -667,7 +662,6 @@ def looped(
                 kept=None if kept is None else {"t1": (kept, len(kept))},
             ),
         },
-        SET: {"transits": sorted(e for e in LOOP if "." in e)},
         POWER: {"power": "on"},
     }
 

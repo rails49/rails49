@@ -58,7 +58,6 @@ from tests.kept_track import placed
 
 ALLOCATION = "tc49/dispatch/state/allocation"
 ARRIVAL_WANTED = "tc49/dispatch/arrival_wanted"
-DISPUTED = "tc49/dispatch/state/disputed"
 
 UNMINTED = "nobody-minted-this"
 """A request id no scheduler minted: a stale or forged gesture's."""
