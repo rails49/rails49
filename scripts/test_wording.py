@@ -27,12 +27,18 @@ CODE_SPAN = re.compile(r"`[^`]*`")
 TERM = re.compile(r"(?<![a-z])lock[ _-]table", re.IGNORECASE)
 # Not read for the term. The name of a file in one of them passes anywhere.
 NOT_READ = ("docs/adr/", "control/docs/adr/", "control/docs/research/")
+RULES = "control/docs/dispatcher/RULES.md"
+RULE = re.compile(r"Rule \d+\.\s")
 # The names under /Users and /home that are no person's.
 NOBODY = ("somebody", "nobody", "jmri")
 HOME = re.compile(rf"/(?:Users|home)/(?!(?:{'|'.join(NOBODY)})(?![\w.-]))[\w.-]")
 
 BOLD = "a **bold** word"
 SPELLINGS = [f"lock{between}table" for between in " -_"]
+RULES_TEXT = (
+    "# Rules\n\nRule 4. A lamp lights only while the door is shut and the bell is\nquiet."
+    " It goes dark when the door opens.\n\nWithout it: the room stays dark at night.\n"
+)
 
 
 def python_comments(source: str) -> Iterator[tuple[int, str]]:
@@ -124,6 +130,36 @@ def home_paths(root: Path) -> list[str]:
         for path in files(root, (), markdown=True)
         for line in lines(HOME, text(path) or "")
     ]
+
+
+def rule_sentences(source: str) -> list[str]:
+    """The sentences of each paragraph that begins `Rule <n>.`, without that
+    label. A sentence ends at a period that whitespace follows."""
+    return [
+        sentence
+        for paragraph in re.split(r"\n\s*\n", source)
+        if (rule := RULE.match(paragraph))
+        for sentence in re.split(r"(?<=\.)\s+", paragraph[rule.end() :].strip())
+    ]
+
+
+def repeated_rules(root: Path) -> list[str]:
+    """The lines of a Markdown file where a sentence of a numbered rule of
+    RULES.md starts, with whitespace folded. RULES.md and NOT_READ are not
+    read."""
+    patterns = [
+        re.compile(r"\s+".join(map(re.escape, sentence.split())))
+        for sentence in rule_sentences((root / RULES).read_text())
+    ]
+    found: set[tuple[Path, int]] = set()
+    for path in files(root, (RULES,), markdown=True):
+        name = path.relative_to(root)
+        if path.suffix != ".md" or name.as_posix().startswith(NOT_READ):
+            continue
+        source = text(path) or ""
+        for pattern in patterns:
+            found.update((name, line) for line in lines(pattern, source))
+    return [f"{path}:{line}" for path, line in sorted(found)]
 
 
 def scratch(root: Path, written: dict[str, str]) -> Path:
@@ -225,3 +261,31 @@ def test_a_home_directory_that_is_no_persons_passes(tmp_path: Path, name: str) -
 
 def test_the_checkout_names_no_persons_home_directory() -> None:
     assert home_paths(ROOT) == []
+
+
+def test_a_sentence_of_a_rule_wrapped_at_other_columns_fails(tmp_path: Path) -> None:
+    copy = "# Lamps\n\nIn short. A lamp lights only\nwhile the door is shut and the\nbell is quiet. That is all.\n"
+    root = scratch(tmp_path, {RULES: RULES_TEXT, "docs/lamps.md": copy})
+    assert repeated_rules(root) == ["docs/lamps.md:3"]
+
+
+def test_a_pointer_to_a_rule_and_a_copy_in_the_decisions_and_research_pass(
+    tmp_path: Path,
+) -> None:
+    copy = "A lamp lights only while the door is shut and the bell is quiet.\n"
+    pointer = f"By [rule 4]({RULES}), Rule 4. Without it: the room stays dark at night.\n"
+    root = scratch(
+        tmp_path,
+        {
+            RULES: RULES_TEXT,
+            "docs/lamps.md": pointer,
+            "docs/adr/0001-lamps.md": copy,
+            "control/docs/adr/0002-lamps.md": copy,
+            "control/docs/research/lamps.md": copy,
+        },
+    )
+    assert repeated_rules(root) == []
+
+
+def test_no_doc_of_the_checkout_repeats_a_rule() -> None:
+    assert repeated_rules(ROOT) == []
