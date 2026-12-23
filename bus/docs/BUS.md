@@ -408,7 +408,7 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 | `tc49/dispatch/state/moving` | state | dispatcher | whether any train has a move not yet ended, other than one no throttle holds stopped with both its sensors unknown or one on `state/overdue`, which `layout` reads to end a drain ([control's control's ADR-0078](../../control/docs/adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md)) |
 | `tc49/dispatch/state/aspects` | state | dispatcher | every signalled end's aspect |
 | `tc49/dispatch/state/allocation` | state | dispatcher | the run's whole picture |
-| `tc49/dispatch/state/disputed` | state | dispatcher | the blocks with a sensor whose `occupied` reading no train explains, judged for as long as it stands ([#153](https://github.com/rails49/control/issues/153), [#1164](https://github.com/rails49/control/issues/1164), [#1492](https://github.com/rails49/control/issues/1492)) |
+| `tc49/dispatch/state/disputed` | state | dispatcher | the blocks with a sensor whose `occupied` reading no train explains ([#153](https://github.com/rails49/control/issues/153), [#1164](https://github.com/rails49/control/issues/1164), [#1492](https://github.com/rails49/control/issues/1492)) |
 | `tc49/dispatch/state/unfit` | state | dispatcher | the trains the last rebuild under the same name took off the layout, and why ([#709](https://github.com/rails49/control/issues/709)) |
 | `tc49/dispatch/state/broken` | state | dispatcher | the rules on kept track it found broken ([#1118](https://github.com/rails49/control/issues/1118)) |
 | `tc49/curves/state/curve/<addr>` | state | curves | the speed curve of the locomotive at one address, the same both ways, the highest speed measured and its top speed, and the top speed estimated from the passes since its decoder was last set ([rails49/.github#90](https://github.com/rails49/.github/issues/90), [#1534](https://github.com/rails49/control/issues/1534), [rails49/.github#116](https://github.com/rails49/.github/issues/116)) |
@@ -913,7 +913,8 @@ what a drop would cost:
   dispatcher publishes it in two cases, in either driving mode, and `layout`
   answers it. One: a `cancel_wanted` lands on a request with a move
   outstanding. Two: a reading on the entry sensor or the far sensor of the
-  block an outstanding move enters is unexplained, and the train's nose is
+  block an outstanding move enters is unexplained (rule 20 of
+  [RULES.md](../../control/docs/dispatcher/RULES.md)), and the train's nose is
   known to be short of the sensor it leaves its own block by. It is published
   once for the move: a further such reading before `layout` answers publishes
   nothing. When the nose is known to be short is in
@@ -1741,17 +1742,15 @@ payload is read defensively, and one that fails the read is dropped.
   and the held block. Until the train stands in the block before, the move
   that brought it there ended, that block's far signal shows `stop` to it.
   Then the last transit is locked to it and aligned, and once that transit
-  is on `state/set` the move into the held block is granted at `caution`:
-  the one move granted into a block another train holds or that reads
-  occupied. A held block on `state/disputed` or out of use, a block before
-  that is, a last transit another train holds or that conflicts with one it
-  holds, and power not `on` get no grant. From the grant until the request
-  ends the move explains readings on both sensors of the held block and none
-  of them disputes it, nothing the train holds is released whatever its
-  sensors read, `trains` keeps it in the block before, `crossing` on the
-  last transit and `occupied` as at the grant, `state/moving` does not count
-  it, it asks for no second block, `cancel_wanted` for the request is
-  dropped and the request's row carries `join_granted`. "Joined", an
+  is on `state/set` the move into the held block is granted at `caution`.
+  When the join's last move is told, and what is kept and explained from the
+  grant until the request ends, are in
+  [RULES.md](../../control/docs/dispatcher/RULES.md), rules 17 and 8. Power
+  not `on` gets no grant. From the grant `trains` keeps the train in the
+  block before, `crossing` on the last transit and `occupied` as at the
+  grant, `state/moving` does not count it, it asks for no second block,
+  `cancel_wanted` for the request is dropped and the request's row carries
+  `join_granted`. "Joined", an
   `arrival_wanted` for the request, ends it (below). A placement of the
   joining train, its own block included, or its removal ends the request as
   it ends any request and releases the last transit. A restart cancels it
@@ -1764,12 +1763,11 @@ payload is read defensively, and one that fails the read is dropped.
   the join `no_join` as `cancel_wanted` cancels a request, and so does
   "joined" of a join that train is on, which places it in another block; a
   placement in its own block leaves it
-  ([#2132](https://github.com/rails49/rails49/issues/2132)). Its removal
-  after the grant leaves the held block kept, now for the joining train:
-  `track_kept` names it after `train_removed`. The joining train's
-  readings there then show its nose and release the track behind it,
-  `state/moving` counts it, and its requests are rejected `crossing` until
-  a placement or a removal
+  ([#2132](https://github.com/rails49/rails49/issues/2132)). What its removal
+  after the grant keeps is in rule 8 of
+  [RULES.md](../../control/docs/dispatcher/RULES.md): `track_kept` names the
+  held block after `train_removed`. `state/moving` counts the joining train,
+  and its requests are rejected `crossing` until a placement or a removal
   ([#2197](https://github.com/rails49/rails49/issues/2197)).
 - `tc49/dispatch/placement_wanted` — browser-writable — `train`; `block`:
   block name, or `null` for off the layout. The key's presence is
@@ -1782,9 +1780,10 @@ payload is read defensively, and one that fails the read is dropped.
   The placed train's own route is no claim, since an accepted placement
   cancels it first. Nor is the block it stands in: placed there, the train's
   requests are cancelled `displaced`, the active one releasing everything
-  but that block, and `train_placed` names the train and that block. The
-  block's lock, the train's facing and its leading end do not change
-  ([#1440](https://github.com/rails49/control/issues/1440)). Length is not
+  but that block (rule 8 of
+  [RULES.md](../../control/docs/dispatcher/RULES.md)), and `train_placed`
+  names the train and that block. The train's facing and its leading end do
+  not change ([#1440](https://github.com/rails49/control/issues/1440)). Length is not
   judged: the person says where the train stands, and a train longer than
   the block is placed there
   ([#1597](https://github.com/rails49/control/issues/1597)).
@@ -1798,14 +1797,12 @@ payload is read defensively, and one that fails the read is dropped.
   ([#1154](https://github.com/rails49/control/issues/1154),
   [#1492](https://github.com/rails49/control/issues/1492)).
 - `tc49/dispatch/cancel_wanted` — browser-writable — `id`: the request to
-  end. The request is cancelled at once, waiting or underway, and the track
-  kept for its train and not told opens at once. A move outstanding is asked
-  back on `withdraw_wanted`. The track the train was told onto stays kept
-  until the train has passed it, or until `layout` takes the move back
-  (`move_withdrawn`), where the train is still in its block
-  (`withdraw_wanted` says what that is). A train running through its block
-  with its nose short of that block's far sensor gives its move back, and
-  runs on to stop at that sensor
+  end. The request is cancelled at once, waiting or underway. A move
+  outstanding is asked back on `withdraw_wanted`. Which track opens at the
+  cancel, and which when `layout` takes the move back (`move_withdrawn`), is
+  in [RULES.md](../../control/docs/dispatcher/RULES.md), rule 7. A train
+  running through its block with its nose short of that block's far sensor
+  gives its move back, and runs on to stop at that sensor
   ([control's control's ADR-0049](../../control/docs/adr/0049-a-request-ends-by-cancellation-as-well-as-by-arrival.md),
   [#1068](https://github.com/rails49/control/issues/1068),
   [#1495](https://github.com/rails49/control/issues/1495),
@@ -1836,7 +1833,8 @@ payload is read defensively, and one that fails the read is dropped.
   stands there as placed; everything else it holds is released, a block it
   was marked split in passing to a new train; a split mark on the train
   joined is dropped, and so is a store add for that train not yet sent; the
-  train joined is off the layout. Published in
+  train joined is off the layout (rules 8 and 18 of
+  [RULES.md](../../control/docs/dispatcher/RULES.md)). Published in
   this order: `track_opened`, `request_completed`, a `request_cancelled`
   `removed` for each request the train joined had, `train_removed` for it,
   `train_joined`, `train_placed` for the joining train and the held block. A
@@ -1850,9 +1848,10 @@ payload is read defensively, and one that fails the read is dropped.
   yet, can be marked. It drops anything else with no reply. Setting a set
   mark or clearing a clear one changes nothing. The mark belongs to the train
   in the block it stands in. `state/allocation` lists the marked trains in
-  `split` ([#2127](https://github.com/rails49/rails49/issues/2127)). Wherever
-  the train gives up that block, the block passes to a new train with no cars
-  and the mark is cleared (`train_placed`).
+  `split` ([#2127](https://github.com/rails49/rails49/issues/2127)). Where
+  the block goes when the train gives it up is in
+  [RULES.md](../../control/docs/dispatcher/RULES.md), rule 18; the mark is
+  cleared (`train_placed`).
 - `tc49/dispatch/reorder_wanted` — browser-writable — `id`: the request to
   move; `before`: the id of the request it is to go in front of, or `null`
   for the end of the list. The key's presence is load-bearing: a payload
@@ -1927,11 +1926,11 @@ payload is read defensively, and one that fails the read is dropped.
   (`Refusal.HELD`), never the run. `holder` is `""` for a block on
   `state/disputed` or a block out of use (either of its sensors on
   `state/unknown_sensors`), whoever holds its lock ([#1164](https://github.com/rails49/control/issues/1164), [#1254](https://github.com/rails49/control/issues/1254)),
-  the block the train stands in among them: a train in a disputed block is
-  refused its move out, naming that block
-  ([#1496](https://github.com/rails49/control/issues/1496)). It is `""` too
-  for a block the asking train occupies behind it whose sensor reads
-  `occupied` ([GOALS.md](../../control/docs/GOALS.md#dispatching),
+  the block the train stands in among them. It is `""` too for a block the
+  asking train occupies behind it whose sensor reads `occupied`. When a train
+  is told a move is in [RULES.md](../../control/docs/dispatcher/RULES.md),
+  rules 4 and 5
+  ([#1496](https://github.com/rails49/control/issues/1496),
   [#1504](https://github.com/rails49/control/issues/1504)). It is never the
   train the refusal is for. A grant not made because power is not `on`
   is not announced here
@@ -1940,9 +1939,9 @@ payload is read defensively, and one that fails the read is dropped.
   `pieces`: list of blocks and transits.
 - `tc49/dispatch/train_placed` — `train`; `block`. Published for a placement
   accepted, and also after an `arrival_wanted` the dispatcher accepts, naming
-  the route's last block. Published too for a split: a train marked split
-  (`split_wanted`) gives up its marked block, and the block passes to a new
-  train with no cars, `<train> cars` or `<train> cars (<n>)`, which this
+  the route's last block. Published too for a split (rule 18 of
+  [RULES.md](../../control/docs/dispatcher/RULES.md)): the block passes to a
+  new train with no cars, `<train> cars` or `<train> cars (<n>)`, which this
   names. It comes where the block's `track_opened` would have come, and no
   `track_opened` names the block; at a placement or a removal of the marked
   train it comes after that train's own events
@@ -1999,20 +1998,16 @@ payload is read defensively, and one that fails the read is dropped.
   ([#2134](https://github.com/rails49/rails49/issues/2134),
   [#2140](https://github.com/rails49/rails49/issues/2140)).
 - `tc49/dispatch/state/disputed` — `blocks`: sorted list of blocks with a
-  sensor whose `occupied` reading no train explained when it came, computed at
-  every power value
+  sensor whose `occupied` reading no train explains, computed at every power
+  value
   ([#1154](https://github.com/rails49/control/issues/1154), [#1164](https://github.com/rails49/control/issues/1164)).
-  What explains a reading is in
-  [GOALS.md](../../control/docs/GOALS.md#what-the-app-is-assumed-to-be-told), and a clear
-  reading disputes nothing. A block stays listed until that sensor reads
-  `clear` or a train is placed in it, and it can be a block a train occupies
-  ([#1492](https://github.com/rails49/control/issues/1492)).
-  Nothing is granted into a block on the list, the holder's own move included,
-  and nothing out of it to a train that occupies it
-  ([#1496](https://github.com/rails49/control/issues/1496)). A reading that
-  disputes the block an outstanding move enters can ask that move back
-  (`withdraw_wanted`). The page shows each block on the band and on the
-  drawing.
+  What explains a reading, when a block is listed and when it leaves the list
+  are in [RULES.md](../../control/docs/dispatcher/RULES.md), rule 20. It can be
+  a block a train occupies
+  ([#1492](https://github.com/rails49/control/issues/1492)). What a train is
+  told into or out of a listed block is in rules 4 and 5
+  ([#1496](https://github.com/rails49/control/issues/1496)). The page shows
+  each block on the band and on the drawing.
 - `tc49/dispatch/state/unfit` — `trains`: list of `{train, block, why}`, in
   train order: each train the last rebuild under the same railroad name took
   off the layout, the block it stood in, and `why` — `gone` where the new
@@ -2066,10 +2061,9 @@ payload is read defensively, and one that fails the read is dropped.
   underway, and gone once a launch or a move is granted it. It is here so a
   page that connects after the event shows what one open at the time did
   ([#1117](https://github.com/rails49/control/issues/1117)); the restart
-  reader ignores it, `standing` and `join_granted`. A restart keeps each
-  train's told track and opens the rest; a train whose kept track has a piece
-  the railroad lacks, or a told piece another train has, comes up in its block
-  alone; `split`: the trains marked split
+  reader ignores it, `standing` and `join_granted`. What a restart
+  keeps is in rule 19 of
+  [RULES.md](../../control/docs/dispatcher/RULES.md); `split`: the trains marked split
   (`split_wanted`), a sorted list of names, `[]` where none is marked. A
   restart keeps a mark for a train that comes up in the block the row stood it
   in, and drops it for any other
