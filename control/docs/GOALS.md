@@ -346,6 +346,15 @@ checked against these twelve properties
     told, or is about to be told, it may run onto it. On a join's last move,
     track may be kept up to the block of the join.
 
+An **accident** is one of three things: a train is told onto a piece another
+train covers or is told onto, or two trains are told onto transits that
+conflict; a point moves under a train; a train is told into stock a sensor
+shows, or told to back into it. Properties 1, 2, 5, 6 and 7 guard against
+accidents. What a failure costs short of an accident is a **delay**: a train
+that stands until a person places it again, a request that does not end, a
+piece that stays kept, trains that wait on each other. Properties 3, 4, 8, 9
+and 12 hold on a railroad that reports right, and a failure may break them.
+
 Property 1 ranks above property 3: where the readings do not show the train
 beyond a sensor, the track stays kept, however long. No property names a train
 length. A train longer than its last block ends its request at the far sensor,
