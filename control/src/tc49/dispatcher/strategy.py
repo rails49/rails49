@@ -121,7 +121,7 @@ def _remaining(route: Route, i: int) -> list[str]:
     return route.crossing_order()[2 * i :]
 
 
-def _still(state: ReadOnlyState) -> frozenset[str]:
+def _blocks_left_out(state: ReadOnlyState) -> frozenset[str]:
     """The blocks no train is told into that no train's kept track accounts
     for: each block with a sensor `unknown`, and each disputed block kept for
     no train."""
@@ -135,9 +135,9 @@ def _still(state: ReadOnlyState) -> frozenset[str]:
 def congested(state: ReadOnlyState, train: str) -> frozenset[str]:
     """The congested blocks route selection steers around (#33): blocks
     kept for another train, idle trains included, blocks on the remaining
-    route of another train's request, and the blocks `_still` gives. A
+    route of another train's request, and the blocks `_blocks_left_out` gives. A
     deterministic function of state, so ordering stays reproducible."""
-    blocks = set(_still(state))
+    blocks = set(_blocks_left_out(state))
     for other, chain in state.table.chains.items():
         if other == train:
             continue
@@ -171,7 +171,7 @@ def _launchable(
     it answers without trying one. With `no_repeat`, only those that hold no
     block or transit twice.
 
-    The search leaves out the blocks `_still` gives. None is unreachable,
+    The search leaves out the blocks `_blocks_left_out` gives. None is unreachable,
     which the request is rejected for, and it is asked with those blocks left
     in: a request a sensor stands in the way of has to wait, and not be
     rejected (#1152). So a train whose departure end rule 5 refuses, and one
@@ -185,7 +185,7 @@ def _launchable(
     """
     length = state.roster[req.train]
     busy = congested(state, req.train)
-    avoided = _still(state)
+    avoided = _blocks_left_out(state)
     stuck = not rule_5_may_leave(state.table, depart)
 
     def routes_around(left_out: AbstractSet[str]) -> list[Route]:
@@ -476,7 +476,7 @@ def state_view(
     rule 6 tells of it as `held`. A train with no request is an idle
     obstacle with every piece rule 6 tells of it, and so is a train told as
     going nowhere (`_going_nowhere`) with its block: it is no train a
-    finishing order can count on. The blocks `_still` gives are idle
+    finishing order can count on. The blocks `_blocks_left_out` gives are idle
     obstacles too."""
     cur: dict[str, str] = {}
     rem: dict[str, list[str]] = {}
@@ -496,7 +496,7 @@ def state_view(
         else:
             cur[train], rem[train] = at, _remaining(active.route, active.at)
             held[train] = told
-    idle += sorted(_still(state))
+    idle += sorted(_blocks_left_out(state))
     return cur, rem, idle, held
 
 
@@ -541,11 +541,11 @@ def _unsafe_obstacle(
     """Name the obstacle behind an unsafe verdict: the first remaining
     block kept for another train, or — the shared-destination case, where
     nothing is kept yet — the block another train's request ends in, or the
-    first remaining block `_still` gives, holder "" where no train keeps it.
-    A block `_still` gives names no holder, and neither does `train`'s own
+    first remaining block `_blocks_left_out` gives, holder "" where no train keeps it.
+    A block `_blocks_left_out` gives names no holder, and neither does `train`'s own
     piece (#1254)."""
     table = state.table
-    still = _still(state)
+    still = _blocks_left_out(state)
     for block in remaining:
         holder = _kept_for(table, block)
         if holder is not None and holder != train:
