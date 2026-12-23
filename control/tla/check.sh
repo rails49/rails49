@@ -61,6 +61,8 @@ cases=(
   "del-19|Property1|MaxRestarts = 1;RestartKeeps = FALSE"
   "join|no error|Joins = TRUE;Trains = {a, b};Lengths = {1, 2};Blocks = 3"
   "del-17|Property1|Joins = TRUE;JoinRule = FALSE;Trains = {a, b};Lengths = {1, 2};Blocks = 3"
+  "join-remove|no error|Joins = TRUE;JoinRemovals = TRUE;Trains = {a, b};Lengths = {1, 2};Blocks = 3"
+  "del-8-join|Property7|Joins = TRUE;JoinRemovals = TRUE;JoinKeeps = FALSE;Trains = {a, b};Lengths = {1, 2};Blocks = 3"
   "split|no error|Splits = TRUE;Trains = {a, c};Spare = {c};BlockCells = 4;Lengths = {2, 3};Blocks = 3"
   "del-18|Requirement|Splits = TRUE;SplitRule = FALSE;Trains = {a, c};Spare = {c};BlockCells = 4;Lengths = {2, 3};Blocks = 3"
 )
@@ -91,7 +93,9 @@ CancelOpens = TRUE
 TakeBackOnly = TRUE
 Cancels = FALSE
 GivesBack = TRUE
+JoinKeeps = TRUE
 Placements = FALSE
+JoinRemovals = FALSE
 MaxUnknown = 0
 MaxHoles = 0
 Explains = TRUE
