@@ -59,6 +59,7 @@ from tests.kept_track import placed
 
 ALLOCATION = "tc49/dispatch/state/allocation"
 ARRIVAL_WANTED = "tc49/dispatch/arrival_wanted"
+DISPUTED = "tc49/dispatch/state/disputed"
 
 UNMINTED = "nobody-minted-this"
 """A request id no scheduler minted: a stale or forged gesture's."""
@@ -214,6 +215,34 @@ def test_on_joined_with_another_join_naming_the_same_train() -> None:
     [cancelled] = events(assembly.trace, "request_cancelled", rid=minted[1])
     assert cancelled["reason"] == "no_join"
     assert assembly.bus.last_values[ALLOCATION]["trains"]["t1"] == "e_main"
+
+
+def test_on_a_join_with_a_reading_on_the_next_blocks_sensor() -> None:
+    """On `single-track-meet`, `t1` in west_1 is dropped on east_1 to join
+    `blocker`, e_main.A reads `occupied`, and `t1` runs to w_main.B. Then
+    loop_dn.A reads `occupied`: the dispatcher takes it for `t1`'s nose by
+    rule 9, and disputes e_main alone. The invariants' record judged loop_dn
+    disputed as well (#2221)."""
+    layout_id = "single-track-meet"
+    assembly, _minted = assembled(
+        LAYOUTS[layout_id], ROSTERS[layout_id], {"t1": TrainSpec("west_1", "B-to-A")}
+    )
+    press(
+        assembly,
+        "tc49/dispatch/placement_wanted",
+        {"train": "blocker", "block": "east_1"},
+    )
+    press(
+        assembly,
+        "tc49/schedule/request_wanted",
+        {"train": "t1", "dest": ["east_1"], "join": "blocker"},
+    )
+    press(assembly, *settled("e_main.A"))
+    ticks(assembly, 3)
+
+    press(assembly, *settled("loop_dn.A"))
+
+    assert assembly.bus.last_values[DISPUTED]["blocks"] == ["e_main"]
 
 
 @settings(deadline=None, stateful_step_count=40)
