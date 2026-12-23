@@ -1381,9 +1381,9 @@ class Record:
         self.crossing: dict[str, str] = {}
         # train -> its kept track, as the last allocation gave it
         self.kept: dict[str, KeptTrack] = {}
-        # the trains a `train_placed` or `train_removed` named since the last
-        # allocation
-        self.placed_since: set[str] = set()
+        # the trains a `train_placed`, a `train_removed` or the end of their
+        # request named since the last allocation
+        self.named_since: set[str] = set()
         self.requests: dict[str, str] = {}  # id -> train, until it ends
         self.submitted: dict[str, str] = {}  # id -> train, as submitted, until it ends
         self.listed: tuple[str, ...] = ()  # the last allocation's ids, in order
@@ -1580,7 +1580,7 @@ class Record:
         elif topic == TRAIN_REMOVED:
             train = named_train(payload)
             if train is not None:
-                self.placed_since.add(train)
+                self.named_since.add(train)
                 if train in taken(self.rows.get(TAKEN)):
                     self.unreleased.add(train)
                 self.trains.pop(train, None)
@@ -1623,6 +1623,8 @@ class Record:
                 self.joins[rid] = wanted.join
         elif topic in ENDED:
             rid = readable_id(payload)
+            if (train := self.requests.get(rid or "")) is not None:
+                self.named_since.add(train)
             if topic == REQUEST_COMPLETED and rid in self.joins:
                 self._join_completed(rid)
             self._ended(readable_id(payload))
@@ -1776,7 +1778,7 @@ class Record:
             self.rows[topic] = payload
 
     def _allocation(self, payload: object) -> None:
-        self.placed_since.clear()
+        self.named_since.clear()
         kept = kept_allocation(payload)
         if kept is not None:
             self.trains, self.crossing = dict(kept.trains), dict(kept.crossing)
@@ -2187,7 +2189,7 @@ class Record:
     def _placed(self, payload: object) -> None:
         placed = placement(payload)
         if placed is not None:
-            self.placed_since.add(placed.train)
+            self.named_since.add(placed.train)
             self.withdrawn.pop(placed.train, None)
             self.asked.pop(placed.train, None)
             self.joins_completed.pop(placed.train, None)
@@ -3304,8 +3306,9 @@ def adr_0080_placed_into_a_free_block(
     no other active train's remaining route, from the block of it its
     `standing` names, or all of it before an allocation gives one
     ([ADR-0080](../../../docs/adr/0080-the-waiting-requests-are-a-list-a-person-orders.md)).
-    What is kept is the last allocation's. A train placed or removed since
-    claims nothing: the messages since do not say what is kept for it. Its
+    What is kept is the last allocation's. A train placed or removed since,
+    or whose request ended since, claims nothing: the messages since do not
+    say what is kept for it. Its
     own kept track is no claim: its route (ADR-0049) and the block it stands
     in (#1440). A placement the last allocation already shows, the block
     kept for the train standing in it, claims nothing (#1025). Nor is the
@@ -3321,11 +3324,11 @@ def adr_0080_placed_into_a_free_block(
         return []
     lines: list[str] = []
     holder = record.keeping(block)
-    if holder not in (None, train, *record.placed_since):
+    if holder not in (None, train, *record.named_since):
         lines.append(f"{train} placed into {block}, which is kept for {holder}")
     for rid, route in sorted(record.routes.items()):
         mover = record.requests.get(rid)
-        if mover in (None, train, *record.placed_since):
+        if mover in (None, train, *record.named_since):
             continue
         if block == route[-1] and rid in record.joins:
             continue
