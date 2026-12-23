@@ -12,26 +12,22 @@ terminology follows [GLOSSARY.md](../../GLOSSARY.md) and the dispatch model
 Keeping these apart matters — the safety check is routinely misread as a
 collision mechanism, and it is not one.
 
-- **Collision safety** is the track kept for each train, by the rules of
-  [RULES.md](RULES.md). A piece is kept for one train at a time, and a train
-  is told onto a piece only while it is kept for it. This is what keeps two
-  trains off the same track, and it holds regardless of what the safety check
-  believes.
+- **Collision safety** is the track kept for each train, by rules 1 and 2 of
+  [RULES.md](RULES.md). This is what keeps two trains off the same track, and
+  it holds regardless of what the safety check believes.
 - **Deadlock freedom** is the safety check below. It never tells a train
   anything — it only vetoes grants that the rules would otherwise allow.
 
-A consequence worth stating: a train told from `X` over `T` into `Y` keeps
-`{X, T, Y}`, and the readings open `X` and then `T` behind it by rules 11 to 13
-of [RULES.md](RULES.md). Real trains straddle the boundary, and a short one
-can stand between the two blocks' sensors on the connection's points; the
-rules handle both without the dispatcher knowing how long the train is. The simulator publishes the same readings on its own fixed delays
+A consequence worth stating: real trains straddle the boundary, and a short
+one can stand between the two blocks' sensors on the connection's points;
+rules 11 to 13 of [RULES.md](RULES.md) handle both without the dispatcher
+knowing how long the train is. The simulator publishes the same readings on its own fixed delays
 ([ADR-0047](../adr/0047-the-dispatcher-grants-on-events-and-the-boundary-leaves-the-contract.md)),
 so the two behave identically.
 
 ## State
 
-The check is told what rule 6 of [RULES.md](RULES.md) says: every piece kept
-for each train, blocks and transits, ahead of the train or behind it
+The check is told what rule 6 of [RULES.md](RULES.md) says
 ([#2174](https://github.com/rails49/rails49/issues/2174)). The strategies'
 module, `strategy.py`, works it out from the rules' module. No train length is
 used.
@@ -50,13 +46,11 @@ used.
   (difference 10 of [RULES.md](RULES.md#what-the-rules-change)).
 - The train asking is told with the pieces kept for it and the pieces it asks
   for, at a launch, a grant and a reach ahead.
-- An active train is told as going nowhere in three cases: its next move
-  leaves by a sensor that is `unknown` or has an unexplained reading; its move
-  was stopped because a sensor the move reads went `unknown`; a listed join
-  names it. It leaves the check as a train that cannot finish does, and its
-  block and every piece kept for it are idle obstacles. A train in a disputed
-  block that leaves by the other end, and one with an `unknown` sensor behind
-  it, are told as any other train.
+- An active train is told as going nowhere in three cases: rule 5 of
+  [RULES.md](RULES.md) refuses its next move; its move was stopped because a
+  sensor the move reads went `unknown`; a listed join names it. It leaves the
+  check as a train that cannot finish does, and its block and every piece kept
+  for it are idle obstacles.
 - A block with a sensor `unknown`, and a disputed block kept for no train, are
   `still`: no train is told into them (rule 4), and the check counts them as it
   counts the idle trains' pieces.
