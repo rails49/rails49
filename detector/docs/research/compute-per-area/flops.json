@@ -196,7 +196,7 @@
   }
  },
  {
-  "model": "/Users/boser/rails49/detector/detector/yolo26l-obb.pt",
+  "model": "detector/detector/yolo26l-obb.pt",
   "params": 27897144,
   "params_fused": 25605756,
   "sizes": {
@@ -224,7 +224,7 @@
   }
  },
  {
-  "model": "/Users/boser/rails49/detector/detector/yolo26x-obb.pt",
+  "model": "detector/detector/yolo26x-obb.pt",
   "params": 62661528,
   "params_fused": 57559452,
   "sizes": {
