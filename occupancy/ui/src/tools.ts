@@ -64,7 +64,7 @@ export function toolsFor(view: EditView): readonly ToolSpec[] {
 /**
  * Why the gated tools are off: the tooltip of each disabled tool.
  *
- * It names **DPT** rather than the width rectangle. The rectangle is why the
+ * It names DPT rather than the width rectangle. The rectangle is why the
  * *car* tool is gated, but a sensor is a single point and would draw fine
  * uncalibrated — blaming the rectangle would put a false reason on the one tool
  * whose gating is a deliberate deviation.

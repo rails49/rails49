@@ -11,7 +11,7 @@ import { sensorId, sensorIdRefusal, type SensorFields } from './sensorId.js';
  *
  * The `id` is already trimmed and has passed {@link sensorIdRefusal} — the
  * dialog commits nothing it would refuse. `name`'s `null` is "no name", which
- * is a real state rather than an empty string: `name` is **absent** when unset
+ * is a real state rather than an empty string: `name` is absent when unset
  * (`SPEC.md` § Occupancy Output), and a stored `""` would be a name that
  * displays as nothing.
  */
@@ -22,7 +22,7 @@ export type SensorCommitDetail = SensorFields;
  *
  * The `id` is what a controller knows the sensor by: it is generated when the
  * sensor is placed, and this is where a person sets it to the name the
- * controller already uses. So it is **judged, and the name is not** — the rule
+ * controller already uses. So it is judged, and the name is not — the rule
  * is `sensorId.ts`'s, shared with `EditSession`, and a refusal appears under
  * the field as the person types. Save and Enter do nothing until it is fixed;
  * there is no toast, because the field the refusal is about is on screen.
@@ -36,7 +36,7 @@ export type SensorCommitDetail = SensorFields;
  * with its generated id, which is a complete sensor, and this edits it
  * afterwards.
  *
- * **Properties:** none. Opened imperatively with {@link show}, like
+ * Properties: none. Opened imperatively with {@link show}, like
  * `rr-calibration-dialog`, because the values it starts from belong to the
  * gesture rather than to any parent state.
  *
@@ -137,7 +137,7 @@ export class RRSensorDialog extends LitElement {
    * what the person reads, and the commit must be decided by the value the
    * field actually holds.
    *
-   * A blank name field is **no name**, not an empty one. Clearing the box is how
+   * A blank name field is no name, not an empty one. Clearing the box is how
    * a name is removed, so the two have to be the same value: the field is
    * trimmed and an empty result becomes `null`, which the editor writes as the
    * absence of the key.

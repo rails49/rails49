@@ -38,7 +38,7 @@ export interface FindingsFileSummary {
  * the statistics table picked it names the row and offers to clear it (#465).
  * The editor decides what a step, a check, a reason and a clear do.
  *
- * **Properties:** `finding` (the current one, or `null` on an image with
+ * Properties: `finding` (the current one, or `null` on an image with
  * none), `position` (its place in the queue, from 1), `total`, `files` (one
  * `FindingsFileSummary` per open file), `hiddenByChecked`, `canPrevious`,
  * `canNext`, `canCheck`, `rowLabel` (the label of the row picked, or `null`).

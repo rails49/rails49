@@ -35,8 +35,8 @@ export interface DetailsChangeDetail {
  * A divider between the viewer and the panel sets the panel's height when
  * dragged, and the browser keeps it (#398, `detailsHeight.ts`).
  *
- * **Properties:** `sources`, `detailsOpen`, `refusal`.
- * **Events:** `rr-details-change` (`DetailsChangeDetail`) with each answer,
+ * Properties: `sources`, `detailsOpen`, `refusal`.
+ * Events: `rr-details-change` (`DetailsChangeDetail`) with each answer,
  * except one with no details after another with none.
  */
 @customElement('rr-live-view')
@@ -45,7 +45,7 @@ export class RRLiveView extends LitElement {
    * The occupancy service's sources, or `null` where there is none, which
    * runs nothing.
    *
-   * Read **on connect**: the loop and the source's lifetime hang off one mount.
+   * Read on connect: the loop and the source's lifetime hang off one mount.
    */
   @property({ attribute: false }) sources: LiveSources | null = null;
   /** Whether the Details panel is open (#332). */

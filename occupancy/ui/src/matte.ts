@@ -16,7 +16,7 @@ import { css } from 'lit';
  * tell a considered black from one that was simply never converted.
  * `tests/theme.test.ts` asserts that no pane restates it.
  *
- * **Include it in the component's `static styles`**, first, so `var()` resolves
+ * Include it in the component's `static styles`, first, so `var()` resolves
  * in its own root rather than relying on inheritance from an ancestor.
  */
 export const matteTokens = css`

@@ -5,7 +5,7 @@
  * The file picker in `rr-editor-view` and the camera button in `rr-app` (#381)
  * both add through these three steps, so the rules live here once.
  *
- * Nothing here owns a place to put a refusal: each function **returns** the
+ * Nothing here owns a place to put a refusal: each function returns the
  * notice, and the component that was pressed toasts it (`rr-editor-view` as
  * `rr-notify`, `rr-app` directly for the camera button).
  */
@@ -116,7 +116,7 @@ export async function addPrepared(
  * Adds a whole pick as one history entry, and returns the notice naming what
  * it refused, or null when it refused nothing (#262).
  *
- * **Filename order**, not the order the picker handed the files over, which is
+ * Filename order, not the order the picker handed the files over, which is
  * the platform's and on Chromium is the order they were clicked: a camera
  * names its files in the order it took them, so filename order is capture
  * order and the archive's image list reads as the session did. The comparison

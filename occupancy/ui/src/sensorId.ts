@@ -13,7 +13,7 @@
  * dialog is the one a person sees; the session's check is what makes the rule
  * true of the archive however the editor is driven.
  *
- * **The format is not changed** — it still allows any non-empty string, and this
+ * The format is not changed — it still allows any non-empty string, and this
  * is the editor's narrower rule. That is why an id the rule now refuses still
  * *loads*: see {@link SensorIdContext.current}.
  */
@@ -75,7 +75,7 @@ export function sensorId(text: string): string {
  * Why `text` cannot be this sensor's id, as one sentence, or null when it can.
  *
  * Judged on the trimmed id, so padding cannot smuggle a duplicate past the
- * uniqueness check. Matching is **case-sensitive**: a controller tells `c3.a`
+ * uniqueness check. Matching is case-sensitive: a controller tells `c3.a`
  * and `C3.A` apart, so the editor must not fold two distinct ids together.
  *
  * The checks are ordered so the most specific reason wins: an id that is both

@@ -18,7 +18,7 @@ export interface CorpusOpenDetail {
  * as children goes under the archives (#464). `rr-app` decides what a pick
  * does.
  *
- * **Properties:** `commit`, `rows` (`CorpusRow[]`, or `null` while they are
+ * Properties: `commit`, `rows` (`CorpusRow[]`, or `null` while they are
  * counted), `modelTags`, `open` (the path of the archive open, or `null`),
  * `rowLabel` (the label of the row picked, or `null`), `unsent` (the files a
  * refusal named, or `null`).

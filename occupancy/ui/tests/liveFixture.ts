@@ -1,7 +1,7 @@
 /**
  * Answers shaped the way an occupancy service's `LIVE.md` shapes them (#331).
  *
- * The multipart bodies here are built **byte by byte**, with a boundary and
+ * The multipart bodies here are built byte by byte, with a boundary and
  * `Content-Disposition` headers, and handed to a real `Response` — so
  * `response.formData()`, the browser parser the reader leans on, is the thing
  * under test rather than a stand-in for it. A body assembled with `FormData`
@@ -17,7 +17,7 @@ import { jpeg } from './jpegFixture.js';
  * Put Node's `File` and `Blob` on the globals for the body of a suite, and put
  * jsdom's back afterwards.
  *
- * **A jsdom gap, not a shortcut.** `Response.formData()` here is Node's — jsdom
+ * A jsdom gap, not a shortcut. `Response.formData()` here is Node's — jsdom
  * implements no fetch — and its multipart parser builds each part with the
  * global `File` and then brand-checks it, which jsdom's `File` fails. Nothing
  * under test is replaced: the bodies are still real multipart bytes and the

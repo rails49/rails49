@@ -17,7 +17,7 @@ export interface BlockCommitDetail {
  * judged by `blockNameRefusal`, and a refusal shows under the field as the
  * person types. Save and Enter do nothing until it is fixed.
  *
- * **Properties:** none. Opened with {@link show}.
+ * Properties: none. Opened with {@link show}.
  *
  * @fires rr-block-commit - The user confirmed a name the rule accepts. Detail: {@link BlockCommitDetail}
  */

@@ -13,7 +13,7 @@ interface VitestConfig extends UserConfig {
  * Where a corpus checkout may be symlinked for local dev, and the URL it is
  * served at.
  *
- * **Deliberately not under `publicDir`** (#122). It lived in `ui/public/` and
+ * Deliberately not under `publicDir` (#122). It lived in `ui/public/` and
  * that directory means one thing — copied verbatim into `dist/`. Vite
  * dereferences the symlink on the way, so ~21 MB of `.r49` archives arrived in
  * the published page as ordinary files, under every per-file size check and

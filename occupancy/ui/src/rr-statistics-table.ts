@@ -14,7 +14,7 @@ export interface StatisticsPickDetail {
  * positions can be picked (#465), and the row picked is marked; `rr-app`
  * decides what a pick does.
  *
- * **Properties:** `table` (`StatisticsTable`, or `null` while it is counted),
+ * Properties: `table` (`StatisticsTable`, or `null` while it is counted),
  * `picked` (the key of the row picked, or `null`).
  *
  * @fires rr-statistics-pick - `StatisticsPickDetail`, when a row of positions is picked.

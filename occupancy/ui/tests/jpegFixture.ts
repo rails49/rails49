@@ -5,7 +5,7 @@
  * Built byte by byte from the format rather than checked in as binaries: the
  * cases that matter are a byte order, a tag's position in an IFD and an `APP1`
  * that is not EXIF, and each of those is one argument here and invisible in a
- * fixture file. Nothing generated here has to **decode** — the code under test
+ * fixture file. Nothing generated here has to decode — the code under test
  * walks segment headers and never the scan.
  */
 
