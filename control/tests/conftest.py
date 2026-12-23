@@ -12,14 +12,16 @@ fixtures in every suite's reach without a second declaration of one.
 The two stateful tests take their example count from the Hypothesis profile:
 `gate` unless pytest is given `--hypothesis-profile`, and `daily-layout` and
 `daily-gestures` for `test_layout_stateful` and `test_gestures_and_readings`
-in the `daily` workflow.
+in the `daily` workflow. `gate` runs the same examples on every run and keeps
+no example database. The two daily profiles draw fresh examples on each run. A
+run one of them fails on is added as a named test.
 """
 
 from hypothesis import settings
 
-settings.register_profile("gate", max_examples=200)
-settings.register_profile("daily-layout", max_examples=1500)
-settings.register_profile("daily-gestures", max_examples=1000)
+settings.register_profile("gate", max_examples=200, derandomize=True, database=None)
+settings.register_profile("daily-layout", max_examples=1500, derandomize=False)
+settings.register_profile("daily-gestures", max_examples=1000, derandomize=False)
 settings.load_profile("gate")
 
 pytest_plugins = [
