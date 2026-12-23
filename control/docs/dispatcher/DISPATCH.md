@@ -68,10 +68,10 @@ one: `stop` to Halt, `caution` to Warnung (proceed, the next signal shows
 stop), `clear` to Fahrt. The panel draws them as system N and the throttle as
 system L
 ([ADR-0094](../adr/0094-caution-is-warnung-the-panel-draws-system-n-and-the-throttle-system-l.md)).
-A signal over a move into or out of a block out of use shows `stop`, and depth
-counts only up to the first such block ([#1152](https://github.com/rails49/control/issues/1152)).
-A disputed block counts the same way, since no train is sent into it, nor out
-of it by a train that occupies it ([#1164](https://github.com/rails49/control/issues/1164),
+A signal over a move that rules 4 and 5 of [RULES.md](RULES.md) refuse shows
+`stop`, and depth counts only up to the first such block
+([#1152](https://github.com/rails49/control/issues/1152),
+[#1164](https://github.com/rails49/control/issues/1164),
 [#1496](https://github.com/rails49/control/issues/1496)).
 A block the train still occupies from an earlier position of its route is not
 locked ahead: depth counts only up to it, and the signal before it shows
@@ -85,7 +85,8 @@ that train is not sent on, and its signals return in the sweep that grants it
 ([#1160](https://github.com/rails49/control/issues/1160)). A grant reads the same
 depth, so a train with a disputed block two ahead is granted at `caution`.
 
-A move is granted only over a transit on `state/set`. A train whose next
+A move is granted only over a transit on `state/set` (rule 3 of
+[RULES.md](RULES.md)). A train whose next
 transit is locked and not yet set waits for it with no `grant_refused`, and
 the row that lists the transit sweeps (ADR-0047). Where the grant would lock
 the transit newly, as when the train was not given it as its second block
@@ -104,13 +105,13 @@ exist, and the rest of the railroad runs ([#1152](https://github.com/rails49/con
 This section covers the sensor cause; [GLOSSARY.md](../../GLOSSARY.md)'s
 **Out of use** lists every cause.
 
-- **Nothing in.** `State.obstacle` answers `held` for it, as for a block with a
-  sensor reading occupied, whoever asks. The holder is `""` whoever holds its
-  lock: what stops the train is a sensor, and a train standing there cannot
-  move either ([#1254](https://github.com/rails49/control/issues/1254)). There is
-  no refusal reason of its own.
-- **Nothing out.** A train standing in one is refused `held`, naming that block
-  and holder `""`, at a launch and at each grant.
+- **Refusals.** Rules 4 and 5 of [RULES.md](RULES.md) say when a train is told
+  into such a block and out of it. `State.obstacle` answers `held` for a move
+  in, whoever asks, and a train standing in one is refused `held` at a launch
+  and at each grant. The holder is `""` whoever holds its lock: what stops the
+  train is a sensor
+  ([#1254](https://github.com/rails49/control/issues/1254)). There is no refusal
+  reason of its own.
 - **No route through.** The route chooser leaves such routes out (*Route
   selection*).
 - **A committed route stays.** A train whose route crosses the block is not
@@ -322,23 +323,21 @@ in, the held block.
   on `state/set` the move into the held block is granted at `caution`, and
   `state/aspects` shows `caution` at that signal while `state/set` lists the
   transit ([#2140](https://github.com/rails49/rails49/issues/2140)). It is the one move granted
-  into a block another train holds or that reads occupied; the held block's
-  lock stays with the train named. A held block or block before disputed or
-  out of use, a last transit another train holds or that conflicts with one
-  it holds, and power not `on` get no grant. `tc49/layout/move` follows with
-  `join: true` and `last: true`, and a person drives the train.
-- From the grant until the request ends, the move explains readings on both
-  sensors of the held block, and none of them disputes it. Nothing the train
-  holds is released, whatever its sensors read: `trains` keeps it in the
-  block before, `crossing` on the last transit, and `occupied` as at the
-  grant. It does not count as moving, so a drain does not wait for it, and
-  it asks for no second block. `cancel_wanted` for the request is dropped,
-  and the request's row on `state/allocation` carries `join_granted: true`.
-  "Joined" ends it (below). A placement of the joining train, its own block
-  included, or its removal ends the request as it ends any request and
-  releases the last transit. A restart cancels it `revoked`, and the train
-  comes up in the block before, crossing the last transit, for a person to
-  place.
+  into a block another train holds or that reads occupied (rule 17 of
+  [RULES.md](RULES.md)); the held block's lock stays with the train named.
+  Rules 1, 4, 5 and 17 say when the grant is refused, and power not `on` gets
+  none. `tc49/layout/move` follows with `join: true` and `last: true`, and a
+  person drives the train.
+- From the grant until the request ends, rule 17 says what the move explains
+  and what stays kept. `trains` keeps the train in the block before,
+  `crossing` on the last transit, and `occupied` as at the grant. It does not
+  count as moving, so a drain does not wait for it, and it asks for no second
+  block. `cancel_wanted` for the request is dropped, and the request's row on
+  `state/allocation` carries `join_granted: true`. "Joined" ends it (below). A
+  placement of the joining train, its own block included, or its removal ends
+  the request as it ends any request (rule 8). A restart cancels it `revoked`
+  (rule 19), and the train comes up in the block before, crossing the last
+  transit, for a person to place.
 - From the join's admission to its end the train named is granted no move,
   none of its requests is launched, and nothing is published for them. The
   safety check holds it where it stands, with what it holds.
@@ -394,9 +393,8 @@ topology ordering; #33 made it congestion-aware. The chooser:
 2. Consider only routes whose every block fits the train, unless the
    railroad's settings say `short_blocks`, when a route may end in or pass
    through a shorter block
-   ([#1287](https://github.com/rails49/control/issues/1287)). The tail of a
-   train sent so keeps the transit it came in by until the entry sensor reads
-   clear (the reading table).
+   ([#1287](https://github.com/rails49/control/issues/1287)). Rules 11 to 13 of
+   [RULES.md](RULES.md) say when the track behind a train sent so opens.
 3. Leave out any route with a block **out of use** beyond its origin, before
    the budget `k` is spent, so another route is found. Where that leaves none
    and step 2 found one, the launch is refused `held`, naming the first such
@@ -526,14 +524,11 @@ the request there, so a request with vias has one `route_chosen` and one
 `request_completed`. Latency is completion time −
 arrival time.
 
-A request **cancelled** ends the same way and short of the arrival: what its train
-holds ahead is released and what it is on is not, and the train parks wherever along
-the route it had got to
+A request **cancelled** ends the same way and short of the arrival, and the
+train parks wherever along the route it had got to
 ([ADR-0049](../adr/0049-a-request-ends-by-cancellation-as-well-as-by-arrival.md)).
-A cancellation that lands before its newest move has ended is deferred to the
-sensors that end that move — nothing on the bus retracts a `move` already
-sent — and nothing further is granted in the meantime. It contributes no
-latency: there is no arrival to measure to.
+Rule 7 of [RULES.md](RULES.md) says what is released and what stays kept. It
+contributes no latency: there is no arrival to measure to.
 
 ### The split mark
 
@@ -550,13 +545,11 @@ in the block the kept row stood it in.
 
 ### The split
 
-Wherever a marked train gives up its marked block, the block is not released:
-its lock passes to a new train with no cars, and the mark is cleared
-([#2128](https://github.com/rails49/rails49/issues/2128)). The cars left
-behind keep their block, and no other train is sent into them. It happens at
-a release behind the train on a move, at a placement of the train in another
-block, at a removal of the train, and at any other release of that block from
-that train. At a removal the block passes at once and is no residue.
+Where a marked train gives up its marked block, rule 18 of
+[RULES.md](RULES.md) keeps the block for a new train with no cars, and the mark
+is cleared ([#2128](https://github.com/rails49/rails49/issues/2128)). The cars
+left behind keep their block. At a removal the block passes at once and is no
+residue.
 
 The new train is `<train> cars`, or `<train> cars (2)`, `<train> cars (3)` and
 so on: the first name no train the dispatcher knows has. The dispatcher adds
@@ -584,13 +577,10 @@ physical railroad drive it the same way, each pacing its own sensor stream.
 **A reading applies where it lands.** A sensor reports a level on
 `state/settled/sensor`, so a repeated reading re-asserts what the dispatcher already
 holds and is an at-least-once no-op. A changed reading is taken against each move
-that expects that sensor, oldest first, as the reading table in
-[GOALS.md](../GOALS.md#dispatching) says
-([#1171](https://github.com/rails49/control/issues/1171)). For a move out of `X`
-through `e`, over `T`, into `Y` through `f`, a long train runs through blocks
-without stopping, its next move granted while its tail is behind it. A short train
-reads clear behind first, which releases `X` and records it in `Y`, and holds `T`
-until `Y.f` clears. Each changed reading sweeps.
+that expects that sensor, oldest first, and rules 9 to 13 of
+[RULES.md](RULES.md) say what it shows and what opens
+([#1171](https://github.com/rails49/control/issues/1171)). Each changed reading
+sweeps.
 Every grant is `safe()`-checked before it commits, so arrival order picks
 among options that were all safe and never reaches an unsafe state; under a
 future MQTT transport a straggling sensor delays a grant, conservative and
@@ -676,10 +666,9 @@ dispatcher recovers train identity from the track it keeps for each train, so a 
 that no train explains says the table has stopped describing the steel there — a hand
 putting a locomotive down, a train driven out of its block, a detector
 asserting on dirt. A block with a sensor reading occupied is an obstacle no train is sent into
-([ADR-0077](../adr/0077-a-train-is-not-sent-into-a-block-that-reads-occupied-and-a-move-ends-on-both-readings.md)).
-A clear reading under a train says nothing, since a short train stands between
-its block's sensors, and the train is granted as any other ([#1164](https://github.com/rails49/control/issues/1164)). A person is
-told and the others run. Nothing is
+(rule 4 of [RULES.md](RULES.md);
+[ADR-0077](../adr/0077-a-train-is-not-sent-into-a-block-that-reads-occupied-and-a-move-ends-on-both-readings.md)).
+A person is told and the others run ([#1164](https://github.com/rails49/control/issues/1164)). Nothing is
 guessed: occupancy is anonymous, so there is no train to place. It does not
 raise, a payload never being a reason to leave the bus (bus's
 [BUS.md](../../../bus/docs/BUS.md), rule 4).
@@ -687,8 +676,8 @@ raise, a payload never being a reason to leave the bus (bus's
 **Kept track that breaks the rules drains the railroad**
 ([ADR-0076](../adr/0076-a-broken-lock-table-holds-the-run.md)), being a bug in the
 software rather than a failure on the railroad. No piece is kept for two
-trains or twice for one, and no two kept transits conflict (rule 1); the
-dispatcher checks them after every event and before every grant pass. A rule newly broken publishes
+trains or twice for one, and no two kept transits conflict (rule 1 of
+[RULES.md](RULES.md)); the dispatcher checks them after every event and before every grant pass. A rule newly broken publishes
 `tc49/layout/power_wanted` `{power: draining}`, the press a person makes for an
 ordinary shutdown, and is written to stderr. Power reads `on` until `layout`
 answers, so the dispatcher holds its grants until `state/power` reads anything
@@ -699,22 +688,19 @@ person turning the power on is honoured
 ([#811](https://github.com/rails49/control/issues/811)), and one that clears
 and breaks later drains again.
 
-**The detectors are asked at every power value** ([#1154](https://github.com/rails49/control/issues/1154)). Each reading that changes to `occupied` is
-judged as it comes, and the answer is kept until the sensor reads `clear` or a
-train is placed in its block, or until what explained it ends. Each block with a sensor whose reading no train
+**The detectors are asked at every power value** ([#1154](https://github.com/rails49/control/issues/1154)). Rule 20 of [RULES.md](RULES.md) says which
+readings no train explains. Each block with a sensor whose reading no train
 explained goes out on `tc49/dispatch/state/disputed` for a person
 to walk ([#1164](https://github.com/rails49/control/issues/1164)). Judging commits nothing. They place what they find. What
-explains a reading, and what a dispute stops, a train's move out of its own
-block and a move taken back included, are in
-[GOALS.md](../GOALS.md#what-the-app-is-assumed-to-be-told)
-([#1492](https://github.com/rails49/control/issues/1492)). A clear reading
-disputes nothing. Blocks nothing has reported on take no
+a dispute stops, a train's move out of its own block and a move taken back
+included, is in rules 5 and 7
+([#1492](https://github.com/rails49/control/issues/1492)). Blocks nothing has reported on take no
 part, so a layout binding that publishes no occupancy disputes nothing
 ([#153](https://github.com/rails49/control/issues/153)).
 
 **Lock footprint.** A train moving from `X` through `T` into `Y` holds
-`{X, T, Y}` for the move, and releases `X` and `T` each on its own reading. `T`
-and `Y` are granted together.
+`{X, T, Y}` for the move, and rules 11 to 13 of [RULES.md](RULES.md) open `X`
+and `T`. `T` and `Y` are granted together.
 A route that `short_blocks` lets into a block shorter than the train can leave
 the train standing with its tail behind it. The deadlock check is told every
 piece kept for the train, the transit and the block its tail covers included
@@ -757,9 +743,9 @@ a train without one still moves, at `caution`, while a train without its next
 move, or a request that could start, stands. A train whose move runs
 therefore sometimes brakes because a train started ahead of it.
 
-**Handoff follows the reading that releases.** A lock a move held is released by the
-reading that shows the train off it, and the sweep that reading
-triggers is where the waiting train is granted, and where a train whose move
+**Handoff follows the reading that releases.** A lock a move held is released at the
+reading that rules 11 to 13 of [RULES.md](RULES.md) name, and the sweep that
+reading triggers is where the waiting train is granted, and where a train whose move
 runs is given a second block it was refused — a convoy flows as each tail clears the block
 behind it, the backward-propagating start wave real trains have. Minimum
 latency is the travel time of the route's transits; the degenerate request's
@@ -813,11 +799,10 @@ locks. A resource that is both shows as locked
    self-exclusive, so head-on use is excluded without declaring anything. A
    grant succeeds when the transit is unlocked and no currently-locked transit
    at that connection conflicts with it — an instantaneous admissibility test
-   at the grant, not part of the deadlock check. A transit locked to the train
-   that asks does not refuse it, with two exceptions: a transit it occupies,
-   while its tail is on the sensor at that transit's end in a block behind it
-   ([GOALS.md](../GOALS.md#dispatching),
-   [#1504](https://github.com/rails49/control/issues/1504)), and a transit its
+   at the grant, not part of the deadlock check. A transit kept for the train
+   that asks does not refuse it, with two exceptions: the one rule 1 of
+   [RULES.md](RULES.md) names for the train's own track
+   ([#1504](https://github.com/rails49/control/issues/1504)), and a transit its
    route crossed at an earlier position, below.
 
    ![Crossing connector](../image.png)
