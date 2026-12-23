@@ -492,11 +492,12 @@ def test_the_train_named_moved_by_hand_cancels_the_join(block: str | None) -> No
 
 
 def test_the_train_named_removed_on_the_last_move_leaves_its_block_kept() -> None:
-    """Rule 8: `ore` removed while `goods` is on the last move. `yard_w`
-    stays kept, now for `goods`, said by `track_kept` after
-    `train_removed`, and the join is cancelled `no_join`. `goods` counts as
-    moving until a person places it."""
+    """Rule 8: `ore` removed while `goods` is on the last move, its nose on
+    `yard_w.B`. `yard_w` stays kept, now for `goods`, said by `track_kept`
+    after `train_removed`, and the join is cancelled `no_join`. `goods`
+    counts as moving until a person places it."""
     assembly = joining()
+    press(assembly, *settled("yard_w.B"))
     start = len(events(assembly.trace))
 
     press(assembly, PLACEMENT_WANTED, {"train": "ore", "block": None})

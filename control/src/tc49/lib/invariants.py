@@ -2405,6 +2405,13 @@ class Record:
             if shown.get(ends[1], Aspect.STOP) != aspect:
                 self.awaited[ends[1]] = aspect
 
+    def joined_into(self, train: str, block: str) -> bool:
+        """Whether `block` is the one the last move of `train`, a join's, runs
+        into, commanded or begun: at the removal of the standing train it
+        stays kept for `train` (rule 8)."""
+        move = self.commanded.get(train) or self.started.get(train)
+        return train in self.joining and move is not None and move.into == block
+
     def last_of_join(self, rid: str | None, into: str) -> bool:
         """Whether a grant of request `rid` into `into` is a join's last
         move: `into` is the block the train the join names stands in."""
@@ -3392,7 +3399,9 @@ def adr_0077_not_into_occupied(
     """No move is granted into, and no piece kept for a train on, a block
     with a sensor heard reading occupied, whoever it is kept for, unless the
     block is on the train's kept track up to its nose or the move is a join's
-    last move into the block of the train the join names
+    last move into the block of the train the join names. The block of a
+    join's last move, kept for the joining train at the standing train's
+    removal, is the join's too
     ([ADR-0077](../../../docs/adr/0077-a-train-is-not-sent-into-a-block-that-reads-occupied-and-a-move-ends-on-both-readings.md),
     #1171).
 
@@ -3420,6 +3429,7 @@ def adr_0077_not_into_occupied(
                 for resource in held[1]
                 if resource in record.heard_occupied
                 and resource not in record.kept_to_the_nose(held[0])
+                and not record.joined_into(held[0], resource)
             ]
     return []
 
