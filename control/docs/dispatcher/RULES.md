@@ -42,130 +42,110 @@ points that a front just past it fouls nothing.
 
 ## The rules
 
-### Keeping track, and telling a train
+### The rules for a railroad that reports right
 
-1. A piece is kept for a train only while it is open, and a transit only while
-   no transit it conflicts with is kept. This holds for the train's own track
-   as for another's.
+#### Keeping track, and telling a train
 
-   Without it: two trains are told onto one piece, property 2. For the
-   train's own track: a transit is kept that conflicts with the one its tail
-   is on, and a point moves under its own tail, properties 2 and 6.
+Rule 1. A piece is kept for a train only while it is open, and a transit only while
+no transit it conflicts with is kept. This holds for the train's own track
+as for another's.
 
-2. A train is told it may run only onto track kept for it: kept before the
-   telling, and the telling taken back before the piece opens.
+Without it: two trains are told onto one piece, property 2. For the
+train's own track: a transit is kept that conflicts with the one its tail
+is on, and a point moves under its own tail, properties 2 and 6.
 
-   Without it: a piece opens before the telling onto it is taken back, and
-   the train's signal shows better than `stop` into track kept for no train,
-   property 7.
+Rule 2. A train is told it may run only onto track kept for it: kept before the
+telling, and the telling taken back before the piece opens.
 
-3. A point moves only to set a transit kept for a train, and only before that
-   train is told onto it.
+Without it: a piece opens before the telling onto it is taken back, and
+the train's signal shows better than `stop` into track kept for no train,
+property 7.
 
-   Without it: a point moves under a train, property 6.
+Rule 3. A point moves only to set a transit kept for a train, and only before that
+train is told onto it.
 
-4. A train is told into a block only while both its sensors read `clear`.
+Without it: a point moves under a train, property 6.
 
-   Without it: a train runs into stock no train accounts for, property 5.
+Rule 6. The deadlock check is told every piece kept for each train.
 
-5. A train is told no move that leaves by a sensor that is `unknown` or has an
-   unexplained reading.
+Without it: a long train at rest with its tail in the block behind, or with
+its tail on a transit, and another train's grant that leads to a wait
+([#2174](https://github.com/rails49/rails49/issues/2174), scenarios 1 and
+2), property 4.
 
-   Without it, for a sensor that is `unknown`: the train is told a move that
-   leaves by that sensor, property 5. For an unexplained reading: the train
-   is told a move that leaves by that sensor, property 5, and it backs into
-   the stock, against the requirement in
-   [GOALS.md](../GOALS.md#required-properties).
+#### Track given back without the train passing
 
-6. The deadlock check is told every piece kept for each train.
+Rule 7. On a cancel or a move taken back, a piece the train was not yet told onto
+opens at once. A piece it was told onto opens only when `layout` says it
+took the move back with the train still in its block.
 
-   Without it: a long train at rest with its tail in the block behind, or with
-   its tail on a transit, and another train's grant that leads to a wait
-   ([#2174](https://github.com/rails49/rails49/issues/2174), scenarios 1 and
-   2), property 4.
+Without the first sentence: a cancelled train keeps track it was never
+told onto, property 12. Without the second: track opens under a running
+train, property 1.
 
-### Track given back without the train passing
+Rule 8. A placement keeps the named block for the train. A removal opens everything
+kept for it, and so does a placement in another block. A block a join's
+last move is told into stays kept at the removal of the standing train,
+for the joining train.
 
-7. On a cancel or a move taken back, a piece the train was not yet told onto
-   opens at once. A piece it was told onto opens only when `layout` says it
-   took the move back with the train still in its block.
+Without it: a removed train's block stays kept for good, property 12.
+Without its last sentence: the joining train is told into a block kept
+for no train, property 7.
 
-   Without the first sentence: a cancelled train keeps track it was never
-   told onto, property 12. Without the second: track opens under a running
-   train, property 1.
+#### What the readings show
 
-8. A placement keeps the named block for the train. A removal opens everything
-   kept for it, and so does a placement in another block. A block a join's
-   last move is told into stays kept at the removal of the standing train,
-   for the joining train.
+Rule 9. An `occupied` reading shows the nose at a sensor when it is the next sensor
+ahead of where the nose was last shown, on the track kept for the train.
 
-   Without it: a removed train's block stays kept for good, property 12.
-   Without its last sentence: the joining train is told into a block kept
-   for no train, property 7.
+Without it: a loco short of its far sensor, something on the next block's
+entry sensor is taken for its nose, and its block opens under it,
+property 1.
 
-### What the readings show
+Rule 11. The whole train is shown beyond a sensor that reads `clear` once a reading
+has shown the nose at a sensor further on. What the sensor read before
+does not matter.
 
-9. An `occupied` reading shows the nose at a sensor when it is the next sensor
-   ahead of where the nose was last shown, on the track kept for the train.
+Without it: a train longer than the gap between two sensors keeps X until
+its tail is in Y, property 3.
 
-   Without it: a loco short of its far sensor, something on the next block's
-   entry sensor is taken for its nose, and its block opens under it,
-   property 1.
+Rule 12. The whole train is shown beyond an entry sensor that reads `clear` after a
+reading showed the nose at it. No such rule holds for a far sensor.
 
-10. A sensor on the track the train was placed on or told onto that is
-    `unknown`, or was `unknown` at some time since the nose was last shown,
-    is left out of the order of rule 9. The next sensor beyond it that reads
-    `occupied` shows the nose.
+Without it: a train wholly in Y keeps the transit behind it, property 3.
+With the same rule for a far sensor: a train is stopped there on purpose,
+and a stopped loco's block opens under it, property 1.
 
-    Without it: a short train coasts past a dead sensor, the entry sensor of
-    its move or the sensor it leaves by, and its request never ends,
-    property 9.
+Rule 13. When the whole train is shown beyond a sensor, every piece kept for it
+behind that sensor opens, at that reading.
 
-11. The whole train is shown beyond a sensor that reads `clear` once a reading
-    has shown the nose at a sensor further on. What the sensor read before
-    does not matter.
+Without it: nothing opens, property 3.
 
-    Without it: a train longer than the gap between two sensors keeps X until
-    its tail is in Y, property 3.
+#### A reversal and a placement
 
-12. The whole train is shown beyond an entry sensor that reads `clear` after a
-    reading showed the nose at it. No such rule holds for a far sensor.
+Rule 14. A train is told to reverse only at rest, with its last request ended,
+and while no sensor on the track kept for it is `unknown`.
 
-    Without it: a train wholly in Y keeps the transit behind it, property 3.
-    With the same rule for a far sensor: a train is stopped there on purpose,
-    and a stopped loco's block opens under it, property 1.
+Without it: a train told on and then turned keeps the track ahead of its
+old nose, and nothing opens it, property 3. Without the clause on an
+`unknown` sensor: a sensor goes `unknown` under a train, so the piece
+behind it does not open. The train reverses twice and is told on, a
+sensor it has left reads `clear`, and the nose is not shown again,
+property 9.
 
-13. When the whole train is shown beyond a sensor, every piece kept for it
-    behind that sensor opens, at that reading.
+Rule 15. A reversal, and the first telling after a placement, void what was shown
+of the nose. The sensor behind the new tail counts as passed.
 
-    Without it: nothing opens, property 3.
+Without it: a loco wholly in its block reverses, something on the next
+entry sensor is taken for its nose, and its block opens under it,
+property 1.
 
-### A reversal and a placement
+Rule 16. The sensors on the kept track that read `occupied` in an unbroken run from
+the new tail are taken as under the train. The nose is due next at the
+first sensor beyond them.
 
-14. A train is told to reverse only at rest, with its last request ended,
-    and while no sensor on the track kept for it is `unknown`.
-
-    Without it: a train told on and then turned keeps the track ahead of its
-    old nose, and nothing opens it, property 3. Without the clause on an
-    `unknown` sensor: a sensor goes `unknown` under a train, so the piece
-    behind it does not open. The train reverses twice and is told on, a
-    sensor it has left reads `clear`, and the nose is not shown again,
-    property 9.
-
-15. A reversal, and the first telling after a placement, void what was shown
-    of the nose. The sensor behind the new tail counts as passed.
-
-    Without it: a loco wholly in its block reverses, something on the next
-    entry sensor is taken for its nose, and its block opens under it,
-    property 1.
-
-16. The sensors on the kept track that read `occupied` in an unbroken run from
-    the new tail are taken as under the train. The nose is due next at the
-    first sensor beyond them.
-
-    Without it: a reversal with the train's end past the sensor it leaves by,
-    and a transit longer than the train's overhang. The nose is never shown
-    in the next block and the block stays kept, property 3.
+Without it: a reversal with the train's end past the sensor it leaves by,
+and a transit longer than the train's overhang. The nose is never shown
+in the next block and the block stays kept, property 3.
 
 Under rule 15, track kept behind the sensor behind the new tail opens when
 that sensor reads `clear`.
@@ -176,41 +156,30 @@ reads `occupied`. A train placed with its nose beyond the sensor it leaves by
 is outside the person's word: its first reading is out of order, the next
 block is disputed, and its block stays kept until a person places it again.
 
-### Joins, splits, a restart and disputes
+#### Joins, splits and a restart
 
-17. For a join, the train is told into the block kept for the standing train,
-    and a person drives it. The block stays kept for the standing train, or
-    for the joining train once the standing train is removed (rule 8), and
-    the readings the train makes on that block's sensors are explained.
+Rule 17. For a join, the train is told into the block kept for the standing train,
+and a person drives it. The block stays kept for the standing train, or
+for the joining train once the standing train is removed (rule 8), and
+the readings the train makes on that block's sensors are explained.
 
-    Without it: the train is told into a block where another train stands,
-    against the requirement and property 7, and a person drives it onto
-    track not kept for it, property 1. This is the exception to rules 2 and
-    4 that properties 1, 5 and 7 name.
+Without it: the train is told into a block where another train stands,
+against the requirement and property 7, and a person drives it onto
+track not kept for it, property 1. This is the exception to rules 2 and
+4 that properties 1, 5 and 7 name.
 
-18. Where a block marked "Split" would open, it is kept for a new train
-    instead.
+Rule 18. Where a block marked "Split" would open, it is kept for a new train
+instead.
 
-    Without it: the cars left behind stand between two `clear` sensors in an
-    open block, and rule 4 tells a train into them, against the requirement
-    in [GOALS.md](../GOALS.md#required-properties).
+Without it: the cars left behind stand between two `clear` sensors in an
+open block, and rule 4 tells a train into them, against the requirement
+in [GOALS.md](../GOALS.md#required-properties).
 
-19. A restart cancels every request by rule 7 and voids what was shown of
-    every nose, as rule 15 does at a placement.
+Rule 19. A restart cancels every request by rule 7 and voids what was shown of
+every nose, as rule 15 does at a placement.
 
-    Without it: a train told into a block before the restart runs into it
-    while it is open, property 1.
-
-20. An `occupied` reading is explained when it shows a nose (rules 9 and 10),
-    or when its sensor is one the train may be at: on track kept for that
-    train, not ahead of where its nose was last shown, and not a sensor the
-    whole train has been shown beyond. While what was shown of a train's nose
-    is void, every `occupied` sensor on the track kept for it is explained.
-    Any other reading is unexplained, and
-    its block is disputed until the sensor reads `clear` or a train is placed
-    in the block. A reading is judged for as long as it stands.
-
-    Without it: rule 5 and the taking back have nothing to read, property 8.
+Without it: a train told into a block before the restart runs into it
+while it is open, property 1.
 
 Under rule 19, track a train was told onto stays kept and the rest of what was
 kept ahead opens. The dispatcher asks `layout` to take back each told move. A
@@ -219,6 +188,41 @@ or a piece another train already has, comes up with its block alone, as a
 placement by rule 8. A train whose nose was past the sensor it left by at the
 restart is for a person to place: its next reading is out of order, and what
 is kept for it stays kept until then.
+
+### The rules for failures
+
+Rule 4. A train is told into a block only while both its sensors read `clear`.
+
+Without it: a train runs into stock no train accounts for, property 5.
+
+Rule 5. A train is told no move that leaves by a sensor that is `unknown` or has an
+unexplained reading.
+
+Without it, for a sensor that is `unknown`: the train is told a move that
+leaves by that sensor, property 5. For an unexplained reading: the train
+is told a move that leaves by that sensor, property 5, and it backs into
+the stock, against the requirement in
+[GOALS.md](../GOALS.md#required-properties).
+
+Rule 10. A sensor on the track the train was placed on or told onto that is
+`unknown`, or was `unknown` at some time since the nose was last shown,
+is left out of the order of rule 9. The next sensor beyond it that reads
+`occupied` shows the nose.
+
+Without it: a short train coasts past a dead sensor, the entry sensor of
+its move or the sensor it leaves by, and its request never ends,
+property 9.
+
+Rule 20. An `occupied` reading is explained when it shows a nose (rules 9 and 10),
+or when its sensor is one the train may be at: on track kept for that
+train, not ahead of where its nose was last shown, and not a sensor the
+whole train has been shown beyond. While what was shown of a train's nose
+is void, every `occupied` sensor on the track kept for it is explained.
+Any other reading is unexplained, and
+its block is disputed until the sensor reads `clear` or a train is placed
+in the block. A reading is judged for as long as it stands.
+
+Without it: rule 5 and the taking back have nothing to read, property 8.
 
 Because a reading is judged while it stands, cars left on a sensor after a
 removal dispute their block at the removal. A reversal voids what was shown of
