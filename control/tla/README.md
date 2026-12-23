@@ -18,7 +18,8 @@ covers has a constant that deletes it: `OnlyOpen` (rule 1), `BothClear` (4),
 `LeaveKnown` (5 for a sensor that is `unknown`), `LeaveExplained` (5 for an
 unexplained reading), `ReverseExplained` (5 asked before a reversal),
 `CancelOpens` (7, first sentence), `TakeBackOnly` (7,
-second sentence), `GivesBack` (8), `InOrder` (9), `DeadEntry` (10),
+second sentence), `GivesBack` (8), `JoinKeeps` (8, its sentence on a join),
+`InOrder` (9), `DeadEntry` (10),
 `TailRule` (11), `OwnClear` (12), `Opens` (13), `RestOnly` (14),
 `ReverseKnown` (14, its clause on an `unknown` sensor), `ReversalVoids` (15),
 `ReversalMode = "strict"` (16), `JoinRule` (17), `SplitRule` (18),
@@ -29,7 +30,8 @@ A sensor can go `unknown` and report again (`MaxUnknown`), a sensor can read
 `clear` under a train (`MaxHoles`), a request can be cancelled (`Cancels`),
 and a train can be removed and placed (`Placements`), also with its nose
 beyond the sensor it leaves by (`PlaceBeyond`). A train can join a train that
-stands in the next block (`Joins`), and leave cars in a block marked "Split"
+stands in the next block (`Joins`), and either train can be removed on the
+join's last move (`JoinRemovals`), and leave cars in a block marked "Split"
 (`Splits`): the cars are a train of `Spare`, off the railroad at the start.
 The dispatcher can restart (`MaxRestarts`). Keeping track and telling a train
 are separate steps.
@@ -44,6 +46,10 @@ case that allows no stray. `del-10`, `del-14-unknown` and `del-15-void` leave
 property 8 out of their check (`CheckEight = FALSE`). Property 1, property 8
 and `Difference12` leave out a train placed with its nose beyond the sensor it
 leaves by: it stands outside the person's word.
+
+Property 5 is checked at a move told under a request: a placement is no
+telling. Property 12 lets a join's last move keep track up to the block of
+the join.
 
 Property 5 is checked with both its clauses on a move that leaves a block: by
 a sensor that is `unknown` and by one with an unexplained reading. Its clause
@@ -137,6 +143,8 @@ run are in [RULES.md](../docs/dispatcher/RULES.md#tla-cases).
 | `del-19` | rule 19 deleted, the dispatcher restarts once | `Property1` |
 | `join` | two trains of 1 or 2 cells, 3 blocks, a train can join another | no error |
 | `del-17` | rule 17 deleted, as `join` | `Property1` |
+| `join-remove` | as `join`, and either train can be removed on the last move | no error |
+| `del-8-join` | rule 8's sentence on a join deleted, as `join-remove` | `Property7` |
 | `split` | a train of 2 or 3 cells can leave cars, blocks of 4 cells, 3 blocks | no error |
 | `del-18` | rule 18 deleted, as `split` | `Requirement` |
 
@@ -151,6 +159,7 @@ space.
 - Points, conflicting transits and a loop.
 - No case shows a train running into stock, since stock in the specification
   is a reading on a sensor and nothing a train can run into.
-- A join's last move is told from rest with no request under way, and is not
-  cancelled. A split meets no cancel, removal or restart. A restart finds the
-  railroad as it was: no piece is missing and no piece is another train's.
+- A join's last move is told from rest with no request under way. It is
+  cancelled only by a removal of either train. A split meets no cancel,
+  removal or restart. A restart finds the railroad as it was: no piece is
+  missing and no piece is another train's.
