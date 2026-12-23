@@ -216,6 +216,11 @@ class Chain:
     # until a reading shows its nose (rule 19).
     pictured_at: int | None = None
 
+    @property
+    def placed_alone(self) -> bool:
+        """Placed, told no move since, and keeping its block alone."""
+        return self.placed and len(self.pieces) == 1
+
 
 @dataclass(frozen=True)
 class Table:
@@ -669,11 +674,16 @@ def rule_18_split(table: Table, results: list[Result]) -> tuple[Table, list[Resu
             name = f"{train} cars ({n})"
         new, _ = rule_8_placement(table.layout, None, block)
         assert new is not None
-        split = {other: at for other, at in table.split.items() if other != train}
+        split = _unmarked(table, train)
         chains = {**table.chains, name: replace(new, unknown=table.unknown_sensors)}
         table = replace(table, chains=chains, split=split)
         results = [*_without(results, train, block), Placed(name, block)]
     return table, results
+
+
+def _unmarked(table: Table, train: str) -> dict[str, str]:
+    """The "Split" marks of `table`, that of `train` left out."""
+    return {other: at for other, at in table.split.items() if other != train}
 
 
 def _without(results: list[Result], train: str, block: str) -> list[Result]:
@@ -835,6 +845,11 @@ def _move_ended(chain: Chain) -> bool:
     return (not chain.void and chain.reached > block) or (block == 0 and chain.beyond)
 
 
+def _was_refused(results: Sequence[Result]) -> bool:
+    """Whether a transition returned a refusal: then it returned that alone."""
+    return bool(results) and isinstance(results[0], Refused)
+
+
 def _held(train: str, block: str) -> Refused:
     """`held`, naming `block` and no train: a sensor stands in the way."""
     return Refused(train, Refusal.HELD, [{"resource": block, "holder": ""}])
@@ -868,7 +883,7 @@ def faced(table: Table, train: str, facing: str) -> tuple[Table, list[Result]]:
     chain = table.chains.get(train)
     if (
         chain is None
-        or not (chain.placed and chain.void and len(chain.pieces) == 1)
+        or not (chain.placed_alone and chain.void)
         or chain.pieces[0] != block_of(facing)
         or chain.sensors == facing_ends(facing)
     ):
@@ -900,7 +915,7 @@ def keeping(table: Table, train: str, piece: str) -> tuple[Table, list[Result]]:
     chain = table.chains[train]
     sensors = chain.sensors
     ends = piece_ends(table.layout, piece, sensors[-1])
-    turned = ends is None and chain.placed and len(chain.pieces) == 1
+    turned = ends is None and chain.placed_alone
     if turned:
         sensors = sensors[::-1]
         ends = piece_ends(table.layout, piece, sensors[-1])
@@ -1101,7 +1116,7 @@ def launching(
         if not rule_5_may_leave(table, ends[0]):
             return table, [_held(train, route.blocks[0])]
         new, results = turning(table, train)
-        if results and isinstance(results[0], Refused):
+        if _was_refused(results):
             return table, results
         chain = new.chains[train]
         along = _along(train, chain, first)
@@ -1141,7 +1156,7 @@ def _along(train: str, chain: Chain, route: Route) -> int | Refused:
 
 def _reverses(table: Table, chain: Chain, route: Route) -> bool:
     """Whether `route` leaves its first block by the end behind the train."""
-    if chain.placed and len(chain.pieces) == 1:
+    if chain.placed_alone:
         return False
     ends = transit_ends(table.layout, route.blocks[0], route.transits[0])
     assert ends is not None  # a route's transits reach its blocks
@@ -1155,7 +1170,7 @@ def reaching(table: Table, train: str) -> tuple[Table, list[Result]]:
     into, each kept where it is not kept for it already (`keeping`). Refused
     where rule 1 refuses either, or rule 4 the block."""
     new, out = _next_kept(table, train)
-    if out and isinstance(out[0], Refused):
+    if _was_refused(out):
         return table, out
     return _judged(table, new, out)
 
@@ -1167,7 +1182,7 @@ def granting(table: Table, train: str) -> tuple[Table, list[Result]]:
     once `state/set` lists the transit (rule 3). Refused where rule 1, 4 or 5
     refuses."""
     new, out = _next_kept(table, train)
-    if out and isinstance(out[0], Refused):
+    if _was_refused(out):
         return table, out
     chain = table.chains[train]
     active = chain.active
@@ -1175,13 +1190,13 @@ def granting(table: Table, train: str) -> tuple[Table, list[Result]]:
     transit, into = active.route.transits[active.at], active.route.blocks[active.at + 1]
     standing = _last_block(chain)
     told, results = telling(new, train, into)
-    if results and isinstance(results[0], Refused):
+    if _was_refused(results):
         return table, results
     if not rule_3_set(table, transit):
         return _judged(table, new, out)
     moved = replace(told.chains[train], active=replace(active, at=active.at + 1))
     depth = _depth(told, moved, standing)
-    aspect = Aspect.CLEAR if depth >= 2 else Aspect.CAUTION
+    aspect = _aspect(max(depth, 1))
     last = active.at + 2 == len(active.route.blocks) and active.join is None
     out.append(Told(train, active.request_id, transit, into, aspect, last))
     return _judged(table, _with(told, train, moved), out)
@@ -1201,7 +1216,7 @@ def _next_kept(table: Table, train: str) -> tuple[Table, list[Result]]:
         if ahead[i : i + 1] == (piece,):
             continue
         new, results = keeping(new, train, piece)
-        if results and isinstance(results[0], Refused):
+        if _was_refused(results):
             return table, results
         kept.append(piece)
     if not rule_4_clear(table, into):
@@ -1264,7 +1279,7 @@ def joining(table: Table, train: str) -> tuple[Table, list[Result]]:
     new, out = table, list[Result]()
     if join.transit not in chain.pieces:
         new, results = keeping(table, train, join.transit)
-        if results and isinstance(results[0], Refused):
+        if _was_refused(results):
             return table, results
         out += [Kept(train, (join.transit,)), Align(train, join.transit)]
     if not rule_3_set(table, join.transit):
@@ -1305,7 +1320,7 @@ def joined(table: Table, train: str) -> tuple[Table, list[Result]]:
         results.append(Opened(standing, rest))
     results.append(Removed(standing))
     results.append(Placed(train, held))
-    split = {other: at for other, at in given_up.split.items() if other != standing}
+    split = _unmarked(given_up, standing)
     new = replace(given_up, chains=chains, split=split)
     return _judged(table, new, results)
 
@@ -1320,7 +1335,7 @@ def marking(table: Table, train: str, wanted: bool) -> tuple[Table, list[Result]
     chain = table.chains.get(train)
     if chain is None or not chain.ended:
         return table, []
-    split = {other: at for other, at in table.split.items() if other != train}
+    split = _unmarked(table, train)
     if wanted:
         split[train] = chain.pieces[_last_block(chain)]
     return replace(table, split=split), []
