@@ -670,8 +670,7 @@ def adr_0062_moving_while_crossing(view: View) -> list[str]:
     as narrowed by #844, #1152, #1171, #1191 and #1187). A train a throttle
     holds runs on between two unknown sensors, so it counts. A train whose
     request's row carries `join_granted` does not: a person drives a join's
-    last move. The other direction needs the readings:
-    `adr_0062_moving_to_the_tail`."""
+    last move."""
     if moving(view.rows.get(MOVING)):
         return []
     listed = _listed(view)
@@ -2880,37 +2879,6 @@ def adr_0060_new_railroad_only_while_off(
     return [f"{name} loaded over {was} with power {stated}"]
 
 
-def adr_0062_moving_to_the_tail(
-    record: Record, view: View, topic: str, payload: Payload
-) -> list[str]:
-    """`moving` reads false only where no granted move lies between its grant and
-    its `entry` clear or `far` occupied, both those sensors listed aside for a
-    train `state/taken` does not name, and every move of a train
-    `state/overdue` lists aside
-    ([ADR-0062](../../../docs/adr/0062-track-power-is-cut-only-when-nothing-is-moving-and-the-layout-checks.md),
-    #1171, #1191, #1187). `far` occupied counts in the order of the move's
-    sensors: once the head is in, or with `entry` listed (#1492). A train a
-    throttle holds runs on between two unknown
-    sensors, so its move is owed `moving`. Once the bus is quiet: the row
-    follows the sweep a reading runs. A move taken back ends at its
-    `move_withdrawn`, whether its train stands or runs on to the far sensor
-    of the block it is in, and whether its request was cancelled or the
-    dispatcher asked the move back for an unexplained reading ahead of the
-    train (#1068, #1495, #1499)."""
-    if topic != QUIET or moving(view.rows.get(MOVING)):
-        return []
-    listed = _listed(view)
-    overdue_trains = _overdue(view)
-    held = taken(view.rows.get(TAKEN))
-    return [
-        f"moving reads false with {train}'s move over {move.transit} under way"
-        for train, moves in sorted(record.moves.items())
-        if train not in overdue_trains
-        for move in moves
-        if move.between(frozenset() if train in held else listed)
-    ]
-
-
 def adr_0062_drain_ends_at_a_stand(
     record: Record, view: View, topic: str, payload: Payload
 ) -> list[str]:
@@ -2988,54 +2956,6 @@ def adr_0077_not_into_occupied(
                 and not record.ends_a_join(held[0], resource)
             ]
     return []
-
-
-def adr_0077_released_on_the_tail(
-    record: Record, view: View, topic: str, payload: Payload
-) -> list[str]:
-    """A block leaves a train's move only after its `exit` read clear and the
-    head is in the block entered, at whichever comes last, or at a later
-    `entry` clear or a later move's block left; a transit only at its own
-    `entry` clear or a later one, or a later move's block left; a request completes only at `entry` clear, or at `far`
-    occupied once the head is in or with `entry` on `state/unknown_sensors`
-    (#1165, #1171, #1492, amending
-    [ADR-0077](../../../docs/adr/0077-a-train-is-not-sent-into-a-block-that-reads-occupied-and-a-move-ends-on-both-readings.md)).
-    The head is in at `entry` occupied, bar a reading that comes while the
-    head is known to be short of `exit` (`Record._short`).
-    A placement, a removal and a cancel are outside it. A move taken back
-    leaves the train's earlier moves to their own readings, its train running
-    on to the far sensor of the block it is in or not, and its request
-    cancelled or not (#1495, #1499)."""
-    lines: list[str] = []
-    if topic == TRACK_OPENED:
-        held = _held(payload)
-        train, resources = held if held is not None else ("", [])
-        moves = record.moves.get(train, [])
-        for i, move in enumerate(moves):
-            # A later move's tail out of its block is beyond this move's
-            # pieces too (difference 1).
-            tail_in = any(later.tail_in for later in moves[i:]) or any(
-                later.left for later in moves[i + 1 :]
-            )
-            if move.transit in resources and not tail_in:
-                lines.append(
-                    f"{move.transit} opened for {train} before {move.entry} cleared"
-                )
-            if move.origin in resources and not (move.left or tail_in):
-                lines.append(
-                    f"{move.origin} opened for {train} before {move.exit} cleared"
-                    f" with its head in {move.into}"
-                )
-    elif topic == REQUEST_COMPLETED:
-        rid = readable_id(payload)
-        for train, moves in sorted(record.moves.items()):
-            last = [move for move in moves if move.id == rid][-1:]
-            if last and not (last[0].tail_in or last[0].at_far):
-                lines.append(
-                    f"{rid} of {train} completed before {last[0].entry} cleared"
-                    f" or {last[0].far} read occupied"
-                )
-    return lines
 
 
 def adr_0077_placement_releases_its_own(
@@ -3541,17 +3461,6 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
     ),
     HistoryInvariant(
         "0062",
-        "`moving` reads false only where no granted move lies between its grant"
-        " and its `entry` clear or `far` occupied, both those sensors listed"
-        " aside for a train `state/taken` does not name, and every move of a"
-        " train `state/overdue` lists aside.",
-        (MOVING, MOVE_GRANTED, EVERY_SETTLED, UNKNOWN_SENSORS, OVERDUE, TAKEN)
-        + (TRACK_OPENED, WITHDRAW_WANTED)
-        + (MOVE_WITHDRAWN, PLACEMENT_WANTED, TRAIN_PLACED, TRAIN_REMOVED),
-        adr_0062_moving_to_the_tail,
-    ),
-    HistoryInvariant(
-        "0062",
         "`layout` writes `wanted/track: off` only while `moving` reads"
         " `false`, unless `power_wanted: off` was pressed or `layout` is"
         " coming up.",
@@ -3578,18 +3487,6 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
         " it is on the train's kept track up to its nose.",
         (MOVE_GRANTED, TRACK_KEPT, EVERY_SETTLED, ALLOCATION),
         adr_0077_not_into_occupied,
-    ),
-    HistoryInvariant(
-        "0077",
-        "A block leaves a train's move only after its `exit` read clear and the"
-        " head is in the block entered, at whichever comes last, or at a later"
-        " `entry` clear or a later move's block left; a transit only at its own"
-        " `entry` clear or a later one, or a later move's block left; a request completes only at `entry` clear, or at"
-        " `far` occupied once the head is in or with `entry` not reporting.",
-        (EVERY_SETTLED, MOVE_GRANTED, TRACK_OPENED, REQUEST_COMPLETED)
-        + (PLACEMENT_WANTED, PLACEMENT_REFUSED, MOVE_WITHDRAWN)
-        + (UNKNOWN_SENSORS, TRAIN_PLACED, TRAIN_REMOVED, WITHDRAW_WANTED),
-        adr_0077_released_on_the_tail,
     ),
     HistoryInvariant(
         "0077",

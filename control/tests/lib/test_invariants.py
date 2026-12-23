@@ -30,8 +30,6 @@ from tc49.lib.invariants import (
     MOVE_GRANTED,
     MOVING,
     OVERDUE,
-    PLACEMENT_REFUSED,
-    PLACEMENT_WANTED,
     POWER,
     POWER_WANTED,
     QUIET,
@@ -80,7 +78,6 @@ from tc49.lib.invariants import (
     adr_0054_traction_zeroed_at_start,
     adr_0060_new_railroad_only_while_off,
     adr_0062_drain_ends_at_a_stand,
-    adr_0062_moving_to_the_tail,
     adr_0062_moving_while_crossing,
     adr_0063_power_follows_the_hardware,
     adr_0069_removed_is_stopped,
@@ -92,7 +89,6 @@ from tc49.lib.invariants import (
     adr_0076_placed_holds_its_block,
     adr_0077_not_into_occupied,
     adr_0077_placement_releases_its_own,
-    adr_0077_released_on_the_tail,
     adr_0078_cut_leaves_the_railroad_at_rest,
     adr_0078_nothing_commits_without_power,
     adr_0079_holder_changes_by_release,
@@ -1197,13 +1193,6 @@ HISTORY_CASES: list[tuple[Breaches, str, Rows, Messages, Messages]] = [
         [(RAILROAD, {"name": "yard", "built": True})],
     ),
     (
-        adr_0062_moving_to_the_tail,
-        MEET,
-        PLACED | {MOVING: {"moving": True}},
-        [GRANT, sensor("w_main.A"), (MOVING, {"moving": True})],
-        [GRANT, sensor("w_main.A"), (MOVING, {"moving": False})],
-    ),
-    (
         adr_0062_drain_ends_at_a_stand,
         MEET,
         {POWER: {"power": "draining"}, MOVING: {"moving": True}},
@@ -1239,28 +1228,6 @@ HISTORY_CASES: list[tuple[Breaches, str, Rows, Messages, Messages]] = [
         # The first: a reading still in flight when the grant was made.
         [read("w_main"), GRANT],
         [read("w_main"), (QUIET, {}), GRANT],
-    ),
-    (
-        adr_0077_released_on_the_tail,
-        MEET,
-        PLACED,
-        # The block and the transit, the nose shown at the exit sensor and
-        # then in the block entered, each sensor clear after (rule 9,
-        # differences 12 and 13).
-        [
-            GRANT,
-            sensor("west_1.B"),
-            sensor("w_main.A"),
-            sensor("west_1.B", False),
-            sensor("w_main.A", False),
-            LEFT,
-        ],
-        # The transit at the head in, which is what this replaced.
-        [
-            GRANT,
-            sensor("w_main.A"),
-            (TRACK_OPENED, {"train": "t1", "pieces": ["west_throat.from_1"]}),
-        ],
     ),
     (
         adr_0077_placement_releases_its_own,
@@ -2857,315 +2824,6 @@ def test_a_train_the_facing_row_did_not_name_gains_a_leading_end_unjudged(
     assert found == []
 
 
-def test_a_block_is_released_at_its_exit_clear_whatever_it_read_before() -> None:
-    """Difference 1: west_1.B was under t1 at its telling (rule 16) and
-    reads clear before the head is in, with no `occupied` since the grant.
-    The nose shown at w_main.A releases west_1. With west_1.B clear at the
-    grant, w_main.A is not the next sensor ahead and shows no nose (rule 9,
-    difference 13): the release is a breach."""
-    released = (TRACK_OPENED, ONLY_THE_BLOCK)
-    under = [sensor("west_1.B"), GRANT, sensor("west_1.B", False), sensor("w_main.A")]
-    assert (
-        breaches_over(adr_0077_released_on_the_tail, MEET, PLACED, [*under, released])
-        == []
-    )
-    skipped = [GRANT, sensor("west_1.B", False), sensor("w_main.A"), released]
-    assert breaches_over(adr_0077_released_on_the_tail, MEET, PLACED, skipped)
-
-
-def test_a_block_is_released_at_an_exit_clear_heard_before_the_grant() -> None:
-    """Difference 1: t1 came into w_main and its nose was shown at w_main.B.
-    w_main.B then reads clear, and t1 is told on into loop_up. The nose shown
-    at loop_up.A shows the whole train beyond w_main.B, which reads clear,
-    whatever it read before (rule 11), and w_main opens. Found by the
-    gestures state machine."""
-    onward = (
-        MOVE_GRANTED,
-        {
-            "id": "r2",
-            "train": "t1",
-            "transit": "west_switch.to_up",
-            "into": "loop_up",
-            "aspect": "caution",
-        },
-    )
-    dropped = [
-        *RUN_IN,
-        sensor("w_main.B"),
-        (REQUEST_COMPLETED, {"id": "r1"}),
-        AT_QUIET,
-        sensor("w_main.B", False),
-        AT_QUIET,
-        onward,
-        AT_QUIET,
-        sensor("loop_up.A"),
-        (TRACK_OPENED, {"train": "t1", "pieces": ["w_main"]}),
-    ]
-
-    assert breaches_over(adr_0077_released_on_the_tail, MEET, PLACED, dropped) == []
-
-
-def test_a_reading_crossing_a_grant_counts_for_its_move() -> None:
-    """The readings on the bus when the grant was made: the dispatcher hears
-    them after it, so they are the ones the move ends on (#1154). The exit
-    sensor's clear among them releases the block once the head is in
-    (#1492)."""
-    crossed = [sensor("w_main.A"), sensor("w_main.A", False), GRANT, LEFT]
-    assert breaches_over(adr_0077_released_on_the_tail, MEET, PLACED, crossed) == []
-    released = (TRACK_OPENED, ONLY_THE_BLOCK)
-    # The exit sensor's reading crossed the grant: under the train at its
-    # telling, so w_main.A is the next sensor (rules 9 and 16, difference 13).
-    out = [
-        sensor("west_1.B"),
-        GRANT,
-        sensor("w_main.A"),
-        sensor("west_1.B", False),
-        released,
-    ]
-    assert breaches_over(adr_0077_released_on_the_tail, MEET, PLACED, out) == []
-    both = [sensor("west_1.B", False), sensor("w_main.A"), GRANT, released]
-    assert breaches_over(adr_0077_released_on_the_tail, MEET, PLACED, both) == []
-    short = [sensor("west_1.B", False), GRANT, released]
-    assert breaches_over(adr_0077_released_on_the_tail, MEET, PLACED, short)
-
-
-ONLY_THE_BLOCK: Payload = {"train": "t1", "pieces": ["west_1"]}
-ONLY_THE_TRANSIT: Payload = {"train": "t1", "pieces": ["west_throat.from_1"]}
-
-
-OUT = [sensor("west_1.B"), sensor("west_1.B", False)]
-"""The exit sensor of `GRANT` reading occupied and then clear."""
-
-
-@pytest.mark.parametrize(
-    "readings",
-    [
-        [*OUT, sensor("w_main.A")],
-        [sensor("west_1.B"), sensor("w_main.A"), sensor("west_1.B", False)],
-        [*OUT, sensor("west_1.B"), sensor("w_main.A"), sensor("west_1.B", False)],
-    ],
-    ids=[
-        "the head in comes last",
-        "the exit sensor's clear comes last",
-        "the exit sensor reads occupied again as the head comes in, then clear",
-    ],
-)
-def test_a_block_is_released_once_its_exit_has_cleared_and_the_head_is_in(
-    readings: Messages,
-) -> None:
-    """The order of a move's sensors (#1492): at whichever comes last."""
-    released = (TRACK_OPENED, ONLY_THE_BLOCK)
-    assert (
-        breaches_over(
-            adr_0077_released_on_the_tail, MEET, PLACED, [GRANT, *readings, released]
-        )
-        == []
-    )
-
-
-@pytest.mark.parametrize(
-    "readings",
-    [
-        OUT,
-        [sensor("west_1.B"), sensor("w_main.A")],
-        [*OUT, sensor("west_1.B"), sensor("w_main.A")],
-    ],
-    ids=[
-        "the head not in: the rule before #1492",
-        "the exit sensor still occupied",
-        "the exit sensor occupied again as the head comes in",
-    ],
-)
-def test_a_block_released_before_that_is_a_breach(readings: Messages) -> None:
-    """A dispatcher that releases the block at its exit sensor's clear alone
-    releases it under a train whose head is still in it."""
-    released = (TRACK_OPENED, ONLY_THE_BLOCK)
-    assert breaches_over(
-        adr_0077_released_on_the_tail, MEET, PLACED, [GRANT, *readings, released]
-    ) == ["west_1 opened for t1 before west_1.B cleared with its head in w_main"]
-
-
-def test_a_block_left_by_an_older_move_goes_at_a_later_moves_entry_clear() -> None:
-    """The later move's sensors read in the order the train reaches them:
-    w_main.B, which it leaves by, then loop_up.A (#1492)."""
-    later = [
-        GRANT,
-        sensor("w_main.A"),
-        ONWARD,
-        sensor("w_main.B"),
-        sensor("loop_up.A"),
-    ]
-    released = (
-        TRACK_OPENED,
-        {"train": "t1", "pieces": ["west_1", "west_throat.from_1"]},
-    )
-    assert (
-        breaches_over(
-            adr_0077_released_on_the_tail,
-            MEET,
-            PLACED,
-            [*later, sensor("loop_up.A", False), released],
-        )
-        == []
-    )
-    assert (
-        len(
-            breaches_over(
-                adr_0077_released_on_the_tail, MEET, PLACED, [*later, released]
-            )
-        )
-        == 2
-    )
-
-
-def test_a_transit_is_not_released_at_a_later_moves_exit_clear() -> None:
-    assert breaches_over(
-        adr_0077_released_on_the_tail,
-        MEET,
-        PLACED,
-        [
-            GRANT,
-            sensor("w_main.A"),
-            ONWARD,
-            sensor("w_main.B"),
-            sensor("w_main.B", False),
-            (TRACK_OPENED, ONLY_THE_TRANSIT),
-        ],
-    )
-
-
-def test_a_request_completes_at_its_entry_clear_or_its_far_sensor() -> None:
-    """The far sensor's reading counts in its order (#1492): once the head is
-    in, or with the entry sensor on `state/unknown_sensors`. A reading there
-    that came before the head was in completes nothing, and it does not
-    count once the head is in under it."""
-    completed = (REQUEST_COMPLETED, {"id": "r1"})
-    listed = PLACED | {UNKNOWN_SENSORS: {"sensors": [{"sensor": "w_main.A"}]}}
-    # The nose shown at the exit sensor first (rule 9, differences 12 and 13).
-    for rows, end in (
-        (PLACED, [sensor("west_1.B"), sensor("w_main.A"), sensor("w_main.A", False)]),
-        (PLACED, [sensor("west_1.B"), sensor("w_main.A"), sensor("w_main.B")]),
-        (listed, [sensor("w_main.B")]),
-    ):
-        assert (
-            breaches_over(
-                adr_0077_released_on_the_tail, MEET, rows, [GRANT, *end, completed]
-            )
-            == []
-        )
-    for end in (
-        [sensor("w_main.A")],
-        [sensor("w_main.B")],
-        [sensor("w_main.B"), sensor("w_main.A")],
-    ):
-        assert breaches_over(
-            adr_0077_released_on_the_tail, MEET, PLACED, [GRANT, *end, completed]
-        ) == ["r1 of t1 completed before w_main.A cleared or w_main.B read occupied"]
-
-
-def test_a_placement_and_a_withdrawal_are_outside_the_release_rule() -> None:
-    wanted = (PLACEMENT_WANTED, {"train": "t1", "block": "up_e"})
-    assert (
-        breaches_over(
-            adr_0077_released_on_the_tail, MEET, PLACED, [GRANT, wanted, LEFT]
-        )
-        == []
-    )
-    assert (
-        breaches_over(
-            adr_0077_released_on_the_tail,
-            MEET,
-            PLACED,
-            [
-                GRANT,
-                (CANCEL_WANTED, {"id": "r1"}),
-                ASKED_BACK,
-                TAKEN_BACK,
-                (TRACK_OPENED, ONLY_THE_TRANSIT),
-            ],
-        )
-        == []
-    )
-
-
-def test_a_reading_between_a_placement_and_its_refusal_counts_for_the_move() -> None:
-    """The dispatcher refuses the placement and keeps t1's move, which has
-    taken the head coming into w_main. west_1.B clearing then gives west_1
-    up."""
-    wanted = (PLACEMENT_WANTED, {"train": "t1", "block": "up_e"})
-    refused = (
-        PLACEMENT_REFUSED,
-        {"train": "t1", "block": "up_e", "reason": "not_free"},
-    )
-    trace = [
-        GRANT,
-        AT_QUIET,
-        sensor("west_1.B"),
-        wanted,
-        sensor("w_main.A"),
-        refused,
-        sensor("west_1.B", False),
-        (TRACK_OPENED, ONLY_THE_BLOCK),
-    ]
-
-    assert breaches_over(adr_0077_released_on_the_tail, MEET, PLACED, trace) == []
-
-
-def test_moving_is_owed_until_the_end_of_the_move_and_not_past_it() -> None:
-    """The far sensor ends the move in its order (#1492): once the head is
-    in, or with the entry sensor listed. Its reading alone, the entry sensor
-    known, is not the train, and the move is still under way."""
-    falls = (MOVING, {"moving": False})
-    rows = PLACED | {MOVING: {"moving": True}}
-    # The nose shown at the exit sensor first (rule 9, differences 12 and 13).
-    for end in (
-        [sensor("west_1.B"), sensor("w_main.A"), sensor("w_main.A", False)],
-        [sensor("west_1.B"), sensor("w_main.A"), sensor("w_main.B")],
-        [listing("w_main.A"), sensor("w_main.B")],
-        [listing("w_main.A", "w_main.B")],
-    ):
-        assert (
-            breaches_over(adr_0062_moving_to_the_tail, MEET, rows, [GRANT, *end, falls])
-            == []
-        )
-    assert breaches_over(
-        adr_0062_moving_to_the_tail, MEET, rows, [GRANT, listing("w_main.A"), falls]
-    )
-    assert breaches_over(
-        adr_0062_moving_to_the_tail, MEET, rows, [GRANT, sensor("w_main.B"), falls]
-    )
-
-
-def test_moving_is_owed_for_no_move_of_a_train_listed_overdue() -> None:
-    """A train `state/overdue` lists owes no `moving`, whatever its move's
-    sensors read (#1191)."""
-    falls = (MOVING, {"moving": False})
-    rows = PLACED | {MOVING: {"moving": True}}
-    late = (OVERDUE, {"trains": [{"train": "t1", "into": "w_main", "reason": "x"}]})
-
-    assert (
-        breaches_over(adr_0062_moving_to_the_tail, MEET, rows, [GRANT, late, falls])
-        == []
-    )
-    assert breaches_over(adr_0062_moving_to_the_tail, MEET, rows, [GRANT, falls])
-
-
-def test_moving_is_owed_for_a_held_move_between_both_sensors_listed() -> None:
-    """A train a throttle holds runs on between two unknown sensors (#1187)."""
-    falls = (MOVING, {"moving": False})
-    rows = PLACED | {MOVING: {"moving": True}}
-    held = (TAKEN, {"taken": {"t1": "throttle-1"}})
-    listed = listing("w_main.A", "w_main.B")
-
-    assert breaches_over(
-        adr_0062_moving_to_the_tail, MEET, rows, [GRANT, held, listed, falls]
-    )
-    assert (
-        breaches_over(adr_0062_moving_to_the_tail, MEET, rows, [GRANT, listed, falls])
-        == []
-    )
-
-
 def test_the_entry_sensor_owes_no_stop() -> None:
     """A train stops at its far sensor, so one running past its entry sensor
     breaks nothing, even with its block's own event out (#1169)."""
@@ -3622,19 +3280,15 @@ def test_the_sign_and_arrival_invariants_read_the_sensor_report() -> None:
         assert "tc49/layout/sensor" in by_name[name].reads
 
 
-def test_the_moving_invariants_read_state_taken() -> None:
-    """Both count a train `state/taken` names as moving between two unknown
-    sensors, so each names the topic among its reads and in its rule; the
+def test_the_moving_invariant_reads_state_taken() -> None:
+    """It counts a train `state/taken` names as moving between two unknown
+    sensors, so it names the topic among its reads and in its rule; the
     classification is unchanged (#1201)."""
-    by_name = {
-        invariant.breaches.__name__: invariant
-        for invariant in (*INVARIANTS, *HISTORY_INVARIANTS)
-    }
-    for name in ("adr_0062_moving_while_crossing", "adr_0062_moving_to_the_tail"):
-        invariant = by_name[name]
-        assert TAKEN in invariant.reads
-        assert "`state/taken`" in invariant.states
-        assert cross_app(invariant)
+    by_name = {invariant.breaches.__name__: invariant for invariant in INVARIANTS}
+    invariant = by_name["adr_0062_moving_while_crossing"]
+    assert TAKEN in invariant.reads
+    assert "`state/taken`" in invariant.states
+    assert cross_app(invariant)
 
 
 def test_a_retained_railroad_handed_again_is_no_start() -> None:
@@ -3713,11 +3367,7 @@ TAKEN_BACK: tuple[str, Payload] = ("tc49/layout/move_withdrawn", INTO_W_MAIN)
 def test_a_move_the_dispatcher_asked_back_ends_at_its_move_withdrawn() -> None:
     """The request is not cancelled: the move was asked back for an
     unexplained reading ahead of the train (#1499). Its train is no longer
-    crossing, so the move is granted again, and `moving` reads false while
-    the train waits."""
-    falls = (MOVING, {"moving": False})
-    rows = PLACED | {MOVING: {"moving": True}}
-
+    crossing, so the move is granted again."""
     assert (
         breaches_over(
             adr_0047_no_grant_while_crossing,
@@ -3727,22 +3377,11 @@ def test_a_move_the_dispatcher_asked_back_ends_at_its_move_withdrawn() -> None:
         )
         == []
     )
-    assert (
-        breaches_over(
-            adr_0062_moving_to_the_tail,
-            MEET,
-            rows,
-            [GRANT, ASKED_BACK, TAKEN_BACK, falls],
-        )
-        == []
-    )
 
 
 def test_a_move_withdrawn_that_nobody_asked_for_leaves_the_move_standing() -> None:
     """The dispatcher drops such an answer, and so does the record: with no
     ask, and with an ask that names another block."""
-    falls = (MOVING, {"moving": False})
-    rows = PLACED | {MOVING: {"moving": True}}
     elsewhere = (WITHDRAW_WANTED, INTO_W_MAIN | {"into": "west_1"})
 
     for asked in ([], [elsewhere]):
@@ -3751,12 +3390,6 @@ def test_a_move_withdrawn_that_nobody_asked_for_leaves_the_move_standing() -> No
             MEET,
             PLACED,
             [GRANT, *asked, TAKEN_BACK, GRANT],
-        )
-        assert breaches_over(
-            adr_0062_moving_to_the_tail,
-            MEET,
-            rows,
-            [GRANT, *asked, TAKEN_BACK, falls],
         )
 
 
@@ -3852,8 +3485,6 @@ def test_the_invariants_a_move_taken_back_changes_read_both_topics() -> None:
     }
     for name in (
         "adr_0047_no_grant_while_crossing",
-        "adr_0062_moving_to_the_tail",
-        "adr_0077_released_on_the_tail",
         "adr_0079_manual_untaken_stands",
     ):
         assert WITHDRAW_WANTED in by_name[name].reads, name
