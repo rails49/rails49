@@ -34,11 +34,6 @@ AGPL-3.0-only.
   ([why](control/docs/dispatcher/SAFETY.md#why-it-is-deadlock-free)). Opposing
   trains do not lock up a long single-track section of many blocks.
 
-The rule list chosen in
-[#2158](https://github.com/rails49/rails49/issues/2158), not yet in the code:
-
-![The rule list in brief: twenty rules in four groups](docs/images/dispatch-rules.png)
-
 ## Automated driving
 
 control changes a train's speed gradually itself, so a decoder runs with no
