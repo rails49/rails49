@@ -151,9 +151,7 @@ def test_on_a_join_granted_its_last_move_before_it_was_listed() -> None:
     """`t1` is dropped on west to join `t2` and placed back in east, which
     ends that join. `t2` is then dropped on east to join `t1`: it stands in
     the block before, so its last move is granted before any allocation
-    lists the join. The invariants knew a join only from the allocation, took
-    the move for one the readings end, and read `moving: false` as a breach
-    (#2140). Found by the state machine below."""
+    lists the join (#2140). Found by the state machine below."""
     assembly, minted = facing_pair()
     press(
         assembly,

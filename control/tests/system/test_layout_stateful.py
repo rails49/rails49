@@ -343,8 +343,7 @@ def test_on_releasing_a_train_still_slowing_to_a_levers_0_after_its_point_bounce
     """The same two runs, the train let go while it still coasts to the
     lever's `0`. `layout` writes 0: a train asked 0 is taken up as a standing
     one is, and the move gives no speed since the wrong report (ADR-0097,
-    decision 7). The invariants took the train for one still running and read
-    that 0 as a train stopped mid-move (#1909).
+    decision 7, #1909).
     """
     bus, app, clock = assembled()
     held_and_stopped_by_point_12(bus)
@@ -375,9 +374,7 @@ def test_on_releasing_a_train_that_runs_the_other_way_from_its_move(
     way, and lets it go while its speed still changes. With the lever at `0`
     `layout` takes the train up, through 0 and then the way of its move. With
     the lever at 125 it lets the train run on, as a release does (ADR-0101,
-    decision 6). The invariants read the steps before that 0 as ones of the
-    move, with the wrong sign, and the 0 as a train stopped mid-move
-    (#1909).
+    decision 6, #1909).
     """
     bus, app, clock = assembled()
     if started_first:
@@ -435,9 +432,7 @@ def test_on_switching_to_automatic_over_rails_that_died_after_a_release(
 ) -> None:
     """The rails die after the release, with nobody pressing `off`, and the
     switch to `manual` and back has `layout` write 0 over them (ADR-0101,
-    decision 7). The invariants read the power at the release alone and took
-    that 0 for a train stopped mid-move (#1968). Found by the state machine
-    below.
+    decision 7, #1968). Found by the state machine below.
     """
     bus, _app, _clock = assembled()
     released_mid_move(bus)
