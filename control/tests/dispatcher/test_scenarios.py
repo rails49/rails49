@@ -40,7 +40,6 @@ from tc49.dispatcher.rules import (
 )
 from tc49.dispatcher.safety import safe
 from tc49.dispatcher.strategy import Incremental, Launched
-from tc49.dispatcher.strategy import Refused as StrategyRefused
 from tc49.lib.layout import Layout, is_block, piece_ends
 from tests.dispatcher.test_strategy import Stand
 
@@ -499,8 +498,8 @@ def test_what_the_deadlock_check_is_told_for_two_trains_on_a_single_line(
     strip.grant("a")
     assert strategy.reach_ahead("a", state()) == ["m12.t", "M2"]
     strip.reach("a")
-    assert strategy.launch(to_w2, "E2", "E2.A", state()) == StrategyRefused(
-        "unsafe", [{"resource": "M2", "holder": "a"}]
+    assert strategy.launch(to_w2, "E2", "E2.A", state()) == Refused(
+        "b", "unsafe", [{"resource": "M2", "holder": "a"}]
     )
     asked = list(told)
 

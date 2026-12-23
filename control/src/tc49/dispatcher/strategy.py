@@ -26,6 +26,7 @@ from tc49.dispatcher.rules import (
     Active,
     Chain,
     Move,
+    Refused,
     Route,
     Table,
     disputed,
@@ -45,14 +46,6 @@ class Launched:
     route: Route
     k_tried: int  # candidates examined up to and including the committed one
     to_keep: list[str]  # pieces to keep first, in crossing order
-
-
-@dataclass(frozen=True)
-class Refused:
-    reason: str  # 'held' | 'transit_conflict' | 'unsafe'
-    # One {resource, holder} per blocked candidate, or the one block that a
-    # launch names where no candidate is left to try (#1152).
-    obstacles: list[dict[str, str]]
 
 
 class ReadOnlyState(Protocol):
@@ -223,7 +216,7 @@ def _launchable(
         return None
     named = avoided | {origin} if stuck else avoided
     block = next(b for b in every[0].blocks if b in named)
-    return Refused(Refusal.HELD, [{"resource": block, "holder": ""}])
+    return Refused(req.train, Refusal.HELD, [{"resource": block, "holder": ""}])
 
 
 def _standing_refusal(train: str, state: ReadOnlyState) -> Refused | None:
@@ -235,7 +228,9 @@ def _standing_refusal(train: str, state: ReadOnlyState) -> Refused | None:
     if rule_5_may_leave(state.table, sensor):
         return None
     return Refused(
-        Refusal.HELD, [{"resource": active.route.blocks[active.at], "holder": ""}]
+        train,
+        Refusal.HELD,
+        [{"resource": active.route.blocks[active.at], "holder": ""}],
     )
 
 
@@ -315,7 +310,7 @@ class FullRoute:
                 return Launched(route, tried, route.crossing_order())
             reason = reason or blocking[0]
             obstacles.append({"resource": blocking[1], "holder": blocking[2]})
-        return Refused(reason, obstacles)
+        return Refused(req.train, reason, obstacles)
 
     def grant(self, train: str, state: ReadOnlyState) -> Move | Refused:
         standing = _standing_refusal(train, state)
@@ -326,7 +321,7 @@ class FullRoute:
         blocking = _increment_obstacle(state, train, route, i)
         if blocking is not None:
             return Refused(
-                blocking[0], [{"resource": blocking[1], "holder": blocking[2]}]
+                train, blocking[0], [{"resource": blocking[1], "holder": blocking[2]}]
             )
         asked = _asked(state.table.chains[train], route, i)
         return Move(route.blocks[i], route.transits[i], route.blocks[i + 1], asked)
@@ -383,7 +378,7 @@ class Incremental:
                 )
             reason = reason or blocking[0]
             obstacles.append({"resource": blocking[1], "holder": blocking[2]})
-        return Refused(reason, obstacles)
+        return Refused(req.train, reason, obstacles)
 
     def grant(self, train: str, state: ReadOnlyState) -> Move | Refused:
         standing = _standing_refusal(train, state)
@@ -406,7 +401,9 @@ class Incremental:
                 Refusal.UNSAFE,
                 *_unsafe_obstacle(route.blocks[i + 1 :], state, train),
             )
-        return Refused(blocking[0], [{"resource": blocking[1], "holder": blocking[2]}])
+        return Refused(
+            train, blocking[0], [{"resource": blocking[1], "holder": blocking[2]}]
+        )
 
     def reach_ahead(self, train: str, state: ReadOnlyState) -> list[str]:
         """The second increment of a train told into a block: the transit

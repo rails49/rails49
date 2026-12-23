@@ -16,6 +16,7 @@ from tc49.dispatcher.routing import candidates
 from tc49.dispatcher.rules import (
     Active,
     Move,
+    Refused,
     Route,
     Table,
     Told,
@@ -27,13 +28,11 @@ from tc49.dispatcher.rules import (
     placing,
     reading,
 )
-from tc49.dispatcher.rules import Refused as RulesRefused
 from tc49.dispatcher.safety import finishable, safe
 from tc49.dispatcher.strategy import (
     FullRoute,
     Incremental,
     Launched,
-    Refused,
     safety_view,
     state_view,
 )
@@ -342,7 +341,10 @@ def asks(train: str, state: Stand) -> Move | Refused:
 
 
 def refused_unsafe(answer: Move | Refused, resource: str, holder: str) -> bool:
-    return answer == Refused(Refusal.UNSAFE, [{"resource": resource, "holder": holder}])
+    return isinstance(answer, Refused) and (answer.reason, answer.obstacles) == (
+        Refusal.UNSAFE,
+        [{"resource": resource, "holder": holder}],
+    )
 
 
 def test_a_train_on_free_track_runs_past_one_that_cannot_finish() -> None:
@@ -484,7 +486,7 @@ def test_an_active_train_standing_in_the_block_is_granted_nothing(
     state = under_way(layout, {"runner": route}, frozenset({"w_main.B"}))
 
     assert strategy(layout, 2).grant("runner", state) == Refused(
-        Refusal.HELD, [{"resource": "w_main", "holder": ""}]
+        "runner", Refusal.HELD, [{"resource": "w_main", "holder": ""}]
     )
 
 
@@ -498,7 +500,7 @@ def test_an_unsafe_verdict_names_no_holder_for_a_block_out_of_use() -> None:
     state.roster = {**state.roster, "parked": 600}
 
     assert Incremental(layout, 2).grant("runner", state) == Refused(
-        Refusal.UNSAFE, [{"resource": "e_main", "holder": ""}]
+        "runner", Refusal.UNSAFE, [{"resource": "e_main", "holder": ""}]
     )
 
 
@@ -639,7 +641,7 @@ def told(table: Table, train: str) -> Table:
 
 def refused_by_rule_1(table: Table, train: str) -> bool:
     _, results = granting(table, train)
-    return isinstance(results[0], RulesRefused)
+    return isinstance(results[0], Refused)
 
 
 def a_block_behind() -> Stand:
@@ -679,7 +681,7 @@ def test_a_long_train_at_rest_with_its_tail_in_the_block_behind_keeps_it() -> No
     state = a_block_behind()
 
     assert Incremental(state.layout, 2).grant("b", state) == Refused(
-        Refusal.UNSAFE, [{"resource": "X", "holder": "a"}]
+        "b", Refusal.UNSAFE, [{"resource": "X", "holder": "a"}]
     )
 
 
@@ -735,7 +737,7 @@ def test_a_long_train_at_rest_with_its_tail_on_a_transit_orders_the_trains() -> 
     state = Stand(tail_on_the_transit(Route(("R", "W", "V"), ("w.rw", "c.wv"))), {})
 
     assert Incremental(state.layout, 2).grant("b", state) == Refused(
-        Refusal.UNSAFE, [{"resource": "W", "holder": "a"}]
+        "b", Refusal.UNSAFE, [{"resource": "W", "holder": "a"}]
     )
 
 
@@ -768,7 +770,7 @@ def test_a_kept_transit_orders_the_trains_that_need_a_conflicting_one() -> None:
     state.table = read(table, "S.B occupied", "R.A occupied", "R.B occupied")
 
     assert strategy.grant("b", state) == Refused(
-        Refusal.UNSAFE, [{"resource": "W", "holder": "a"}]
+        "b", Refusal.UNSAFE, [{"resource": "W", "holder": "a"}]
     )
 
 
@@ -818,7 +820,7 @@ def test_the_block_behind_a_train_on_a_move_is_told_until_it_opens() -> None:
     strategy = Incremental(state.layout, 2)
 
     assert strategy.grant("b", state) == Refused(
-        Refusal.UNSAFE, [{"resource": "X", "holder": "a"}]
+        "b", Refusal.UNSAFE, [{"resource": "X", "holder": "a"}]
     )
 
     state.table = read(table, "X.B clear")
@@ -853,7 +855,7 @@ def test_a_request_whose_every_route_crosses_a_disputed_block_waits_held() -> No
     """Difference 8: with `short` and `b` disputed the request waits `held`,
     naming the first such block on the first route."""
     assert launch_past("short.A", "b.B") == Refused(
-        Refusal.HELD, [{"resource": "short", "holder": ""}]
+        "runner", Refusal.HELD, [{"resource": "short", "holder": ""}]
     )
 
 
@@ -865,7 +867,7 @@ def test_a_stuck_origin_is_judged_by_the_sensor_the_train_leaves_by() -> None:
         Route(("home", "short", "dest"), ("j1.s", "j3.s")), 1, ["j1.s", "short"]
     )
     assert launch_past("home.B") == Refused(
-        Refusal.HELD, [{"resource": "home", "holder": ""}]
+        "runner", Refusal.HELD, [{"resource": "home", "holder": ""}]
     )
 
 
