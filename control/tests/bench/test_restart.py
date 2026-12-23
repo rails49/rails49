@@ -8,10 +8,11 @@ rows a broker would still be holding — which is what a restart really finds
 where the scenario document starts it.
 
 What is adopted is placement, the crossing hint and facing, and nothing
-else. The lock table comes back one block per train, the queue comes back
-empty and no request id resumes (ADR-0033) — the per-app tests pin those
-(tests/dispatcher/test_adoption.py, tests/scheduler/test_scheduler.py); this
-one is about the three of them agreeing after a real run.
+else. Each train comes back with the track it was told onto (rule 19), the
+queue comes back empty and no request id resumes (ADR-0033) — the per-app
+tests pin those (tests/dispatcher/test_adoption.py,
+tests/scheduler/test_scheduler.py); this one is about the three of them
+agreeing after a real run.
 
 And nothing moves while the power is off (#154, ADR-0078): the picture is
 where the last run was cut off, not where the railroad now stands, so the
@@ -184,7 +185,7 @@ def test_a_restarted_run_moves_nothing_until_the_power_is_on() -> None:
 def test_a_train_restored_mid_crossing_is_resolved_by_placing_it() -> None:
     """What the crossing entry is *for* (#154).
 
-    Facing follows the grant and the lock table follows the sensor, so a
+    Facing follows the grant and the dispatcher's table follows the sensor, so a
     session cut off mid-crossing restores a train whose facing names one block
     and whose placement names the one behind it, with no route restored to
     carry it on. The way out is the person: they drive it out of the

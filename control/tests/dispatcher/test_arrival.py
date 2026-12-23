@@ -5,7 +5,7 @@ Each test drives a dispatcher on a bus of its own over `crossover-yard/meet`,
 answering every `move_granted` with its sensors in the order the train
 reaches them (#1492): its exit sensor occupied, its entry sensor occupied, its
 exit sensor clear, then its entry sensor clear, unless the case says
-otherwise — and the lock table breaks no rule after any delivery (ADR-0076).
+otherwise — and the dispatcher's table breaks no rule after any delivery (ADR-0076).
 The four paths here are ones the physical railroad produces: a sensor
 stuck occupied with the power turned on again over it, a sensor dropping
 out under a standing train with the power turned on again over it, a train's own residue on its way back,
@@ -42,7 +42,7 @@ class Railroad:
         self.answered = 0
 
     def deliver(self, topic: str, payload: Payload, answer: bool = True) -> None:
-        """One frame, the lock table checked after it, and — unless told
+        """One frame, the dispatcher's table checked after it, and — unless told
         otherwise — every move it granted run to its sensors."""
         deliver(self.bus, topic, payload)
         assert broken(self.dispatcher.state.table) == []

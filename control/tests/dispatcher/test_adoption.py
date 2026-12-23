@@ -1,15 +1,16 @@
 """What a dispatcher coming back up takes from the run before it (#151).
 
-A restart loses the lock table and no sensor can return it, sensors being
+A restart loses the dispatcher's table and no sensor can return it, sensors being
 anonymous, so placement has to be seeded before the first sensor event. The
 seed used to be the scenario document, which says where the railroad
 *started*. Now the broker holds the last picture across the process
 (BUS.md, the bus), and the dispatcher finds it waiting on its own state
 topic and adopts it.
 
-Adoption is selective (#123): placement and the crossing hint are taken,
-`locks` and `requests` are not. The lock table is rebuilt one block per train
-exactly as a cold start builds it, the queue comes back empty, and no request
+Adoption is selective (#123): `trains`, `kept` and `split` are taken,
+`requests` is not. Of the track the picture kept for a train, the train comes
+up with what it was told onto (rule 19). A train the picture keeps nothing
+for comes up with its block alone. The queue comes back empty, and no request
 id resumes — ADR-0033 is untouched.
 
 It is also per train (#164): a collision costs the trains in it and no
@@ -489,7 +490,7 @@ def test_a_retained_value_that_states_no_picture_is_a_cold_start(
     for.
 
     So the dispatcher starts as a cold start does: every train where the
-    document says, the lock table one block per train, the queue empty.
+    document says, keeping its block alone, the queue empty.
     Refusing to start recovers nothing and tells a person less.
     """
     unreadable: list[object] = [

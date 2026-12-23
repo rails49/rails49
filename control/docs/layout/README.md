@@ -1405,8 +1405,8 @@ held and is a no-op, which is the whole of what at-least-once delivery needs
 here: no counter, no dedup.
 
 **A block reads nothing here.** A sensor watches a point near a block end, and
-this app keeps no record of which block is occupied. The dispatcher's lock table
-is that record, followed from these rows
+this app keeps no record of which block is occupied. The dispatcher's table of
+kept track is that record, followed from these rows
 ([#1171](https://github.com/rails49/control/issues/1171),
 [#1173](https://github.com/rails49/control/issues/1173)). A level goes out whether
 or not a move explains it: a hand putting a locomotive down is how every session

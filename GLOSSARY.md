@@ -259,7 +259,7 @@ input)
 
 **Failure**:
 A condition on the railroad or in a program that holds until it clears or a
-person repairs it: a silent sensor, a link down, a broken lock-table rule.
+person repairs it: a silent sensor, a link down, a broken rule on kept track.
 Not a bad payload, which arrives once and is dropped. What each kind does is
 [docs/OPERATING.md](docs/OPERATING.md).
 _Avoid_: fault, error, outage, crash (say collision, or that a program

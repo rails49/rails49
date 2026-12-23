@@ -30,7 +30,7 @@ the trains a failure strands. A person repairs.
    resumes by itself when the failure clears. The exception is a failure
    that leaves nothing to run on: the station's link down, or a trip of the
    last powered district. Then everything is out of use.
-2. **In control's own picture.** A broken lock-table rule. A software bug.
+2. **In control's own picture.** A broken rule on kept track. A software bug.
    It drains the railroad, and a person turning power on acknowledges it
    (control
    [ADR-0076](../control/docs/adr/0076-a-broken-lock-table-holds-the-run.md),

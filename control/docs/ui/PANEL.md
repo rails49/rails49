@@ -1565,7 +1565,7 @@ ordered like every other state row — the row is named `device/track` the way
 the `wanted/track` that `layout` writes on a press (`model/trace.ts`,
 [ADR-0043](../adr/0043-the-layout-interface-is-a-core-app-and-hardware-hangs-under-it-by-address.md)).
 
-**Beside it, each lock-table rule the dispatcher found broken**, as
+**Beside it, each rule on kept track the dispatcher found broken**, as
 `dispatcher: <rule>`, for as long as `tc49/dispatch/state/broken` lists it
 ([#1118](https://github.com/rails49/control/issues/1118)). A broken rule is a
 bug, and the dispatcher drains the railroad on one

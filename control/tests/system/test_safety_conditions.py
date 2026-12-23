@@ -78,7 +78,7 @@ def coexisting_commitments(trace: str) -> list[tuple[str, str]]:
 
 def test_pessimism_about_idle_trains_refuses_the_launch_outright() -> None:
     # Boundary condition 1. The first increment runner needs (w_main) is free,
-    # so the lock table alone would let it go; safe() refuses on e_main, three
+    # so kept track alone would let it go; safe() refuses on e_main, three
     # steps down the route, because an idle train's block is permanently
     # unavailable. The consequence is the point: runner never moves at all, so
     # it never reaches the position from which the two would wedge each other.
@@ -135,7 +135,7 @@ def test_overlapping_arrival_sets_commit_to_different_blocks() -> None:
 
 def test_a_completed_train_obstructs_exactly_as_a_parked_one_does() -> None:
     # Boundary condition 4. Completion changes the dispatcher's bookkeeping and
-    # nothing in the lock table.
+    # nothing in kept track.
     trace = trace_of("crossover-yard/completion")
     [done] = events(trace, "request_completed")
     assert done["id"] == "arriver-1"

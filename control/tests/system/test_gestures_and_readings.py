@@ -6,7 +6,7 @@ any moment, and detector readings no train caused, and the bugs those inputs
 made were found by review rather than by a test (#806, #836, #811, #791).
 This drives them as a Hypothesis state machine over the live assembly: each
 step is one gesture, one reading or one turn of the live loop, and after
-every message the bus delivers the lock table's rules hold (#1042), and a
+every message the bus delivers the rules on kept track hold (#1042), and a
 train granted a move has no permanent obstacle on what is left of its route
 (#1150): a reading or a placement can leave `safe()` false, so it is not what
 holds here. The invariants over what the bus shows hold too
@@ -75,7 +75,7 @@ def assembled(
     trains: dict[str, TrainSpec],
     store: Store | None = None,
 ) -> tuple[Assembly, list[str]]:
-    """The live assembly with `trains` standing, the lock table's rules and the
+    """The live assembly with `trains` standing, the rules on kept track and the
     grant's held after every message, no allocation naming one block for two
     trains, and the invariants checked; and the ids of the requests submitted
     on it, a list that grows. `store`, where given, answers the dispatcher's
