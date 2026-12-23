@@ -69,6 +69,7 @@ from tests.layout.railroad import (
 
 DEVICE_POINT = "tc49/layout/state/device/point"
 ARRIVAL_WANTED = "tc49/dispatch/arrival_wanted"
+DISPUTED = "tc49/dispatch/state/disputed"
 MOVE_GRANTED = "tc49/dispatch/move_granted"
 REQUEST_WANTED = "tc49/schedule/request_wanted"
 
@@ -660,6 +661,44 @@ def test_on_a_point_reporting_wrong_under_a_joins_last_move() -> None:
 
     press(bus, f"{DEVICE_POINT}/12", {"addr": "12", "position": "closed"})
     assert aspect(bus, "up_w.B") == "caution"
+
+
+def test_on_a_joins_last_move_with_a_throttle_and_the_store_not_answering() -> None:
+    """`freight_1` in up_w is dropped on up_e to join `single`, and throttle
+    t-1 takes it backwards; dn_e.A reads `occupied`, `freight_1` is sent to
+    dn_e.A twice, "joined" is said, and both sensors of up_e read
+    `occupied`. The dispatcher disputes dn_e alone: the readings on up_e are
+    those of a join's last move (rule 17). The invariants' record judged
+    up_e disputed as well (#2221)."""
+    store = Store(stock())
+    store.answers = False
+    bus, app, clock = assembled(store=store)
+    press(bus, DRIVING_WANTED, {"driving": AUTOMATIC})
+    press(
+        bus, "tc49/dispatch/placement_wanted", {"train": "freight_1", "block": "up_w"}
+    )
+    press(bus, "tc49/dispatch/placement_wanted", {"train": "single", "block": "up_e"})
+    press(bus, POWER_WANTED, {"power": "on"})
+    press(bus, DEVICE_TRACK, {"power": "on"})
+    press(
+        bus, REQUEST_WANTED, {"train": "freight_1", "dest": ["up_e"], "join": "single"}
+    )
+    [request] = bus.last_values[ALLOCATION]["requests"]
+    press(bus, f"{DEVICE_POINT}/12", {"addr": "12", "position": "closed"})
+    press(bus, TAKE_WANTED, {"train": "freight_1", "throttle": "t-1"})
+    backwards = {"train": "freight_1", "speed": -250.0, "throttle": "t-1"}
+    press(bus, THROTTLE_WANTED, backwards)
+    press(bus, SENSOR, {"addr": "dn_e.A", "occupancy": "occupied"})
+    press(bus, THROTTLE_WANTED, backwards)
+    for _ in range(2):
+        press(bus, REQUEST_WANTED, {"train": "freight_1", "dest": ["dn_e.A"]})
+    press(bus, SENSOR, {"addr": "up_e.B", "occupancy": "occupied"})
+    press(bus, ARRIVAL_WANTED, {"id": request["id"]})
+    press(bus, SENSOR, {"addr": "up_e.A", "occupancy": "occupied"})
+
+    settle(bus, app, clock, 0.3)
+
+    assert bus.last_values[DISPUTED]["blocks"] == ["dn_e"]
 
 
 @settings(deadline=None, stateful_step_count=40)
