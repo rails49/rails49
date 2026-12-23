@@ -1,5 +1,5 @@
 # JMRI: the one UI no repository of this project owns, riding here as an
-# optional extra. It is **not** part of the installation, which is why it is a
+# optional extra. It is not part of the installation, which is why it is a
 # compose project of its own rather than a profile on the installation's
 # (ADR-0002) — started and stopped with its own `-f`, touching neither the door
 # nor the page.
@@ -63,7 +63,7 @@ services:
         target: /profile
         bind:
           create_host_path: false
-    # **No port is published.** 6901 is noVNC and goes behind the door, which
+    # No port is published. 6901 is noVNC and goes behind the door, which
     # is one door per box (org ADR-0024, rule 12) applied to the
     # last thing on this box that contradicted it. 12080 is JMRI's own web server: a browser reaches it, so
     # it is behind the door or it is nowhere, and it is nowhere until someone
