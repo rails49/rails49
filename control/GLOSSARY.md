@@ -684,7 +684,8 @@ _Avoid_: blocked, disabled, failed
 
 **Accident**:
 What the dispatcher's rules guard against first: two trains told onto one
-piece, a point that moves under a train, or a train told into stock. What
+piece, two transits that conflict told at once (for one train or for two), a
+point that moves under a train, or a train told into stock. What
 counts as each is in [GOALS.md](docs/GOALS.md#required-properties). What a
 failure costs short of one is a **delay**.
 _Avoid_: crash, incident
