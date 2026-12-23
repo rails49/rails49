@@ -218,7 +218,7 @@ describe('renderCar() with a class the vocabulary does not name', () => {
 
 describe('renderCar() at a coupling', () => {
   it('leaves out the handle of a coupled end, which the coupler draws instead', () => {
-    // A coupling renders as **one** shared handle (`SPEC.md` § Authoring cars).
+    // A coupling renders as one shared handle (`SPEC.md` § Authoring cars).
     // Two circles stacked on the same pixel would only look like one.
     const el = renderSvg(renderCar(car(), size(90, 12), { p0: false, p1: true }));
     const handles = [...el.querySelectorAll('circle')];

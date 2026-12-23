@@ -148,7 +148,7 @@ const LABEL_SIZE_RATIO = 0.42;
  * A car endpoint handle's diameter, as a fraction of the screen-constant symbol
  * size.
  *
- * A handle is where the pointer grabs, so it is a **screen** size like every
+ * A handle is where the pointer grabs, so it is a screen size like every
  * other annotation — the rectangle around it is the world size. Smaller than a
  * crosshair on purpose: a symbol that covered the car ends would hide the
  * feature the labeler is aiming at. A coupling draws *one* handle of its own
@@ -171,7 +171,7 @@ const ZOOM_BAND_STROKE_RATIO = 0.06;
 const TRACK_STROKE_RATIO = 0.04;
 
 /**
- * A pointer gesture, in **image pixel coordinates**.
+ * A pointer gesture, in image pixel coordinates.
  *
  * Consumers never see screen coordinates: the viewer converts before it emits,
  * so a handler cannot forget to, and cannot get it subtly wrong when the
@@ -183,7 +183,7 @@ export interface ViewerPointerDetail {
    * which `object-fit: contain` and `preserveAspectRatio="xMidYMid meet"` keep
    * mapped 1:1 onto it.
    *
-   * It may fall **outside** the image bounds: the overlay covers the letterbox
+   * It may fall outside the image bounds: the overlay covers the letterbox
    * bars, and a captured drag keeps reporting after the pointer leaves the
    * element. Clamping is the consumer's decision, not the viewer's.
    */
@@ -229,7 +229,7 @@ export interface ViewerMediaFrameDetail {
   readonly media: FrameSize;
   /** What the archive declares, the frame every coordinate is authored in. */
   readonly frame: FrameSize;
-  /** The two are different **shapes**, so the overlay is stretched to fit. */
+  /** The two are different shapes, so the overlay is stretched to fit. */
   readonly aspectMismatch: boolean;
 }
 
@@ -237,14 +237,14 @@ export interface ViewerMediaFrameDetail {
  * Which drawn objects carry the reveal glow — what an undo or redo just changed
  * (#37).
  *
- * **Already resolved**, and that is the split: the history says which objects an
+ * Already resolved, and that is the split: the history says which objects an
  * entry touched and `rr-editor-view` decides which of those still exist and
  * where they are now, because only it knows which image is on screen. The
  * viewer is handed the answer and draws it, exactly as it is handed the cars
  * and draws those.
  *
  * Cars and sensors by `id`, since that is what the editor keys everything on.
- * Calibration points by **index**, because they have no id — the editor resolves
+ * Calibration points by index, because they have no id — the editor resolves
  * a pixel to an index at the moment it renders, so a list renumbered by the very
  * undo being revealed cannot leave the glow on the wrong crosshair.
  */
@@ -259,7 +259,7 @@ export interface ViewerHighlight {
 }
 
 /**
- * How big the viewport is, in **screen** pixels — the box the media
+ * How big the viewport is, in screen pixels — the box the media
  * letterboxes into (#44).
  *
  * Emitted because only the viewer measures it, and the editor needs it for the
@@ -280,7 +280,7 @@ export interface ViewerViewportDetail {
 /** A right-click, in image pixel coordinates. Same shape, coarser event. */
 export interface ViewerContextMenuDetail extends Omit<ViewerPointerDetail, 'originalEvent'> {
   /**
-   * The `contextmenu` event. The viewer does **not** call `preventDefault()`:
+   * The `contextmenu` event. The viewer does not call `preventDefault()`:
    * whether the native menu is suppressed depends on what the consumer does
    * with the right-click, which is state-dependent in the editor and undefined
    * in the live view.
@@ -298,24 +298,24 @@ export interface ViewerDoubleClickDetail extends Omit<ViewerPointerDetail, 'orig
  * Display surface, shared by the editor and the live view, showing `src` as an
  * `<img>` with annotations drawn over it in image pixel coordinates.
  *
- * **What it draws splits by view, and the split is the two things the archive
- * holds against the two the model says.** The editor passes authored objects —
+ * What it draws splits by view, and the split is the two things the archive
+ * holds against the two the model says. The editor passes authored objects —
  * calibration points, sensors, cars; the live view passes what a frame
  * produced — `detections` (L0) and `sensorStates` (L1) over the same sensor
  * list. Nothing here computes either: they are the occupancy service's, and the
  * viewer is handed them, exactly as it is handed the cars.
  *
- * **It reports pointer gestures; it still authors nothing.** The v3 machinery
+ * It reports pointer gestures; it still authors nothing. The v3 machinery
  * that added, moved and deleted point markers went with the v4 reduction (#19),
  * and none of it comes back — v4 has neither point markers nor a draggable
  * `{p0, p1}` pair. What the viewer does is emit `rr-pointer-*` events whose
- * coordinates are already in **image pixels**; the tools that interpret them
+ * coordinates are already in image pixels; the tools that interpret them
  * live in the editor, and the geometry they need is in `geometry.ts`.
  *
- * **The media and the overlay resolve to one box, by construction.** Both cover
+ * The media and the overlay resolve to one box, by construction. Both cover
  * the container, and both fit their content into it by the same rule —
  * `object-fit: contain` against `preserveAspectRatio="xMidYMid meet"` — over a
- * viewBox that is the media's **own** pixel grid. Sizing either from something
+ * viewBox that is the media's own pixel grid. Sizing either from something
  * else is what made an object drift off the pixel it names as the window was
  * resized (#41): two boxes fitted independently coincide only by luck.
  *
@@ -323,22 +323,22 @@ export interface ViewerDoubleClickDetail extends Omit<ViewerPointerDetail, 'orig
  * scale, so everything drawn and every coordinate emitted stays in the frame
  * the manifest is written in.
  *
- * Under an **aspect mismatch** that scale is non-uniform, so the screen-constant
+ * Under an aspect mismatch that scale is non-uniform, so the screen-constant
  * annotations inside the group are stretched with everything else — a crosshair
  * on a 4:3 photo of a 16:9 frame is a third too tall. That is left visible on
  * purpose rather than compensated for: the archive is inconsistent, `rr-editor-view`
  * says so from `rr-media-frame`, and a symbol that looked right would argue the
  * opposite. It cannot arise from resizing the window, which is what #41 was.
  *
- * **Zoom is one transform above both children** (#44). `zoom` is a rect of the
+ * Zoom is one transform above both children (#44). `zoom` is a rect of the
  * authored frame — `null` for the whole of it — applied to a layer carrying the
  * media *and* the overlay, so they remain one box by construction rather than
  * by two transforms being kept in sync. Because `getScreenCTM` walks up through
  * that layer, `imagePxPerScreenPx` and `symbolSize` become zoom-aware with no
- * arithmetic changed anywhere: annotations stay a constant **screen** size,
- * objects stay a constant **world** size, and a grab radius stays a fingertip.
+ * arithmetic changed anywhere: annotations stay a constant screen size,
+ * objects stay a constant world size, and a grab radius stays a fingertip.
  *
- * **Properties:** `src`, `calibrationPoints`, `sensors`,
+ * Properties: `src`, `calibrationPoints`, `sensors`,
  * `sensorNames`, `sensorStates`, `detections`, `cars`, `pendingCar`, `ruler`,
  * `zones`, `pendingZone`, `zonePoints`, `blocks`, `pendingBlock`, `checkedPoints`, `highlight`, `zoom`,
  * `zoomPreview`, `dpt`, `resolution`.
@@ -385,7 +385,7 @@ export class RrViewer extends LitElement {
   /**
    * The layout's sensors, drawn as labelled diamonds.
    *
-   * Display only, like `calibrationPoints`. Sensors are per **layout**, not per
+   * Display only, like `calibrationPoints`. Sensors are per layout, not per
    * image, so the same list is drawn over every frame — that is the point of
    * placing one. The live view passes the same list, with {@link sensorStates}
    * beside it.
@@ -401,7 +401,7 @@ export class RrViewer extends LitElement {
    * L1 for the sensors above, keyed by `id`, or `null` where nothing is reading
    * them (#85).
    *
-   * `null` and an empty map are **different**: `null` is the editor, where a
+   * `null` and an empty map are different: `null` is the editor, where a
    * sensor is being placed rather than answered and the symbol keeps its
    * authored amber. An empty map would be a live view that answered no sensor,
    * which the live view never hands over — an answer holds one entry per
@@ -418,7 +418,7 @@ export class RrViewer extends LitElement {
    * L0 for this frame: every car the detector found, in `resolution`
    * coordinates.
    *
-   * Display only and **not** manifest data — unlike `cars`, which are authored
+   * Display only and not manifest data — unlike `cars`, which are authored
    * labels. Nothing here has an identity that survives a frame: the model emits
    * a fixed 300-slot buffer that is re-decoded every time, so there is no id to
    * key on and nothing to diff against the previous list.
@@ -446,7 +446,7 @@ export class RrViewer extends LitElement {
    * The current image's car labels, drawn as a chord inside a width rectangle.
    *
    * Display only, like `calibrationPoints` and `sensors`. Cars are per
-   * **image**, so this is the labels of the image `src` is showing and switching
+   * image, so this is the labels of the image `src` is showing and switching
    * images swaps the whole list — nothing is carried between images
    * (`SPEC.md` § No copy-forward). Empty in the live view, which shows
    * detections rather than labels.
@@ -455,7 +455,7 @@ export class RrViewer extends LitElement {
   /**
    * The chain in flight — the anchor and the pointer — or `null` when none is.
    *
-   * The **rubber band**, and the only thing this component draws that is not in
+   * The rubber band, and the only thing this component draws that is not in
    * the manifest. That is deliberate rather than an exception: a live chain is
    * view state (`SPEC.md` § Undo and redo), so it is passed in as view state
    * and written nowhere. The editor owns the state; the viewer, as ever,
@@ -525,7 +525,7 @@ export class RrViewer extends LitElement {
    * The layout's DPT, or `null` when calibration does not resolve one.
    *
    * The one property here that is neither media nor a thing to draw: it is the
-   * **scale** the world-sized symbols are drawn at. A sensor is two track widths
+   * scale the world-sized symbols are drawn at. A sensor is two track widths
    * across (`geometry.ts` § `sensorDiameterPx`) and a car 2.09, so both
    * shrink with the photograph rather than staying a constant size on screen —
    * which is what makes a sensor's footprint comparable to the cars around it.
@@ -552,12 +552,12 @@ export class RrViewer extends LitElement {
    *
    * Transient view state like `pendingCar` and `highlight`: the editor owns it,
    * nothing about it is in the manifest, and it never enters the history
-   * (`SPEC.md` § Undo and redo names zoom explicitly). **`null` is fit** —
+   * (`SPEC.md` § Undo and redo names zoom explicitly). `null` is fit —
    * literally the absence of a zoom, which is exactly what this element
    * rendered before the property existed, rather than a rect computed from the
    * frame.
    *
-   * In **authored-frame** pixels, so one rect stays meaningful across every
+   * In authored-frame pixels, so one rect stays meaningful across every
    * image of an archive even where the images differ in pixel size. It is
    * applied as one transform above the media *and* the overlay, so the two
    * stay one box and every screen-pixel tolerance downstream stays correct
@@ -593,7 +593,7 @@ export class RrViewer extends LitElement {
    * The loaded media's own pixel size, or `null` until it reports one.
    *
    * The overlay's viewBox, so that the SVG and the media letterbox into the
-   * **same** box: two boxes fitted by the same rule coincide only while their
+   * same box: two boxes fitted by the same rule coincide only while their
    * aspect ratios agree, and `resolution` is per archive while the images are
    * per image (#41). Until an image decodes there is nothing to follow and the
    * authored frame stands in — which is what the viewer always did.
@@ -618,7 +618,7 @@ export class RrViewer extends LitElement {
    * The group the overlay's content lives in — the authored frame, scaled onto
    * the media's pixel grid.
    *
-   * Every coordinate the viewer emits or draws is in **its** user space, not
+   * Every coordinate the viewer emits or draws is in its user space, not
    * the SVG's, so this and not `svgElement` is what a pointer converts through.
    */
   @query('g.frame') private frameGroup!: SVGGElement;
@@ -669,7 +669,7 @@ export class RrViewer extends LitElement {
 
   /**
    * The scale changed, so the measurement did — and no `ResizeObserver` fires
-   * for it. The media's size is not the element's, and neither is the **zoom**:
+   * for it. The media's size is not the element's, and neither is the zoom:
    * a zoom moves the frame group's transform without the element resizing at
    * all, and every screen-constant symbol is sized off that transform.
    */
@@ -686,7 +686,7 @@ export class RrViewer extends LitElement {
    * The transform the authored frame is on screen through, or `null` when there
    * is none — jsdom, a detached element, before the first layout.
    *
-   * The **content group's**, not the SVG's: the group carries the scale that
+   * The content group's, not the SVG's: the group carries the scale that
    * puts the authored frame on the media's pixel grid, so its user space is the
    * frame the manifest is written in and the SVG's is not.
    */
@@ -967,7 +967,7 @@ export class RrViewer extends LitElement {
    * is a property of the label this component was handed and of a build-time
    * constant, so there is nothing for a parent to compute or to keep in sync.
    * `class` is unvalidated at parse time on purpose (`SPEC.md` § Format), which
-   * is exactly what makes a **visible** warning the editor's job.
+   * is exactly what makes a visible warning the editor's job.
    */
   private carWarning(car: CarLabel): CarWarning | null {
     return isKnownClass(car.class) ? null : { text: car.class, frame: this.resolution };
@@ -1003,7 +1003,7 @@ export class RrViewer extends LitElement {
     const carSize = this.carSize();
     const trackSize = this.trackSize();
     const blockSize = this.blockSize();
-    // The viewBox is the **media's** pixel grid, so the overlay letterboxes
+    // The viewBox is the media's pixel grid, so the overlay letterboxes
     // into the box `object-fit: contain` puts the photograph in; the group
     // inside it carries the authored frame onto that grid. Before anything
     // loads the two are the same and the transform is the identity.

@@ -35,7 +35,7 @@ class FakePointerEvent extends MouseEvent {
  * Give the SVG the geometry jsdom lacks: a uniform scale plus an offset,
  * standing in for a letterboxed viewport. `screen = image * scale + offset`.
  *
- * The CTM goes on the **content group**, which is where the viewer reads it:
+ * The CTM goes on the content group, which is where the viewer reads it:
  * the group's user space is the authored frame, and the SVG's is the media's
  * own pixel grid.
  */
@@ -90,7 +90,7 @@ describe('rr-viewer', () => {
   });
 
   // jsdom neither loads images nor lays anything out, so what these assert is
-  // the **derivation** — the viewBox and the content transform the viewer
+  // the derivation — the viewBox and the content transform the viewer
   // computes from the sizes it is given — and not the paint, which no test here
   // can see. The paint follows from the derivation because the media and the
   // overlay cover the same box and fit their content into it by the same rule.
@@ -1245,7 +1245,7 @@ describe('rr-viewer zoom (#44)', () => {
 
   it('applies the transform for a zoom rect', async () => {
     // What jsdom can honestly show: the property the element computes and
-    // writes. **Not** that the photograph moved — nothing here lays out or
+    // writes. Not that the photograph moved — nothing here lays out or
     // paints, and the arithmetic itself is covered in geometry.test.ts.
     const el = await fixture<RrViewer>(html`
       <rr-viewer src="test.jpg" .resolution=${resolution}></rr-viewer>

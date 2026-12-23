@@ -153,7 +153,7 @@ describe('occupancyService', () => {
   /**
    * Hand out the queued answers for `latest`, repeating the last one.
    *
-   * **Each is handed over as a `clone()`.** A body can be read once, and the
+   * Each is handed over as a `clone()`. A body can be read once, and the
    * last answer queued is meant to repeat for the rest of the session — handing
    * back the same `Response` twice would make the second read fail and send the
    * object down its failure path, which is a different test than the one being

@@ -53,9 +53,9 @@ const SLOWEST_COLUMNS: [string, (frame: LiveSlowFrame) => unknown][] = [
  * column. Times from the service show in local time and are never compared
  * with this page's clock.
  *
- * **Properties:** `details` (`null` before the first answer and after a failed
+ * Properties: `details` (`null` before the first answer and after a failed
  * one), `sensors` (the held manifest's, in order), `states` (L1 by sensor id).
- * **Events:** none.
+ * Events: none.
  */
 @customElement('rr-service-details')
 export class RRServiceDetails extends LitElement {

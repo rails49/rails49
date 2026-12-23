@@ -5,7 +5,7 @@ import { vocabularySubtypes, type VocabularyNode } from '@rails49/r49';
  * Whether a stored class names an entry of the taxonomy.
  *
  * Re-exported from `@rails49/r49` rather than implemented here: the corpus
- * validator **blocks** a submission on the same predicate the editor merely
+ * validator blocks a submission on the same predicate the editor merely
  * warns on, and two implementations of segment matching would matter most in
  * exactly the case where they disagreed — a contributor rejected for a class
  * this editor drew as fine. This module stays the only place `ui/` learns what
@@ -19,22 +19,22 @@ export { isKnownClass } from '@rails49/r49';
  *
  * A pure module for the same reason `geometry.ts` is one: it is arithmetic over
  * data, and a component cannot be tested in jsdom. Everything here is derived
- * from the vocabulary in `@rails49/r49`'s data file, read directly, so **a
+ * from the vocabulary in `@rails49/r49`'s data file, read directly, so a
  * subtype added in an `@rails49/r49` release reaches the editor's menu at the
- * next version bump, with no code edit** — and no class name is written
+ * next version bump, with no code edit — and no class name is written
  * anywhere else in `ui/` (org ADR-0022).
  *
  * Two rules the tree is read with, both of which are wrong somewhere if
  * reimplemented:
  *
- * * **A nested object is a subtype; anything else is a property.** `width_mm`
+ * * A nested object is a subtype; anything else is a property. `width_mm`
  *   is an optional per-class width override that sits beside subtypes in the
  *   same mapping, and telling the two apart structurally is what avoids a
  *   reserved list of key names that the data file would then have to know about.
- * * **The stored class is always rooted, and the root is never shown.** A label
+ * * The stored class is always rooted, and the root is never shown. A label
  *   maps to the longest entry of `detector.classes` that is a segment-prefix of
- *   its class, so an unrooted `loco.steam` matches nothing and is **dropped
- *   from the export** — the unlabeled-car-as-background failure the
+ *   its class, so an unrooted `loco.steam` matches nothing and is dropped
+ *   from the export — the unlabeled-car-as-background failure the
  *   completeness rule exists to prevent. So `class` carries `stock.` and the
  *   menu renders the root's children.
  */
@@ -69,7 +69,7 @@ const subtypes = vocabularySubtypes;
  * would be a second home for a value `@rails49/r49`'s data file owns, and it would go
  * on agreeing with the vocabulary only by luck.
  *
- * **Exactly one root**, and both other counts throw rather than guess. None
+ * Exactly one root, and both other counts throw rather than guess. None
  * leaves a new car with no class to be created as, and a second makes "the
  * root" — the thing every class must be rooted at — ambiguous. The data file
  * is `@rails49/r49`'s, so reaching either case means a release of it broke the
@@ -100,7 +100,7 @@ function choicesUnder(node: VocabularyNode, prefix: string): readonly ClassChoic
 /**
  * What the reclassify menu offers: the root's children, nested.
  *
- * The root itself is **not** among them — it is required in the stored class
+ * The root itself is not among them — it is required in the stored class
  * and absent from the UI — so a taxonomy that is only a root offers nothing,
  * and the editor opens no reclassify row at all rather than an empty submenu.
  */

@@ -6,8 +6,8 @@ import { matteTokens } from '../src/matte.js';
 import { RRThumbnailBar } from '../src/rr-thumbnail-bar.js';
 import { RrViewer } from '../src/rr-viewer.js';
 
-// look's `docs/LOOK.md` § Theme: **the work pane follows the theme; the chrome
-// does not** (#151). look.css carries both Shoelace themes and
+// look's `docs/LOOK.md` § Theme: the work pane follows the theme; the chrome
+// does not (#151). look.css carries both Shoelace themes and
 // `prefers-color-scheme` decides, so a pane painted with an `--sl-*` neutral
 // inverts with the operating system and a pane painted with a hex does not.
 //

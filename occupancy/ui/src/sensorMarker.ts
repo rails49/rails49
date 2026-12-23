@@ -12,12 +12,12 @@ import { HIGHLIGHT_CLASS } from './highlight.js';
  *
  * A module rather than a custom element, like `marker.ts` and
  * `calibrationMarker.ts` — custom elements break the SVG namespace when nested
- * inside `<svg>`. `sensorMarkerStyles` and `renderSensor` **must be used
- * together**: the styles in the host's `static styles`, the renderer once per
+ * inside `<svg>`. `sensorMarkerStyles` and `renderSensor` must be used
+ * together: the styles in the host's `static styles`, the renderer once per
  * sensor. `sensorLabelText` is separable — it answers what a sensor is called,
  * which a consumer may want without drawing anything.
  *
- * **The symbol is deliberately unlike the calibration crosshair** in shape and
+ * The symbol is deliberately unlike the calibration crosshair in shape and
  * in colour: `SPEC.md` § Reference points requires calibration points to be
  * placed with a tool distinct from the sensor tool and to be visually
  * unmistakable from one. A crosshair is two crossing arms in cyan; a sensor is a
@@ -105,7 +105,7 @@ export const sensorMarkerStyles: CSSResult = css`
 /**
  * What a sensor is labelled with: its `name`, or its `id` when it has none.
  *
- * `name` is optional, free text, not unique, and **never auto-generated**;
+ * `name` is optional, free text, not unique, and never auto-generated;
  * consumers key on `id` (`SPEC.md` § Occupancy Output). So the fallback is the
  * id itself rather than an invented "Sensor 3", which would be indistinguishable
  * from a name a human chose and would silently stop matching as sensors come and
@@ -132,12 +132,12 @@ export function sensorLabelText(sensor: Sensor): string {
 }
 
 /**
- * How big to draw a sensor, in image pixels — **two independent sizes, and the
- * split is the point.**
+ * How big to draw a sensor, in image pixels — two independent sizes, and the
+ * split is the point.
  *
- * The diamond is a **world** size: two track widths across (`geometry.ts`'s
+ * The diamond is a world size: two track widths across (`geometry.ts`'s
  * `sensorDiameterPx`), so it shrinks with the photograph and a sensor's footprint
- * is directly comparable to the cars around it. The label is a **screen** size,
+ * is directly comparable to the cars around it. The label is a screen size,
  * held constant by the viewer's `symbolSize`: it is annotation about the
  * sensor, not a measurement of it, and a name scaled to the track would be
  * illegible at the DPT 18–19 the fixture corpus sits at.

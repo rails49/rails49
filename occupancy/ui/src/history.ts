@@ -7,24 +7,24 @@ import type { EditView } from './tools.js';
  * Undo/redo for the editor, as scoped snapshots of the manifest.
  *
  * A plain module, not an element: each `EditSession` owns one instance (see
- * `ui/README.md` § State and data flow). It deliberately does **not** live
+ * `ui/README.md` § State and data flow). It deliberately does not live
  * in `@rails49/r49` — that package is a parser/serializer, and an edit history
  * is an editing-session concept, coupled here to view state that means nothing
  * to the training exporter.
  *
  * Three properties are load-bearing, and each one closes a failure mode:
  *
- * 1. **Snapshots, not inverse commands.** Every entry carries `before` and
+ * 1. Snapshots, not inverse commands. Every entry carries `before` and
  *    `after` clones of the subtree it touched, so undo and redo are one
  *    operation with the fields swapped. There is no per-command inverse to
  *    author, and therefore no way to write one that silently produces a subtly
  *    wrong manifest — the failure that would surface a training run later.
- * 2. **Scoped, not whole-archive.** Every edit targets exactly one image's
+ * 2. Scoped, not whole-archive. Every edit targets exactly one image's
  *    labels, the layout with the sensors, or the image list with `camera.resolution`, so an entry costs kilobytes
  *    rather than the hundreds of KB a fully labeled manifest runs to. The
- *    corollary the editor must honour: **key on label `id`, never on object
- *    identity** — applying a snapshot replaces the objects wholesale.
- * 3. **No holes.** A history that silently skips some edits is worse than none,
+ *    corollary the editor must honour: key on label `id`, never on object
+ *    identity — applying a snapshot replaces the objects wholesale.
+ * 3. No holes. A history that silently skips some edits is worse than none,
  *    because the binding teaches the user to trust it. Deleting an image
  *    therefore retains its bytes rather than being excluded as too expensive.
  *
@@ -65,7 +65,7 @@ interface ImagesSnapshot {
  * point has no id — nothing references one individually — so it is named by the
  * pixel it sits on, which is the same handle `_pointIsStillAt` uses.
  *
- * It is a **candidate**, not a promise that the object is there: an undone
+ * It is a candidate, not a promise that the object is there: an undone
  * *add* changed a car that no longer exists once the snapshot lands, and
  * resolving is the consumer's job (see `rr-editor-view`).
  */
@@ -143,13 +143,13 @@ interface MutableEntry extends HistoryEntry {
 /**
  * Which objects differ between an entry's two snapshots.
  *
- * A **diff, not a record of what the caller meant**: the mutation is an opaque
+ * A diff, not a record of what the caller meant: the mutation is an opaque
  * callback here, so the only honest answer to "what changed" is the one the
  * snapshots give — and it is the answer that stays right when one gesture moves
  * two cars, or when a delete takes a `labeled_complete` with it.
  *
- * Identity is `id` for cars and sensors, the name for blocks and the **whole
- * point** for calibration points, which carry no id. A moved calibration point
+ * Identity is `id` for cars and sensors, the name for blocks and the whole
+ * point for calibration points, which carry no id. A moved calibration point
  * therefore appears twice, once at each end of the move; the consumer resolves
  * both against the manifest as it stands after the apply, and exactly one of
  * them is there. A renamed block appears under both its names, and a block
@@ -241,7 +241,7 @@ function changedIds(
 /**
  * The pixels of the calibration points one side has and the other does not.
  *
- * By **value**, because a point has no id and its index is not a name — a
+ * By value, because a point has no id and its index is not a name — a
  * deletion renumbers every point after it, and a diff by index would light up
  * the whole tail. A point that moved is in neither intersection, so both of its
  * positions come back; a point whose world coordinate was retyped comes back
@@ -269,14 +269,14 @@ function changedPoints(
 }
 
 /**
- * A gesture in progress: one drag, which will cost **one** entry or none.
+ * A gesture in progress: one drag, which will cost one entry or none.
  *
  * `record` brackets a single mutation, which a drag is not — it mutates on
  * every pointer-move and must still be one Cmd+Z. So the snapshot is taken when
  * the gesture opens (pointer-down), the caller mutates as freely as it likes,
  * and {@link commit} closes it (pointer-up).
  *
- * That the entry covers **more than one object** falls out of the target being
+ * That the entry covers more than one object falls out of the target being
  * a subtree rather than an object: a coupler drag moves two cars inside one
  * image record, and one `{kind: 'image'}` gesture already covers both.
  *
@@ -386,7 +386,7 @@ export class EditHistory {
   }
 
   /**
-   * The edit `undo()` would reverse, **without** reversing it, or null.
+   * The edit `undo()` would reverse, without reversing it, or null.
    *
    * What the affordances are named from, and what lets a caller honour the
    * order the navigation invariant states: an entry scoped to another image
@@ -437,13 +437,13 @@ export class EditHistory {
   /**
    * Where in the stack the next save would be writing from (#333).
    *
-   * Taken when a save **starts** and handed back to {@link markSaved} when it
+   * Taken when a save starts and handed back to {@link markSaved} when it
    * lands, because a save is not instant: writing to an occupancy service is
    * several requests over the network, and an edit made while they are in
    * flight is not in the bytes that went. Marking the position the save
    * started from leaves that edit unsaved, which is what it is.
    *
-   * It counts from the **first edit of the session**, not from the bottom of
+   * It counts from the first edit of the session, not from the bottom of
    * the stack, so eviction cannot move it. An edit recorded during the save can
    * evict the oldest entry, which shifts every index down — and a raw index
    * held across that would mark a position one edit too late, reporting the
@@ -477,7 +477,7 @@ export class EditHistory {
   /**
    * Runs a mutation and records it, if it changed anything.
    *
-   * **Every manifest mutation in the editor must go through this.** Nothing in
+   * Every manifest mutation in the editor must go through this. Nothing in
    * the compiler enforces it: a component that reaches into `.archive` directly
    * still typechecks, still renders, and leaves a stack that is wrong rather
    * than merely short.
@@ -536,7 +536,7 @@ export class EditHistory {
   /**
    * Opens a gesture — a drag — that will cost one entry or none.
    *
-   * Called at **pointer-down**, so the snapshot is of the state before anything
+   * Called at pointer-down, so the snapshot is of the state before anything
    * moved; the caller then mutates on every pointer-move and calls
    * {@link HistoryGesture.commit} at pointer-up. Recording per motion event
    * instead would make a drag across the image two hundred presses of Cmd+Z.
@@ -643,14 +643,14 @@ export class EditHistory {
   }
 
   /**
-   * Makes an images entry reversible in **both** directions.
+   * Makes an images entry reversible in both directions.
    *
    * An entry that changes the image list moves bytes, not just manifest rows,
    * and the two directions need opposite timing:
    *
-   * * A **removal** loses its bytes when it runs, so they must be read before —
+   * * A removal loses its bytes when it runs, so they must be read before —
    *   which only the caller can arrange, via `retain`.
-   * * An **addition** is the mirror: undoing it deletes the bytes from the archive,
+   * * An addition is the mirror: undoing it deletes the bytes from the archive,
    *   so *redo* needs them. They are still there once the mutation has run, so
    *   this captures them automatically and the caller need not think about it.
    *

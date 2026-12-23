@@ -6,12 +6,12 @@ import { matteTokens } from './matte.js';
 /**
  * Horizontal strip of image thumbnails for selecting and managing layout images.
  *
- * It also **shows which images are labeled complete**, which is the one thing
+ * It also shows which images are labeled complete, which is the one thing
  * here that is not navigation: scanning a set for what is left to label is the
  * actual workflow (`SPEC.md` § Labeling completeness), and a state that had to
  * be read one image at a time would not serve it.
  *
- * The badge is a **readout and not the control**. The assertion is deliberate —
+ * The badge is a readout and not the control. The assertion is deliberate —
  * "a human asserts that no car in this image is unlabeled" — so it is made
  * through the editor's own checkbox for the image on screen, where the image is
  * large enough to check. A toggle sitting on a 64px thumbnail would let a click
@@ -25,7 +25,7 @@ import { matteTokens } from './matte.js';
  * the two add buttons alone, for the Review view (#458). `capturable` false
  * drops the camera button alone, for a corpus archive (#463).
  *
- * **Properties:** `images`, `complete`, `selectedIndex`, `cameraDisabled`,
+ * Properties: `images`, `complete`, `selectedIndex`, `cameraDisabled`,
  * `readOnly`, `addable`, `capturable`.
  *
  * @fires rr-image-select - When a thumbnail is clicked. Detail: { index: number }

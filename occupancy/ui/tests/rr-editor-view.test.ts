@@ -405,7 +405,7 @@ describe('rr-editor-view', () => {
       shiftKey?: boolean;
       /** Alt keeps a ruler mark where it is clicked (#416). */
       altKey?: boolean;
-      /** Where the pointer is on the **glass** — only a pan reads it. */
+      /** Where the pointer is on the glass — only a pan reads it. */
       client?: { x: number; y: number };
     } = {}
   ) {
@@ -556,7 +556,7 @@ describe('rr-editor-view', () => {
   }
 
   /**
-   * The menu's **top-level** rows, by id. Empty when it is closed.
+   * The menu's top-level rows, by id. Empty when it is closed.
    *
    * A row that opens a submenu carries its id in `data-id` rather than in
    * `value`, because it is opened rather than chosen — see `rr-context-menu`.
@@ -3139,7 +3139,7 @@ describe('rr-editor-view', () => {
 
     it('converts a pan through the ratio the viewer reports', async () => {
       // Every other test here runs at one frame pixel per screen pixel, where
-      // the conversion is invisible. Zoomed **out** — two frame pixels per
+      // the conversion is invisible. Zoomed out — two frame pixels per
       // screen pixel — the same travel on the glass has to move the view twice
       // as far across the photograph.
       widen();

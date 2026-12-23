@@ -27,15 +27,15 @@ type LayoutFields = Pick<Layout, 'name' | 'scale' | 'description' | 'contact'> &
 };
 
 /**
- * Dialog for editing layout metadata, and the **required-metadata gate** (#139).
+ * Dialog for editing layout metadata, and the required-metadata gate (#139).
  *
  * The "Ref Size (mm)" input was removed with the v4 reduction (#19): v4's
  * calibration is a list of points each carrying its own world coordinate, so
  * the single `size_mm` distance it wrote no longer exists. Calibration
  * authoring returns with the editor spec.
  *
- * **While `requiredMissing` is non-empty the dialog opens itself and refuses to
- * close.** One rule covers both cases SPEC names: a new archive has no camera
+ * While `requiredMissing` is non-empty the dialog opens itself and refuses to
+ * close. One rule covers both cases SPEC names: a new archive has no camera
  * height, so New opens it; an archive already carrying everything opens
  * straight through and this dialog never appears. That is why no "was this a
  * create?" flag exists anywhere — the state of the manifest is the trigger.

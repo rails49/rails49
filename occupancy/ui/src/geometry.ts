@@ -13,7 +13,7 @@ import type { Calibration, ReferencePoint, CarLabel, Point, Sensor, ValidScales 
  * file is covered today, which is the entire reason the file exists. Every
  * editor-spec ticket that draws or grabs an object reads its numbers from here.
  *
- * It is **outside** `@rails49/r49` for the same reason `history.ts` is: that
+ * It is outside `@rails49/r49` for the same reason `history.ts` is: that
  * package parses and serializes archives, and a grab radius is an editing
  * concept the training exporter and the Node classifier have no use for.
  *
@@ -21,7 +21,7 @@ import type { Calibration, ReferencePoint, CarLabel, Point, Sensor, ValidScales 
  */
 
 /**
- * Track width in image pixels — which **is** DPT, and this function exists to
+ * Track width in image pixels — which is DPT, and this function exists to
  * say so once.
  *
  * `DPT = px_per_mm × gauge_mm` (`@rails49/r49`'s `getDPT`), so the number
@@ -30,9 +30,9 @@ import type { Calibration, ReferencePoint, CarLabel, Point, Sensor, ValidScales 
  * comment claiming the identity, and the identity would be re-derived, or
  * doubted, at every call site.
  *
- * A **sensor** is drawn at this diameter: it is a point on the track, and the
+ * A sensor is drawn at this diameter: it is a point on the track, and the
  * only honest sense of how big it is comes from the track it sits on. It is
- * therefore a **world** size and not a screen one — it shrinks with the
+ * therefore a world size and not a screen one — it shrinks with the
  * photograph's scale, exactly as the cars around it do, which is what makes a
  * sensor's footprint comparable to a car's.
  *
@@ -44,7 +44,7 @@ export function trackWidthPx(dpt: number): number {
 }
 
 /**
- * Size of a screen-constant symbol, in **screen** pixels.
+ * Size of a screen-constant symbol, in screen pixels.
  *
  * Markers, crosshairs and every label are drawn this big however far the
  * photograph is zoomed — they annotate the image rather than measure it. It
@@ -82,7 +82,7 @@ export function sourceDpt(dpt: number, sourceWidth: number, authoredWidth: numbe
 }
 
 /**
- * The diameter a sensor is **drawn** at, in image pixels — the one place that
+ * The diameter a sensor is drawn at, in image pixels — the one place that
  * decides it.
  *
  * Shared by the renderer and the hit-test on purpose. The grab radius is
@@ -102,7 +102,7 @@ export function sensorDiameterPx(dpt: number | null, imagePxPerScreenPx: number)
 /**
  * Car width in image pixels, derived from DPT rather than stored per label.
  *
- * **Re-exported from `detection.ts`, not implemented here**, so the editor's
+ * Re-exported from `detection.ts`, not implemented here, so the editor's
  * cars and the findings queue's matching use one width.
  *
  * Kept as a name in this module rather than imported at each call site because
@@ -176,7 +176,7 @@ export interface OverlayFit {
   readonly sy: number;
   /**
    * The media's shape is not the authored frame's, so `sx !== sy` and the
-   * overlay is **stretched** rather than scaled. Something is wrong with the
+   * overlay is stretched rather than scaled. Something is wrong with the
    * archive; the flag is what lets the editor say so.
    */
   readonly aspectMismatch: boolean;
@@ -196,7 +196,7 @@ const ASPECT_TOLERANCE = 0.005;
  *
  * `camera.resolution` is the frame every coordinate in the manifest is written
  * in (`SPEC.md` § Output encoding) — but the images are per-image bytes, and
- * nothing makes one match the other. So the overlay **follows the media**: its
+ * nothing makes one match the other. So the overlay follows the media: its
  * viewBox is the media's own size, and the authored frame is scaled into it.
  *
  * The two-element form matters only when the shapes disagree. For a photograph
@@ -240,7 +240,7 @@ export interface LabelPlacement {
 const MONOSPACE_ADVANCE_EM = 0.6;
 
 /**
- * An **estimate** of a rendered label's width, not a measurement.
+ * An estimate of a rendered label's width, not a measurement.
  *
  * Nothing here measures text: `measureText` and `getBBox` need layout, jsdom
  * performs none, and a placement rule that depended on them would be untestable
@@ -256,13 +256,13 @@ export function estimateLabelWidthPx(text: string, fontSizePx: number): number {
 /**
  * Where to put a symbol's label so it does not run off the frame.
  *
- * The preferred placement is **up and to the right** of the point, which is
+ * The preferred placement is up and to the right of the point, which is
  * what every labelled symbol in the editor uses when it has room. Near the
  * right edge the label flips to the left of the point, near the top it flips
  * below: it is drawn on the inside, where a clipped label was.
  *
- * Only the axis that overflows flips, and it flips **only when the other side
- * actually fits** — a frame narrower than the label overflows either way, and
+ * Only the axis that overflows flips, and it flips only when the other side
+ * actually fits — a frame narrower than the label overflows either way, and
  * flipping there would trade a clipped tail for a clipped head, losing the
  * leading digits that identify the point.
  *
@@ -315,7 +315,7 @@ export interface Size {
  * Moves a box of `size` at `at` so it sits inside `viewport`, keeping `margin`
  * from every edge.
  *
- * The one piece of editor arithmetic in **screen** coordinates, because it
+ * The one piece of editor arithmetic in screen coordinates, because it
  * positions the context menu on the glass rather than on the photograph. It
  * lives here for the same reason everything else does — a clamp left inside a
  * Lit element is untestable, since jsdom neither lays out nor paints.
@@ -372,8 +372,8 @@ export interface HitScene {
   /**
    * The layout's DPT, or `null` when calibration resolves none.
    *
-   * Not an object to hit: it is the **scale the world-sized objects are drawn
-   * at**, and a hit-test that did not know it would grab a sensor at a radius
+   * Not an object to hit: it is the scale the world-sized objects are drawn
+   * at, and a hit-test that did not know it would grab a sensor at a radius
    * unrelated to the one on screen. It belongs to the scene rather than to the
    * tolerance because it describes the layout, not the pointing device.
    */
@@ -383,7 +383,7 @@ export interface HitScene {
 /**
  * How close counts as a hit.
  *
- * The radius is expressed in **screen** pixels, because a grab radius is a
+ * The radius is expressed in screen pixels, because a grab radius is a
  * property of the finger and the mouse, not of the photograph: an 8-megapixel
  * image and a 720p one must feel identical. `imagePxPerScreenPx` converts it —
  * `rr-viewer` puts the current factor in every pointer event's detail.
@@ -396,14 +396,14 @@ export interface HitTolerance {
 }
 
 /**
- * The grab radius every editor tool uses, in **screen** pixels.
+ * The grab radius every editor tool uses, in screen pixels.
  *
  * One number rather than one per tool: the radius describes the pointing
  * device, and a sensor that grabs at a different distance than a calibration
  * point would feel like a bug. Sized for a fingertip on the phone the labeling
  * is done on, not for a mouse.
  *
- * It is a **floor, not a cap**. An object drawn larger than this is grabbable
+ * It is a floor, not a cap. An object drawn larger than this is grabbable
  * across what is drawn — see {@link hitTest} — because the visible symbol is
  * the editor's promise about where the object is, and a symbol wider than its
  * own hit area breaks that promise the first time a click on it misses. The
@@ -414,7 +414,7 @@ export const DEFAULT_GRAB_RADIUS_SCREEN_PX = 14;
 
 /**
  * How far a pointer may travel between press and release and still be a click,
- * in **screen** pixels.
+ * in screen pixels.
  *
  * Smaller than the grab radius: this is hand tremor, not aim. Without it every
  * swipe over the image is a click, and the labeling device is a phone.
@@ -475,12 +475,12 @@ interface Candidate {
 /**
  * The object under `at`, or `null` when nothing is within the tolerance.
  *
- * **Nearest wins**, whatever its kind; an exact tie goes to the denser geometry
+ * Nearest wins, whatever its kind; an exact tie goes to the denser geometry
  * (car ends, then sensors, then calibration points). Only handles are hit — the
  * body of a car is not grabbable, because the only edits a span supports are to
  * its two ends.
  *
- * **A sensor is grabbable across the whole symbol**, not just at its centre.
+ * A sensor is grabbable across the whole symbol, not just at its centre.
  * Every other target is a point wearing an annotation, so the pointing device's
  * radius is the whole story; a sensor is a drawn *footprint* two tracks wide,
  * and a symbol visibly larger than its own hit area reads as a bug the first
@@ -489,7 +489,7 @@ interface Candidate {
  * anything else. Being a circle of the diamond's half-diagonal, it also extends
  * a little past the diamond's edges, which is the forgiving direction.
  *
- * Coincidence for couplers is **exact equality**, not a tolerance: chaining and
+ * Coincidence for couplers is exact equality, not a tolerance: chaining and
  * the shared handle both write the identical value to every end they join, so
  * anything that merely looks close is two objects the user placed separately,
  * and fusing them would move geometry they never joined.
@@ -560,25 +560,25 @@ export function hitTest(
 /**
  * The car whose rectangle covers `at`, or `null` when none does.
  *
- * A claim about the **image**, deliberately kept apart from the other two
+ * A claim about the image, deliberately kept apart from the other two
  * questions and reading the same `HitScene` so all three see one set of objects.
  * {@link hitTest} answers "what can this gesture grab", and a car's body grabs
  * nothing — the only edits a span supports are to its two ends;
  * {@link carUnderPointer} answers "which car is this gesture aimed at", which is
  * about the pointer and is therefore floored at a fingertip. This one answers
- * "is this pixel already labelled", which only the car tool's **first** click
+ * "is this pixel already labelled", which only the car tool's first click
  * asks (#43), to refuse stacking a second box on a car that already carries
- * one — so it is **not** widened, or the refusal would cover a band of
+ * one — so it is not widened, or the refusal would cover a band of
  * demonstrable background. Nothing here rejects an *archive*: cars already
  * overlapping open, render and edit exactly as before.
  *
  * Measured in the span's own frame rather than against the corners
  * {@link carCorners} returns, so a diagonal car is tested across its own axis
- * and not across a bounding box half again too big. The **boundary is inside**:
+ * and not across a bounding box half again too big. The boundary is inside:
  * a click on the rectangle's edge is refused, which errs in the same direction
  * the width itself errs in.
  *
- * With no DPT there is **no rectangle**, so nothing covers anything — the same
+ * With no DPT there is no rectangle, so nothing covers anything — the same
  * answer `renderCar` gives by drawing none. The car tool is gated on DPT
  * resolving, so this branch is the uncalibrated archive rather than a state the
  * refusal has an opinion about.
@@ -603,34 +603,34 @@ export function carCovering(scene: HitScene, at: Point): CarLabel | null {
 }
 
 /**
- * The car a **gesture aimed at `at`** means, or `null` when it means none.
+ * The car a gesture aimed at `at` means, or `null` when it means none.
  *
- * The **third** question, alongside {@link hitTest}'s "what can this gesture
+ * The third question, alongside {@link hitTest}'s "what can this gesture
  * grab" and {@link carCovering}'s "is this pixel already labelled" — not a
- * variant of either. This one is about the **pointer**, and the answer is a car
- * the user is pointing *at*; `carCovering` is about the **image**, and its
+ * variant of either. This one is about the pointer, and the answer is a car
+ * the user is pointing *at*; `carCovering` is about the image, and its
  * answer is a claim that a pixel carries a label. Sharing one widened test would
  * make the car tool refuse to start a chain across a fingertip's band of
  * demonstrable background, which in a yard photo eats the gaps between parallel
  * tracks.
  *
- * It exists because a car's **body** is what a right-click can name (#45). The
+ * It exists because a car's body is what a right-click can name (#45). The
  * shared coupler handle cannot: two cars end on the identical pixel, so a
  * gesture there names both, which is why the menu used to name them by the way
- * each ran. Coupled rectangles **abut** rather than overlap — `along` is bounded
+ * each ran. Coupled rectangles abut rather than overlap — `along` is bounded
  * by the span's own ends — so an area test is unambiguous everywhere except a
  * zero-area seam, and the direction naming dissolves with it.
  *
- * The rectangle is **floored at a fingertip**: half a car width, or the
+ * The rectangle is floored at a fingertip: half a car width, or the
  * tolerance's reach where that is larger. Not a special case —
  * {@link DEFAULT_GRAB_RADIUS_SCREEN_PX} is a floor rather than a cap, and
  * `hitTest` already floors a sensor the same way. It is what keeps a car with
- * **no DPT** reachable: there is no width to derive, `renderCar` draws the chord
+ * no DPT reachable: there is no width to derive, `renderCar` draws the chord
  * and handles anyway (an authored car must stay visible after a calibration
  * point is deleted), and without the floor that would be a car you can see and
  * cannot delete.
  *
- * Where several cars cover the pixel the **first in scene order** wins, as
+ * Where several cars cover the pixel the first in scene order wins, as
  * `carCovering` does: it is the seam of a coupling, or genuinely overlapping
  * cars, and neither is something a user can aim at on purpose.
  */
@@ -655,7 +655,7 @@ export function carUnderPointer(
  * Whether `at` is inside the rectangle `half` either side of a car's chord, or
  * `null` when the span has no axis and there is no rectangle to be inside of.
  *
- * The **boundary is inside**, and the rectangle is capped at the two ends.
+ * The boundary is inside, and the rectangle is capped at the two ends.
  * Shared by the two area questions so they can differ in their half-width and in
  * nothing else — the arithmetic that makes a diagonal car measure across its own
  * axis rather than across a bounding box half again too big is written once.
@@ -681,7 +681,7 @@ function withinSpan(car: CarLabel, at: Point, half: number): boolean | null {
  *
  * Keyed the way the rest of the editor keys — label `id` for a car, sensor `id`,
  * position for a calibration point, which carries no id because nothing
- * references one individually. **Never an object reference**: applying a history
+ * references one individually. Never an object reference: applying a history
  * snapshot replaces the objects wholesale.
  */
 export type HandleRef =
@@ -693,7 +693,7 @@ export type HandleRef =
 export interface DragHandle {
   readonly ref: HandleRef;
   /**
-   * Position at pointer-down. Deltas apply to **this**, not to the live value:
+   * Position at pointer-down. Deltas apply to this, not to the live value:
    * accumulating them onto the current position drifts under rounding, and
    * snapping the object to the pointer instead would discard the grab offset.
    */
@@ -701,8 +701,8 @@ export interface DragHandle {
 }
 
 /**
- * The handles a grab moves — one per object, and **more than one for a
- * coupler**.
+ * The handles a grab moves — one per object, and more than one for a
+ * coupler.
  *
  * This is where a drag stops being about the thing under the cursor and becomes
  * a list, which is what lets one history entry cover several objects: a coupler
@@ -748,11 +748,11 @@ export function dragTo(handle: Pick<DragHandle, 'from'>, delta: Point): Point {
  * derived rather than read, because nothing about a coupling is stored.
  *
  * The renderer's half of what {@link hitTest} answers for the pointer, and by
- * the same rule: **exact coincidence**, never proximity. That shared rule is
+ * the same rule: exact coincidence, never proximity. That shared rule is
  * what makes the shared handle honest — the one place a click lands on two
  * cars is the one place one handle is drawn.
  *
- * Each coupling appears **once**, however many ends meet there, which is what
+ * Each coupling appears once, however many ends meet there, which is what
  * "renders as one shared handle" comes down to. In scene order, so a chained
  * train's couplings come back in the order it was authored.
  *
@@ -776,7 +776,7 @@ export function couplerPoints(cars: readonly CarLabel[]): readonly Point[] {
 /**
  * Whether two pixels are the same pixel.
  *
- * The **one** encoding of the coincidence rule, shared by everything that has
+ * The one encoding of the coincidence rule, shared by everything that has
  * to agree on what a coupling is: the hit-test, the renderer's list, and the
  * staleness guards. Exact, never a tolerance — see {@link hitTest}.
  */
@@ -821,11 +821,11 @@ function coincidentEnds(cars: readonly CarLabel[], at: Point): CarEnd[] {
 }
 
 /**
- * A rectangle in **authored-frame** pixels — the region of the photograph the
+ * A rectangle in authored-frame pixels — the region of the photograph the
  * editor is zoomed into (#44).
  *
  * The frame rather than the image's own pixels, like every other coordinate the
- * editor holds (`SPEC.md` § Output encoding): a zoom is per **layout**, and the
+ * editor holds (`SPEC.md` § Output encoding): a zoom is per layout, and the
  * images of one archive need not all be the same pixel size, so a rect in an
  * image's own grid would name a different region on the next frame.
  *
@@ -843,7 +843,7 @@ export interface Rect {
  * The tightest zoom the format can record: one authored-frame pixel across
  * {@link DEFAULT_GRAB_RADIUS_SCREEN_PX} screen pixels.
  *
- * **Derived, not chosen.** Coordinates are stored as whole pixels — the click
+ * Derived, not chosen. Coordinates are stored as whole pixels — the click
  * path rounds, and so does {@link dragTo} — so once one stored pixel is about a
  * fingertip wide, further zoom buys precision the manifest cannot hold. Reusing
  * the grab radius rather than introducing a constant is the point: the two
@@ -869,7 +869,7 @@ export function rectBetween(a: Point, b: Point): Rect {
  * Grows `rect` about its centre until zooming to it would not exceed
  * {@link MAX_ZOOM_SCREEN_PX_PER_FRAME_PX}.
  *
- * The rect is fitted into the viewport by the **meet** rule, so the scale it
+ * The rect is fitted into the viewport by the meet rule, so the scale it
  * produces is the *smaller* of the two axis ratios — which is why the growth
  * factor is the smaller of the two shortfalls: the axis that reaches its
  * minimum first is the one that governs what is on screen.
@@ -919,7 +919,7 @@ export function capZoomRect(rect: Rect, viewport: Size): Rect {
  *
  * The same rule {@link clampToViewport} sets, one frame along: a rect smaller
  * than the image is kept inside it, and a rect larger than the image is
- * **centred** rather than pushed off the opposite edge. That is what stops a
+ * centred rather than pushed off the opposite edge. That is what stops a
  * pan from walking the photograph out of the viewport entirely.
  */
 export function clampZoomRect(rect: Rect, frame: FrameSize): Rect {
@@ -943,11 +943,11 @@ function clampZoomAxis(position: number, size: number, extent: number): number {
  * Capped before it is clamped, because the cap changes the size and the clamp
  * answers where a rect of that size can sit.
  *
- * **A rect that spans the frame on *either* axis is `null`**, not a rect: fit is
+ * A rect that spans the frame on *either* axis is `null`, not a rect: fit is
  * the absence of a zoom (`rr-viewer` then draws exactly what it drew before zoom
  * existed), and the meet rule takes the *smaller* of the two axis ratios — so a
  * rect as wide as the photograph and only a little tall is already fitted by its
- * width, and one **wider** than the photograph would be scaled *down*, showing
+ * width, and one wider than the photograph would be scaled *down*, showing
  * less than fit. A drag can produce either: the overlay covers the letterbox
  * bars and `rr-viewer` captures the pointer, so a rect may legitimately run off
  * both edges. Either axis, therefore, and not both: what is left is strictly
@@ -969,7 +969,7 @@ export function zoomRectFromDrag(
  * Where a pan puts the zoom rect: the pointer's travel, applied to the rect the
  * gesture started on.
  *
- * `delta` is how far the **pointer** has moved since the press, in frame pixels,
+ * `delta` is how far the pointer has moved since the press, in frame pixels,
  * so the rect moves the opposite way — the photograph follows the finger, which
  * is the only direction a drag on an image can mean.
  *
@@ -1030,7 +1030,7 @@ function scaleRectAbout(rect: Rect, at: Point, factor: number): Rect {
  * The CSS transform that puts a zoom rect on screen: `translate(x, y)` then
  * `scale(scale)`, about an origin at the top-left of the viewport.
  *
- * In **screen** pixels, because it is applied to the layer that carries the
+ * In screen pixels, because it is applied to the layer that carries the
  * media and the overlay together — which is the whole mechanism (#44). One
  * transform above both keeps them one box by construction, exactly as #41 left
  * them, and it is what makes every screen-pixel tolerance in this file
@@ -1050,12 +1050,12 @@ const IDENTITY_ZOOM: ZoomTransform = { scale: 1, x: 0, y: 0 };
  * The transform for `zoom`, or the identity when there is none to apply.
  *
  * Composed of the two mappings that already exist rather than a third one: the
- * media letterboxes into the viewport by **meet** (`object-fit: contain`, and
+ * media letterboxes into the viewport by meet (`object-fit: contain`, and
  * `preserveAspectRatio="xMidYMid meet"` over the same box), and the authored
  * frame covers that box through {@link overlayFit}'s scale. So a frame rect
  * becomes a viewport rect, and the transform is what fits *that* into the
  * viewport — again by meet, so a rect whose aspect ratio differs from the
- * viewport's shows **more** than was asked for on one axis and never less.
+ * viewport's shows more than was asked for on one axis and never less.
  *
  * `media` is passed rather than assumed equal to `frame` because the two can
  * disagree in shape, and it is the media that decides where the letterbox is.
@@ -1164,17 +1164,17 @@ export function boundsOfPoints(points: readonly Point[]): Rect | null {
  * move the user; it may never change something they cannot see*. Selecting the
  * entry's image covers the case where the change is on another frame; this
  * covers the one that only exists once the view can be a corner of a frame —
- * zoomed into one corner, undoing an edit in another corner of the **same**
+ * zoomed into one corner, undoing an edit in another corner of the same
  * image.
  *
  * Three answers, in order:
  *
- * * Already inside the rect, or no zoom at all: **unchanged**. An undo that
+ * * Already inside the rect, or no zoom at all: unchanged. An undo that
  *   changes what the user is looking at must not move them as well.
- * * Fits at this zoom level: **panned** to centre it, then clamped like any
+ * * Fits at this zoom level: panned to centre it, then clamped like any
  *   other pan. Keeping the level is what makes zoom worth persisting — a zoom
  *   that survives nineteen image changes and dies on every undo is not persistent.
- * * Does not fit: **`null`**, the unzoomed view, which shows everything.
+ * * Does not fit: `null`, the unzoomed view, which shows everything.
  */
 export function revealZoom(zoom: Rect | null, bounds: Rect | null, frame: FrameSize): Rect | null {
   if (zoom === null || bounds === null) return zoom;

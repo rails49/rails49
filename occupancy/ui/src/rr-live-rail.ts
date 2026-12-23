@@ -29,8 +29,8 @@ export interface RefusalChangeDetail {
  * Each switch shows the state the service last sent: `live` sets it back on the
  * next render, so a change the service refused does not leave it moved.
  *
- * **Properties:** `details`, `detailsOpen`.
- * **Events:** `rr-details-toggle` (`DetailsToggleDetail`), `rr-refusal-change`
+ * Properties: `details`, `detailsOpen`.
+ * Events: `rr-details-toggle` (`DetailsToggleDetail`), `rr-refusal-change`
  * (`RefusalChangeDetail`).
  */
 @customElement('rr-live-rail')

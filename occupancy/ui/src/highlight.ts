@@ -4,7 +4,7 @@ import type { CSSResult } from 'lit';
 /**
  * The transient glow a reveal puts on the object an undo or redo just changed.
  *
- * One module for every marker type, because it is **one signal**: "this is
+ * One module for every marker type, because it is one signal: "this is
  * what moved". Each object has its own ink by design — cyan crosshair, amber
  * diamond, magenta car (`SPEC.md` § Reference points) — so a highlight drawn in
  * any of those colours would read as another kind of object rather than as an
@@ -12,15 +12,15 @@ import type { CSSResult } from 'lit';
  * so nothing about the symbol's own shape or colour changes: a car that is red
  * because its class is unknown stays visibly red while it is lit.
  *
- * **Why highlighting exists at all** (#37, `SPEC.md` § Undo and redo): the
+ * Why highlighting exists at all (#37, `SPEC.md` § Undo and redo): the
  * history's invariant is that undo must make its own effect visible. Selecting
  * the right image gets the user to the right frame; without this they arrive on
  * a frame of labels and are left to spot which one changed. It matters most
  * where the change is a *deletion* — there is then nothing new to see — and the
  * neighbouring objects are what the glow is measured against.
  *
- * {@link HIGHLIGHT_CLASS} and {@link highlightStyles} **must be used
- * together**, like every other export pair in the marker modules: the class
+ * {@link HIGHLIGHT_CLASS} and {@link highlightStyles} must be used
+ * together, like every other export pair in the marker modules: the class
  * does nothing without the keyframes, and the keyframes reach nothing without
  * the class.
  */

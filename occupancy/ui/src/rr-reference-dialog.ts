@@ -14,7 +14,7 @@ function countText(count: number): string {
  * Asks before Setup takes a new reference image (#461): says how many images on
  * the box are in the old pose and go with it.
  *
- * **Properties:** none. It is opened with {@link show} and the count.
+ * Properties: none. It is opened with {@link show} and the count.
  *
  * @fires rr-reference-confirm - The person confirmed. No detail. Cancel fires nothing.
  */
