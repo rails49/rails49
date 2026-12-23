@@ -578,13 +578,7 @@ lever, a throttle's heartbeat or a change of driving mode; a detector's level
 at any end; the next reading of a train `layout` holds as crossing (its head
 in, fully in, or its tail out of the block behind); a point, the supply or a
 link reporting either value whatever was asked; or time passing, the
-confirm time and the clear hold with it. ADR-0062's drain invariant is left out there, for a
-strict xfail beside it: `on` ending a drain over a link that went `down`
-reads as a drain ending early. So are ADR-0079's rule that a train no
-throttle holds stands in `manual` and ADR-0101's rule of a release in
-`automatic`, for three more: a train placed by hand while running keeps the
-speed of a move the dispatcher has ended, and letting go of a train off the
-layout writes 0 to a locomotive another train is running on.
+confirm time and the clear hold with it.
 
 **The invariants** of `tc49/lib/invariants.py` are checked by every property
 above, by `test_gestures_and_readings`, by `test_layout_stateful` and by the
@@ -606,9 +600,7 @@ behind the second, and the bus shows an order the dispatcher did not act in.
 Queued inputs are tested directly, by tests that state the outcome
 (`tests/system/test_readings_out_of_order_on_one_bus.py`,
 `tests/system/test_gestures_and_readings.py`). A breach fails with the ADR,
-the rule and what broke. The rules over `layout`'s traction rows read
-an address and not a train, so the record takes a nonzero speed on a car of
-a train no throttle holds, after a `move` for it, as that move's start.
+the rule and what broke.
 
 **The library-core seam is pure functions only.** Direct unit tests cover
 `safe()` on hand-built states, layout graph queries, route policies, and the
