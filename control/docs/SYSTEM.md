@@ -94,14 +94,15 @@ One turn of the machine (ADR-0047):
 
 1. The scheduler submits a request — the scenario's requests at the start of a
    run, a person's gesture whenever it lands.
-2. The dispatcher admits it and sweeps: it chooses routes, locks them, and
-   publishes granted moves, each followed by a `move`. It sends `align` for
-   each transit as it locks it, so the points are thrown before the move
-   over it is granted.
+2. The dispatcher admits it and sweeps: it chooses routes, keeps track for
+   them, and publishes granted moves, each followed by a `move`. It sends
+   `align` for each transit it keeps, before the move over it is granted
+   ([RULES.md](dispatcher/RULES.md) rule 3).
 3. The layout interface executes the `move` and reports what its sensors read: the head
    into the next block, then the tail off the last one.
-4. The later of the two readings releases the origin block and the transit,
-   ends the move, and the sweep it triggers grants whatever that freed.
+4. The readings open what the train has passed
+   ([RULES.md](dispatcher/RULES.md) rules 9 to 13) and end the move, and the
+   sweep they trigger grants whatever that freed.
 
 The trace tap watches all of it.
 
@@ -718,8 +719,8 @@ them apart keeps a page reload from being treated like a power cut
   trains come back where they were placed. A person checks them against the
   layout before turning track power on, and moves or removes any train that
   is wrong. Nothing flags a restored train that is no longer in its block:
-  a dispute is only a sensor reading `occupied` that no train explains, and
-  the detectors cannot see two trains swap between two occupied blocks.
+  a dispute is only a reading that rule 20 of
+  [RULES.md](dispatcher/RULES.md) leaves unexplained, and the detectors cannot see two trains swap between two occupied blocks.
 
 A load under another name clears the saved copy a few seconds after the
 store records the new railroad, so a box power cut in that gap, or a
@@ -1183,16 +1184,11 @@ has to be seeded before the first sensor event, and `request_submitted`
 carries no length.
 
 Where a **`state/allocation` value survived a restart** the placement comes
-from it instead. Each train comes up in the block `trains` names, and keeps
-the track `kept` says it was told onto; the rest of its kept track opens. A
-train whose kept track has a piece this railroad lacks, or a told piece another
-train already keeps, comes up in its block alone, as a placement would stand
-it. What was shown of every nose is void, as after a placement, and a train
-told into a block beyond its first is taken as moving, so the dispatcher asks
-`layout` to take back each move told (`withdraw_wanted`). A value with no
-`kept` or no `trains` is a cold start
-([RULES.md](dispatcher/RULES.md) rule 19,
-[#1171](https://github.com/rails49/control/issues/1171),
+from it instead. Each train comes up in the block `trains` names. What is
+kept for it, what opens and what the dispatcher asks `layout` to take back
+(`withdraw_wanted`) is rule 19 of [RULES.md](dispatcher/RULES.md). A value with
+no `kept` or no `trains` is a cold start
+([#1171](https://github.com/rails49/control/issues/1171),
 [#2197](https://github.com/rails49/rails49/issues/2197)). Lengths still come from
 the roster and are not judged: a train the value stands in a block shorter
 than it comes up there, as a placement would stand it
@@ -1245,11 +1241,10 @@ how far it was told, and every request, written out whenever it changes,
 so a client that joins an idle railroad has something to draw
 ([ADR-0032](adr/0032-a-joining-client-is-served-the-runs-retained-state.md)).
 On the layout filter it publishes `tc49/layout/align`, one for each transit
-it keeps for a train, when it keeps it. A transit that conflicts with one the
-train still keeps is kept, and aligned, once that one opens
-([#1430](https://github.com/rails49/control/issues/1430)). A move `layout`
-took back opens what it told, so telling it again keeps its transit again,
-with an `align` of its own
+it keeps for a train, when it keeps it
+([RULES.md](dispatcher/RULES.md) rules 1 and 7,
+[#1430](https://github.com/rails49/control/issues/1430)). A telling again
+sends an `align` of its own
 ([BUS.md](../../bus/docs/BUS.md#layout), `tc49/layout/align`). Right after each
 `move_granted` at `caution` or `clear` it publishes `tc49/layout/move`,
 the grant's train and block with its transit split into `connection` and
@@ -1303,10 +1298,11 @@ publishes nothing.
 
 **A block with an unknown sensor is out of use**
 ([#1152](https://github.com/rails49/control/issues/1152), [DISPATCH.md](dispatcher/DISPATCH.md#out-of-use)): while either of
-its sensors is on `state/unknown_sensors` nothing is granted into it, out of it
-or through it, and the rest of the railroad runs. A route round it is found. A
+its sensors is on `state/unknown_sensors`: rules 4 and 5 of
+[RULES.md](dispatcher/RULES.md) say what a train is told into, out of and
+through it, and the rest of the railroad runs. A route round it is found. A
 request with none waits, refused `held` and not rejected. A train already on a
-route through it keeps that route and its locks and waits at its signal, and a
+route through it waits at its signal, and a
 signal over a move into it shows `stop`. A placement on it is accepted. The list
 changing sweeps, so a sensor returning routes at once with no press; a row that
 changes nothing sweeps nothing, and an unreadable one is dropped.
@@ -1332,7 +1328,8 @@ and so does a move in progress
 A placement ends the request at the gesture, as a `cancel_wanted` does,
 and asks back no move: the person is answering the move the sensors may never
 answer. A sensor that arrives for it
-afterwards explains nothing and is named on `state/disputed`
+afterwards is judged by rule 20 of [RULES.md](dispatcher/RULES.md) and named
+on `state/disputed`
 ([#1154](https://github.com/rails49/control/issues/1154)), which is what a detector firing under a train somebody has moved by
 hand should do.
 
@@ -1352,10 +1349,9 @@ Naming **`block: null`** takes the train off the layout
 ([ADR-0039](adr/0039-a-train-may-be-off-the-layout.md)). It is one gesture
 that works in both directions, because putting a locomotive on the track and
 lifting it off are the same act with a different destination. The train leaves
-its block and `train_removed` says so. Everything kept for it opens as one
-`track_opened`. A block whose sensor still reads occupied is then disputed,
-so no train is sent into it until it reads clear or a train is placed there
-([RULES.md](dispatcher/RULES.md),
+its block and `train_removed` says so. What opens goes out as one
+`track_opened`, and what is disputed is named on `state/disputed`
+([RULES.md](dispatcher/RULES.md) rules 8 and 20,
 [#2197](https://github.com/rails49/rails49/issues/2197)). The scheduler drops its facing on it and the layout
 interface forgets it.
 
@@ -1379,14 +1375,13 @@ like any other gesture it cannot act on. It is accepted **at any power**:
 cancelling ends one request, and turning the whole railroad off to do it
 would stop every other train to let one go.
 
-A cancel ends the request at once. The track kept for it that the train was
-not told onto opens at once, as one `track_opened` — under `FullRoute` that
-is most of the route — and the sweep that follows hands it to whoever was
-waiting on it. A signal that led onto it shows `stop` first. The track the
-train was told onto stays kept until the train has passed it or the move is
-taken back: a turnout usually has no detector, and a train stopped halfway
-across the points reads like one that never left. So where a move is
-outstanding `layout` is asked for it back on `tc49/layout/withdraw_wanted`,
+A cancel ends the request at once. What opens at a cancel, and what stays
+kept, is rule 7 of [RULES.md](dispatcher/RULES.md). The track that opens goes
+out as one `track_opened` — under `FullRoute` that is most of the route — and
+the sweep that follows hands it to whoever was waiting on it. A signal that led
+onto it shows `stop` first. A turnout usually has no detector, and a train
+stopped halfway across the points reads like one that never left. So where a
+move is outstanding `layout` is asked for it back on `tc49/layout/withdraw_wanted`,
 naming the train, the transit and the block the move enters. `layout`, which writes every speed a train is
 given, takes it back where the train is still in its block: where nothing has
 driven the train since the move was acted on, and where the train runs through
@@ -1396,9 +1391,7 @@ sensor, at which it then stops
 its train's arrival and asked back while the train runs is answered at the
 far sensor, where the train stops and the move never starts (#1176).
 [BUS.md](../../bus/docs/BUS.md#layout), `withdraw_wanted`, has each case. It says so on
-`tc49/layout/move_withdrawn`, and what the move told past the train's block
-opens. A cancel with the head in asks nothing. Otherwise the told track opens
-as the train passes it, by the same rules as on any move
+`tc49/layout/move_withdrawn`. A cancel with the head in asks nothing
 ([RULES.md](dispatcher/RULES.md) rule 7,
 [#2197](https://github.com/rails49/rails49/issues/2197),
 [#1068](https://github.com/rails49/control/issues/1068),
@@ -1416,8 +1409,9 @@ the store to join the two trains with the call `python -m tc49.dispatcher`
 hands it, once, on the bus loop's thread, and the bench hands it none. It names the
 end of each train that met the other, read off both trains' rows on
 `tc49/schedule/state/facing`, which it reads for nothing else. Where the store
-does not answer or refuses, nothing changes. On its answer the joining train
-releases what it holds in one `track_opened`, the request completes, the
+does not answer or refuses, nothing changes. On its answer, as one removal and one placement by rule 8 of
+[RULES.md](dispatcher/RULES.md), what opens goes out in one `track_opened`, the
+request completes, the
 train joined has its requests cancelled `removed` and goes by
 `train_removed`, `tc49/dispatch/train_joined` names the two trains and the
 block, and `train_placed` stands the joining train in that block. On
@@ -1432,9 +1426,9 @@ train's split mark
 [DISPATCH.md](dispatcher/DISPATCH.md#the-split-mark)). It takes the mark for a
 placed train with no move granted out of its block and drops anything else
 like any other gesture it cannot act on. `state/allocation` lists the marked
-trains in `split`. Wherever a marked train gives up the block it was marked
-in, the block passes to a new train with no cars, `<train> cars`, and the
-mark is cleared ([#2128](https://github.com/rails49/rails49/issues/2128),
+trains in `split`. Where a marked train's block would open, rule 18 of
+[RULES.md](dispatcher/RULES.md) passes it to a new train with no cars,
+`<train> cars`, and the mark is cleared ([#2128](https://github.com/rails49/rails49/issues/2128),
 [DISPATCH.md](dispatcher/DISPATCH.md#the-split)). No `track_opened` names
 the block. `train_placed` names the new train and the block, and the
 scheduler and the layout interface read it as for a placement. The
@@ -1444,33 +1438,27 @@ none. It is not sent again once the train it adds is joined.
 
 **At every power value it publishes what the detectors dispute**
 ([#1154](https://github.com/rails49/control/issues/1154)), on `state/disputed`:
-the blocks with a sensor whose `occupied` reading no train explained when it
-came ([#1164](https://github.com/rails49/control/issues/1164),
-[#1492](https://github.com/rails49/control/issues/1492)). What explains a
-reading is in [GOALS.md](GOALS.md#what-the-app-is-assumed-to-be-told). At power-up
+the blocks that rule 20 of [RULES.md](dispatcher/RULES.md) calls disputed
+([#1164](https://github.com/rails49/control/issues/1164),
+[#1492](https://github.com/rails49/control/issues/1492)). At power-up
 every detector reports at once and anonymously, which is the moment a restored
 placement is least trustworthy. Naming the blocks means a person checks a
 handful rather than walking the whole railroad.
 
-**A clear reading disputes nothing.** A short train stands between its block's
-two sensors and both read clear, so it is granted as any other. A block is released
-from under a train only by its exit sensor reading occupied then clear with the
-train's head in the next block, or by a later move's entry sensor clearing
-([#1171](https://github.com/rails49/control/issues/1171),
-[GOALS.md](GOALS.md#dispatching)).
+**A clear reading disputes nothing.** What a `clear` reading shows and opens is
+rules 11 to 13 of [RULES.md](dispatcher/RULES.md)
+([#1171](https://github.com/rails49/control/issues/1171)).
 
-The set **resolves nothing**, because no sensor says *which* train it saw. A
-person ends each entry with a `placement_wanted`, or the block's sensors read clear, and
-the set empties as they do. Only blocks the layout has actually reported on take part. **Silence is
+The set **resolves nothing**, because no sensor says *which* train it saw; rule
+20 says when an entry ends. Only blocks the layout has actually reported on take part. **Silence is
 not a clear reading**, so a binding that reports no occupancy at all disputes
 nothing rather than disputing the whole railroad. Turning the power on with
-entries outstanding is allowed, and the set stands. A disputed block is not
-entered until it reads clear, by the train holding its lock either
-([ADR-0077](adr/0077-a-train-is-not-sent-into-a-block-that-reads-occupied-and-a-move-ends-on-both-readings.md)):
-that train's refusal names holder `""`, since what stands there is nobody's
-train, and its signal shows `stop`. A train that occupies a disputed block is
-granted no move out of it, and is refused the same way
-([#1496](https://github.com/rails49/control/issues/1496)). The others run
+entries outstanding is allowed, and the set stands. What a train is told into
+or out of a disputed block is rules 4 and 5
+([ADR-0077](adr/0077-a-train-is-not-sent-into-a-block-that-reads-occupied-and-a-move-ends-on-both-readings.md),
+[#1496](https://github.com/rails49/control/issues/1496)). A refusal there
+names holder `""`, since what stands there is nobody's train, and its signal
+shows `stop`. The others run
 ([#153](https://github.com/rails49/control/issues/153), [#1164](https://github.com/rails49/control/issues/1164)).
 
 It is also the **only component that checks a payload**. A browser can publish
@@ -1510,8 +1498,7 @@ a departure block its train is not standing in gets one of those answers,
 Sensor readings are **applied where they land** (ADR-0047). The dispatcher reads
 `tc49/layout/state/settled/sensor/<block>.<end>`, and a reading that re-asserts the
 level it already holds is an at-least-once repeat and a no-op. A change is taken
-against every move that expects that sensor, as the reading table in
-[GOALS.md](GOALS.md#dispatching) says
+as rules 9 to 13 of [RULES.md](dispatcher/RULES.md) say
 ([#1171](https://github.com/rails49/control/issues/1171)). What it releases goes out
 as `track_opened`, a head in a block brings the aspects and the allocation up
 to date before any grant that follows, and the aspects row goes out before a
@@ -1998,14 +1985,13 @@ put it. It is not a command, and nothing moves on it.
 A reading no granted move accounts for **stops nothing but what it is about**
 ([#1154](https://github.com/rails49/control/issues/1154), in place of the drain of
 [ADR-0048](adr/0048-an-unexplained-reading-holds-the-run.md)). The dispatcher
-recovers train identity from the track it keeps for each train, so a sensor reading occupied that no
-train explains — a hand putting a locomotive down, a train driven out of its
+recovers train identity from the track it keeps for each train, so a reading
+that rule 20 of [RULES.md](dispatcher/RULES.md) leaves unexplained — a hand
+putting a locomotive down, a train driven out of its
 block, a detector asserting on dirt — says the table has stopped describing the
 steel there. The reading goes on `state/disputed`, a person is told, and a sweep
-runs. A block with a sensor reading occupied is an obstacle no train is sent into, so it does
-not rely on the rest of the railroad stopping. A clear reading under a train
-that stands there says nothing, since a short train stands between its block's
-sensors, and the train is granted as any other.
+runs. Rules 4 and 5 keep every train out of the block, so it does
+not rely on the rest of the railroad stopping.
 It guesses nothing: occupancy is anonymous, so there is no train to place. It
 does not raise either, a payload never being a reason to leave the bus
 (rule 4).
@@ -2014,7 +2000,7 @@ Kept track that breaks the rules **drains the railroad**
 ([ADR-0076](adr/0076-a-broken-lock-table-holds-the-run.md)): that is a bug in the
 software rather than a failure on the railroad. After every
 event and before every grant pass the dispatcher checks the rules its maps
-keep, such as no piece kept for two trains; a
+keep, rule 1 of [RULES.md](dispatcher/RULES.md) among them; a
 rule broken now and not at the last check publishes
 `tc49/layout/power_wanted` `{power: draining}`, as a person's press would, and
 is written to the dispatcher's stderr as `dispatcher: broken rule: …`. It grants
@@ -2027,11 +2013,10 @@ also go on `state/broken` whenever the list changes, and the run view's band
 shows each as `dispatcher: <rule>` for as long as it is listed
 ([#1118](https://github.com/rails49/control/issues/1118)).
 
-The **dispute check** is the rules' module's: a block with a sensor whose
-`occupied` reading no train explains, for as long as it stands, is named on
-`state/disputed` for a person to walk. What explains a reading is
-in [GOALS.md](GOALS.md#what-the-app-is-assumed-to-be-told). They place what
-they find, and a clear reading ends an entry too.
+The **dispute check** is the rules' module's: a block that rule 20 of
+[RULES.md](dispatcher/RULES.md) calls disputed is named on
+`state/disputed` for a person to walk. They place what
+they find.
 
 For a placement the simulator reads clear each block and each sensor its own
 detectors last read occupied for the train and reads nothing occupied, so a train
