@@ -71,6 +71,7 @@ from tc49.dispatcher.rules import (
     Opened,
     Pictured,
     Placed,
+    Refused,
     Removed,
     Result,
     Route,
@@ -103,9 +104,8 @@ from tc49.dispatcher.rules import (
     told_into,
     withdrawing,
 )
-from tc49.dispatcher.rules import Refused as Refusal
 from tc49.dispatcher.rules import moving as moving_now
-from tc49.dispatcher.strategy import Launched, Refused, Strategy
+from tc49.dispatcher.strategy import Launched, Strategy
 from tc49.lib.cancellation import Reason as Cancellation
 from tc49.lib.layout import (
     FACINGS,
@@ -1443,7 +1443,7 @@ class Dispatcher:
                         self._publish_unfit()
                 case Removed(train):
                     self._publish("train_removed", {"train": train})
-                case Refusal():
+                case Refused():
                     pass
         return results
 
@@ -2207,9 +2207,9 @@ class Dispatcher:
         """What a transition returned for the train's next move, taken: a
         refusal published, or what it keeps and tells. A move kept that waits
         for its transit on `state/set` is no refusal."""
-        refused = next((each for each in result[1] if isinstance(each, Refusal)), None)
+        refused = next((each for each in result[1] if isinstance(each, Refused)), None)
         if refused is not None:
-            self._refused_grant(req, Refused(refused.reason, refused.obstacles))
+            self._refused_grant(req, refused)
             return
         req.refused = None
         self._take(result)
@@ -2233,7 +2233,7 @@ class Dispatcher:
             ):
                 continue
             result = joining(state.table, train)
-            if not any(isinstance(each, Refusal) for each in result[1]):
+            if not any(isinstance(each, Refused) for each in result[1]):
                 self._take(result)
 
     def _to_launch(self, req: Request) -> Request:
@@ -2276,7 +2276,7 @@ class Dispatcher:
             if not self._strategy.reach_ahead(train, state):
                 continue
             result = reaching(state.table, train)
-            if not any(isinstance(each, Refusal) for each in result[1]):
+            if not any(isinstance(each, Refused) for each in result[1]):
                 self._take(result)
 
     def _launch(self, req: Request, launched: Launched, depart: str) -> None:
@@ -2293,9 +2293,9 @@ class Dispatcher:
             transit, held = self._last_step(req, route, depart)
             join = Join(transit, held, req.join)
         result = launching(self._state.table, req.train, req.id, route, join)
-        refused = next((each for each in result[1] if isinstance(each, Refusal)), None)
+        refused = next((each for each in result[1] if isinstance(each, Refused)), None)
         if refused is not None:
-            self._refused_grant(req, Refused(refused.reason, refused.obstacles))
+            self._refused_grant(req, refused)
             return
         req.refused = None
         self._take(result)
@@ -2318,7 +2318,7 @@ class Dispatcher:
                 if piece in self._state.table.chains[req.train].pieces:
                     continue
                 kept = keeping(self._state.table, req.train, piece)
-                if any(isinstance(each, Refusal) for each in kept[1]):
+                if any(isinstance(each, Refused) for each in kept[1]):
                     break
                 self._take(kept)
         if route.transits:
