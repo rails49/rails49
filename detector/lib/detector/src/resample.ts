@@ -13,22 +13,22 @@ export interface Pixels {
  * model the same pixels from the same frame (#7). `drawImage`'s
  * `imageSmoothingQuality` is a hint each user agent implements as it likes.
  *
- * **Reducing, it matches `export:yolo`**: sharp's `resize(size.width,
+ * Reducing, it matches `export:yolo`: sharp's `resize(size.width,
  * size.height)` from raw pixels with sharp's defaults, which is libvips'
  * resize pipeline rather than a textbook filter. The export decodes the image
  * before resizing so the resize sees the pixels `detect` sees: handed the JPEG,
  * sharp lets libjpeg do part of a large reduction while decoding, which
  * `detect` cannot. At today's ratio, about 2×, libjpeg does none.
  *
- * 1. **One scale for both axes.** sharp's default fit is `cover`: the frame is
+ * 1. One scale for both axes. sharp's default fit is `cover`: the frame is
  *    scaled by the smaller of the two axis ratios and the overhang is cropped
  *    from the centre. `inputLayout` rounds each axis on its own, so the two
  *    ratios differ by a rounding, and which one wins decides a pixel row.
- * 2. **A box pre-shrink on large reductions.** At a reduction of `2k` or more
+ * 2. A box pre-shrink on large reductions. At a reduction of `2k` or more
  *    libvips first averages `k × k` blocks (`vips_shrink` with `ceil`: each
  *    axis rounded, a partial edge block filled by repeating the last row or
  *    column), leaving at least 2× for the filter.
- * 3. **Lanczos3, vertical then horizontal,** each rounded to 8 bits: pixel
+ * 3. Lanczos3, vertical then horizontal, each rounded to 8 bits: pixel
  *    centres aligned, the output sized and centred on the frame's unrounded
  *    extent, the kernel stretched by the reduction, sample phases snapped to
  *    1/64 pixel and the weights in 12-bit fixed point, as libvips' 8-bit
@@ -38,7 +38,7 @@ export interface Pixels {
  * channel of sharp rather than exact (`dataset/tests/resample.test.ts` pins
  * the tolerance).
  *
- * **Enlarging, it has no training counterpart**, since training never
+ * Enlarging, it has no training counterpart, since training never
  * upsamples: the same Lanczos3 at unit support, deterministic but not
  * libvips' (which enlarges through `vips_affine`).
  *

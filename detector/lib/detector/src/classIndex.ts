@@ -5,7 +5,7 @@ import { isSegmentPrefix } from '@rails49/r49';
 const CLASSES: readonly string[] = DETECTOR_CLASSES;
 
 /**
- * The YOLO class index a stored class trains as: the position of the **longest**
+ * The YOLO class index a stored class trains as: the position of the longest
  * entry of `detector.classes` that is a segment-prefix of it.
  *
  * Here rather than in `@rails49/r49` because the class list is this
@@ -23,7 +23,7 @@ const CLASSES: readonly string[] = DETECTOR_CLASSES;
  * @param cls The stored `class` string, rooted and dot-separated.
  * @param classes Defaults to the authored class list; injectable for tests.
  * @returns The index, or `null` when no entry prefixes the class. `null` is a
- *          **fatal export error**, never a drop: an unexported car is an
+ *          fatal export error, never a drop: an unexported car is an
  *          unlabeled car, which teaches the detector that cars are background.
  */
 export function detectorClassIndex(cls: string, classes: readonly string[] = CLASSES): number | null {

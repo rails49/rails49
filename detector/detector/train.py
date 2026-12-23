@@ -21,7 +21,7 @@ The 20-epoch default is a plumbing run. `--hours` is for a real training
 session: a run stopped at 20 epochs on the old fixtures had validation loss still
 falling, a model stopped early rather than converged.
 
-**Pass `--name` for a long run.** `exist_ok=True` means a repeat of a name
+Pass `--name` for a long run. `exist_ok=True` means a repeat of a name
 overwrites its `runs/<name>/weights/`.
 
 Weights land in `runs/`, which is gitignored. Nothing here is published
@@ -157,7 +157,7 @@ def main() -> None:
         data=str((run / "data.yaml").resolve()),
         epochs=args.epochs,
         # When `time` is set, Ultralytics times the first epoch, recomputes the
-        # total from the budget, and **rebuilds the LR scheduler** against it —
+        # total from the budget, and rebuilds the LR scheduler against it —
         # so `epochs` above is discarded after epoch one and the decay to `lrf`
         # spans the hours actually available. That rebuild is the reason to use
         # a time budget rather than a guessed epoch count: a schedule sized for

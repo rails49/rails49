@@ -105,7 +105,7 @@ function fail(message: string): never {
  * `Dirent.parentPath` carries the containing directory, and was named `path`
  * before Node 20.12. @types/node no longer declares the old name, but the
  * runtime pinned here still only emits it, so both are read: taking the new
- * name alone loses the subdirectory **silently**, exporting nothing and
+ * name alone loses the subdirectory silently, exporting nothing and
  * reporting no error, rather than failing.
  */
 async function findArchives(dir: string): Promise<string[]> {

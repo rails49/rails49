@@ -19,7 +19,7 @@ export function polygonArea(polygon: readonly Point[]): number {
 }
 
 /**
- * Area shared by two **convex** polygons, by Sutherland–Hodgman clipping.
+ * Area shared by two convex polygons, by Sutherland–Hodgman clipping.
  *
  * Convexity is what makes this correct, and it is not an assumption to relax:
  * every input here is a rectangle by construction. `spanCorners` walks a

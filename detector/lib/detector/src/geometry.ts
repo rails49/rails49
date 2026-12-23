@@ -47,10 +47,10 @@ function offsetCorners(p0: Point, p1: Point, unit: Point, widthPx: number): Poin
 }
 
 /**
- * A car span as the four **normalized** polygon corners Ultralytics reads,
+ * A car span as the four normalized polygon corners Ultralytics reads,
  * flattened in `x1 y1 x2 y2 x3 y3 x4 y4` order and wound around the perimeter.
  *
- * Corners are **clamped** into `[0, 1]`. A car at the frame edge genuinely has
+ * Corners are clamped into `[0, 1]`. A car at the frame edge genuinely has
  * corners outside it, and Ultralytics rejects a label file containing one
  * outright, so the choice is between a clamped box and no box at all — and no
  * box is the unlabeled-car-as-background failure. Clamping bends the rectangle
