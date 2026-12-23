@@ -343,7 +343,8 @@ checked against these twelve properties
     for the deadlock check.
 11. [GLOSSARY.md](../GLOSSARY.md)'s **Moving**, as it stands.
 12. A piece is kept for a train only while the train may be on it or has been
-    told, or is about to be told, it may run onto it.
+    told, or is about to be told, it may run onto it. On a join's last move,
+    track may be kept up to the block of the join.
 
 Property 1 ranks above property 3: where the readings do not show the train
 beyond a sensor, the track stays kept, however long. No property names a train

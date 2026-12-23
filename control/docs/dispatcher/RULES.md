@@ -95,9 +95,13 @@ points that a front just past it fouls nothing.
    train, property 1.
 
 8. A placement keeps the named block for the train. A removal opens everything
-   kept for it, and so does a placement in another block.
+   kept for it, and so does a placement in another block. A block a join's
+   last move is told into stays kept at the removal of the standing train,
+   for the joining train.
 
    Without it: a removed train's block stays kept for good, property 12.
+   Without its last sentence: the joining train is told into a block kept
+   for no train, property 7.
 
 ### What the readings show
 
@@ -175,7 +179,8 @@ block is disputed, and its block stays kept until a person places it again.
 ### Joins, splits, a restart and disputes
 
 17. For a join, the train is told into the block kept for the standing train,
-    and a person drives it. The block stays kept for the standing train, and
+    and a person drives it. The block stays kept for the standing train, or
+    for the joining train once the standing train is removed (rule 8), and
     the readings the train makes on that block's sensors are explained.
 
     Without it: the train is told into a block where another train stands,
@@ -230,6 +235,14 @@ reading.
   the block the join's route ends in, is cancelled `no_join` by rule 7.
 - Nothing opens during a join's last move. The block is not kept for the train
   that comes in, so by rules 9 to 13 no reading shows its nose there.
+- A removal of the standing train on a join's last move cancels the join
+  `no_join`. The block stays kept for the joining train, by rule 8, and by
+  rules 9 to 13 its readings there show its nose and open the track behind
+  it. It gets no request until a person places it or removes it. A standing
+  train marked "Split" in that block leaves it to its cars, by rule 18. A
+  block two joins' last moves are told into opens at that removal.
+- A removal of the joining train on a join's last move opens everything kept
+  for it, by rule 8. The standing train keeps its block.
 - After a reversal a train is next told from the first block of its kept
   track, the new way. A piece already kept for it stays kept.
 - No rule names a train length.
@@ -281,7 +294,7 @@ c4446c91c, paths under `control/`.
 
 ### TLA+ cases
 
-All run by hand, never in the gate. The base case is one train on 5 blocks of
+All 48 cases run by hand, never in the gate. The base case is one train on 5 blocks of
 3 cells with transits of 1 cell, lengths 1, 2, 3, 5 and 9, with reversals.
 Case names are those of [`tla/README.md`](../../tla/README.md). A case run
 has its last result and date in its row.
@@ -302,6 +315,8 @@ has its last result and date in its row.
 | `clear-under-long`: one `clear` under a train longer than its block | the run of [#1956](https://github.com/rails49/rails49/issues/1956), shown as the cost of the third assumption | property 1 | property 1 | 2026-12-20 |
 | `cancel`, `place`, `unknown`: a cancel and a move taken back, a removal and a placement, an `unknown` sensor | each feature of rules 7, 8 and 10 | no error | no error | 2026-12-20 |
 | `join`, `split`, `restart`, `dispute` | each feature of rules 17 to 20 | no error | no error | 2026-12-20 |
+| `join-remove`: a removal of either train on a join's last move | rule 8's last sentence | no error | no error | 2026-12-23 |
+| `del-8-join` | rule 8's last sentence, deleted | property 7: the train is told into a block kept for no train | property 7 | 2026-12-23 |
 | `del-17`, `del-18`, `del-19`, `del-20`, `del-5` on an unexplained reading | one for each rule's deletion | the property the rule names | `del-17`, `del-19` property 1; `del-18` the requirement in [GOALS.md](../GOALS.md#required-properties); `del-20` property 8; `del-5` on an unexplained reading property 5 | 2026-12-20 |
 | `del-5` before a reversal | rule 5 asked before a reversal, deleted | property 5 | property 5 | 2026-12-20 |
 | `place-beyond`: a train placed with its nose beyond the sensor it leaves by | difference 12 | no error; the next block is disputed | no error | 2026-12-20 |
@@ -330,7 +345,7 @@ by hand has its last result and date in its row.
 | One switch on, a train that fits between two sensors: the false reading, an `unknown` sensor, a cancel and a move taken back, a removal and a placement, a restart | loop | each step against every position and move of one train | yes | | |
 | A cancel and a move taken back, a removal and a placement, a restart, a train longer than its block | line | the same, with track kept behind the train | yes | | |
 | An unknown sensor, a train longer than its block | line | the same, with track kept behind the train | by hand | no fault, 141,142 states, 12 s | 2026-12-20 |
-| A join: two short trains; a split: a long train and the cars it leaves | loop | rules 17 and 18 | yes | | |
+| A join: two short trains, either train removed on the last move; a split: a long train and the cars it leaves | loop | rules 17 and 18, and rule 8 on a join | yes | | |
 | The closing check on the two false-reading cases | as the case | a false reading changes nothing for good | yes | | |
 | Deletion tests, two short trains: rule 1 for another train's piece | loop | one for each rule's deletion | yes | | |
 | Deletion tests, one short train: rules 3, 12 and 13 | loop | the same | yes | | |
@@ -342,7 +357,7 @@ by hand has its last result and date in its row.
 | Deletion tests, one train longer than one block with a restart: rule 19 | line | the same | yes | | |
 | Deletion tests, one train longer than two blocks with an unknown sensor: rule 10 | line | the same | yes | | |
 | Deletion tests, a long train with a split: rule 18 | loop | the same | yes | | |
-| Deletion tests, a join, two short trains: rule 17, property 7 and the requirement left out | loop | the same | yes | | |
+| Deletion tests, a join, two short trains: rule 17, property 7 and the requirement left out; rule 8's last sentence | loop | the same | yes | | |
 | Rule 2 and rule 14's clause on an `unknown` sensor | | no deletion test ([#2210](https://github.com/rails49/rails49/issues/2210)). Rule 2's first half cannot fail as the module is built; its second half is the order the dispatcher publishes in: `tests/dispatcher/test_rule_list_on_a_bus.py::test_with_the_aspects_row_after_the_track_opened_the_invariants_fail` turns the order round and the invariants fail, and the bus tests of `tests/dispatcher/test_stop_before_release.py` check the order. Rule 14's clause: TLC's `del-14-unknown` | | | |
 | Two trains with one switch on | loop | a step against a second train's kept track. Two short trains with the false reading are 2.7 million states, 250 s and 7 GB today | by hand | not run | |
 
