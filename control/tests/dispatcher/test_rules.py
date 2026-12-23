@@ -1001,6 +1001,121 @@ def test_a_join_tells_the_train_into_the_block_kept_for_the_standing_train() -> 
     assert table.chains["t"].pieces == ("Y",)
 
 
+def u_removed_on_the_join() -> tuple[Table, list[Result]]:
+    """`t` on its join's last move, its nose shown at X.B and Y.A reading
+    `occupied` under it, and `u` removed; and the removal's results."""
+    table, _ = joining(joins_u(), "t")
+    table, _ = read(table, "X.B occupied", "Y.A occupied")
+    return removing(table, "u")
+
+
+def test_a_removal_of_the_standing_train_leaves_the_join_s_block_kept() -> None:
+    """Rule 8: Y, which `t`'s join's last move is told into, stays kept at the
+    removal of `u`, now for `t`, told into it. Its readings on Y stay
+    explained."""
+    table, results = u_removed_on_the_join()
+    chain = table.chains["t"]
+
+    assert results == [Opened("u", ()), Removed("u"), Kept("t", ("Y",))]
+    assert "u" not in table.chains
+    assert chain.pieces == ("X", XY, "Y")
+    assert chain.sensors == ("X.A", "X.B", "Y.A", "Y.B")
+    assert chain.told == 3
+    assert chain.joining == "Y"
+    assert disputed(table) == frozenset()
+
+
+def test_a_join_cancelled_at_the_standing_train_s_removal_keeps_its_block() -> None:
+    """The join cancelled `no_join` as the dispatcher cancels it: nothing
+    opens and nothing is asked back. `t` counts as moving until a person
+    places it, and its placement in Y, its tail off X.B, opens the rest."""
+    table, _ = u_removed_on_the_join()
+    nobody = frozenset[str]()
+
+    cancelled, results = cancelling(table, "t")
+    off_x, _ = read(cancelled, "X.B clear")
+    placed_again, opened = placing(off_x, "t", "Y")
+
+    assert results == []
+    assert cancelled.chains["t"].pieces == ("X", XY, "Y")
+    assert cancelled.chains["t"].active is None
+    assert moving(cancelled, nobody, nobody)
+    assert opened == [Opened("t", ("X", XY)), Placed("t", "Y")]
+    assert placed_again.chains["t"].joining is None
+    assert not moving(placed_again, nobody, nobody)
+
+
+def test_a_third_train_is_not_told_into_a_join_s_block_after_the_removal() -> None:
+    """`t` on its join's last move runs wholly into Y, between its two
+    `clear` sensors, and `u` is removed. With the join cancelled, `v` asks
+    for Y from Z. Y is kept for `t`, so `v` is refused (rule 1)."""
+    table, _ = joining(joins_u(), "t")
+    table, _ = read(table, "X.B occupied", "Y.A occupied", "X.B clear", "Y.A clear")
+    table, _ = removing(table, "u")
+    table, _ = cancelling(table, "t")
+    table, _ = placing(table, "v", "Z", "Z.A")
+    table, _ = read(table, "Z.A clear", "Z.B clear")
+    table, _ = set_listed(table, frozenset({XY, YZ}))
+    table, _ = launching(table, "v", "r2", Route(("Z", "Y"), (YZ,)))
+
+    after, results = granting(table, "v")
+
+    assert results == [Refused("v", "held", [{"resource": "Y", "holder": "t"}])]
+    assert after == table
+
+
+def test_the_joining_train_runs_on_in_the_join_s_block_after_the_removal() -> None:
+    """With Y kept for `t`, rules 9 to 13 hold for it there: once `u` is
+    off Y.B, Y.B shows `t`'s nose, and X and the transit open behind it."""
+    table, _ = u_removed_on_the_join()
+
+    table, each = read(table, "Y.B clear", "Y.B occupied", "X.B clear", "Y.A clear")
+
+    assert each == [[], [], [Opened("t", ("X",))], [Opened("t", (XY,))]]
+    assert table.chains["t"].pieces == ("Y",)
+
+
+def test_a_standing_train_marked_split_leaves_the_join_s_block_to_its_cars() -> None:
+    """`u`, marked "Split" in Y, is removed on `t`'s join's last move: rule
+    18 keeps Y for the cars it left there, and Y does not pass to `t`."""
+    table, _ = marking(joins_u(), "u", True)
+    table, _ = joining(table, "t")
+
+    table, results = removing(table, "u")
+
+    assert results == [Removed("u"), Placed("u cars", "Y")]
+    assert table.chains["u cars"].pieces == ("Y",)
+    assert table.chains["t"].pieces == ("X", XY)
+
+
+def test_a_join_s_block_two_trains_are_told_into_opens_at_the_removal() -> None:
+    """`t` from X and `v` from Z on their joins' last moves into Y, and `u`
+    removed: neither train takes Y, and it opens."""
+    table, _ = joining(joins_u(), "t")
+    table, _ = placing(table, "v", "Z", "Z.A")
+    table, _ = set_listed(table, frozenset({XY, YZ}))
+    table, _ = launching(table, "v", "r2", Route(("Z",), ()), Join(YZ, "Y", "u"))
+    table, told = joining(table, "v")
+    assert told[-1] == Told("v", "r2", YZ, "Y", "caution", True)
+
+    table, results = removing(table, "u")
+
+    assert results == [Opened("u", ("Y",)), Removed("u")]
+    assert table.chains["t"].pieces == ("X", XY)
+    assert table.chains["v"].pieces == ("Z", YZ)
+
+
+def test_a_removal_of_the_joining_train_leaves_the_standing_train_its_block() -> None:
+    """Rule 8: `t` removed on its join's last move opens everything kept for
+    it. `u` keeps Y."""
+    table, _ = joining(joins_u(), "t")
+
+    table, results = removing(table, "t")
+
+    assert results == [Opened("t", ("X", XY)), Removed("t")]
+    assert table.chains["u"].pieces == ("Y",)
+
+
 def test_a_join_whose_last_move_leaves_the_other_way_turns_the_train() -> None:
     """`u` stands in Y, its nose at Y.B, and joins `t` in X over the transit
     out of Y.A, with no route before it: the launch turns `u` (rule 15), and
