@@ -685,6 +685,20 @@ _Avoid_: unexpected sensor, stray reading, phantom occupancy, false positive
 The [org glossary](../GLOSSARY.md)'s word. Here: a block the dispatcher tells no train into while a failure holds on it. A train is told into a block only while both its sensors read `clear`. A train is told no move that leaves by a sensor that is `unknown` or has an unexplained reading ([RULES.md](docs/dispatcher/RULES.md)). What resumes use is the org's [OPERATING.md](../docs/OPERATING.md).
 _Avoid_: blocked, disabled, failed
 
+**Accident**:
+What the dispatcher's rules guard against first: two trains told onto one
+piece, a point that moves under a train, or a train told into stock. What
+counts as each is in [GOALS.md](docs/GOALS.md#required-properties). What a
+failure costs short of one is a **delay**.
+_Avoid_: crash, incident
+
+**Delay**:
+What a failure costs short of an **accident**, such as a train that stands
+until a person places it again
+([GOALS.md](docs/GOALS.md#required-properties)). Not the org glossary's
+**Report delay**, which is a time.
+_Avoid_: stoppage, hang
+
 **Active / idle train**:
 A train is active while it has a committed route, launched and not yet
 completed, and idle otherwise, whether or not a request for it is pending
