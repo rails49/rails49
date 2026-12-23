@@ -1445,14 +1445,29 @@ def picture(table: Table) -> dict[str, Any]:
             train: {"pieces": list(chain.pieces), "told": chain.told}
             for train, chain in chains
         },
-        "trains": {train: chain.pieces[_recorded(chain)] for train, chain in chains},
-        "crossing": {
-            train: chain.pieces[_recorded(chain) + 1]
-            for train, chain in chains
-            if _crossing(chain)
-        },
+        "trains": recorded_in(table),
+        "crossing": crossing(table),
         "split": sorted(table.split),
         "requests": dict(sorted(requests.items())),
+    }
+
+
+def recorded_in(table: Table) -> dict[str, str]:
+    """Train to the block it is recorded in, sorted: the picture's
+    `trains`."""
+    return {
+        train: chain.pieces[_recorded(chain)]
+        for train, chain in sorted(table.chains.items())
+    }
+
+
+def crossing(table: Table) -> dict[str, str]:
+    """Train to the transit it is crossing, sorted: the picture's
+    `crossing`."""
+    return {
+        train: chain.pieces[_recorded(chain) + 1]
+        for train, chain in sorted(table.chains.items())
+        if _crossing(chain)
     }
 
 

@@ -82,6 +82,7 @@ from tc49.dispatcher.rules import (
     broken,
     cancelling,
     completing,
+    crossing,
     disputed,
     faced,
     free,
@@ -98,6 +99,7 @@ from tc49.dispatcher.rules import (
     placing,
     reaching,
     reading,
+    recorded_in,
     removing,
     restarting,
     set_listed,
@@ -853,9 +855,7 @@ class Dispatcher:
             self._reject(rid, Reason.NO_ORIGIN, request.train)
             return
         expected = self._expected_block(request.train)
-        if expected is not None and request.train in picture(self._state.table).get(
-            "crossing", {}
-        ):
+        if expected is not None and request.train in crossing(self._state.table):
             # Listed crossing with no request of its own, as a restart leaves
             # it (#1326): it may stand anywhere on that transit until its
             # nose is shown in the next block, `layout` takes the move back,
@@ -1295,7 +1295,7 @@ class Dispatcher:
             if refused is not None:
                 self._refuse(wanted.train, wanted.block, refused)
                 return
-            moved = picture(state.table)["trains"].get(wanted.train) != wanted.block
+            moved = recorded_in(state.table).get(wanted.train) != wanted.block
             self._cancel(wanted.train, Cancellation.DISPLACED)
             self._stand(wanted.train, wanted.block)
             if moved:
@@ -1852,8 +1852,7 @@ class Dispatcher:
         that facing for the next `move` (#1025, #1038, ADR-0052)."""
         if result[0] is self._state.table:
             return
-        before = picture(self._state.table)["trains"]
-        if picture(result[0])["trains"] != before:
+        if recorded_in(result[0]) != recorded_in(self._state.table):
             self._state.table = result[0]
             self._publish_aspects()
             self._publish_allocation()
