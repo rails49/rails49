@@ -1014,7 +1014,8 @@ class Record:
 
     A `move_withdrawn` counts where a `withdraw_wanted` has named that move
     for its train since the train was last told, placed or removed (#1068,
-    #1499): its train is no longer crossing. Any other is dropped.
+    #1499): its train is no longer crossing, whatever the sensors read. Any
+    other is dropped.
     """
 
     def __init__(
@@ -1056,8 +1057,8 @@ class Record:
         self.granted: dict[str, tuple[str, str | None]] = {}
         # train -> the far sensor of the block its last `move_granted` enters,
         # until its next grant, placement, removal or answered `move_withdrawn`
-        self.granted_far: dict[str, str] = {}
-        self.named: set[str] = set()  # every transit an `align` has named
+        self.granted_far_end: dict[str, str] = {}
+        self.aligned_transits: set[str] = set()
         # train -> the transit and block of a move withdrawn before its `move`
         # came, which `layout` drops when it does (#1080)
         self.withdrawn: dict[str, tuple[str, str]] = {}
@@ -1135,7 +1136,7 @@ class Record:
                 self.crossing.pop(train, None)
                 self.withdrawn.pop(train, None)
                 self.asked.pop(train, None)
-                self.granted_far.pop(train, None)
+                self.granted_far_end.pop(train, None)
                 self.joins_completed.pop(train, None)
                 for addr, _orientation in _addresses(self.roster, train):
                     self.removed[addr] = train
@@ -1162,9 +1163,8 @@ class Record:
             if withdrawn is not None:
                 self.asked[withdrawn.train] = (withdrawn.transit, withdrawn.into)
         elif topic == MOVE_WITHDRAWN:
-            # `layout` took back the move a `withdraw_wanted` asked back, and
-            # its train is no longer crossing (#1068, #1499). It may come for
-            # a train with no request: after a cancel and after a restart.
+            # It may come for a train with no request: after a cancel and
+            # after a restart.
             withdrawn = withdrawal(payload)
             if withdrawn is not None and self.asked.get(withdrawn.train) == (
                 withdrawn.transit,
@@ -1173,7 +1173,7 @@ class Record:
                 train = withdrawn.train
                 del self.asked[train]
                 self.crossing.pop(train, None)
-                self.granted_far.pop(train, None)
+                self.granted_far_end.pop(train, None)
                 granted = self.granted.get(train)
                 if granted is not None and granted[0] == withdrawn.transit:
                     self.withdrawn[train] = (withdrawn.transit, withdrawn.into)
@@ -1221,7 +1221,7 @@ class Record:
         elif topic == ALIGN:
             aligning = alignment(payload)
             if aligning is not None and aligning.transit_id is not None:
-                self.named.add(aligning.transit_id)
+                self.aligned_transits.add(aligning.transit_id)
         elif topic == MOVE:
             self._commanded(payload)
         elif topic == RAILROAD and payload != self.rows.get(RAILROAD):
@@ -1296,7 +1296,7 @@ class Record:
             self.point_gap = gap
 
     def _sensor(self, end: str, payload: object) -> None:
-        """A sensor's settled level (#1168). `unknown` changes nothing."""
+        """A sensor's settled level. `unknown` changes nothing."""
         level = detected(payload)
         if level != UNKNOWN:
             self.readings[end] = level == OCCUPIED
@@ -1312,9 +1312,9 @@ class Record:
         self.granted[granted.train] = (granted.transit, aspect)
         self.granted_ids.add(rid)
         if ends is None:
-            self.granted_far.pop(granted.train, None)
+            self.granted_far_end.pop(granted.train, None)
         else:
-            self.granted_far[granted.train] = opposite_end(ends[0])
+            self.granted_far_end[granted.train] = opposite_end(ends[0])
         self.crossing[granted.train] = granted.transit
         self.turns[granted.train] += 1
         if ends is not None and aspect is not None:
@@ -1351,7 +1351,7 @@ class Record:
         self.joins_completed.pop(placed.train, None)
         if placed.block is None:
             return
-        self.granted_far.pop(placed.train, None)
+        self.granted_far_end.pop(placed.train, None)
         train, block = placed.train, placed.block
         before = self.trains.get(train)
         holder = None if before is None else self.keeping(before)
@@ -1394,11 +1394,11 @@ class Record:
     def turns_out(self, train: str) -> bool:
         """Whether the scheduler turns `train` at rest for a move out of a
         terminal block: the nose of the facing it holds is at an end no
-        transit leaves, and its last move granted (`granted_far`) leaves by
+        transit leaves, and its last move granted (`granted_far_end`) leaves by
         the other end of that block (#1509). A train is not turned on its
         arrival there (#1518)."""
         facing = self._facing().get(train)
-        far = self.granted_far.get(train)
+        far = self.granted_far_end.get(train)
         if facing is None or end_letter(facing) not in FACINGS or far is None:
             return False
         tail, nose = facing_ends(facing)
@@ -1599,7 +1599,7 @@ def adr_0031_move_follows_its_align(
     ([ADR-0031](../../../docs/adr/0031-the-layout-carries-the-points-a-transit-needs.md)).
     """
     commanded = command(payload) if topic == MOVE else None
-    if commanded is None or commanded.transit_id in record.named:
+    if commanded is None or commanded.transit_id in record.aligned_transits:
         return []
     return [f"{commanded.train} moves over {commanded.transit_id} before an align"]
 
@@ -1609,10 +1609,7 @@ def adr_0047_no_grant_while_crossing(
 ) -> list[str]:
     """No `move_granted` for a train the allocation lists as crossing
     ([ADR-0047](../../../docs/adr/0047-the-dispatcher-grants-on-events-and-the-boundary-leaves-the-contract.md)).
-    A train is no longer crossing from a `move_withdrawn` that answers a
-    `withdraw_wanted` heard since it was last told, placed or removed,
-    whatever the sensors read, and its request, where it was not cancelled,
-    is granted the move again (#1499)."""
+    """
     granted = grant(payload) if topic == MOVE_GRANTED else None
     if granted is None or granted.train not in record.crossing:
         return []
