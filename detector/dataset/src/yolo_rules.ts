@@ -35,7 +35,7 @@ import { getDPT, spansOutsideZones, type ExclusionZone, type Image, type Manifes
  * is shared across the image so it cannot be scoped away per class. Everything
  * else that could drop a car is fatal instead.
  *
- * The car box itself is **not** here. `carWidthPx` and `spanToPolygon` are
+ * The car box itself is not here. `carWidthPx` and `spanToPolygon` are
  * `@rails49/detector`'s, so that the width constant that biases boxes toward
  * `occupied` has one home, which `rails49-detector` follows through
  * `conformance/`.

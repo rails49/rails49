@@ -36,12 +36,12 @@ detector:
   # Rotated-box IoU above which two detections are taken to be the same car,
   # and the lower-scoring one dropped (rails49/occupancy#107).
   #
-  # The exported graph does **not** deduplicate. `end2end`'s `TopK` selects the
+  # The exported graph does not deduplicate. `end2end`'s `TopK` selects the
   # 300 highest-scoring slots; it suppresses nothing, and measurement across the
   # fixture corpus found 130 boxes over 87 distinct vehicles — up to four boxes
   # on one car. The premise that the head deduplicates was wrong.
   #
-  # 0.5, not Ultralytics' predict-time 0.7: coupled cars **abut** rather than
+  # 0.5, not Ultralytics' predict-time 0.7: coupled cars abut rather than
   # overlap, so a consist's neighbours score near zero against each other and
   # are never at risk, which buys room to suppress harder than a general-purpose
   # default would. Raise it if a real overlap ever gets eaten; the failure that
