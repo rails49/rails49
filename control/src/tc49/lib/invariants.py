@@ -22,12 +22,11 @@ here runs on the railroad: the property suite and the stateful tests call
 these (decision 4).
 
 A history invariant reads what the messages so far have said as well: a
-`Record` kept by observing each one, since some of what a rule is about — what
-a move's sensors have read so far, for one — no retained row holds (ADR-0096,
-decision 1). Its
-function is handed the record, the view and the message, before the record
-observes it, and once with `QUIET` when nothing is left to deliver, which is
-where a rule that one message is followed by another is breached. One over
+`Record` kept by observing each one, since some of what a rule is about — which
+transits an `align` has named, for one — no retained row holds (ADR-0096,
+decision 1). Its function is handed the record, the view and the message,
+before the record observes it, and once with `QUIET` when nothing is left to
+deliver, which is where a rule that one message is followed by another is breached. One over
 several apps' topics is checked only where every subscriber sees one order
 (decision 3). The record is checked with one message per delivery: from the
 bus alone it cannot know what an app had heard when it acted, so with two
@@ -36,9 +35,7 @@ shows an order the dispatcher did not act in. The record does not accept
 either order for messages within one delivery.
 
 The rules over `layout`'s rows — traction, points, the track and who holds
-a train — are here as well. Those over traction allow a speed that changes in
-steps, as momentum makes it: what a speed starts is read where a car leaves
-rest (rails49/.github#90). ADR-0089's, that no throttle holds two trains,
+a train — are here as well. ADR-0089's, that no throttle holds two trains,
 holds since `layout` releases a throttle's train before it takes another
 (#1050). One is not here: ADR-0085's "while `railroad` says `built:
 false`, power does not come on" is not an invariant over the bus: the page
@@ -77,12 +74,11 @@ knows it leaves that invariant out.
 
 from collections import Counter
 from collections.abc import Callable, Iterator, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import cast
 
 from bus.bus import Payload
 from bus.inventory import (
-    AUTOMATIC,
     DRAINING,
     OCCUPIED,
     OFF,
@@ -96,7 +92,6 @@ from bus.inventory import (
 
 from tc49.lib.layout import (
     FACINGS,
-    HEAD,
     LEADING_ENDS,
     Layout,
     Point,
@@ -107,8 +102,6 @@ from tc49.lib.layout import (
     transit_ends,
 )
 from tc49.lib.payload import (
-    Command,
-    Grant,
     KeptTrack,
     alignment,
     awaited_turns,
@@ -118,11 +111,9 @@ from tc49.lib.payload import (
     desired_position,
     desired_speed,
     detected,
-    driving,
     gesture,
     grant,
     granted_aspect,
-    granted_joins,
     kept_allocation,
     kept_facing,
     kept_leading,
@@ -133,10 +124,8 @@ from tc49.lib.payload import (
     overdue,
     placement,
     power,
-    published_lengths,
     readable_id,
     recorded_starts,
-    reported_sensor,
     said_point_gap,
     shown_aspects,
     stamp,
@@ -144,10 +133,9 @@ from tc49.lib.payload import (
     taken,
     unknown_sensors,
     wanted_power,
-    wanted_throttle,
     withdrawal,
 )
-from tc49.lib.roster import FORWARD, Roster
+from tc49.lib.roster import Roster
 
 ALLOCATION = "tc49/dispatch/state/allocation"
 ASPECTS = "tc49/dispatch/state/aspects"
@@ -155,12 +143,10 @@ MOVING = "tc49/dispatch/state/moving"
 UNFIT = "tc49/dispatch/state/unfit"
 FACING = "tc49/schedule/state/facing"
 POWER = "tc49/layout/state/power"
-SENSOR = "tc49/layout/sensor"
 UNKNOWN_SENSORS = "tc49/layout/state/unknown_sensors"
 OVERDUE = "tc49/layout/state/overdue"
 SET = "tc49/layout/state/set"
 SETTLED_SENSOR = "tc49/layout/state/settled/sensor"
-DISPUTED = "tc49/dispatch/state/disputed"
 ROUTE_CHOSEN = "tc49/dispatch/route_chosen"
 MOVE_GRANTED = "tc49/dispatch/move_granted"
 TRACK_KEPT = "tc49/dispatch/track_kept"
@@ -173,8 +159,6 @@ REQUEST_CANCELLED = "tc49/dispatch/request_cancelled"
 REQUEST_REJECTED = "tc49/dispatch/request_rejected"
 REQUEST_SUBMITTED = "tc49/dispatch/request_submitted"
 CANCEL_WANTED = "tc49/dispatch/cancel_wanted"
-PLACEMENT_WANTED = "tc49/dispatch/placement_wanted"
-PLACEMENT_REFUSED = "tc49/dispatch/placement_refused"
 REVERSAL_WANTED = "tc49/schedule/reversal_wanted"
 LEADING_END_WANTED = "tc49/schedule/leading_end_wanted"
 TIMETABLE = "tc49/schedule/state/timetable"
@@ -184,9 +168,7 @@ MOVE = "tc49/layout/move"
 WITHDRAW_WANTED = "tc49/layout/withdraw_wanted"
 MOVE_WITHDRAWN = "tc49/layout/move_withdrawn"
 RAILROAD = "tc49/layout/state/railroad"
-DRIVING = "tc49/layout/state/driving"
 TAKEN = "tc49/layout/state/taken"
-THROTTLE_WANTED = "tc49/layout/throttle_wanted"
 WANTED_TRACTION = "tc49/layout/state/wanted/traction"
 WANTED_POINT = "tc49/layout/state/wanted/point"
 WANTED_TRACK = "tc49/layout/state/wanted/track"
@@ -194,7 +176,6 @@ DEVICE_TRACK = "tc49/layout/state/device/track"
 DEVICE_LINK = "tc49/layout/state/device/link"
 DEVICE_POINT = "tc49/layout/state/device/point"
 SETTINGS = "tc49/layout/state/settings"
-BLOCK_LENGTHS = "tc49/occupancy/state/block_lengths"
 
 EVERY_TRACTION = f"{WANTED_TRACTION}/+"
 EVERY_SETTLED = f"{SETTLED_SENSOR}/+"
@@ -256,7 +237,6 @@ class _Request:
     after: str | None
     route: tuple[str, ...] | None  # interleaved block, transit, block, ...
     standing: int | None  # index in `route` of the block its train is in
-    refused: bool  # carries a `refused`, so it was refused since its last grant
     join: str | None = None  # the train a join names
     join_granted: bool = False  # a join's last move is granted
 
@@ -337,7 +317,6 @@ def _requests_in(allocation: object) -> list[_Request]:
                 after if isinstance(after, str) else None,
                 route,
                 cast(int, standing) if route is not None else None,
-                fields.get("refused") is not None,
                 join if isinstance(join, str) else None,
                 fields.get("join_granted") is True,
             )
@@ -375,7 +354,6 @@ class _Journey:
     blocks: tuple[str, ...]
     transits: tuple[str, ...]
     standing: int  # index into `blocks` of the block the train is recorded in
-    refused: bool  # its request was refused since its last grant
     join_granted: bool = False  # a join's last move is granted
 
     def ahead(self) -> list[int]:
@@ -403,7 +381,6 @@ def _journeys(view: View) -> Iterator[_Journey]:
                 route[0::2],
                 route[1::2],
                 standing // 2,
-                request.refused,
                 request.join_granted,
             )
 
@@ -995,175 +972,6 @@ rule that one message is followed by another is breached when the bus goes
 quiet without it."""
 
 
-@dataclass(frozen=True)
-class _Going:
-    """How far a move has come by its block's two sensors (#1169), read in the
-    order the train reaches them (#1492): an `occupied` on the entry sensor
-    while the head is known to be short of `exit`, or on the far sensor before
-    the head is in, is not the train, bar a sensor `state/unknown_sensors`
-    lists.
-
-    A move whose `move` says the train's request ends in the block it
-    enters (`last`), into a `centered` block by a train the roster names,
-    shorter than the block, ends with the whole train in (`centered`, #1663,
-    #1681): the train stops short of the far sensor, which is kept, so the
-    next move out by that sensor knows the head is short of it. Every other
-    move ends at its far sensor."""
-
-    far: str  # the sensor it stops at; the one across the block is its entry
-    head_in: bool = False  # the entry sensor has settled occupied
-    tail_in: bool = False  # and has then settled clear
-    reached: bool = False  # the far sensor has settled occupied
-    far_said: bool = False  # the far sensor has reported occupied
-    # the entry sensor has reported occupied with the head not known short of
-    # `exit`
-    entry_said: bool = False
-    # the far sensor of the move before, which the head is known to be short
-    # of: until that sensor reports `occupied`
-    exit: str | None = None
-    centered: bool = False  # the move ends with the whole train in
-    leaves: str | None = None  # the sensor it leaves its block by
-
-    @property
-    def stopped_short(self) -> bool:
-        """Whether the move ended with the whole train in, short of the far
-        sensor (`centered`)."""
-        return self.centered and self.tail_in
-
-    def read(self, end: str, occupied: bool, listed: frozenset[str]) -> "_Going":
-        """This, with one sensor's settled level heard, `listed` being what
-        `state/unknown_sensors` says."""
-        entry = opposite_end(self.far)
-        if end == self.exit and occupied:
-            return replace(self, exit=None)
-        if occupied and (
-            (end == entry and self.exit is not None and self.exit not in listed)
-            or (end == self.far and not self.head_in and entry not in listed)
-        ):
-            return self
-        if end == self.far:
-            return replace(self, reached=self.reached or occupied)
-        if end != entry:
-            return self
-        if occupied:
-            return replace(self, head_in=True)
-        return replace(self, tail_in=self.tail_in or self.head_in)
-
-    def reported(self, end: str) -> "_Going":
-        """This, with an `occupied` report from `end` heard: one from `exit`
-        says the head is no longer known to be short of it."""
-        if end == self.exit:
-            return replace(self, exit=None)
-        if end == self.far:
-            return replace(self, far_said=True)
-        if end == opposite_end(self.far) and self.exit is None:
-            return replace(self, entry_said=True)
-        return self
-
-    def over(self, listed: frozenset[str]) -> bool:
-        """Whether this says the move has arrived, the sensors listed being on
-        `state/unknown_sensors`."""
-        return self.reached or (self.tail_in and self.far in listed)
-
-
-@dataclass(frozen=True)
-class _Started:
-    """A move `layout` has begun, its traction written or its head in the
-    block, until it arrives."""
-
-    into: str
-    going: _Going
-    signs: dict[str, float]  # addr -> +1.0 or -1.0, the sign the move gives it
-    reported: tuple[tuple[str, str], ...] = ()  # its align's reported points
-    # its far sensor has reported `occupied` while a throttle held the train,
-    # or the head came in while it read `occupied`, or its level stood with
-    # only an entry report, and no nonzero speed was written to the train
-    # since, bar its throttle's
-    at_far: bool = False
-
-    @property
-    def far(self) -> str:
-        """The far sensor of the block it enters, where it owes its 0."""
-        return self.going.far
-
-
-@dataclass(frozen=True)
-class _Move:
-    """A move granted whose readings are still expected (#1171). Its sensors are
-    `""` where the drawing has no such transit, and no reading names those.
-
-    The train reaches them in order: `exit`, then `entry`, then `far`
-    (#1492). An `occupied` reading out of that order is not the train and
-    changes nothing here (`out_of_order`)."""
-
-    id: str
-    transit: str
-    into: str
-    origin: str | None  # the block it leaves, read off the drawing
-    exit: str = ""
-    entry: str = ""
-    far: str = ""
-    exit_read: bool = False  # `exit` has read occupied
-    # `exit` has changed to occupied since the grant
-    exit_since: bool = False
-    exit_clear: bool = False  # `exit` has read clear, and not occupied since
-    # the tail has left: `exit` clear and the head in, at whichever came
-    # last, whatever `exit` read before (difference 1)
-    left: bool = False
-    head_in: bool = False  # `entry` has read occupied, or `far` in its order
-    tail_in: bool = False  # `entry` has then read clear
-    at_far: bool = False  # `far` has read occupied in its order
-
-    def out_of_order(
-        self, sensor: str, short_of_exit: bool, entry_unknown: bool
-    ) -> bool:
-        """Whether `sensor` reading `occupied` comes out of the order the
-        train reaches this move's sensors: `entry` while the head is known to
-        be short of `exit`, or `far` before the head is in, unless `entry`
-        is on `state/unknown_sensors`."""
-        return (sensor == self.entry and short_of_exit) or (
-            sensor == self.far and not self.head_in and not entry_unknown
-        )
-
-    def read(
-        self, sensor: str, occupied: bool, short_of_exit: bool, entry_unknown: bool
-    ) -> "_Move":
-        """This, with one sensor's changed level heard."""
-        if sensor == self.exit:
-            if occupied:
-                return replace(self, exit_read=True, exit_since=True, exit_clear=False)
-            return replace(self, exit_clear=True, left=self.left or self.head_in)
-        if occupied and self.out_of_order(sensor, short_of_exit, entry_unknown):
-            return self
-        left = self.left or (self.exit_clear and not self.head_in)
-        if sensor == self.entry:
-            if occupied:
-                return replace(self, head_in=True, left=left)
-            return replace(self, tail_in=self.tail_in or self.head_in)
-        if sensor == self.far and occupied:
-            return replace(self, head_in=True, at_far=True, left=left)
-        return self
-
-    def between(self, listed: frozenset[str]) -> bool:
-        """Whether it lies between its grant and its `entry` clearing or its
-        `far` reading occupied, `layout` having stopped no train with both those
-        sensors on `state/unknown_sensors`."""
-        return not (
-            self.tail_in or self.at_far or (self.entry in listed and self.far in listed)
-        )
-
-
-@dataclass(frozen=True)
-class _Came:
-    """A block a move brought a train into (#1492): the move's entry and far
-    sensors, and whether the far sensor has read occupied as the head came in
-    or since."""
-
-    entry: str
-    far: str
-    far_read: bool = False
-
-
 def _held(payload: object) -> tuple[str, list[str]] | None:
     """The train and resources a `track_kept` or `track_opened` names."""
     fields = _fields(payload)
@@ -1204,52 +1012,12 @@ class Record:
     Each train's kept track is the last allocation's, as the picture gives
     it, and no event changes it: a sweep's events come before its
     allocation. The placements and the crossing trains are the last
-    allocation's too, carried forward by every event that moves them.
-    What each sensor reads is folded from `state/settled/sensor`, each change
-    taken against the moves that expect it, as the dispatcher takes it (#1171).
-    The record follows which blocks a move brought each train into (`came`):
-    from the move's head coming in until the block opens or the train is
-    placed or removed. A reading heard before a `move_granted` and since the
-    last quiet is one the dispatcher took after that grant.
-
-    A move takes a reading in the order its train reaches its sensors, as
-    the dispatcher does (#1492). An `occupied` reading on the entry sensor is
-    not the train while its head is known to be short of the exit sensor
-    (`_short`), nor is one on the far sensor before the head is in, unless
-    the entry sensor is on `state/unknown_sensors`. Such a reading changes
-    nothing of the move. The tail has left the block a move leaves only once
-    the head is in the next.
+    allocation's too, carried forward by every event that moves them. Each
+    sensor's level is its last `state/settled/sensor`.
 
     A `move_withdrawn` counts where a `withdraw_wanted` has named that move
     for its train since the train was last told, placed or removed (#1068,
-    #1499): its train is no longer crossing. The move ends at it, and is
-    followed no more, unless its head is in. Any other is dropped.
-
-    What `layout` writes is followed as well. A `wanted/traction` row names
-    an address and not a train, so a nonzero speed on a car at rest, of a
-    train no throttle holds, with a `move` for that train heard and not yet
-    driven, is that move's start; the roster says which cars a train has. A
-    car is at rest until a nonzero speed is written on it, and again from its
-    next 0: under momentum a speed changes in steps, and a step of a train
-    already running starts no move. A `move` heard for a running train that
-    takes it on through the far end of the move it has begun is begun as it
-    is heard, whoever drives the train, bar one waiting for a reported point.
-
-    The raw report, `tc49/layout/sensor`, is followed too: per train with a
-    move begun, whether the far sensor of that move has reported `occupied`
-    since it began while a throttle held the train, or the head came in
-    while that sensor read `occupied`, or that sensor's `occupied` stood with
-    only a report from the entry sensor, which is no arrival (`at_far`). A nonzero speed written to
-    one of the train's cars clears it, bar one written while a throttle holds
-    the train, and so does the end of the move. A `move` heard and not yet
-    driven counts the same from the far sensor's `occupied` report, and from
-    the start where that sensor's last report was `occupied`, its level had
-    not yet stood and a throttle held the train when the `move` was heard. A
-    train no throttle holds at the report runs on until the level has stood.
-
-    A `move` heard for a train ends what its cars are owed at a far sensor:
-    `layout` gives the train its speed limit from the speed it has, or holds
-    a move back out until the 0.
+    #1499): its train is no longer crossing. Any other is dropped.
     """
 
     def __init__(
@@ -1261,30 +1029,16 @@ class Record:
         self.layout = layout
         self.roster = roster if roster is not None else Roster("", {})
         self.rows: dict[str, Payload] = {}
-        self.readings: dict[str, bool] = {}  # sensor -> its last reading
-        # train -> block -> the move that brought it in, while it occupies it
-        self.came: dict[str, dict[str, _Came]] = {}
-        # sensor and level, each changed reading since the last quiet: one a
-        # grant could have crossed (#1154)
-        self.since: set[tuple[str, bool]] = set()
+        self.readings: dict[str, bool] = {}  # sensor -> its last settled level
         self.trains: dict[str, str] = {}
         self.crossing: dict[str, str] = {}
         # train -> its kept track, as the last allocation gave it
         self.kept: dict[str, KeptTrack] = {}
-        # the trains a `train_placed`, a `train_removed` or the end of their
-        # request named since the last allocation
-        self.named_since: set[str] = set()
         self.requests: dict[str, str] = {}  # id -> train, until it ends
         self.submitted: dict[str, str] = {}  # id -> train, as submitted, until it ends
         self.listed: tuple[str, ...] = ()  # the last allocation's ids, in order
         self.joins: dict[str, str] = {}  # id -> the train a join names
         self.routes: dict[str, tuple[str, ...]] = {}  # id -> route, once chosen
-        # id -> the index in its route of the block its train is recorded in,
-        # as the last allocation gave it
-        self.standing: dict[str, int] = {}
-        self.moves: dict[str, list[_Move]] = {}  # train -> those expected, oldest first
-        self.going: dict[str, _Going] = {}  # train -> its last grant, until there
-        self.placing: dict[str, list[_Move]] = {}  # train -> its moves, while placed
         self.granted_ids: set[str] = set()  # ids granted a move, until they end
         # ids cancelled after a move was granted them, until they end
         self.cancelled: set[str] = set()
@@ -1297,64 +1051,29 @@ class Record:
         # changes that are no turn at rest
         self.fronts: Counter[str] = Counter()
         self.heard_occupied: set[str] = set()  # read so at the last quiet, and since
-        self.overrun: set[str] = set()  # trains a reading crossed the grant of
         self.placed_over: dict[str, str] = {}  # a block left, to its holder
         self.awaited: dict[str, str] = {}  # end -> aspect a grant showed
         self.cut_wanted = False  # `power_wanted: off` since power changed
-        self.drain_wanted = False  # `power_wanted: draining` likewise
         self.pressed: str | None = None  # the last `power_wanted` word, likewise
-        self.granted: dict[str, tuple[str, str | None]] = {}  # train -> transit, aspect
+        # train -> transit and aspect of its last grant, until its `move`
+        self.granted: dict[str, tuple[str, str | None]] = {}
         # train -> the far sensor of the block its last `move_granted` enters,
         # until its next grant, placement, removal or answered `move_withdrawn`
         self.granted_far: dict[str, str] = {}
-        # transits an `align` named, not yet driven -> the position it asked
-        # of each reported point (ADR-0097)
-        self.aligned: dict[str, dict[str, str]] = {}
         self.named: set[str] = set()  # every transit an `align` has named
-        self.commanded: dict[str, Command] = {}  # train -> a `move` not yet driven
-        # train -> the transit and block of a `move` withdrawn before it came,
-        # which `layout` drops when it does (#1080)
+        # train -> the transit and block of a move withdrawn before its `move`
+        # came, which `layout` drops when it does (#1080)
         self.withdrawn: dict[str, tuple[str, str]] = {}
-        self.started: dict[str, _Started] = {}  # train -> the move driven, until in
         self.signs: dict[str, float] = {}  # addr -> its last nonzero speed, until 0
         self.resting: set[str] = set()  # addrs owed a 0 since `layout` came up
         self.starting: set[str] = set()  # topics owed an `off` since then
         self.cut = False  # the supply cut, until `power_wanted: on`
         self.removed: dict[str, str] = {}  # addr -> train taken off, owed a 0
-        self.arrived: dict[str, str] = {}  # addr -> train at its sensor, owed a 0
-        self.released: dict[str, str] = {}  # addr -> train let go of, owed a 0
-        self.keeps: set[str] = set()  # trains let go of mid-move in automatic
         # trains a throttle held at their `train_removed`, until `state/taken`
         self.unreleased: set[str] = set()
-        # trains whose last `move` was a join's, until placed or removed
-        self.joining: set[str] = set()
-        # train let go of mid-move in automatic while it ran the other way from
-        # its move, until its next 0 or take -> whether its lever was at 0
-        self.backing: dict[str, bool] = {}
-        # sensors whose last report said `occupied`, until their level stands
-        self.counting: set[str] = set()
-        # the last level each sensor reported, `occupied` True, `unknown` aside
-        self.last_said: dict[str, bool] = {}
-        # trains whose `move`, heard and not yet driven, has had its far
-        # sensor counting while a throttle held the train, with no nonzero
-        # speed written to the train since, bar its throttle's
-        self.stands: set[str] = set()
-        # trains whose `move`, heard and not yet driven, goes back out while
-        # their move under way ran: `layout` holds it until the arrival
-        self.held_back: set[str] = set()
-        # addrs at 0 at an `occupied` report from their train's far sensor, or
-        # written 0 since, until `layout` gives the train a speed or its move
-        # ends
-        self.zeroed: set[str] = set()
-        self.lies: dict[str, str] = {}  # addr -> where `device/point` says
-        self.halted: set[str] = set()  # trains a wrong report stopped
-        # train -> the speed the throttle that holds it last asked of it
-        self.levers: dict[str, float] = {}
         # what `state/settings` last said that read; none asked until the row
         # says one
         self.point_gap = 0.0
-        # block -> its length as `state/block_lengths` last said it that read
-        self.lengths: dict[str, int] = {}
         self.moved: dict[str, float] = {}  # addr -> stamp of its last move
         # end -> the stamp of the `aspects` it left `stop` at, since the last
         # quiet
@@ -1368,13 +1087,6 @@ class Record:
                 self._allocation(payload)
             elif topic == SETTINGS:
                 self.point_gap = said_point_gap(payload) or 0.0
-            elif topic == BLOCK_LENGTHS:
-                lengths = published_lengths(payload)
-                self.lengths = {} if lengths is None else lengths
-
-    def _listed(self) -> frozenset[str]:
-        """The sensors the last `state/unknown_sensors` row lists."""
-        return unknown_sensors(self.rows.get(UNKNOWN_SENSORS)) or frozenset()
 
     def _facing(self) -> dict[str, str]:
         """Train to its facing, as the last `state/facing` row gives it."""
@@ -1395,56 +1107,6 @@ class Record:
                 return pieces[: pieces.index(head) + 1]
         return ()
 
-    def _void(self, train: str, move: _Move) -> bool:
-        """Whether what was shown of the nose of `train` is void for `move`:
-        no move brought the train into the block `move` leaves, so it was
-        placed there, and no reading has shown its nose since, at the exit
-        sensor or in the block entered (difference 12)."""
-        return (
-            move.origin is not None
-            and move.origin not in self.came.get(train, {})
-            and not move.head_in
-            and not move.exit_since
-        )
-
-    def _void_short(self, train: str, move: _Move) -> bool:
-        """Whether the nose of `train`, void for `move` (`_void`), is short of
-        the exit sensor: that sensor has not read `occupied` since the grant
-        and is not on `state/unknown_sensors`. The entry sensor is then not
-        the next sensor ahead on the kept track, so by rule 9 a reading
-        there shows no nose and is no head in (differences 12 and 13)."""
-        listed = self._listed()
-        return (
-            self._void(train, move)
-            and not move.exit_read
-            and self.readings.get(move.exit) is not True
-            and move.exit not in listed
-        )
-
-    def _short(self, train: str, move: _Move) -> bool:
-        """Whether the head of `train` is known to be short of the exit
-        sensor of `move` (#1492): a move brought the train into the block
-        `move` leaves through that block's other end, and that move's far
-        sensor, which is this one's exit sensor, has not read occupied as
-        the head came in or since and is not on `state/unknown_sensors`."""
-        came = self.came.get(train, {}).get(move.origin or "")
-        listed = self._listed()
-        return (
-            came is not None
-            and came.far == move.exit
-            and not came.far_read
-            and move.exit not in listed
-        )
-
-    def _brought(self, train: str, before: _Move, now: _Move) -> None:
-        """What one move's progress says of the block it brought `train`
-        into: the head in makes it one, its far sensor read where it reads
-        occupied then."""
-        if now.head_in and not before.head_in:
-            self.came.setdefault(train, {})[now.into] = _Came(
-                now.entry, now.far, far_read=self.readings.get(now.far) is True
-            )
-
     def _reading_occupied(self) -> frozenset[str]:
         """The blocks either of whose sensors last read occupied."""
         return frozenset(
@@ -1454,7 +1116,6 @@ class Record:
     def observe(self, topic: str, payload: Payload) -> None:
         if topic == QUIET:
             self.heard_occupied = set(self._reading_occupied())
-            self.since.clear()
             self.left_stop.clear()
         elif topic == ALLOCATION:
             self._allocation(payload)
@@ -1471,38 +1132,16 @@ class Record:
         elif topic == TRAIN_REMOVED:
             train = named_train(payload)
             if train is not None:
-                self.named_since.add(train)
                 if train in taken(self.rows.get(TAKEN)):
                     self.unreleased.add(train)
                 self.trains.pop(train, None)
                 self.crossing.pop(train, None)
-                self.moves.pop(train, None)
-                self.came.pop(train, None)
-                self.placing.pop(train, None)
-                self.commanded.pop(train, None)
                 self.withdrawn.pop(train, None)
                 self.asked.pop(train, None)
-                self.started.pop(train, None)
-                self.going.pop(train, None)
                 self.granted_far.pop(train, None)
-                self.keeps.discard(train)
-                self.joining.discard(train)
                 self.joins_completed.pop(train, None)
                 for addr, _orientation in _addresses(self.roster, train):
                     self.removed[addr] = train
-        elif topic == PLACEMENT_WANTED:
-            # A placement ends the train's moves by hand, not on their readings,
-            # and one the dispatcher refuses leaves them running (#1062).
-            wanted = placement(payload)
-            if wanted is not None:
-                moves = self.moves.pop(wanted.train, None)
-                if moves is not None:
-                    self.placing[wanted.train] = moves
-        elif topic == PLACEMENT_REFUSED:
-            train = named_train(payload)
-            moves = None if train is None else self.placing.pop(train, None)
-            if train is not None and moves is not None:
-                self.moves[train] = moves
         elif topic == REQUEST_SUBMITTED:
             rid, train = readable_id(payload), named_train(payload)
             if rid is not None and train is not None:
@@ -1514,11 +1153,9 @@ class Record:
                 self.joins[rid] = wanted.join
         elif topic in ENDED:
             rid = readable_id(payload)
-            if (train := self.requests.get(rid or "")) is not None:
-                self.named_since.add(train)
             if topic == REQUEST_COMPLETED and rid in self.joins:
                 self._join_completed(rid)
-            self._ended(readable_id(payload))
+            self._ended(rid)
         elif topic == WITHDRAW_WANTED:
             # The dispatcher asks `layout` to take back the train's last
             # telling: at a cancel, at a restart, or for an unexplained
@@ -1531,12 +1168,6 @@ class Record:
             # `layout` took back the move a `withdraw_wanted` asked back, and
             # its train is no longer crossing (#1068, #1499). It may come for
             # a train with no request: after a cancel and after a restart.
-            # A move followed whose head is in is not taken back. One taken
-            # back before its `move` came drops that `move` when it does, as
-            # `layout` drops it (#1080). One `layout` had begun was taken
-            # back from a running train short of its block's far sensor: the
-            # train runs on to that sensor, its head in the block, under way
-            # and owing its stop there (#1495).
             withdrawn = withdrawal(payload)
             if withdrawn is not None and self.asked.get(withdrawn.train) == (
                 withdrawn.transit,
@@ -1546,33 +1177,9 @@ class Record:
                 del self.asked[train]
                 self.crossing.pop(train, None)
                 self.granted_far.pop(train, None)
-                moves = self.moves.get(train)
-                move = moves[-1] if moves else None
-                if not (
-                    move is not None
-                    and move.transit == withdrawn.transit
-                    and move.into == withdrawn.into
-                    and move.head_in
-                ):
-                    # The dispatcher takes the train as at rest after a move
-                    # taken back (difference 18), so no earlier move is
-                    # under way either.
-                    self.moves[train] = []
-                    commanded = self.commanded.pop(train, None)
-                    started = self.started.pop(train, None)
-                    begun = started is not None and started.into == withdrawn.into
-                    if not begun and (
-                        commanded is None or commanded.transit_id != withdrawn.transit
-                    ):
-                        self.withdrawn[train] = (withdrawn.transit, withdrawn.into)
-                    self.going.pop(train, None)
-                    ends = transit_ends(self.layout, withdrawn.into, withdrawn.transit)
-                    if started is not None and begun and ends is not None:
-                        going = _Going(ends[1], head_in=True)
-                        self.going[train] = going
-                        self.started[train] = _Started(
-                            block_of(ends[1]), going, started.signs
-                        )
+                granted = self.granted.get(train)
+                if granted is not None and granted[0] == withdrawn.transit:
+                    self.withdrawn[train] = (withdrawn.transit, withdrawn.into)
         elif topic == CANCEL_WANTED:
             rid = readable_id(payload)
             if rid in self.granted_ids:
@@ -1607,28 +1214,17 @@ class Record:
             self.pressed = wanted or self.pressed
             if wanted == OFF:
                 self.cut_wanted = True
-                self.keeps.clear()
-            elif wanted == DRAINING:
-                self.drain_wanted = True
             elif wanted == ON:
                 self.cut = False
         elif topic == POWER:
             self.cut = self.cuts(payload) or (self.cut and power(payload) == OFF)
-            self.cut_wanted = self.drain_wanted = False
+            self.cut_wanted = False
             self.pressed = None
             self.starting.discard(POWER)
         elif topic == ALIGN:
             aligning = alignment(payload)
             if aligning is not None and aligning.transit_id is not None:
                 self.named.add(aligning.transit_id)
-                asked: dict[str, str] = {}
-                for each in aligning.points:
-                    asked.setdefault(each.addr, each.position)
-                self.aligned[aligning.transit_id] = {
-                    each.addr: asked[each.addr]
-                    for each in aligning.points
-                    if each.reported
-                }
         elif topic == MOVE:
             self._commanded(payload)
         elif topic == RAILROAD and payload != self.rows.get(RAILROAD):
@@ -1641,26 +1237,10 @@ class Record:
         elif topic == WANTED_TRACK:
             self.starting.discard(WANTED_TRACK)
         elif topic == TAKEN:
-            self._let_go(payload)
             self.unreleased.clear()
-        elif topic == THROTTLE_WANTED:
-            turned = wanted_throttle(payload)
-            holders = taken(self.rows.get(TAKEN))
-            if turned is not None and holders.get(turned.train) == turned.throttle:
-                self.levers[turned.train] = turned.speed
-        elif topic == SENSOR:
-            self._report(payload)
-        elif topic == UNKNOWN_SENSORS:
-            self._over(unknown_sensors(payload) or frozenset())
         elif topic == SETTINGS:
             self._settings(payload)
-        elif topic == BLOCK_LENGTHS:
-            lengths = published_lengths(payload)
-            if lengths is not None:
-                self.lengths = lengths
-        elif (split := split_device(topic)) is not None and split[0] == DEVICE_POINT:
-            self._lies(split[1], payload)
-        elif split is not None and split[0] == SETTLED_SENSOR:
+        elif (split := split_device(topic)) is not None and split[0] == SETTLED_SENSOR:
             self._sensor(split[1], payload)
         elif split is not None and split[0] == WANTED_POINT:
             self._point(split[1], topic, payload)
@@ -1670,16 +1250,10 @@ class Record:
             self.rows[topic] = payload
 
     def _allocation(self, payload: object) -> None:
-        self.named_since.clear()
         kept = kept_allocation(payload)
         if kept is not None:
             self.trains, self.crossing = dict(kept.trains), dict(kept.crossing)
         self.kept = {} if kept is None else dict(kept.kept)
-        # A join no longer granted, cancelled or revoked, ends the last move's
-        # treatment of its train, as `layout` ends it.
-        granted = granted_joins(payload)
-        if granted is not None:
-            self.joining &= granted
         listed = _requests_in(payload)
         self.requests = {request.id: request.train for request in listed}
         self.listed = tuple(request.id for request in listed)
@@ -1690,11 +1264,6 @@ class Record:
             request.id: request.route or self.routes[request.id]
             for request in listed
             if request.route is not None or request.id in self.routes
-        }
-        self.standing = {
-            request.id: request.standing
-            for request in listed
-            if request.standing is not None
         }
         self.placed_over.clear()
         self.joins_completed.clear()
@@ -1729,226 +1298,12 @@ class Record:
         if gap is not None:
             self.point_gap = gap
 
-    def _read(self, sensor: str, occupied: bool) -> None:
-        """A reading, which changes something only where it changes the level
-        (BUS.md, a consumer treats an equal level as a repeat). One that
-        changes to `occupied` is kept with each block a move brought a train
-        into whose far sensor it is on. The moves a placement not yet answered
-        holds take it too, so a refused placement gives them back with it."""
-        if self.readings.get(sensor) == occupied:
-            return
-        self.readings[sensor] = occupied
-        self.since.add((sensor, occupied))
-        self.heard_occupied &= self._reading_occupied()
-        listed = self._listed()
-        for held in (self.moves, self.placing):
-            for train, moves in held.items():
-                heard = [
-                    move.read(
-                        sensor,
-                        occupied,
-                        self._short(train, move) or self._void_short(train, move),
-                        move.entry in listed,
-                    )
-                    for move in moves
-                ]
-                for i, (before, now) in enumerate(zip(moves, heard)):
-                    # The exit sensor of a placed train's move read occupied
-                    # after a reading ahead was taken for its head while its
-                    # nose was void: rule 9 showed no nose past the exit
-                    # sensor, so the head is not in (differences 12 and 17).
-                    # Not where the exit sensor read occupied as the move was
-                    # told (rules 9 and 16).
-                    if (
-                        held is self.moves
-                        and before.origin is not None
-                        and before.origin not in self.came.get(train, {})
-                        and before.head_in
-                        and not before.exit_read
-                        and now.exit_since
-                    ):
-                        now = heard[i] = replace(now, head_in=False, tail_in=False)
-                        self.came.get(train, {}).pop(now.into, None)
-                    self._brought(train, before, now)
-                held[train] = heard
-        if occupied:
-            for blocks in self.came.values():
-                for block, came in blocks.items():
-                    if came.far == sensor:
-                        blocks[block] = replace(came, far_read=True)
-
     def _sensor(self, end: str, payload: object) -> None:
-        """A sensor's settled level (#1168): how far each move has come, and
-        the far sensor's being occupied is the arrival, where `layout` stops
-        the train. A car at 0 since the sensor's `occupied` report and running
-        now was driven on by its throttle, and is owed nothing (`zeroed`). A
-        further move replaces `started`, so nothing is owed for the block it
-        passed through (#1169).
-
-        A move still waiting to start whose head is in its block has begun,
-        whoever was driving: no speed written from here is its start, the train
-        being past its near end (a train a throttle held, then released). Bar
-        one waiting for a reported point, which `layout` has not started however
-        far a person ran the train (ADR-0097, decision 6, #1170), until the
-        point reports (`_lies`)."""
+        """A sensor's settled level (#1168). `unknown` changes nothing."""
         level = detected(payload)
-        if level == UNKNOWN:
-            return
-        self.counting.discard(end)
-        occupied = level == OCCUPIED
-        self._read(end, occupied)
-        for train, commanded in list(self.commanded.items()):
-            ends = transit_ends(self.layout, commanded.into, commanded.transit_id)
-            if (
-                occupied
-                and ends is not None
-                and ends[0] == end
-                and not self._reverses(train, commanded)
-                and not self.waits(train)
-            ):
-                self._begun(train, commanded)
-        listed = self._listed()
-        self.going = {
-            train: going.read(end, occupied, listed)
-            for train, going in self.going.items()
-        }
-        speeds = _traction(self.rows)
-        for train, started in list(self.started.items()):
-            going = started.going.read(end, occupied, listed)
-            # The far level standing with only an entry report: no arrival,
-            # and `layout` stops the train there (`_blocked`).
-            blocked = (
-                occupied and end == going.far and not going.reached and going.entry_said
-            )
-            self.started[train] = replace(
-                started,
-                going=going,
-                reported=() if going.tail_in else started.reported,
-                at_far=started.at_far or blocked,
-            )
-            if going.reached and train not in self.joining:
-                for addr, _orientation in _addresses(self.roster, train):
-                    driven_on = started.at_far and addr in self.zeroed
-                    if speeds.get(addr, 0.0) != 0.0 and not driven_on:
-                        self.arrived[addr] = train
-                    self.zeroed.discard(addr)
-        self._over(self._listed())
-
-    def _report(self, payload: object) -> None:
-        """A sensor's report, before its level has stood: an `occupied` from
-        the far sensor of a move begun, or heard and not yet driven, puts its
-        train at that sensor where a throttle holds the train. A train no
-        throttle holds runs on until the level has stood. An `occupied` from
-        the entry sensor that brings the head in while the far sensor reads
-        `occupied` puts the train there too (`_blocks`). One that repeats a
-        level which has stood starts no count in `layout` and puts no train
-        there, bar a sensor `state/unknown_sensors` lists."""
-        level, end = detected(payload), reported_sensor(payload)
-        if level == UNKNOWN or end is None:
-            return
-        self.last_said[end] = level == OCCUPIED
-        if level != OCCUPIED:
-            self.counting.discard(end)
-            return
-        self.going = {train: going.reported(end) for train, going in self.going.items()}
-        self.started = {
-            train: replace(started, going=started.going.reported(end))
-            for train, started in self.started.items()
-        }
-        listed = self._listed()
-        if self.readings.get(end) is True and end not in listed:
-            return
-        self.counting.add(end)
-        held = taken(self.rows.get(TAKEN))
-        stopped = {
-            train
-            for train, started in self.started.items()
-            if (started.far == end and train in held)
-            or self._blocks(started, end, train in held)
-        }
-        self.started = {
-            train: replace(started, at_far=started.at_far or train in stopped)
-            for train, started in self.started.items()
-        }
-        heard = {
-            train
-            for train, commanded in self.commanded.items()
-            if self._far(commanded) == end and train in held
-        }
-        self.stands |= heard
-        for train in stopped | heard:
-            self._at_0(train)
-
-    def _blocks(self, started: _Started, end: str, held: bool) -> bool:
-        """Whether an `occupied` report from `end` brings the head of this
-        move in while its far sensor reads `occupied`, which is not this
-        train (#1492): the entry sensor's report, its head not yet in and not
-        known to be short of the sensor it leaves by. The far sensor reads
-        `occupied` by its level that has stood, and for a train a throttle
-        holds by the last level it reported, as `layout` reads it. `layout`
-        stops the train there, and it stands until the far sensor's `clear`
-        has stood."""
-        going = started.going
-        if held:
-            occupied = self.last_said.get(going.far, self.readings.get(going.far))
-        else:
-            occupied = self.readings.get(going.far)
-        return (
-            end == opposite_end(going.far)
-            and not going.head_in
-            and going.exit is None
-            and occupied is True
-        )
-
-    def _at_0(self, train: str) -> None:
-        """The train's cars now at 0 kept as `zeroed`, its far sensor's last
-        report being `occupied`."""
-        speeds = _traction(self.rows)
-        self.zeroed |= {
-            addr
-            for addr, _orientation in _addresses(self.roster, train)
-            if speeds.get(addr, 0.0) == 0.0
-        }
-
-    def _far(self, commanded: Command) -> str | None:
-        """The far sensor of the block this `move` enters, None where the
-        drawing has no such transit."""
-        ends = transit_ends(self.layout, commanded.into, commanded.transit_id)
-        return None if ends is None else opposite_end(ends[0])
-
-    def at_far(self, train: str) -> bool:
-        """Whether the far sensor of the move the train has begun has reported
-        `occupied` since it began while a throttle held the train, or the head
-        came in while that sensor read `occupied` (`_blocks`), with no
-        nonzero speed written to the train's cars since that report bar its
-        throttle's. `layout` stops a held train there before the level has
-        stood, and gives it no speed until the level has stood or the sensor
-        has read `clear` for the clear hold. A `move` heard and not yet driven
-        counts the same, from that report or from the start where the far
-        sensor's `occupied` had not yet stood as it was heard and a throttle
-        held the train."""
-        started = self.started.get(train)
-        if started is not None and started.at_far:
-            return True
-        return train in self.commanded and train in self.stands
-
-    def _over(self, listed: frozenset[str]) -> None:
-        """Every move that has now arrived forgotten, `listed` being what
-        `state/unknown_sensors` says. One that ended with the whole train in
-        a `centered` block is no longer `started`, and its `going` is kept
-        until its far sensor settles `occupied` or the next grant, for what
-        that grant knows of the head (`_Going.stopped_short`,
-        `_ends_whole_in`, #1663)."""
-        self.going = {
-            train: going
-            for train, going in self.going.items()
-            if not going.over(listed)
-        }
-        self.started = {
-            train: started
-            for train, started in self.started.items()
-            if not (started.going.over(listed) or started.going.stopped_short)
-        }
+        if level != UNKNOWN:
+            self.readings[end] = level == OCCUPIED
+            self.heard_occupied &= self._reading_occupied()
 
     def _granted(self, payload: object) -> None:
         granted, rid = grant(payload), readable_id(payload)
@@ -1956,35 +1311,8 @@ class Record:
             return
         self.asked.pop(granted.train, None)
         ends = transit_ends(self.layout, granted.into, granted.transit)
-        # None is sent into a block with a sensor reading occupied, so a reading
-        # that says so now was in flight when the grant was made, and the
-        # dispatcher hears it after: for this move too (#1154). Occupancy is
-        # anonymous, so it takes the second for the head in and its picture runs
-        # ahead of the steel: what the picture says of where this move starts is
-        # not a judgement on `layout`, which drives from where the train is.
-        crossed = granted.into in self._reading_occupied()
-        move = self._followed(rid, granted, ends)
-        came = self.came.get(granted.train, {})
-        reversal = move.origin in came and came[move.origin].entry == move.exit
-        if reversal:
-            # A move out by the end its train came in by is a reversal. The
-            # train counts as placed in that block (rule 15).
-            del came[str(move.origin)]
-        moves = [move for move in self.moves.get(granted.train, []) if not move.at_far]
-        if self.last_of_join(rid, granted.into):
-            # A person drives it, and no reading ends it or any earlier move
-            # of the train.
-            self.moves.pop(granted.train, None)
-        else:
-            self.moves[granted.train] = [*moves, move]
-        self._brought(
-            granted.train, _Move(rid, granted.transit, granted.into, None), move
-        )
-        if crossed:
-            self.overrun.add(granted.train)
-        else:
-            self.overrun.discard(granted.train)
-        self.granted[granted.train] = (granted.transit, granted_aspect(payload))
+        aspect = granted_aspect(payload)
+        self.granted[granted.train] = (granted.transit, aspect)
         self.granted_ids.add(rid)
         if ends is None:
             self.granted_far.pop(granted.train, None)
@@ -1992,14 +1320,6 @@ class Record:
             self.granted_far[granted.train] = opposite_end(ends[0])
         self.crossing[granted.train] = granted.transit
         self.turns[granted.train] += 1
-        if not self.under_way(granted.train):
-            # Its last move ended, at a 0 or standing at its far sensor.
-            self.keeps.discard(granted.train)
-        if ends is None:
-            self.going.pop(granted.train, None)
-        else:
-            self.going[granted.train] = self._going_into(granted.train, ends)
-        aspect = granted_aspect(payload)
         if ends is not None and aspect is not None:
             shown = shown_aspects(self.rows.get(ASPECTS)) or {}
             if shown.get(ends[1], Aspect.STOP) != aspect:
@@ -2014,54 +1334,6 @@ class Record:
             if train in (self.requests.get(rid), self.submitted.get(rid))
         )
 
-    def last_of_join(self, rid: str | None, into: str) -> bool:
-        """Whether a grant of request `rid` into `into` is a join's last
-        move: `into` is the block the train the join names stands in."""
-        joined = None if rid is None else self.joins.get(rid)
-        return joined is not None and self.trains.get(joined) == into
-
-    def _followed(
-        self, rid: str, granted: Grant, ends: tuple[str, str] | None
-    ) -> _Move:
-        """The move a grant starts, with what the dispatcher may yet hear of the
-        readings already heard: each one since the last quiet could have crossed
-        this grant (#1154). They are taken in the order the train reaches the
-        move's sensors: the exit sensor's clear, then the entry sensor, then
-        the far sensor."""
-        move = _Move(rid, granted.transit, granted.into, None)
-        if ends is None:
-            return move
-        entry, leaving = ends
-        listed = self._listed()
-        # A move brought the train in and its nose was shown at the far
-        # sensor this move leaves by: that sensor reading clear now shows the
-        # whole train beyond it once the head is in, whatever it read before
-        # (rule 11, difference 1).
-        came = self.came.get(granted.train, {}).get(block_of(leaving))
-        shown = (
-            came is not None
-            and came.far == leaving
-            and came.far_read
-            and self.readings.get(leaving) is False
-            and leaving not in listed
-        )
-        move = replace(
-            move,
-            origin=block_of(leaving),
-            exit=leaving,
-            entry=entry,
-            far=opposite_end(entry),
-            exit_read=self.readings.get(leaving) is True,
-            exit_clear=shown or (leaving, False) in self.since,
-        )
-        short = self._short(granted.train, move)
-        for sensor in (entry, move.far):
-            if self.readings.get(sensor) is True or (sensor, True) in self.since:
-                move = move.read(sensor, True, short, entry in listed)
-        if (entry, False) in self.since:
-            move = move.read(entry, False, short, entry in listed)
-        return move
-
     def _released(self, payload: object) -> None:
         held = _held(payload)
         if held is None:
@@ -2072,24 +1344,16 @@ class Record:
                 del self.placed_over[resource]
         if self.crossing.get(train) in resources:
             del self.crossing[train]
-        for resource in resources:
-            self.came.get(train, {}).pop(resource, None)
-        moves = self.moves.get(train)
-        if moves:
-            self.moves[train] = _still_expected(moves, resources)
 
     def _placed(self, payload: object) -> None:
         placed = placement(payload)
-        if placed is not None:
-            self.named_since.add(placed.train)
-            self.withdrawn.pop(placed.train, None)
-            self.asked.pop(placed.train, None)
-            self.joins_completed.pop(placed.train, None)
-        if placed is None or placed.block is None:
+        if placed is None:
             return
-        self.joining.discard(placed.train)
-        self.started.pop(placed.train, None)
-        self.going.pop(placed.train, None)
+        self.withdrawn.pop(placed.train, None)
+        self.asked.pop(placed.train, None)
+        self.joins_completed.pop(placed.train, None)
+        if placed.block is None:
+            return
         self.granted_far.pop(placed.train, None)
         train, block = placed.train, placed.block
         before = self.trains.get(train)
@@ -2098,9 +1362,6 @@ class Record:
             self.placed_over[before] = holder
         self.trains[train] = block
         self.crossing.pop(train, None)
-        self.moves.pop(train, None)
-        self.came.pop(train, None)
-        self.placing.pop(train, None)
         self.turns[train] += 1
 
     def _join_completed(self, rid: str | None) -> None:
@@ -2117,7 +1378,6 @@ class Record:
         self.requests.pop(rid, None)
         self.submitted.pop(rid, None)
         self.routes.pop(rid, None)
-        self.standing.pop(rid, None)
         self.granted_ids.discard(rid)
         self.cancelled.discard(rid)
 
@@ -2134,78 +1394,6 @@ class Record:
             return False
         return self.pressed in (OFF, DRAINING) or was == DRAINING
 
-    def _lies(self, addr: str, payload: object) -> None:
-        """A point saying where it lies: a position other than the one a
-        move's `align` asked of it stops that train, which is then no longer
-        kept running by a release (ADR-0097, decision 7). The move may have
-        started. It may also be one heard and no longer waiting for its
-        reported points, whose train a throttle holds before it left (#1644).
-        The train stays halted until a new `move` for it is heard.
-
-        The report a move waited for begins it where a person has already run
-        the train's head in: `_sensor` left it for this, and no speed from
-        `layout` will. A train this app drives is left alone, its speed write
-        being the start (#1179)."""
-        position = observed_position(payload)
-        if position is None or self.lies.get(addr) == position:
-            return
-        let_through = {train for train in self.commanded if not self.waits(train)}
-        self.lies[addr] = position
-        for train in let_through:
-            asked = self.aligned.get(self.commanded[train].transit_id, {})
-            if asked.get(addr, position) != position:
-                self.halted.add(train)
-        for train, started in self.started.items():
-            if any(
-                each == addr and asked != position for each, asked in started.reported
-            ):
-                self.halted.add(train)
-                self.keeps.discard(train)
-        holders = taken(self.rows.get(TAKEN))
-        for train, commanded in list(self.commanded.items()):
-            ends = transit_ends(self.layout, commanded.into, commanded.transit_id)
-            if (
-                train in holders
-                and ends is not None
-                and self.readings.get(ends[0]) is True
-                and not self._reverses(train, commanded)
-                and not self.waits(train)
-            ):
-                self._begun(train, commanded)
-
-    def waits(self, train: str) -> bool:
-        """Whether the train's `move`, heard and not yet driven, waits for a
-        reported point of its transit's `align` to report the position asked
-        for (ADR-0097, decision 6)."""
-        commanded = self.commanded.get(train)
-        if commanded is None:
-            return False
-        asked = self.aligned.get(commanded.transit_id, {})
-        return any(self.lies.get(addr) != position for addr, position in asked.items())
-
-    def reads_listed(self, train: str, listed: frozenset[str]) -> bool:
-        """Whether a sensor the train's move reads is in `listed`, what
-        `state/unknown_sensors` says: the one it leaves its block by, or one of
-        the block it enters. `layout` stops a train it drives then (difference
-        7 of #2197)."""
-        going = self.going.get(train)
-        return going is not None and bool(
-            {going.leaves, going.far, opposite_end(going.far)} & listed
-        )
-
-    def under_way(self, train: str) -> bool:
-        """Whether the train has a move under way, by rule 11: from the grant
-        until the far sensor settles occupied, or the entry sensor has settled
-        occupied then clear with the far sensor on `state/unknown_sensors`, or
-        the next move, placement or removal (#1169). A move that ends its
-        train's request, into a `centered` block by a train shorter than it,
-        ends when the entry sensor has settled occupied then clear
-        (`_ends_whole_in`, #1663, #1681). A move `layout` had begun
-        and took back leaves the train under way to the far sensor of the
-        block it is in (#1495)."""
-        going = self.going.get(train)
-        return going is not None and not going.stopped_short
-
     def turns_out(self, train: str) -> bool:
         """Whether the scheduler turns `train` at rest for a move out of a
         terminal block: the nose of the facing it holds is at an end no
@@ -2221,74 +1409,6 @@ class Record:
             across for _, across in self.layout.transits_at(tail)
         }
 
-    def starts(self, addr: str) -> list[tuple[str, Command]]:
-        """The moves a nonzero speed on `addr` starts: each `move` heard and
-        not yet driven, of a train no throttle holds whose cars carry `addr`,
-        bar one held for reversing, a change of speed at an entry sensor not
-        being its start
-        (#1169). None where the car is not at rest: a nonzero speed has been
-        written on it since its last 0, and a step of a train already running
-        starts no move."""
-        if addr in self.signs:
-            return []
-        holders = taken(self.rows.get(TAKEN))
-        return [
-            (train, commanded)
-            for train, commanded in sorted(self.commanded.items())
-            if train not in holders
-            and any(each == addr for each, _ in _addresses(self.roster, train))
-            and not self._reverses(train, commanded)
-        ]
-
-    def _reverses(self, train: str, commanded: Command) -> bool:
-        """Whether this move goes back out by the end the train's move still
-        under way came in at, which `layout` holds until that one arrives. Bar
-        a train standing at its far sensor (`at_far`) as the move is heard: it
-        has stopped, and the move is acted on at once. One heard while the
-        train ran stays held after a stop at that sensor (`held_back`)."""
-        started = self.started.get(train)
-        ends = transit_ends(self.layout, commanded.into, commanded.transit_id)
-        return (
-            started is not None
-            and (train in self.held_back or not started.at_far)
-            and ends is not None
-            and ends[1] == opposite_end(started.far)
-        )
-
-    def _backs(self, train: str) -> bool:
-        """Whether the train runs the other way from its move under way."""
-        commanded, started = self.commanded.get(train), self.started.get(train)
-        signs = None if started is None else started.signs
-        if commanded is not None:
-            ends = transit_ends(self.layout, commanded.into, commanded.transit_id)
-            signs = None if ends is None else self.composed(train, ends[1])
-        return any(
-            addr in self.signs and (self.signs[addr] > 0.0) != (sign > 0.0)
-            for addr, sign in (signs or {}).items()
-        )
-
-    def composed(self, train: str, near: str) -> dict[str, float] | None:
-        """The sign each addressed car of `train` is given by a move departing
-        through `near`: positive where the movement is head first and the car
-        `forward`, or rear first and `reverse` (ADR-0052). The movement is
-        head first where the move is nose-first and the train's leading end is
-        `head`, or propelled and `rear` (#1509). None where the facing does
-        not name the block departed (ADR-0095)."""
-        row = self.rows.get(FACING)
-        facing = (kept_facing(row) or {}).get(train)
-        if (
-            facing is None
-            or end_letter(facing) not in FACINGS
-            or block_of(facing) != block_of(near)
-        ):
-            return None
-        nose_first = facing_ends(facing)[1] == near
-        head_first = nose_first == ((kept_leading(row) or {})[train] == HEAD)
-        return {
-            addr: 1.0 if (orientation == FORWARD) == head_first else -1.0
-            for addr, orientation in _addresses(self.roster, train)
-        }
-
     def _commanded(self, payload: object) -> None:
         commanded = command(payload)
         if commanded is None:
@@ -2297,206 +1417,16 @@ class Record:
         if withdrawn == (commanded.transit_id, commanded.into):
             return
         self.resting.clear()
-        for addr, _orientation in _addresses(self.roster, commanded.train):
-            self.arrived.pop(addr, None)
         self.granted.pop(commanded.train, None)
-        self.halted.discard(commanded.train)
-        self.commanded[commanded.train] = commanded
-        if commanded.join:
-            self.joining.add(commanded.train)
-        going = self.going.get(commanded.train)
-        if going is not None and going.far == self._far(commanded):
-            self.going[commanded.train] = replace(
-                going, centered=self._ends_whole_in(commanded)
-            )
-        self.held_back.discard(commanded.train)
-        if self._reverses(commanded.train, commanded):
-            self.held_back.add(commanded.train)
-        if self._far(commanded) in self.counting and commanded.train in taken(
-            self.rows.get(TAKEN)
-        ):
-            self.stands.add(commanded.train)
-            self._at_0(commanded.train)
-        else:
-            self.stands.discard(commanded.train)
-        if self._onward(commanded.train, commanded):
-            self._begun(commanded.train, commanded)
-
-    def _onward(self, train: str, commanded: Command) -> bool:
-        """Whether this `move`, as it is heard, carries a running train on
-        through the far end of the move it has begun. `layout` acts on it at
-        once, whoever drives the train, and changes the train's speed from the
-        one it has. Bar a move waiting for a reported point (`waits`)."""
-        started = self.started.get(train)
-        ends = transit_ends(self.layout, commanded.into, commanded.transit_id)
-        return (
-            started is not None
-            and ends is not None
-            and ends[1] == started.far
-            and any(addr in self.signs for addr, _ in _addresses(self.roster, train))
-            and not self.waits(train)
-        )
 
     def _wrote(self, addr: str, speed: float) -> None:
-        """A speed `layout` wrote on `addr`: whatever stop it owed is written,
-        and a nonzero one starts each move it is the start of. A 0 ends a
-        train's being kept running by a release, bar one at its far sensor,
-        which is kept running again from the next nonzero speed. A nonzero
-        one ends a train's standing at its far sensor (`at_far`), bar a train
-        a throttle holds: that speed is the person's, and `layout` stops the
-        train no second time for that sensor."""
-        for owed in (self.removed, self.released, self.arrived):
-            owed.pop(addr, None)
+        """A speed `layout` wrote on `addr`: whatever 0 it owed is written."""
+        self.removed.pop(addr, None)
         self.resting.discard(addr)
-        carried = {
-            train
-            for train in self.started.keys() | self.commanded.keys()
-            if any(each == addr for each, _ in _addresses(self.roster, train))
-        }
         if speed == 0.0:
-            if any(self.at_far(train) for train in carried):
-                self.zeroed.add(addr)
             self.signs.pop(addr, None)
-            for train in carried:
-                self.backing.pop(train, None)
-            self.keeps -= {
-                train
-                for train in self.keeps
-                if any(each == addr for each, _ in _addresses(self.roster, train))
-                and not self.at_far(train)
-            }
-            return
-        starts = self.starts(addr)
-        self.signs[addr] = speed
-        given = carried - taken(self.rows.get(TAKEN)).keys()
-        if given or not carried:
-            self.zeroed.discard(addr)
-        self.started = {
-            train: replace(started, at_far=False) if train in given else started
-            for train, started in self.started.items()
-        }
-        self.stands -= given
-        for train, commanded in starts:
-            self._begun(train, commanded)
-
-    def _going_into(self, train: str, ends: tuple[str, str]) -> _Going:
-        """A move over `ends` that has come nowhere yet. Its head is known to
-        be short of `ends[1]` where the train's move before ends at that
-        sensor, which has neither read nor reported `occupied` (#1492). It
-        ends at its far sensor until its `move` says otherwise
-        (`_ends_whole_in`)."""
-        started = self.started.get(train)
-        before = self.going.get(train) or (None if started is None else started.going)
-        short = (
-            before is not None
-            and before.far == ends[1]
-            and not (before.reached or before.far_said)
-        )
-        return _Going(
-            opposite_end(ends[0]), exit=ends[1] if short else None, leaves=ends[1]
-        )
-
-    def _ends_whole_in(self, commanded: Command) -> bool:
-        """Whether this `move` ends with the whole train in: it says the
-        train's request ends in the block it enters (`last`), that block is
-        `centered`, and the roster names the train, shorter than the block
-        (#1663, #1681). Every other move ends at its far sensor. The block's
-        length is the one `state/block_lengths` last gave it, and the
-        drawing's where that row does not name it, as `layout` takes it
-        (#1899)."""
-        made_up = self.roster.trains.get(commanded.train)
-        return commanded.last and self.layout.stops_centered(
-            commanded.into,
-            None if made_up is None else made_up.length,
-            self.lengths.get(commanded.into, self.layout.blocks.get(commanded.into, 0)),
-        )
-
-    def _begun(self, train: str, commanded: Command) -> None:
-        """The move is `layout`'s to finish from here, so it owes its stop at
-        its far sensor, and its reported points are checked until its tail is
-        in (ADR-0097)."""
-        del self.commanded[train]
-        asked = self.aligned.pop(commanded.transit_id, {})
-        if train not in self.stands:
-            self.zeroed -= {addr for addr, _ in _addresses(self.roster, train)}
-        ends = transit_ends(self.layout, commanded.into, commanded.transit_id)
-        if ends is None:
-            self.started.pop(train, None)
-            return
-        signs = self.composed(train, ends[1])
-        going = self.going.get(train)
-        if going is None or going.far != opposite_end(ends[0]):
-            going = replace(
-                self._going_into(train, ends),
-                centered=self._ends_whole_in(commanded),
-            )
-        self.started[train] = _Started(
-            commanded.into,
-            going,
-            signs or {},
-            () if going.tail_in else tuple(asked.items()),
-            train in self.stands,
-        )
-
-    def _let_go(self, payload: object) -> None:
-        """A `state/taken`: each train it no longer names was let go of, and
-        in `automatic` is owed a 0 unless it is mid-move over live rails, when
-        it keeps running (ADR-0101). Not mid-move is a move waiting
-        for a reported point. It is also a train that stands after a wrong
-        report stopped it (`_lies`): one whose move had started, and one a
-        throttle held after its move was let through and before it left
-        (ADR-0097, #1644). A train still slowing to its lever's `0` counts as
-        standing there, as `layout` takes it (#1909)."""
-        before, after = taken(self.rows.get(TAKEN)), taken(payload)
-        levers = self.levers
-        self.levers = {
-            train: speed
-            for train, speed in levers.items()
-            if after.get(train) == before.get(train)
-        }
-        self.keeps -= after.keys()
-        for train in after:
-            self.backing.pop(train, None)
-        if driving(self.rows.get(DRIVING)) != AUTOMATIC:
-            return
-        live = power(self.rows.get(POWER)) != OFF
-        for train in sorted(before.keys() - after.keys()):
-            addrs = [addr for addr, _orientation in _addresses(self.roster, train)]
-            speeds = _traction(self.rows)
-            standing = levers.get(train) == 0.0 or not any(
-                speeds.get(addr, 0.0) != 0.0 for addr in addrs
-            )
-            if (
-                addrs
-                and live
-                and self.under_way(train)
-                and not self.waits(train)
-                and not (train in self.halted and standing)
-                and train not in self.joining
-            ):
-                self.keeps.add(train)
-                if self._backs(train):
-                    self.backing[train] = levers.get(train) == 0.0
-            else:
-                self.released.update(dict.fromkeys(addrs, train))
-
-
-def _still_expected(moves: list[_Move], released: list[str]) -> list[_Move]:
-    """A train's moves after a `track_opened`: a transit opened takes its move
-    and those older with it, and a block opened the moves older than the one out
-    of it that came into it."""
-    last = max(
-        (i for i, move in enumerate(moves) if move.transit in released), default=-1
-    )
-    kept = moves[last + 1 :]
-    leaving = max(
-        (i for i, move in enumerate(kept) if move.origin in released), default=-1
-    )
-    return [
-        move
-        for i, move in enumerate(kept)
-        if not (i < leaving and move.into in released)
-    ]
+        else:
+            self.signs[addr] = speed
 
 
 @dataclass(frozen=True)
@@ -3077,8 +2007,6 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
             ROUTE_CHOSEN,
             TIMETABLE,
             TRAIN_PLACED,
-            EVERY_SETTLED,
-            UNKNOWN_SENSORS,
             MOVE_WITHDRAWN,
             TRAIN_REMOVED,
         ),
