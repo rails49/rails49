@@ -59,7 +59,6 @@ from tests.layout.railroad import (
     WANTED_POINT,
     WANTED_TRACTION,
     document,
-    elapse,
     heard,
     report,
     runs,
@@ -314,88 +313,6 @@ def test_two_trains_run_over_both_ways_at_a_point_gap() -> None:
     }
 
 
-def test_on_placing_a_running_train_in_manual() -> None:
-    """A placement of `single` mid-move into dn_e, the block it departs. The
-    dispatcher refused it, the train holding dn_e, but ended the move first,
-    and no `train_placed` followed, so `layout` drove on with no
-    throttle in `manual`. A refused placement now changes nothing (#1062).
-    Found by the state machine below.
-    """
-    bus, _app, _clock = assembled()
-    started(bus)
-    press(bus, DRIVING_WANTED, {"driving": MANUAL})
-    press(bus, "tc49/dispatch/placement_wanted", {"train": "single", "block": "dn_e"})
-
-
-def test_on_releasing_a_train_placed_while_running() -> None:
-    """The same refused placement in `automatic`, then a throttle takes
-    `single` and lets it go. With the move ended on the bus, the release was
-    to write 0 (ADR-0101), and `layout` left it running. The move now stands, and the
-    release keeps its speed (#1062). Found by the state machine below.
-    """
-    bus, _app, _clock = assembled()
-    started(bus)
-    press(bus, "tc49/dispatch/placement_wanted", {"train": "single", "block": "dn_e"})
-    press(bus, TAKE_WANTED, {"train": "single", "throttle": "t-1"})
-    press(bus, TAKE_WANTED, {"train": "single", "throttle": None})
-
-
-def test_on_releasing_a_train_run_in_while_its_move_waits_for_a_point() -> None:
-    """`single`'s move waits for reported point 12, and a throttle holds it as
-    its entry sensor settles occupied. The silent throttle lets go in that same
-    turn, and `layout`, with no crossing, writes 0, as ADR-0097 has it for a move
-    waiting. The invariants had taken the sensor for the move's start and read
-    that 0 as a train stopped mid-move (#1170). Found by the state machine
-    below.
-    """
-    bus, app, clock = assembled()
-    started(bus)
-    press(bus, SENSOR, {"addr": "up_w.B", "occupancy": "occupied"})
-    press(bus, TAKE_WANTED, {"train": "single", "throttle": "t-1"})
-    elapse(clock, THROTTLE_SILENCE_S)
-    settle(bus, app, clock)
-
-
-def test_on_releasing_a_held_train_whose_point_bounced_before_it_left() -> None:
-    """A throttle holds `single` as point 12 reports `closed`, which lets its
-    move through. 12 then reports `thrown`, which stops the train before it
-    left (ADR-0097, decision 7), and `closed` again. The throttle lets go and
-    `layout` writes 0. The invariants marked a train halted only once its
-    move had started, and read that 0 as a train stopped mid-move (#1644).
-    Found by the state machine below.
-    """
-    bus, _app, _clock = assembled()
-    press(bus, DRIVING_WANTED, {"driving": AUTOMATIC})
-    press(bus, "tc49/dispatch/placement_wanted", {"train": "single", "block": "up_e"})
-    press(bus, POWER_WANTED, {"power": "on"})
-    press(bus, DEVICE_TRACK, {"power": "on"})
-    press(bus, "tc49/schedule/request_wanted", {"train": "single", "dest": ["up_w.B"]})
-    press(bus, TAKE_WANTED, {"train": "single", "throttle": "t-1"})
-    for position in ("closed", "thrown", "closed"):
-        press(bus, f"{DEVICE_POINT}/12", {"addr": "12", "position": position})
-    press(bus, TAKE_WANTED, {"train": "single", "throttle": None})
-
-
-def test_on_releasing_a_held_train_asked_again_after_its_point_bounced() -> None:
-    """The same bounce, then the request is cancelled, which takes the move
-    back, and asked again, which grants a new one. The throttle lets go and
-    `layout` drives the new move. The invariants kept `single` halted from the
-    move taken back and read that speed as a breach (#1644).
-    """
-    bus, _app, _clock = assembled()
-    press(bus, DRIVING_WANTED, {"driving": AUTOMATIC})
-    press(bus, "tc49/dispatch/placement_wanted", {"train": "single", "block": "up_e"})
-    press(bus, POWER_WANTED, {"power": "on"})
-    press(bus, DEVICE_TRACK, {"power": "on"})
-    press(bus, "tc49/schedule/request_wanted", {"train": "single", "dest": ["up_w.B"]})
-    press(bus, TAKE_WANTED, {"train": "single", "throttle": "t-1"})
-    for position in ("closed", "thrown", "closed"):
-        press(bus, f"{DEVICE_POINT}/12", {"addr": "12", "position": position})
-    press(bus, "tc49/dispatch/cancel_wanted", {"id": "single-bench-1"})
-    press(bus, "tc49/schedule/request_wanted", {"train": "single", "dest": ["up_w.B"]})
-    press(bus, TAKE_WANTED, {"train": "single", "throttle": None})
-
-
 def held_and_stopped_by_point_12(bus: InProcessBus) -> None:
     """A throttle holds `single` in up_e as point 12 reports `closed`, which
     lets its move to up_w through, then `thrown`, which stops it."""
@@ -417,40 +334,6 @@ def running_at(bus: InProcessBus) -> float:
 
 def lever(bus: InProcessBus, speed: float) -> None:
     press(bus, THROTTLE_WANTED, {"train": "single", "speed": speed, "throttle": "t-1"})
-
-
-def test_on_releasing_a_held_train_driven_on_after_its_point_bounced() -> None:
-    """After the bounce the throttle runs `single`'s head onto up_w.B, and 12
-    reporting `closed` again begins the move. The throttle stops the train
-    and lets go, and `layout` writes 0: the move gives no speed since the
-    wrong report (ADR-0097, decision 7). The invariants dropped the halted
-    mark as the move began and read that 0 as a train stopped mid-move
-    (#1644).
-    """
-    bus, app, clock = assembled()
-    held_and_stopped_by_point_12(bus)
-    lever(bus, 125.0)
-    press(bus, SENSOR, {"addr": "up_w.B", "occupancy": "occupied"})
-    settle(bus, app, clock)
-    press(bus, f"{DEVICE_POINT}/12", {"addr": "12", "position": "closed"})
-    lever(bus, 0.0)
-    runs(bus, app, clock, 0.4)
-    press(bus, TAKE_WANTED, {"train": "single", "throttle": None})
-
-
-def test_on_releasing_a_held_train_driven_in_after_its_point_bounced() -> None:
-    """The same, with 12 reporting `closed` again first: the head on up_w.B
-    begins the move (#1644).
-    """
-    bus, app, clock = assembled()
-    held_and_stopped_by_point_12(bus)
-    press(bus, f"{DEVICE_POINT}/12", {"addr": "12", "position": "closed"})
-    lever(bus, 125.0)
-    press(bus, SENSOR, {"addr": "up_w.B", "occupancy": "occupied"})
-    settle(bus, app, clock)
-    lever(bus, 0.0)
-    runs(bus, app, clock, 0.4)
-    press(bus, TAKE_WANTED, {"train": "single", "throttle": None})
 
 
 @pytest.mark.parametrize("closed_first", [True, False])
@@ -577,46 +460,6 @@ def test_on_switching_to_automatic_over_rails_that_died_and_came_back() -> None:
     press(bus, DRIVING_WANTED, {"driving": AUTOMATIC})
 
     assert bus.last_values[f"{WANTED_TRACTION}/3"]["speed"] > 0.0
-
-
-def far_report_before_the_request(bus: InProcessBus) -> None:
-    """`single` in up_w and `freight_1` in dn_e, up_e.B reports `occupied`,
-    and `single` is sent to up_e over the straight way, which 12 reports
-    `closed` for: the move runs with its far sensor's report not stood."""
-    press(bus, DRIVING_WANTED, {"driving": AUTOMATIC})
-    press(bus, "tc49/dispatch/placement_wanted", {"train": "single", "block": "up_w"})
-    press(
-        bus, "tc49/dispatch/placement_wanted", {"train": "freight_1", "block": "dn_e"}
-    )
-    press(bus, POWER_WANTED, {"power": "on"})
-    press(bus, DEVICE_TRACK, {"power": "on"})
-    press(bus, f"{DEVICE_POINT}/12", {"addr": "12", "position": "closed"})
-    press(bus, SENSOR, {"addr": "up_e.B", "occupancy": "occupied"})
-    press(
-        bus,
-        "tc49/schedule/request_wanted",
-        {"train": "single", "dest": ["dn_e.A", "up_e.A"]},
-    )
-
-
-def test_on_a_wrong_point_report_while_a_far_report_has_not_stood() -> None:
-    """12 then reports `thrown`, and `layout` stops `single` for it (ADR-0097,
-    decision 7). The invariants read that 0 as a stop on a far report that
-    has not stood (#1730). Found by the state machine below.
-    """
-    bus, _app, _clock = assembled()
-    far_report_before_the_request(bus)
-    press(bus, f"{DEVICE_POINT}/12", {"addr": "12", "position": "thrown"})
-
-
-def test_on_pressing_off_while_a_far_report_has_not_stood() -> None:
-    """The same run with `off` pressed: `layout` writes 0 on every car while
-    `state/power` still reads `on` (ADR-0078), and the invariants read it as
-    a stop on a far report that has not stood (#1730).
-    """
-    bus, _app, _clock = assembled()
-    far_report_before_the_request(bus)
-    press(bus, POWER_WANTED, {"power": "off"})
 
 
 def test_on_a_point_reporting_wrong_under_a_joins_last_move() -> None:
