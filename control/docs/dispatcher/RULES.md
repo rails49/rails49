@@ -1,6 +1,6 @@
 # Dispatch rules
 
-The 20 rules the dispatcher runs on, in English. The dispatcher keeps, for
+The rules the dispatcher runs on, in English. The dispatcher keeps, for
 each train, the track kept for it, in the order the train runs, and how far
 along it the train was told. The rules say when a piece is kept, when a train
 is told, what a reading shows and when a piece opens. Track opens by rules 7,
@@ -101,6 +101,8 @@ Without it: a loco short of its far sensor, something on the next block's
 entry sensor is taken for its nose, and its block opens under it,
 property 1.
 
+The order is there for a failure: a reading no train made.
+
 Rule 11. The whole train is shown beyond a sensor that reads `clear` once a reading
 has shown the nose at a sensor further on. What the sensor read before
 does not matter.
@@ -131,6 +133,9 @@ old nose, and nothing opens it, property 3. Without the clause on an
 behind it does not open. The train reverses twice and is told on, a
 sensor it has left reads `clear`, and the nose is not shown again,
 property 9.
+
+The clause on an `unknown` sensor is there for a failure: a sensor that does
+not report.
 
 Rule 15. A reversal, and the first telling after a placement, void what was shown
 of the nose. The sensor behind the new tail counts as passed.
@@ -195,6 +200,8 @@ Rule 4. A train is told into a block only while both its sensors read `clear`.
 
 Without it: a train runs into stock no train accounts for, property 5.
 
+It prevents an accident: a train is told into stock a sensor shows.
+
 Rule 5. A train is told no move that leaves by a sensor that is `unknown` or has an
 unexplained reading.
 
@@ -204,6 +211,9 @@ is told a move that leaves by that sensor, property 5, and it backs into
 the stock, against the requirement in
 [GOALS.md](../GOALS.md#required-properties).
 
+It prevents an accident: a train is told into stock a sensor shows, or told
+to back into it.
+
 Rule 10. A sensor on the track the train was placed on or told onto that is
 `unknown`, or was `unknown` at some time since the nose was last shown,
 is left out of the order of rule 9. The next sensor beyond it that reads
@@ -212,6 +222,8 @@ is left out of the order of rule 9. The next sensor beyond it that reads
 Without it: a short train coasts past a dead sensor, the entry sensor of
 its move or the sensor it leaves by, and its request never ends,
 property 9.
+
+It prevents no accident. It keeps a request from not ending.
 
 Rule 20. An `occupied` reading is explained when it shows a nose (rules 9 and 10),
 or when its sensor is one the train may be at: on track kept for that
@@ -223,6 +235,9 @@ its block is disputed until the sensor reads `clear` or a train is placed
 in the block. A reading is judged for as long as it stands.
 
 Without it: rule 5 and the taking back have nothing to read, property 8.
+
+It prevents an accident, through rule 5: a train is told into stock a sensor
+shows, or told to back into it.
 
 Because a reading is judged while it stands, cars left on a sensor after a
 removal dispute their block at the removal. A reversal voids what was shown of
