@@ -90,7 +90,7 @@ def test_the_picture_is_republished_only_when_it_changes() -> None:
     assert said and all(before != after for before, after in pairwise(said))
 
 
-def test_the_locks_are_the_lock_table_as_the_dispatcher_holds_it() -> None:
+def test_the_locks_are_the_table_as_the_dispatcher_holds_it() -> None:
     """The picture is a projection, not a second copy: at every point in the
     run it agrees with the lock and release events that made it."""
     layout, _roster, scenario = load("crossover-yard/meet")

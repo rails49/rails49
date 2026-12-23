@@ -96,7 +96,7 @@ def assembled(
     def collect(topic: str, payload: Payload) -> None:
         minted.append(str(payload["id"]))
 
-    def lock_table(topic: str, payload: Payload) -> None:
+    def table(topic: str, payload: Payload) -> None:
         assert broken(assembly.dispatcher.state.table) == [], f"after {topic} {payload}"
 
     def grant(topic: str, payload: Payload) -> None:
@@ -111,7 +111,7 @@ def assembled(
         assert len(blocks) == len(set(blocks)), f"after {payload}"
 
     assembly.bus.subscribe("tc49/dispatch/request_submitted", collect)
-    assembly.bus.subscribe("#", lock_table)
+    assembly.bus.subscribe("#", table)
     assembly.bus.subscribe(ALLOCATION, one_train_a_block)
     assembly.bus.subscribe("tc49/dispatch/move_granted", grant)
     assembly.bus.drain()

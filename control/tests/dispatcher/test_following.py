@@ -675,7 +675,7 @@ def steps() -> list[Callable[[Railroad], None]]:
     ]
 
 
-def test_the_lock_table_breaks_no_rule_along_a_move() -> None:
+def test_the_table_breaks_no_rule_along_a_move() -> None:
     railroad = Railroad()
     for step in steps():
         step(railroad)  # `Railroad.deliver` asserts it
