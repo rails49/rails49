@@ -2,7 +2,7 @@
 
 `tc49/dispatch/point_wanted` names a point's address and the position wanted.
 The dispatcher passes it on as an `align` naming no transit unless the point
-is **lit** — on the way of a transit that is locked or committed — and drops
+is lit — on the way of a transit that is locked or committed — and drops
 it with no reply where it is, or where no point on the railroad wears the
 address at all.
 

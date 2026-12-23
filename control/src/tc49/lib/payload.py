@@ -1,7 +1,7 @@
 """Reading a payload from outside, where both apps read the same one (#127).
 
 Anything at all can be published on a topic a person's page writes, so a
-payload is **read** rather than trusted, and reading it **never raises**
+payload is read rather than trusted, and reading it never raises
 (ADR-0034): a field that is missing or the wrong shape fails the read whole,
 and what a failed read is worth is the caller's — an answer where there is an
 id to address, a drop where there is not.
@@ -29,7 +29,7 @@ came first because it is the one whose *drop* would be unsafe, and the two
 readers fail in opposite directions for that reason: a reading that cannot be
 read is dropped, where `power` has no `None` (`settled_reading`).
 
-The dispatcher's **announcements** are read here for the layout binding's
+The dispatcher's announcements are read here for the layout binding's
 reason and not the browser's, one step further out (#259): the scheduler
 keeps facing off `move_granted`, `route_chosen`, `train_placed` and
 `train_removed`, and a payload proves nothing about its sender, so a frame
@@ -52,7 +52,7 @@ the first payload here read by whatever drives the track rather than by an app
 on the bus's other side, so the simulator and a hardware binding
 read the one reading (ADR-0030).
 
-The **sensor** report is read here for that same reason (#288): `layout` settles
+The sensor report is read here for that same reason (#288): `layout` settles
 what a detector states and passes it on, so the level and the reason it gives
 for saying nothing are read on the way in, where the settled row that becomes is
 read on the way out.
@@ -67,7 +67,7 @@ and the `moving` row that ends a drain, answering the band's presses as
 `layout` does (ADR-0070), and `align`, whose transit it lists as set at once
 since it throws no points (#1425).
 
-The throttle's **gestures** are read here for the first reason of them all
+The throttle's gestures are read here for the first reason of them all
 (#297): a person's page writes them, any number of pages may write each, and
 `layout` acts on them with nothing to answer back to. The first two are the pair that
 takes a train in a throttle and turns it, and `layout` is where the two meet
@@ -79,7 +79,7 @@ page minted, beside the `throttle_alive` that keeps its trains held and the
 one of the train's functions by the name the catalogue gives it, and reaches
 a decoder the same way (#849).
 
-The **desired half of the device vocabulary** is read here from the other
+The desired half of the device vocabulary is read here from the other
 side of the same seam (#289): `layout` writes those rows and a translator
 acts on the ones it recognises, so the reading belongs where the writing's
 does. A translator answers nothing either — it reports observations — and
@@ -89,7 +89,7 @@ once. `commanded_power` is the reader for `wanted/track`, the same word on
 the same axis as the gesture that moved it, so the desired power is not read
 twice.
 
-**No translator is an app of this repository any more**, and those four
+No translator is an app of this repository any more, and those four
 readers have no caller in `src/tc49`: `desired_speed`, `desired_function`,
 `desired_position` and `desired_aspect` are imported through this package by
 `dccex`, which left for
@@ -97,7 +97,7 @@ readers have no caller in `src/tc49`: `desired_speed`, `desired_function`,
 reading of rows `layout` here writes, and a second copy of it over there
 would be the drift this module exists to prevent.
 
-The scheduler's **retained facing** is read here for a third reason (#277):
+The scheduler's retained facing is read here for a third reason (#277):
 it is the first payload here whose reader is also its writer. A retained value
 is handed back at construction by a broker that outlived the app, it can be
 hand-edited there, and rule 4 exempts no payload for having once been the
@@ -105,29 +105,29 @@ reader's own. What subscripting one gives is not a dropped frame but an app
 that does not start at all, so the scheduler reads it and starts cold where it
 cannot.
 
-The dispatcher's **retained allocation picture** is the second of those, and
+The dispatcher's retained allocation picture is the second of those, and
 the same rule (#278). A retained value being a payload is not a property of
 the topic it sits on: the two are read side by side here so that neither app
 has its own way of reading its own last value, and the entry-at-a-time rule
 they share is `_named`.
 
-The dispatcher's **moving row** is read here beside the aspects, and for the
+The dispatcher's moving row is read here beside the aspects, and for the
 same reason one step on (#407): `layout` is handed it so that a drain ends
 where the command is answered rather than on whoever sent it (ADR-0062,
 ADR-0078).
 
-A person's **throw by hand**, `tc49/dispatch/point_wanted`, is read here for
+A person's throw by hand, `tc49/dispatch/point_wanted`, is read here for
 the first reason of all (ADR-0068): a page writes it and the dispatcher
 answers nothing back. `wanted_point` reads it as the `Point` a way carries.
 
-The **stamp** a state payload carries is read here for the first reason of
+The stamp a state payload carries is read here for the first reason of
 all (#240): it is a field like any other, arriving from another process,
 and a reader that subscripted it would be taken down by whatever wrote it.
 `Ordering` is the comparison a consumer makes with it, and it lives here
 because this is where payloads are read — the stamping lives where the
 binding publishes, in `bus.bus`.
 
-The scheduler's **timetable** payloads are read here (#1345, #1352): the
+The scheduler's timetable payloads are read here (#1345, #1352): the
 gestures a page writes, `wanted_timetable`, `wanted_record`, `wanted_entry`,
 `wanted_rename` (#1354) and `wanted_repeat` (#1368); the clock row
 it moves the timetable's time by, `said_clock`; and, at a restart, the name
@@ -456,8 +456,8 @@ def chosen(payload: object) -> Chosen | None:
 
 def moving(payload: object) -> bool:
     """Whether a retained `tc49/dispatch/state/moving` value states that a
-    train is moving: true while any train is **crossing** (GLOSSARY.md,
-    **Moving**).
+    train is moving: true while any train is crossing (GLOSSARY.md,
+    Moving).
 
     A boolean rather than a value, as `link_up` is, because what reads it asks
     one question: whether `layout` may end a drain by switching the supply off
@@ -502,8 +502,8 @@ def power(payload: object) -> str:
 
     It fails in the opposite direction from every other reader here, and that
     is the point. A gesture that cannot be read is dropped, and dropping a
-    press means doing nothing; dropping a *power* value would mean **not
-    holding**, leaving the dispatcher committing over track whose state could
+    press means doing nothing; dropping a *power* value would mean not
+    holding, leaving the dispatcher committing over track whose state could
     not be read. So an unreadable payload is one of the "anything but `on`"
     cases the contract already has (DISPATCH.md) rather than an exception,
     and there is no `None` for a caller to have to think about.
@@ -532,7 +532,7 @@ def commanded_power(payload: object) -> str | None:
 
     `power`'s opposite number on the command direction of the one axis
     (ADR-0051), and it fails the other way round. A *reading* that cannot be
-    read must still hold the dispatcher, so `power` has no `None`; a **command**
+    read must still hold the dispatcher, so `power` has no `None`; a command
     that cannot be read is dropped like every other gesture, because cutting
     the supply on a malformed frame would be `layout` writing `off` of its
     own accord, which it never does (#287). A gesture carries no id, so there
@@ -779,9 +779,9 @@ def _said_on_or_off(payload: object, field: str) -> bool | None:
 class Throttle:
     """The lever a person is holding: which train, and how fast.
 
-    A **signed** speed in scale km/h, `0` being stop, and signed for the
+    A signed speed in scale km/h, `0` being stop, and signed for the
     *train* rather than for a locomotive — positive is the way the train
-    points (GLOSSARY.md, **Throttle**, rails49/.github#90). Which decoder that
+    points (GLOSSARY.md, Throttle, rails49/.github#90). Which decoder that
     reaches, which way round it stands and what fraction of its maximum the
     speed is, is `layout`'s: no throttle holds a roster and none names an
     address (#199).
@@ -797,10 +797,10 @@ class Throttle:
     """Whether the speed is written at once, without momentum, rather than
     reached under it; `False` where the frame says nothing (#1851)."""
     braking: bool = False
-    """Whether the throttle's brake is held (GLOSSARY.md, **Brake**); `False`
+    """Whether the throttle's brake is held (GLOSSARY.md, Brake); `False`
     where the frame says nothing (#1913)."""
     shunting: bool = False
-    """Whether the throttle asks for shunting (GLOSSARY.md, **Shunting**);
+    """Whether the throttle asks for shunting (GLOSSARY.md, Shunting);
     `False` where the frame says nothing (#1914)."""
 
 
@@ -847,7 +847,7 @@ class Take:
 def wanted_take(payload: object) -> Take | None:
     """The take a gesture asks for, or None where it asks for none.
 
-    A **missing** `throttle` fails the read and an explicit `null` succeeds,
+    A missing `throttle` fails the read and an explicit `null` succeeds,
     the rule `placement` keeps on its block: a release takes a train out
     of a person's hands, too much to read into a frame that lost a field on
     the way. An id is a non-empty string, so an empty one fails too. Whether
@@ -1106,7 +1106,7 @@ def detected(payload: object) -> str:
     falls the way its own axis does. `power` falls to `off` and `link_up` to
     not-up because a supply or a link that cannot be read is not one a train
     may move on (#181). An occupancy row has a word of its own for exactly
-    this — `unknown` is **no information** about that end, a value and not an
+    this — `unknown` is no information about that end, a value and not an
     absence (BUS.md, *what the hardware reports back*) — and a frame that
     cannot be read carries no information about that end either. So the read
     that fails says the thing the contract already has a word for, and what a
@@ -1146,7 +1146,7 @@ def reported_reason(payload: object) -> str | None:
 @dataclass(frozen=True)
 class Placement:
     """The train a placement gesture names and where it says the train is:
-    the block it stands in, or `None` for **off the layout**.
+    the block it stands in, or `None` for off the layout.
 
     One gesture in two directions, so nowhere is one of the places a train
     can be said to be (ADR-0039). No facing either way: the gesture says
@@ -1176,7 +1176,7 @@ def placement(payload: object) -> Placement | None:
     that is knowledge only the dispatcher holds, and it drops what it cannot
     accept. This says only that a train and a place were named.
 
-    A **missing** `block` fails the read and an explicit `null` succeeds, so
+    A missing `block` fails the read and an explicit `null` succeeds, so
     the key's presence is load-bearing. A gesture is read and never trusted,
     and a frame that lost a field on the way is indistinguishable from one
     that never carried it — taking a train off the layout is too much to read
@@ -1408,7 +1408,7 @@ def alignment(payload: object) -> Alignment | None:
     raised on one would be taken down by that publisher. The simulator reads
     it too, to list the transit it names as set (#1425).
 
-    A pair that cannot be read fails the **whole** frame, where a retained
+    A pair that cannot be read fails the whole frame, where a retained
     map is read an entry at a time (`_named`). An alignment is one route:
     throwing the points that read and dropping the ones that did not would
     set a way half over, and a `move` would then be let onto it.
@@ -1497,7 +1497,7 @@ def wanted_reorder(payload: object) -> Reorder | None:
     asks for none.
 
     Both ids are non-empty strings, `before` may be an explicit `null`, and a
-    **missing** `before` fails the read, the rule `wanted_take` keeps on its
+    missing `before` fails the read, the rule `wanted_take` keeps on its
     `throttle`. Whether either request is known, or has started, and whether
     the move would put a train's chained request before the one it follows,
     is the dispatcher's question, against the list.
@@ -1557,9 +1557,9 @@ def link_up(payload: object) -> bool:
 def desired_speed(payload: object) -> float | None:
     """The speed a `wanted/traction` value asks a locomotive for, or None
     where it asks for none — a fraction of that locomotive's maximum, signed
-    for direction along the track (GLOSSARY.md, **Traction**).
+    for direction along the track (GLOSSARY.md, Traction).
 
-    The first of the **desired** half of the device vocabulary read here, and
+    The first of the desired half of the device vocabulary read here, and
     read for the reason a command is: a translator answers nothing, so a
     frame it cannot read is dropped and a translator that raised on one would
     be taken down by whatever published it (#289). `layout` is the single
@@ -1567,7 +1567,7 @@ def desired_speed(payload: object) -> float | None:
     — a retained value can be hand-edited, which is why the scheduler reads
     its own facing back.
 
-    A **boolean is not a speed**, refused ahead of the numeric read the way a
+    A boolean is not a speed, refused ahead of the numeric read the way a
     stamp refuses one: JSON `true` is an `int` in Python and would otherwise
     be taken for full speed forward. What a fraction past the range is worth
     is the translator's and not read here: the contract states −1.0 … 1.0 and
@@ -1589,8 +1589,8 @@ def _fraction(payload: object, field: str) -> float | None:
 
     Shared by the two speeds — the one a `wanted/traction` value asks a
     locomotive for and the one a `move` asks of a train — because they fail
-    the same way and differ only in whose speed they are. A **boolean is not
-    a number**, refused ahead of the numeric read the way a stamp refuses
+    the same way and differ only in whose speed they are. A boolean is not
+    a number, refused ahead of the numeric read the way a stamp refuses
     one: JSON `true` is an `int` in Python and would otherwise be taken for
     full speed.
     """
@@ -1633,7 +1633,7 @@ def desired_function(payload: object) -> bool | None:
     """Whether a `wanted/function` value asks a function on, or None where it
     asks for nothing this can read.
 
-    A **boolean**, and the one desired row that carries no name at all: a
+    A boolean, and the one desired row that carries no name at all: a
     function is one bit on the wire wherever it was checked, so the row
     carries the bit itself and not a word out of a catalogue (ADR-0063). The
     strings `off` and `on` are no value — a payload stating one states
@@ -1944,7 +1944,7 @@ def stamp(payload: object) -> float | None:
     it states none — seconds since the session started, the run clock's own
     reading (`bus.clock`).
 
-    A **boolean is not a stamp**, and is the one shape refused ahead of the
+    A boolean is not a stamp, and is the one shape refused ahead of the
     numeric read: JSON `true` is an `int` in Python and would otherwise be
     taken for `1.0`, which is a real instant in a session's first second. An
     unreadable stamp is no stamp, and `Ordering` says what a value carrying
@@ -1988,7 +1988,7 @@ class Ordering:
         stamp is ignored, and quietly: it is the case this exists for, not a
         fault to report.
 
-        An **unstamped** value is accepted and clears the held stamp, so
+        An unstamped value is accepted and clears the held stamp, so
         ordering restarts from the next stamped value. Keeping the old stamp
         would leave it refusing values whose own stamp is gone — a payload
         from a build that does not stamp, or one hand-edited on the way — and

@@ -2,7 +2,7 @@
 
 Nothing is accumulated live and no component computes a metric at runtime
 (bench/METRICS.md). Everything below derives from the tapped events
-of BUS.md, which is what keeps the trace **load-bearing**: an event that
+of BUS.md, which is what keeps the trace load-bearing: an event that
 stops being emitted breaks a metric and fails a test, rather than leaving
 the trace to rot until a future UI discovers it is missing what it needs.
 It also makes every metric testable against a hand-written trace, with no
@@ -68,7 +68,7 @@ class Metrics:
         rejection is an authoring or reachability fault rather than a
         dispatch outcome, hence its own status rather than a stall.
 
-        A **cancelled** request is work somebody ended on purpose (ADR-0049),
+        A cancelled request is work somebody ended on purpose (ADR-0049),
         so it is neither a fault of the run nor a run that drained: it ranks
         between the two, and it is emphatically not `stalled` — a cancelled
         request has been answered, and calling it stalled would put a

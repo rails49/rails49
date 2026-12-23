@@ -13,17 +13,17 @@
  * The run view puts it in `tc-requests`'s heading and hands it the timetable
  * the scheduler says is loaded, the railroad and the track power.
  *
- * - **The menu** is `tc-menu`, hung under its button. Each row but Send to
+ * - The menu is `tc-menu`, hung under its button. Each row but Send to
  *   start blocks opens a dialog (`tc-timetable-dialog`). View, Rename and
  *   Repeat are disabled with no timetable loaded. New, Load and Repeat are
  *   disabled while track power is on, and say so as the rail does for a view
  *   that does not open: the scheduler takes them only with power `off`.
  *   Send to start blocks publishes its gesture at once, and is enabled while
  *   a timetable is loaded and not running.
- * - **Record** is a switch that shows the row's `record`, not the last
+ * - Record is a switch that shows the row's `record`, not the last
  *   press: a flip sends the gesture and puts the switch back until the row
  *   changes. It is disabled with no timetable loaded.
- * - **Play or pause** is an icon button. It shows a pause icon labelled Stop
+ * - Play or pause is an icon button. It shows a pause icon labelled Stop
  *   while the loaded timetable's phase is `running`, and a play icon labelled
  *   Start in `starting` and in `stopped`; the label is its tooltip and its
  *   accessible name. A press publishes the gesture its label names. It

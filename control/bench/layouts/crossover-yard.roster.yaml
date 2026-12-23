@@ -1,5 +1,5 @@
 # crossover-yard — the cars this railroad owns and the trains made up from them
-# (GLOSSARY.md, **Roster**).
+# (GLOSSARY.md, Roster).
 #
 # The stock is synthetic: nobody owns one of these, so every train is a single
 # car of the `bench-<length>` model of its length (`catalogue/`) rather than a
@@ -7,7 +7,7 @@
 # (ADR-0045); each sum is the length this file stated before the rewrite, train
 # for train, so no benchmark result moves (#223).
 #
-# Being on the roster is what makes a train **known**; where it stands, if
+# Being on the roster is what makes a train known; where it stands, if
 # anywhere, is the run's and not this file's (ADR-0039). A scenario over this
 # railroad places trains from here and states no length of its own, so one
 # train has one length however many scenarios name it.

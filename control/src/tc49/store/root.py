@@ -2,12 +2,12 @@
 
 A store holds the documents somebody's railroad is made of — its drawings,
 the stock it owns, the catalogue of what was bought — and those are the
-person's, not the checkout's. So the root is **visible and stable**: `~/tc49/`
+person's, not the checkout's. So the root is visible and stable: `~/tc49/`
 is a directory to `cd` into, `git init` and push somewhere, and an XDG data
 directory is the wrong promise for it, being where a system keeps what it may
 throw away and rebuild ([#320](https://github.com/rails49/control/issues/320)).
 
-**Nothing seeds it.** A fresh installation has no railroad, and an empty store
+Nothing seeds it. A fresh installation has no railroad, and an empty store
 is an ordinary state rather than a fault: the store lists nothing, and the
 server comes up and answers with a 404 for every railroad asked of it. A
 fixture copied in on first run would be a document the person did not make and

@@ -390,7 +390,7 @@ export interface Group {
  * somebody else is running, so it has neither. The driving control is not
  * here: the mode is the whole railroad's, so it is on the band (#871).
  *
- * **`View` comes first wherever there is one.** Zoom and fit are pressed
+ * `View` comes first wherever there is one. Zoom and fit are pressed
  * constantly — while drawing, and while following a train across a railroad
  * too large to see at once — and both views draw on the one canvas (#168), so
  * the three sit in the same place whichever view is up. A person who has

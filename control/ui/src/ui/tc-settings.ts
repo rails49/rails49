@@ -8,30 +8,30 @@
  * and Installation are sections, each a tinted box with its name at its
  * head (#1246, #1248), Railroad's kept with the
  * loaded railroad and Installation's the installation's whatever railroad is
- * loaded, which its first line says (#1238). **Load a railroad**, Railroad's
+ * loaded, which its first line says (#1238). Load a railroad, Railroad's
  * first section, lists what the store holds, the loaded one ticked, and a press on another
  * asks for it: it publishes `railroad_wanted` through
  * the app and stops there, and the tick moves when the layout's row names the
- * new railroad, which is the only thing that loads one (ADR-0060). **A pick
- * looks busy until it has landed** (#902): the picked row wears a spinner
+ * new railroad, which is the only thing that loads one (ADR-0060). A pick
+ * looks busy until it has landed (#902): the picked row wears a spinner
  * from the press — through the drain, the save and the write — until the
  * page holds the drawing, the row names it and the dispatcher has said its
  * picture since (`arrived`), and then the dialog closes on
  * `railroad-arrived`. Where that has not happened `ANSWER_MS` after the ask,
  * the spinner stops and the row says the layout did not answer. Beneath the list a name
- * and two presses make a railroad (decision 3): **New** writes an empty
+ * and two presses make a railroad (decision 3): New writes an empty
  * drawing under the name — no roster and no script, a railroad with neither
  * being an ordinary one, or the page's drawing where no railroad is loaded
- * (#1225) — and **Copy loaded as…** has the store copy every
+ * (#1225) — and Copy loaded as… has the store copy every
  * document of the loaded railroad under it (#729); each then asks for what
- * it wrote, the same way a press on the list does. A row's **Delete** has
+ * it wrote, the same way a press on the list does. A row's Delete has
  * the store delete that railroad whole (#1074), asking once more in the row
  * first; the loaded railroad and the drawing the page holds have none, the
  * loaded one being deleted by loading another first, and nothing about it
- * waits on the track, which it does not touch. **Backup** is a slot the
+ * waits on the track, which it does not touch. Backup is a slot the
  * app fills with `tc-backup`, which draws itself in the tab rather than in a
  * dialog of its own: being sent from one dialog to another is a step that
- * does nothing. **Points (turnouts and slips)**, after Load a railroad, sets the point gap (#1128): how
+ * does nothing. Points (turnouts and slips), after Load a railroad, sets the point gap (#1128): how
  * long `layout` waits after one point command before the next, or before the
  * move waiting on it goes. Its one field shows `point_gap` as
  * `tc49/layout/state/settings` says it, is dead with a hint until that row is
@@ -40,23 +40,23 @@
  * `settingChange` refuses is not sent, and the section says why. The field goes on
  * showing the row, not the press (ADR-0035), except that a refused commit
  * stays in it beside the reason until a commit is not refused or the row
- * says a different value for it (#1137). **Automatic driving**, after Points,
+ * says a different value for it (#1137). Automatic driving, after Points,
  * holds one checkbox letting the dispatcher send a train into a block shorter
  * than itself, showing `short_blocks` and sending it alone when ticked or
- * unticked (#1288). Installation's **Throttles** does the same for the throttle
- * silence (#1142), and **Sensors**, after it, for the sensor silence, the
+ * unticked (#1288). Installation's Throttles does the same for the throttle
+ * silence (#1142), and Sensors, after it, for the sensor silence, the
  * confirm time, the clear hold and the arrival allowance (#1149, #1455,
  * #1192). Each field of these sections is drawn
- * from its `SETTING_FIELDS` entry (#1185). **Scale**, after Sensors, is a
+ * from its `SETTING_FIELDS` entry (#1185). Scale, after Sensors, is a
  * select of the installation's scale, showing `scale` and sending it alone
  * when another is chosen (#1479).
- * **Shutdown**, Installation's last section, turns the box off (#745), and is drawn only
+ * Shutdown, Installation's last section, turns the box off (#745), and is drawn only
  * where the installation says this box can be: it is asked each time the
  * dialog opens, and the rest of the dialog does not wait on it. The press asks
  * once more before anything is sent, and then says to unplug the box once its
  * lights go out.
  *
- * **A press that needs the track dead takes the power off itself**
+ * A press that needs the track dead takes the power off itself
  * ([ADR-0085](../../../docs/adr/0085-the-editor-saves-when-it-is-left-and-a-railroad-can-be-named-without-being-built.md),
  * decision 5). A load, New, Copy loaded as… and turning the box off, pressed
  * with power on, ask for the drain on `power-wanted`, say "stopping trains…"
@@ -72,7 +72,7 @@
  * It is a dialog and not a view: a view shows or edits the loaded railroad,
  * and this chooses which one that is (ADR-0072, decision 1).
  *
- * **It decides nothing.** Why Load a railroad or Shutdown is
+ * It decides nothing. Why Load a railroad or Shutdown is
  * refused, and what a point gap or a silence sends, is `model/settings.ts`, and what is loaded is the row's; the app hands in
  * the row and the power. Whether a name will do is `nameTrouble`'s, as it is for the editor, and
  * a write is refused by the store in its own words (`said`): the dialog shows
@@ -541,7 +541,7 @@ export class TcSettings extends LitElement {
   }
 
   /** The row of the railroad whose Delete was pressed: what deleting it
-   *  costs, and **Delete** and **Cancel**, the question the Shutdown section
+   *  costs, and Delete and Cancel, the question the Shutdown section
    *  asks before it turns the box off. */
   private deletingRow(name: string) {
     return html`<li class="deleting">
@@ -569,7 +569,7 @@ export class TcSettings extends LitElement {
     </li>`;
   }
 
-  /** **Delete** was pressed: the store deletes `name`, and the app asks for
+  /** Delete was pressed: the store deletes `name`, and the app asks for
    *  the list again on `railroads-changed`. A refusal — the railroad loaded
    *  on another page since, or the backup made first failing — shows the
    *  store's words, and the row stays. */
@@ -609,9 +609,9 @@ export class TcSettings extends LitElement {
   }
 
   /**
-   * The Shutdown section. **Turn the server off…** is dead while the rule refuses or a
+   * The Shutdown section. Turn the server off… is dead while the rule refuses or a
    * request is out, with the rule's reason beneath; pressed, it gives way to
-   * what turning off costs and **Turn off** and **Cancel**. **Turn off** with
+   * what turning off costs and Turn off and Cancel. Turn off with
    * the track live drains it first, and the section says so with the stop
    * sign beside it. Once the request is taken the section says to unplug the box and
    * offers no press.
@@ -659,7 +659,7 @@ export class TcSettings extends LitElement {
     `;
   }
 
-  /** **Turn off** was pressed. The rule is read again, as `wanting` reads
+  /** Turn off was pressed. The rule is read again, as `wanting` reads
    *  `refusal` again, so a supply gone unheard since the first press sends
    *  nothing; a live track is drained first. */
   private turningOff(): void {

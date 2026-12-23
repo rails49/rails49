@@ -20,15 +20,15 @@ sensor nobody has typed is not reported.
 ([#288](https://github.com/rails49/control/issues/288)): a typed `occupied` waits the confirm time and a typed `clear` the clear hold, as a detector's do. That is
 the whole of the point: nothing downstream knows a person typed it.
 
-**Not a bus contract change.** The topic and the payload are BUS.md's
-already and this writes what a detector writes. **Not a panel gesture** either:
+Not a bus contract change. The topic and the payload are BUS.md's
+already and this writes what a detector writes. Not a panel gesture either:
 the topic carries no browser mark and is nothing a page publishes (ADR-0034).
 This
 stands in for hardware until a camera publishes, and it is meant to be as easy
 to delete as it was to write — this module, the `tc49 readings` entry point
 below it and their tests, and nothing above the layout interface touched.
 
-**A client of the broker, and not an app** (ADR-0059, decision 5). `serve`
+A client of the broker, and not an app (ADR-0059, decision 5). `serve`
 below is `tc49 readings`: a process that connects to the broker the railroad
 runs on, reads the railroad's layout off the store's HTTP face to know which
 block ends there are, and publishes what a person types — the same reports on
@@ -84,7 +84,7 @@ class HandFed:
     """The detector a person is standing in for: a typed line published as the
     report a camera would write.
 
-    Bound to a **railroad**, because the address is a block end of that
+    Bound to a railroad, because the address is a block end of that
     railroad and a typo at the bench must not look like a detector: a reading
     for a block nothing has is one the dispatcher cannot explain, and an
     unexplained reading goes in front of a person as a dispute (#1154).
@@ -93,7 +93,7 @@ class HandFed:
     asking belongs here, at the keyboard, where the answer is a line to
     retype.
 
-    Lines are read on **a thread of its own** and published on the loop's.
+    Lines are read on a thread of its own and published on the loop's.
     `serve`'s loop cannot do the reading itself: a turn blocked until
     somebody types is a turn that publishes nothing and never looks at
     `stop`, and making the input non-blocking instead would leave the
@@ -139,7 +139,7 @@ class HandFed:
         """The thread: line after line until the input ends, or until it
         cannot be read at all.
 
-        An input that raises is **handed over** like a line rather than said
+        An input that raises is handed over like a line rather than said
         here: a process whose input cannot be read is one nobody is typing
         at, and the sensors it typed go silent and their blocks go out of use
         either way, so the saying belongs on the turn with everything else

@@ -11,7 +11,7 @@
  * its own: `tc-settings` holds it in its `backup` slot, and the band's backup
  * note opens Settings on it.
  *
- * **It decides nothing.** Every rule is the store's — what a commit is called,
+ * It decides nothing. Every rule is the store's — what a commit is called,
  * whether a restore is refused, what a missing remote means — and this draws
  * what came back and presses what a person chose
  * ([ADR-0053](../../../docs/adr/0053-backup-drives-git-and-does-not-own-it.md)).
@@ -29,7 +29,7 @@
  * git's words are shown as they came: the app knows nothing to add to them,
  * and paraphrasing a rejected push would be inventing an explanation.
  *
- * **A store that is no repository is offered the way in.** That is the
+ * A store that is no repository is offered the way in. That is the
  * ordinary state of a fresh installation, and nothing here runs `git init`: a
  * program that made a repository behind somebody's back would be owning git
  * rather than driving it. What the tab does instead is show the key the

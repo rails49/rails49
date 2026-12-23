@@ -1,4 +1,4 @@
-"""A train's speed under momentum (GLOSSARY.md, **Momentum**,
+"""A train's speed under momentum (GLOSSARY.md, Momentum,
 rails49/.github#90): the rates and speed curves a speed is read off, the
 steps of a change of speed, a far stop (#1662) and a centered stop (#1663),
 the traction writes and how far each train has run.
@@ -50,7 +50,7 @@ beside `CREEP_DISTANCE_MM` (`creep_point`, #1885)."""
 def creep_point(length: float) -> float:
     """How far past the entry sensor the creep point of a block `length` mm
     long is, in mm on the track: `CREEP_DISTANCE_MM` and `CREEP_PART` of
-    `length` before the far sensor (GLOSSARY.md, **Creep point**)."""
+    `length` before the far sensor (GLOSSARY.md, Creep point)."""
     return length - CREEP_DISTANCE_MM - CREEP_PART * length
 
 
@@ -77,7 +77,7 @@ def target(block: float, measured: float, speed: float, delay: float) -> float:
     measured length; `speed` is the speed held at that report, in mm/s on
     the track, and `delay` the installation's report delay, in seconds. The
     middle of a train `measured` long stands at the block's (GLOSSARY.md,
-    **Stop position**), the report having come `delay` after the tail
+    Stop position), the report having come `delay` after the tail
     passed the sensor."""
     return (block + measured) / 2.0 - speed * delay
 
@@ -203,7 +203,7 @@ class _Held:
     asked sets all three back, `down` to the rate it is asked with.
 
     `brake` is whether the brake of the train's throttle is held
-    (GLOSSARY.md, **Brake**, `Momentum.lever`, #1913): each step then falls
+    (GLOSSARY.md, Brake, `Momentum.lever`, #1913): each step then falls
     at the train's deceleration towards 0, whatever `asked` and `down` are.
 
     `curves` is the speed curve row held for each of the train's addresses
@@ -312,7 +312,7 @@ class Momentum:
         A speed asked ends a braking (`_brake_for_target`): the train goes on
         from the speed it has, at the rates of any other change.
 
-        **Which curves.** A speed asked of a train that stands with no entry
+        Which curves. A speed asked of a train that stands with no entry
         is read off the speed curve rows held now, its top speed included,
         and so is every step and every speed asked until it stands again
         (`_Held.curves`). A change that writes `0.0` on its way to the other
@@ -342,10 +342,10 @@ class Momentum:
         """The speed a throttle's lever asks of the train, reached as any
         other is (`ask`), bar one lower than the train's, `0` included: the
         train coasts to it, at `COASTING_RATE_KMH_S` whatever its
-        deceleration (GLOSSARY.md, **Coasting**, #1912).
+        deceleration (GLOSSARY.md, Coasting, #1912).
 
         `brake` is whether the throttle's brake is held (GLOSSARY.md,
-        **Brake**, #1913). While it is, the train slows at its deceleration
+        Brake, #1913). While it is, the train slows at its deceleration
         towards 0 and never gains speed, and `speed` is held as the speed
         asked. A lever without it releases the brake, and the train goes on
         to `speed` from the speed it has. A train that stands is written
@@ -368,7 +368,7 @@ class Momentum:
 
     def shunt(self, train: str, wanted: bool) -> None:
         """Whether a throttle asks for shunting for the train it holds
-        (GLOSSARY.md, **Shunting**, #1914). True puts the train in shunting
+        (GLOSSARY.md, Shunting, #1914). True puts the train in shunting
         where the magnitude of the speed last written is at or below
         `SHUNTING_SPEED_KMH`, and changes nothing elsewhere. False takes it
         out at any speed, as a release does.

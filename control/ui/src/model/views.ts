@@ -6,7 +6,7 @@
  * the first of them, and stock and the editor are what you go to
  * deliberately.
  *
- * One app, one railroad, N views. The band renders the list as a **selector**,
+ * One app, one railroad, N views. The band renders the list as a selector,
  * one icon-button per view with the current one marked: two of them were a
  * single toggle, and the third made it this, which is the redesign ADR-0038
  * said the list would keep small. The stock screen was the first entry to

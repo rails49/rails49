@@ -12,7 +12,7 @@
  * from the store's `/review`, handed in at construction, and which wires it
  * runs over from the rule `inspect.wiresOn` transcribes from the store.
  *
- * It holds **no scheduler state**
+ * It holds no scheduler state
  * ([ADR-0036](../../../docs/adr/0036-the-scheduler-is-an-app-the-panel-is-a-view.md)):
  * facing arrives on `tc49/schedule/state/facing` and ids arrive on
  * `request_submitted`, both written by an app that is always running, so
@@ -94,9 +94,9 @@ export interface Ahead {
  *  may run it at (#1852), in scale km/h, the acceleration and
  *  deceleration in force in scale km/h per second, and the full-power speed
  *  in force in scale km/h (#1576), its speed limit in scale km/h
- *  (GLOSSARY.md, **Speed limit**, #1660), whether `layout` holds it in
+ *  (GLOSSARY.md, Speed limit, #1660), whether `layout` holds it in
  *  shunting, and the shunting speed in scale km/h (GLOSSARY.md,
- *  **Shunting**, #1914). */
+ *  Shunting, #1914). */
 export interface Speeds {
   speed: number;
   maximum: number;
@@ -139,7 +139,7 @@ export const STUCK_MS = 2000;
 
 /**
  * A train on the layout, and where it is standing: the block, or `null` while
- * it is crossing and standing in none (GLOSSARY.md, **Placed**).
+ * it is crossing and standing in none (GLOSSARY.md, Placed).
  *
  * Presence in the run's picture is the whole of being placed, absence being
  * off the layout rather than a sentinel
@@ -156,7 +156,7 @@ export interface Placed {
  *
  * `placed` is the whole of being on the layout, `block` saying where within
  * it — `null` for a train holding a transit and standing in no block. A train
- * that is not placed is **off the layout**, which is an ordinary state and
+ * that is not placed is off the layout, which is an ordinary state and
  * not a fault ([ADR-0039](../../../docs/adr/0039-a-train-may-be-off-the-layout.md)).
  */
 export interface RosterRow extends Placed {
@@ -227,7 +227,7 @@ export interface BlockView {
   toward?: string;
   /** The end the occupying train's head stands at: `toward` where its
    *  leading end is `head`, the block's other end where it is `rear`
-   *  (GLOSSARY.md, **Leading end**). Set where `toward` is. */
+   *  (GLOSSARY.md, Leading end). Set where `toward` is. */
   head?: string;
   /** What the detectors say about this block where the dispatcher has said
    *  that contradicts its own placement (#153): `occupied` with nothing
@@ -1661,7 +1661,7 @@ export class Panel {
   /**
    * The end of its block each placed train points at, `<block>.<end>`: where
    * its facing runs to, which is the end it would depart through nose-first
-   * and the end whose signal it is reading (GLOSSARY.md, **Facing**).
+   * and the end whose signal it is reading (GLOSSARY.md, Facing).
    *
    * The scheduler's answer with nothing added — the same value the run
    * view's direction arrow is drawn from — put in the form the aspects are

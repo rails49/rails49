@@ -1373,7 +1373,7 @@ def test_a_reversal_is_dropped_under_a_request_somebody_else_submitted() -> None
 
 
 def test_a_reversal_lands_once_the_foreign_request_is_answered() -> None:
-    """The entry goes by **id** on the dispatcher's answer, exactly as one
+    """The entry goes by id on the dispatcher's answer, exactly as one
     this scheduler minted does: what the bus branch adds is remembered the
     same way and freed the same way, whoever asked for it (#439)."""
     bus = InProcessBus(Clock())

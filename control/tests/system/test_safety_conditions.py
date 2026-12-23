@@ -5,7 +5,7 @@ word rather than the contract's grant boundary (#118), which is why this
 file is not named for them.
 
 Each is scenario-shaped rather than a unit test, so each runs over the bus
-with the real assembly and asserts through the **trace** — the same events a
+with the real assembly and asserts through the trace — the same events a
 future UI would consume — rather than through dispatcher internals. The
 scenario files are ordinary committed fixtures, the format a shrunk
 Hypothesis counterexample comes out in (ARCHITECTURE.md, tests).

@@ -75,7 +75,7 @@ export interface Cut {
 }
 
 /** What a detector reads at the block end it watches (GLOSSARY.md,
- *  **Detector**). */
+ *  Detector). */
 export type Reading = "occupied" | "clear" | "unknown";
 
 /**

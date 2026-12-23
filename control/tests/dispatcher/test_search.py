@@ -7,7 +7,7 @@ reachable from a case's placements once, keyed on the table together with
 the model, and checks at each one the required properties of GOALS.md that
 the module answers for.
 
-**The railroads.** Two, each cut into cells (`Railroad`). A block is cut
+The railroads. Two, each cut into cells (`Railroad`). A block is cut
 from A to B into the stretch beyond the sensor at A, the sensor at A, the
 cells between the sensors, the sensor at B and the stretch beyond it; its
 count of cells counts them all. A transit is one cell unless its count is
@@ -29,7 +29,7 @@ short blocks of six, two between the sensors. The transit between `s1` and
 
         [ long ]=c1=[ s1 ]==c2==[ s2 ]=c3=[ s3 ]
 
-**The steel.** A sensor reads `occupied` while a train covers its cell. A
+The steel. A sensor reads `occupied` while a train covers its cell. A
 train is the stretch of cells it covers, tail to head, and moves head first,
 one end one cell at a time, covering between `lo` and `hi` cells. On the
 loop a short train covers one or two cells, so it fits between a block's
@@ -53,7 +53,7 @@ train has stopped. A train turned with track kept behind it is told from
 the furthest block of that track the new way, so its first telling can name
 a block past the route's second.
 
-**The steps.** From each state: a train's head or tail moving one cell on,
+The steps. From each state: a train's head or tail moving one cell on,
 with the reading it causes taken by the module at once, and a request whose
 last move ended completing; a train stopping and turning; a request launched
 for a train with none, on a route of two or three blocks from either end of
@@ -62,11 +62,11 @@ shown in the block it was last told into; or, for a train still on its way
 into that block, the next move kept ahead (`reaching`). A transit is set as
 soon as it is kept: the `Align` is taken at once.
 
-**The switches.** A switch is one more kind of step, off unless a case
+The switches. A switch is one more kind of step, off unless a case
 turns it on. One is on at a time. The one exception: a move taken back runs
 with the false reading, since the false reading causes it.
 
-**The false reading.** A sensor reads
+The false reading. A sensor reads
 `occupied` with nothing on the track there, and later `clear`. It comes at
 most once in a run, as in the TLA+ cases `one-false`. A sensor then reads
 `occupied` while a train covers it or the false reading is on it, and the
@@ -81,21 +81,21 @@ the move stands; taken back, where the train's head has not passed the
 sensor it leaves its block by, the module takes `withdrawing` and the train
 goes no further than that sensor until it is told the move again.
 
-**An unknown sensor.** A sensor stops reporting, at most once in a run, and
+An unknown sensor. A sensor stops reporting, at most once in a run, and
 later reports again: the module takes `not_reporting` with the sensor
 listed, and again with none. The trains keep running; difference 7, where
 `layout` stops them, is not modelled. Each change of the sensor's level
 goes to the module while it does not report, and the module holds it. The
 reading of a nose that comes onto the sensor then never comes (`unseen`).
 
-**A cancel, and a move taken back.** The request of a train that has one is
+A cancel, and a move taken back. The request of a train that has one is
 cancelled (`cancelling`), and the telling it asks back is followed both
 ways. A request may then be launched for a train still on its way into the
 block it was last told into, or still to turn. Its first move is told only
 once the readings show its nose in that block, as at a grant, and is added
 to where the train may run.
 
-**A removal and a placement.** A person takes off a train with no request
+A removal and a placement. A person takes off a train with no request
 (`removing`): whole, or leaving it all on the track as stock where it lies
 in one block and covers one of its sensors. Stock is no train, and is taken
 off by a person in a step of its own. A train taken off, with no stock of
@@ -104,13 +104,13 @@ gives (`rules.free`) with no stock in it, facing either end, with each
 length it may have. The readings of its sensors come first, then
 `placing`.
 
-**A restart.** The dispatcher restarts, at most once in a run, as the
+A restart. The dispatcher restarts, at most once in a run, as the
 module's `restarting` has it: a new table takes every sensor's reading and
 the transits set, then each train as `rules.picture` of the old table has
 it. The tellings asked back are followed both ways. A train whose nose is
 past the far sensor of the first block of its kept track is `past_left`.
 
-**A join.** A train at rest that faces a train standing wholly in the next
+A join. A train at rest that faces a train standing wholly in the next
 block, also at rest, joins it: a request on its own block with the join
 after (`launching`), and the join's last move told (`joining`). The standing
 train stands. A person drives the train up to it and no further, and once
@@ -120,13 +120,13 @@ and the join is cancelled (`cancelling`), or the joining train, its request
 cancelled first. The sensors the train taken off covered read `clear`. A
 train whose join was cancelled gets no request (`cancelled_joins`).
 
-**A split.** A person marks a train at rest wholly in a block "Split"
+A split. A person marks a train at rest wholly in a block "Split"
 (`marking`) and leaves its rear cars there, on no sensor. The cars are a
 train of `Case.spare` that the module does not have until rule 18 keeps the
 block for it, and then a train with no locomotive, never sent anywhere. The
 train that left them stops short of them.
 
-**The properties, at every state**, each one function named for its number:
+The properties, at every state, each one function named for its number:
 1, 2 (both halves), 8 and 12; 3 and 9, which hold with every reading
 received and nothing but trains on a sensor: without the false reading, with
 no stock on a sensor and no sensor `unknown`; 5 at each telling; 9 at each
@@ -147,7 +147,7 @@ Properties 3 and 9 also leave out a train `past_left` and a train on a
 join's last move, and 9 a request with a join, which ends at "joined".
 Properties 1, 5 and 7 take the join's last move as GOALS.md does.
 
-**The closing check.** A false reading changes nothing for good. From every
+The closing check. A false reading changes nothing for good. From every
 state the search with the false reading visits with no false reading
 outstanding and no request under way, some sequence of steps with every
 sensor truthful leads to a state the search of the same case without the
@@ -155,7 +155,7 @@ false reading visits (`lasting`). One more step is allowed on the way: a
 train with no request that stands in a disputed block is placed again. Every
 step on the way is checked as the search checks its steps.
 
-**The cases.** Each starts from placements. The readings come first, then
+The cases. Each starts from placements. The readings come first, then
 the placements.
 
 - A short and a long train; two short trains; two long trains.
@@ -177,7 +177,7 @@ the placements.
 - Two short trains with an unknown sensor, a cancel, a removal or a
   restart: marked `by_hand` and not run.
 
-**The deletion tests.** Each replaces one function of the module by one
+The deletion tests. Each replaces one function of the module by one
 that lets everything through, or shows nothing, as the rule's deletion
 means, and runs the search on the smallest case that fails, with the switch
 the rule needs. It stops at the first fault and asserts that the faults of
@@ -192,7 +192,7 @@ workers, cases are marked `by_hand` as RULES.md says, and
 `scripts/check.sh` leaves them out; the last result and date of each are
 in RULES.md's table of search cases.
 
-**Left out:** what RULES.md lists as left out; the deadlock check; and
+Left out: what RULES.md lists as left out; the deadlock check; and
 readings reaching the dispatcher later than the steel gave them.
 """
 

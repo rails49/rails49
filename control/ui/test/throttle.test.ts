@@ -1157,7 +1157,7 @@ describe("the speeds", () => {
 });
 
 /**
- * The speed limit where the train's front is (GLOSSARY.md, **Speed limit**,
+ * The speed limit where the train's front is (GLOSSARY.md, Speed limit,
  * #1661): a line across the slider, `limit <n>` under the train's speed, and
  * the train's speed in amber above it (#1915). Shown, never enforced. `goods`
  * runs to a top speed of 80 km/h.

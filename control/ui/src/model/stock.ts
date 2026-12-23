@@ -5,13 +5,13 @@
  *
  * Three levels, exactly as
  * [ADR-0045](../../../docs/adr/0045-the-railroad-owns-cars-and-a-train-is-an-ordered-list-of-them.md)
- * has them — a **model** is what a product is, a **car** is one item a
- * railroad owns, and a **train** is an ordered list of entries — with
+ * has them — a model is what a product is, a car is one item a
+ * railroad owns, and a train is an ordered list of entries — with
  * [ADR-0061](../../../docs/adr/0061-stock-with-nothing-of-its-own-is-named-by-its-model.md)'s
- * amendment on top: an entry names **either a car or a model**, and an item
+ * amendment on top: an entry names either a car or a model, and an item
  * with nothing of its own is named by its model where it is used.
  *
- * **Length, kind and functions are derived and never authored.** They are
+ * Length, kind and functions are derived and never authored. They are
  * computed here for the same reason the store computes them for
  * `/rosters/<railroad>/trains`: a train being made up in the browser has not
  * been saved, so there is no derived answer to read, and a screen that showed
@@ -42,7 +42,7 @@ import type {
 } from "./store.js";
 
 /** What a model may be. A train's kind is derived and is never one of these:
- *  the two lists differ (GLOSSARY.md, **Kind**). */
+ *  the two lists differ (GLOSSARY.md, Kind). */
 export const KINDS = ["locomotive", "passenger", "freight", "special"] as const;
 
 const LOCOMOTIVE = "locomotive";
@@ -64,7 +64,7 @@ export const SCALES = ["Z", "N", "TT", "H0", "S", "0", "1", "G"] as const;
 
 /** How a function answers its button: on at one press and off at the next,
  *  on only while it is held, or kept off by control and shown on no throttle
- *  (GLOSSARY.md, **Function**). The stock view calls them *toggle*, *hold*
+ *  (GLOSSARY.md, Function). The stock view calls them *toggle*, *hold*
  *  and *off*. Absent reads as latching. */
 export const LATCHING = "latching";
 export const MOMENTARY = "momentary";
@@ -247,7 +247,7 @@ export function anonymous(model: ModelDoc): Merged {
  * One car, merged onto its model. `null` where the installation has no such
  * model, which is a car nothing can say the length of.
  *
- * **A written key is a correction**, which is what `tc49.lib.stock._car`
+ * A written key is a correction, which is what `tc49.lib.stock._car`
  * reads: the branch is on the key being there and not on its value being
  * something. A car written `functions:` with a YAML null is a correction
  * somebody typed wrong, and the store refuses the document rather than
@@ -310,10 +310,10 @@ export function trainLength(
 }
 
 /**
- * What the train is, from **the cars it hauls, ignoring locomotives**: every
+ * What the train is, from the cars it hauls, ignoring locomotives: every
  * hauled train has one, so counting them would make every train *mixed*.
  * Exactly one sort hauled gives that sort, more than one gives `mixed`, and
- * nothing but locomotives is a `light engine` (GLOSSARY.md, **Kind**).
+ * nothing but locomotives is a `light engine` (GLOSSARY.md, Kind).
  *
  * A train that names nothing the documents have has no kind to derive, the
  * same answer as a train that names nothing at all.
@@ -337,7 +337,7 @@ export function trainKind(
 
 /**
  * What a person driving this train can switch: the functions its cars
- * declare, **by name**, first car first and each name once.
+ * declare, by name, first car first and each name once.
  *
  * In the train's frame like everything else a throttle works in: a set with a
  * locomotive at each end has one headlight to press, not two. No number —
@@ -434,7 +434,7 @@ export function heldBy(what: string, holders: string[]): string {
  * fields stay editable. Nothing is latched: the row heard again with power
  * off, the edit can be made.
  *
- * **A guard in one browser.** The run's power comes down from the app, which
+ * A guard in one browser. The run's power comes down from the app, which
  * is the only thing on this page that has any; a second browser editing stock
  * during a run is not covered, and the store enforces none of it (ADR-0071).
  */
@@ -571,7 +571,7 @@ export type Added =
  * `PUT` on `/rosters/<railroad>` are inverses, and a car left out is a car
  * removed (#388).
  *
- * **One save writes everything**: each changed model's document, then each
+ * One save writes everything: each changed model's document, then each
  * changed photo, then the roster (#718, #978). They are documents on three
  * routes, and the order is the store's: a roster naming a model the
  * installation has not got is refused whole, and so is a photo of a model it
@@ -583,7 +583,7 @@ export type Added =
  * document being edited, exactly as `/review`'s is
  * ([ADR-0021](../../../docs/adr/0021-a-bad-request-is-answered-not-raised.md)).
  *
- * **An edit to a field the apps built from waits for power off**
+ * An edit to a field the apps built from waits for power off
  * (ui/STOCK.md#edits-that-wait-for-power-off): a length, an acceleration, a
  * deceleration, a maximum speed and a full power, the entries of a
  * train and which way round each stands, an address, functions and a
@@ -984,7 +984,7 @@ export class Stock {
 
   /**
    * Put something at the tail of a train: a car, or a model, which gives an
-   * anonymous item. **One item cannot stand in a train twice**, so a car the
+   * anonymous item. One item cannot stand in a train twice, so a car the
    * train already has is refused.
    *
    * A train still under the name New train gave it is renamed after its
@@ -1019,10 +1019,10 @@ export class Stock {
   /**
    * A model put in a train, as the picker puts one (#980).
    *
-   * **A model without a decoder goes in as a model entry** (ADR-0061),
+   * A model without a decoder goes in as a model entry (ADR-0061),
    * unless the railroad has a car of it no train holds: then nothing goes in
-   * yet, and the person chooses a car of it or a model entry (#1592). **One
-   * with a decoder goes in as a car**, its address belonging to one item:
+   * yet, and the person chooses a car of it or a model entry (#1592). One
+   * with a decoder goes in as a car, its address belonging to one item:
    * a car counts as free only where no train names it (#1067). Where the
    * railroad has no free car of it, one is made (`newCar`) and its address is
    * the next thing to ask — unless every car of it is in another train,

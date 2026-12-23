@@ -18,7 +18,7 @@
  * A railroad's roster is every train it owns, whether on the layout or off it
  * ([ADR-0039](../../../docs/adr/0039-a-train-may-be-off-the-layout.md)), so a
  * train standing nowhere has a row like any other. That is what makes the pane
- * somewhere to drag a train **out of** and **back to**: a row dragged onto a
+ * somewhere to drag a train out of and back to: a row dragged onto a
  * block places the train, and a train's marker dragged onto the pane takes it
  * off the layout.
  *
@@ -115,8 +115,8 @@ export class TcRoster extends LitElement {
    *  (#1410). A train between two blocks
    *  stands in none and is on the layout all the same, so Where says what it
    *  is doing rather than naming a block it has left, beside `off the layout`
-   *  for a train that is not placed (GLOSSARY.md, **Placed** and
-   *  **Transit**). Why its last placement was refused is said in that place
+   *  for a train that is not placed (GLOSSARY.md, Placed and
+   *  Transit). Why its last placement was refused is said in that place
    *  instead, while the model has it (#1011). */
   private row({ train, block, length, photo, placed, refused, start, taken }: RosterRow) {
     return html`

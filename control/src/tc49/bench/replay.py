@@ -2,7 +2,7 @@
 
 A scenario is the harness's file format — a roster's worth of placement and a
 canned request list — and this is the harness running one as a test run. It
-does that from **outside**: one
+does that from outside: one
 `tc49/dispatch/placement_wanted` per train, a
 `tc49/schedule/reversal_wanted` where the document faces a train the other
 way, `tc49/layout/power_wanted` to turn the power on, and then the requests in
@@ -13,21 +13,21 @@ branch lives here, in the harness, which is ADR-0030's shape. It also makes a
 replayed scenario a better test than a seeded one was, since running it
 exercises `placement_wanted` itself.
 
-What it cannot carry is a request's stated **departure end**. A gesture names
+What it cannot carry is a request's stated departure end. A gesture names
 a train and where to put it, and the scheduler supplies the end off facing
 (ADR-0036) — so a scenario whose `from` contradicts its facing replays by the
 facing. That is the whole of the difference, and it is a difference a browser
 has too.
 
 Nor can it drag a train again while that train has a request in flight: a
-drag then **chains** after it (ADR-0080, #827), carrying on out of the far end
+drag then chains after it (ADR-0080, #827), carrying on out of the far end
 of the block it arrives in, where a document's next request for the train
 states a departure end of its own — a return working out of a stub, which no
 chain can leave. So a train's next request waits, here, until the one before
 it has been answered, which is what a person who wanted it run that way would
 do: watch the train arrive, then drag it again.
 
-A placement the dispatcher cannot act on is **refused** (ADR-0092), which is
+A placement the dispatcher cannot act on is refused (ADR-0092), which is
 right for a person and wrong for a document: a placement it refused would
 leave that train off the layout and every request for it answered
 `no_origin`, a run silently unlike the one the file describes. So a replay

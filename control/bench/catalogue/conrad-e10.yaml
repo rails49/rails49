@@ -2,7 +2,7 @@
 # (#317). Named for its manufacturer rather than its prototype: the same
 # prototype is made by several, with different decoders and so different
 # function maps, and the name is the key a car refers to (GLOSSARY.md,
-# **Catalogue**).
+# Catalogue).
 #
 # `length` is over buffers, measured on the item (`catalogue/README.md`).
 # F0 carries the lights and there is nothing else on it — no sound.

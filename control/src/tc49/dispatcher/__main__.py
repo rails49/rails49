@@ -16,12 +16,12 @@ with nothing arriving, or about how many candidates a launch tries, and
 `bench` is where a budget is a number somebody varies.
 
 The startup order is `lib/startup.py`'s, and this app runs all three of its
-steps. **Two documents**, the layout and the roster: the roster is the whole
+steps. Two documents, the layout and the roster: the roster is the whole
 of what the dispatcher knows about stock, and being on it is what makes a
-train **known** (ADR-0039). **One row of its own to adopt**, the picture it
+train known (ADR-0039). One row of its own to adopt, the picture it
 already holds (`tc49/dispatch/state/allocation`) — missing it would lose
 where the last session left the trains. A railroad the store does not have
-leaves it **standing** — up, with no railroad, built on the first one the row
+leaves it standing — up, with no railroad, built on the first one the row
 names that the store can give (#564, `lib/loading.py`).
 
 What the layout says about the supply is *not* waited for: `state/power`
@@ -120,10 +120,10 @@ def serve(
     while the apps run (ADR-0060), so the row naming another one ends the
     inner loop, the subscriptions of the app built on the last one are
     forgotten, the rows it owns are cleared and the whole of the above is
-    done again. **Under another name the placement goes with them**: a
+    done again. Under another name the placement goes with them: a
     block's name in one railroad says nothing about the steel of another, so
     the new railroad comes up empty and the trains are put on it by hand.
-    **Under the same name it stays** (ADR-0071): a restore or a saved edit
+    Under the same name it stays (ADR-0071): a restore or a saved edit
     changed the drawing and not the track, so the picture is kept on the
     broker and adopted exactly as after a restart — each train placed again
     where its block still exists and still holds it.
@@ -151,7 +151,7 @@ def serve(
         # whatever picture the broker kept — one a restart or a rebuild under
         # the same name left (ADR-0071) — and otherwise with an empty layout,
         # every train arriving as a gesture (ADR-0039). The strategy is
-        # **Incremental**, which is what the panel's kept route means — the
+        # Incremental, which is what the panel's kept route means — the
         # kept stretch creeping along the committed route, and its length
         # saying how far the train may go (#165, ui/PANEL.md). Claiming a
         # whole route up front is a measurement baseline, not the behaviour to

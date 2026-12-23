@@ -8,7 +8,7 @@ import type { TraceEvent } from "./trace.js";
 
 /** Where a request goes: the main, to a decoder by its address, or the
  *  programming track, to whichever decoder stands there (GLOSSARY.md,
- *  **Programming track**). */
+ *  Programming track). */
 export type CvTrack = "main" | "programming";
 
 /** One request as `cv_wanted` carries it. `value` absent is a read. `addr`

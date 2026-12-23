@@ -14,8 +14,8 @@ restart voids what was shown of each nose (rule 19), so every `occupied`
 sensor on the track kept for a train is explained.
 
 It resolves nothing: occupancy is anonymous, so the check only points and a
-person ends every entry with a `placement_wanted`. And **silence is not a
-clear reading** — a block the layout has said nothing about takes no part,
+person ends every entry with a `placement_wanted`. And silence is not a
+clear reading — a block the layout has said nothing about takes no part,
 which is what keeps a binding that reports nothing from disputing the whole
 railroad.
 
@@ -144,7 +144,7 @@ def test_a_picture_the_detectors_agree_with_disputes_nothing() -> None:
 
 
 def test_a_layout_reporting_no_occupancy_disputes_nothing() -> None:
-    """**Silence is not a clear reading.** The simulator publishes
+    """Silence is not a clear reading. The simulator publishes
     sensors for moves alone and reports nothing at startup (SYSTEM.md), and
     reading every unreported block as clear would make the whole railroad a
     dispute on every restore."""

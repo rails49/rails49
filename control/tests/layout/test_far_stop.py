@@ -1,7 +1,7 @@
 """A train `layout` drives to a stop at a far sensor slows to creep speed a
 few centimetres before the sensor, and the sensor's `occupied`, once it has
 stood for the confirm time, stops it at once (#1662, #1687, GLOSSARY.md,
-**Creep speed**). The confirm time is 0.3 s and the clear hold 1 s.
+Creep speed). The confirm time is 0.3 s and the clear hold 1 s.
 
 Run in N on a line of three blocks, `a`, `b` and `c`, each entered at `.A`
 and left at `.B`. `express` is the locomotive of `test_block_speeds.py`:

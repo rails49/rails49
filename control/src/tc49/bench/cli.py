@@ -3,7 +3,7 @@
 
 `bench` runs one named scenario under both locking strategies and prints the
 comparison.
-`readings` is a person's keyboard as **a client of the broker**: with each app
+`readings` is a person's keyboard as a client of the broker: with each app
 in a process of its own there is nothing holding both, so the person publishing
 the rows a detector will publish connects to the broker like the camera that
 replaces them, and reads the railroad off the store to know which block ends
@@ -19,24 +19,24 @@ train colours.
 `speed-profiles` runs the scenarios of `speed_profiles.py` and writes their
 rows and the figure of them, as an SVG and a PDF, into a checkout.
 
-**Two things called `--store`, on either side of a process boundary.** `serve`
-opens a store **directory** on this machine, because it is what serves it.
-`readings` is given the store's **URL** instead, as the app containers are: it
+Two things called `--store`, on either side of a process boundary. `serve`
+opens a store directory on this machine, because it is what serves it.
+`readings` is given the store's URL instead, as the app containers are: it
 runs where the keyboard is and the documents are wherever they are served
 from, so it reads the one it needs over HTTP and waits for the store to answer
 (`lib/documents.py`).
 
-**Two roots, and which command reads which.** `bench` and `sweep` run on the
+Two roots, and which command reads which. `bench` and `sweep` run on the
 committed fixtures and find them by searching for the checkout they are in
 (`find_root`, `find_assets`), so what a person has in their own store cannot
-move a number in BENCHMARKS.md. `serve` opens the **installation's** store
+move a number in BENCHMARKS.md. `serve` opens the installation's store
 instead — `~/tc49/` unless `--store` or `TC49_STORE` says otherwise
 (`tc49.store.root`, #320) — and never looks for a checkout at all, which is
 what lets it run from an installed wheel. `layout show` is the topology
 review of a committed drawing and stays with the fixtures; `generate` and
 `speed-profiles` write into a checkout, which is what they are for.
 
-**Whichever process serves the store backs it up**, git being what keeps a
+Whichever process serves the store backs it up, git being what keeps a
 copy of documents that are on one disk (ADR-0053, store/BACKUP.md). The saves
 that arrive over the HTTP face arm an idle timer that a watch thread lets
 fire, and quitting commits what it had not reached yet — Ctrl-C, or the
@@ -319,7 +319,7 @@ def holding(store: AssetStore) -> str:
     """What the store a command opened has in it, for the banner beside the
     root it was opened at.
 
-    **An empty store is an ordinary state and is said, not refused** (#320). A
+    An empty store is an ordinary state and is said, not refused (#320). A
     fresh installation has drawn no railroad and nothing seeds one, so a
     person whose panel offers nothing to load needs to read which directory
     was looked in and that it was empty — otherwise an empty store and a

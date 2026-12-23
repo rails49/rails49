@@ -6,7 +6,7 @@ types live here rather than in the store because they are the shared
 vocabulary every app reads; the store owns the binding that reads one off
 disk.
 
-**The validation is here too, and takes what it needs**, which is the reason
+The validation is here too, and takes what it needs, which is the reason
 `lib/stock.py` gives for the roster's: what validates a document is what
 reads one, and a reader in its own process has the document off the store's
 HTTP face and cannot import the store to make sense of it (ADR-0013,
@@ -16,7 +16,7 @@ on — so both are passed in, exactly as a car is only complete against the
 catalogue. Fetching them instead is what made the rule reachable only through
 a temp directory with a drawing and a roster copied into it (#494).
 
-A scenario says where the railroad's trains **start**, not what they are: the
+A scenario says where the railroad's trains start, not what they are: the
 trains themselves are the railroad's roster and a train's length is written
 there (ADR-0039). A scenario placing no train at all is a run that comes up
 with an empty layout, which is an ordinary cold start rather than a fault.

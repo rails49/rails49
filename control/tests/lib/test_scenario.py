@@ -42,7 +42,7 @@ CATALOGUE = {
 
 def roster(*trains: str) -> Roster:
     """A railroad owning one car per train named, which is what makes each
-    train **known** (ADR-0039). Their lengths are nothing this file's
+    train known (ADR-0039). Their lengths are nothing this file's
     assertions turn on."""
     return validate_roster(
         {

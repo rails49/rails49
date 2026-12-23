@@ -12,7 +12,7 @@
  * reads the model off it and hands it the gestures it composes, and imports
  * nothing of MQTT.
  *
- * **It draws none of it.** `tc-canvas` in run mode is the surface, the same one
+ * It draws none of it. `tc-canvas` in run mode is the surface, the same one
  * the editor draws on, so the viewport, the wires, the symbols and the labels
  * are written once and this view has zoom, pan and fit for free
  * ([#168](https://github.com/rails49/control/issues/168)). What this holds is
@@ -263,8 +263,8 @@ export class TcPanel extends LitElement {
 
   // --- putting a train on the layout, and taking it off ---------------------
   //
-  // The roster's two drags (ADR-0039). **The source decides what a drag
-  // means**, never the run's state: a row picked up in the pane places its
+  // The roster's two drags (ADR-0039). The source decides what a drag
+  // means, never the run's state: a row picked up in the pane places its
   // train, a marker picked up on the canvas asks for a request, and one motion
   // cannot come to mean two things depending on a word in the band. Both are
   // live at any power (ADR-0080): a placement only into a free block, a
@@ -283,7 +283,7 @@ export class TcPanel extends LitElement {
    * a marker asks (model/drag.ts). Letting go anywhere but on the sheet is how
    * a drag started by mistake is abandoned.
    *
-   * That the release was **on the sheet** is asked of the element's own box,
+   * That the release was on the sheet is asked of the element's own box,
    * not left to the transform: the drawing extends past the viewport and
    * `gridAt` reads any client point through the same matrix, so a point over
    * the pane maps onto whatever the pan has parked off-screen to the left. A

@@ -3,7 +3,7 @@
  * #1537, rails49/.github#116, #1638), under the heading the car editor
  * gives it: the Setup and Top speed parts, and the CV part.
  *
- * The one concern of a decoder's record (GLOSSARY.md, **Decoder**): the stock
+ * The one concern of a decoder's record (GLOSSARY.md, Decoder): the stock
  * view reads no document, and this reads the one it shows,
  * `GET /decoders/<addr>` (#1476). It reads the record when it is shown, when
  * the address changes, and when the status's count of record writes changes

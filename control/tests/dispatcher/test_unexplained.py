@@ -10,7 +10,7 @@ leaves by, the next block's entry sensor, then that block's far sensor. A
 reading no train
 explains — a hand putting a locomotive on a detected block, a train
 driven into a block behind the one standing there, a detector asserting on
-dirt — is a failure where it happens, and **the rest keeps running**: the
+dirt — is a failure where it happens, and the rest keeps running: the
 reading is named on `state/disputed` for a person and no train is sent into a
 block that reads occupied. A clear reading disputes nothing, since a short
 train stands between its block's two sensors (#1164). It does not raise: the

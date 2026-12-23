@@ -12,14 +12,14 @@
  * second union-find here. What this module decides is only what they are
  * called.
  *
- * **A typed name is replaced on load.** Opening a drawing re-mints every
+ * A typed name is replaced on load. Opening a drawing re-mints every
  * connection name it carries, so no open drawing holds one a person typed
  * ([ADR-0023](../../../docs/adr/0023-internal-names-are-minted-and-hidden.md)).
  * A `connection` key is still written and still read, and a hand-written
  * drawing still loads and still derives; what changes is that the editor stops
  * honouring a typed one the moment the drawing is opened.
  *
- * **Splits and merges settle themselves.** Deleting a symbol can split a
+ * Splits and merges settle themselves. Deleting a symbol can split a
  * junction in two, which leaves one name on both halves; wiring two together
  * merges them, which leaves both names on one junction. Derivation refuses
  * either way, and either way the editor settles it, because every name it is

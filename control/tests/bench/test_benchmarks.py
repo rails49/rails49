@@ -1,7 +1,7 @@
 """Golden numbers for the named scenarios (#31, docs/bench/BENCHMARKS.md).
 
 Golden numbers are viable here, which they usually are not, for a specific
-reason: every metric is in **simulated seconds** — the simulator's fixed
+reason: every metric is in simulated seconds — the simulator's fixed
 delays, never the wall clock — and the determinism property already
 guarantees byte-identical traces. A makespan is exactly reproducible on any
 machine, so a throughput regression fails CI with a readable diff instead of

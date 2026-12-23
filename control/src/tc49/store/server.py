@@ -81,8 +81,8 @@ never authored (ADR-0015), and a drawing that does not derive yet is a 422
 rather than a refusal inside a 200 — `review`'s caller is drawing the fault
 on the canvas, and this one is an app that has nothing to run on.
 
-**The route is the document, so `GET` and `PUT` on `/rosters/<name>` are
-inverses**: the roster as the file has it, which is what an editing surface
+The route is the document, so `GET` and `PUT` on `/rosters/<name>` are
+inverses: the roster as the file has it, which is what an editing surface
 needs and what makes a roster creatable from the app at all. Until it was, a
 person could draw a railroad and save it and then not put a train on it — the
 flow the app exists for stopped one step short (#388). Strict, unlike a
@@ -104,14 +104,14 @@ is a path of its own because it is a *derived* answer and deliberately
 withholds the cars, the addresses and the function numbers an editing surface
 has to have, so one route could not serve both.
 
-A **scenario is not served at all**. It is the harness's file format, read off
+A scenario is not served at all. It is the harness's file format, read off
 disk by `tc49 bench` and by `bench/replay.py`, and never browser-reachable
 (#171).
 
 Either way the roster is the railroad's and not the run's: which trains it owns
 does not change while a run is up, and what the bus says is where they are.
 
-The **catalogue** routes are the installation's rather than any railroad's: a
+The catalogue routes are the installation's rather than any railroad's: a
 model is what a product is and a car names one (ADR-0045). They answer
 documents rather than the merged models a roster is read against, because what
 reads them is the screen that edits them — and because a model document keeps
@@ -124,17 +124,17 @@ drawing's, and it is the one a fresh box needs: with no `catalogue/` directory
 every car names a model the installation has not got, so no roster can be
 written at all (#392). `DELETE /catalogue/<name>` removes the model's photo
 with it; `DELETE /railroads/<name>` and a timetable's are the face's other
-DELETEs, and the first refuses the loaded railroad (#1073). **A model a roster uses is
-refused** — every `layouts/*.roster.yaml`, whichever railroad is loaded, read
+DELETEs, and the first refuses the loaded railroad (#1073). A model a roster uses is
+refused — every `layouts/*.roster.yaml`, whichever railroad is loaded, read
 as written for a car or a train entry naming it — with a 400 naming each
 railroad and place, so a person knows what to change (#976).
 
-A model's **photo** hangs below its document, the way a roster's trains do, and
+A model's photo hangs below its document, the way a roster's trains do, and
 it is the one thing here that is not a document: the JPEG itself, kept as
-`catalogue/<name>.jpg` beside the YAML and backed up with it. **These are the
-only routes on this face whose body is not JSON** — the `PUT` is the picture's
+`catalogue/<name>.jpg` beside the YAML and backed up with it. These are the
+only routes on this face whose body is not JSON — the `PUT` is the picture's
 bytes, stored byte for byte, and the `GET` answers them under `image/jpeg`;
-every other route is JSON both ways. **The route says which**, and neither the
+every other route is JSON both ways. The route says which, and neither the
 shape of a path nor the shape of a payload does: `photo` is a document name
 like any other, so a drawing and a model called `photo` are JSON like their
 neighbours, and a model document holding a `jpeg:` field is answered as the
@@ -147,7 +147,7 @@ rather than a missing page. No `DELETE` of a photo alone, and the origin
 rule is the same one: a page on another origin writes no picture either
 (#626).
 
-The **script** routes are one railroad's translator script: the text a
+The script routes are one railroad's translator script: the text a
 translator loads to speak to that railroad's command station, filed beside its
 drawing as `layouts/<railroad>.script.py` and answered as the text it is. The
 store keeps it and reads none of it — it does not parse, compile or run the
@@ -156,12 +156,12 @@ that will not compile is still one somebody can save and come back to. No
 `ETag` and no `304`: a translator holding a script compares the text itself.
 No `DELETE`, as for every document here but a model and a timetable.
 
-**Both callers are apps rather than pages** — the translator that loads the
+Both callers are apps rather than pages — the translator that loads the
 script, and the face that edits it — each `dccex`'s and reaching this
 server over `rails49`, the box's shared network, which is why these two prefixes
 are on no proxy in front of a page and the origin rule is untouched (ADR-0055).
 
-The **clock** routes are one railroad's start time and speed-up,
+The clock routes are one railroad's start time and speed-up,
 `layouts/<railroad>.clock.yaml`, answered and taken as the document the file
 holds: `{"start": "HH:MM", "speed_up": <number>}` (ADR-0090, decision 3). A
 railroad that keeps none is a 404, and `layout` starts it at the box's wall
@@ -169,14 +169,14 @@ time. Its one caller is `layout`, writing it when a person sets the clock and
 reading it at each build, so `/clocks` is on no proxy in front of a page
 either.
 
-The **settings** routes are the same for one railroad's settings, its point
+The settings routes are the same for one railroad's settings, its point
 gap and `short_blocks`, `layouts/<railroad>.settings.yaml`, answered and
 taken as `{"point_gap": <seconds>, "short_blocks": <boolean>}`,
 `short_blocks` optional (#1126, #1132, #1286). A railroad that
 keeps none is a 404, and `layout` loads it at the defaults. Their one caller
 is `layout` too, so `/settings` is on no proxy in front of a page.
 
-The **timetable** routes are one railroad's timetables (#1345), one file each
+The timetable routes are one railroad's timetables (#1345), one file each
 at `timetables/<railroad>/<name>.timetable.yaml`, answered and taken as the
 document `tc49.lib.timetable` reads. `GET /timetables/<railroad>` answers
 `{"timetables": [<name>, …]}`, sorted, and an empty list for a railroad with
@@ -230,7 +230,7 @@ the one being edited, which has not been saved and may not derive. Work in
 progress is answered with 200 and a refusal inside; only a document that will
 not load at all is a bad request.
 
-The **backup** routes are store operations like the rest: what they act on is
+The backup routes are store operations like the rest: what they act on is
 the installation's store, which is what this server has open, and a browser
 cannot shell out to git. The app drives git and does not own it, so a store
 that is not a repository is answered rather than initialized, and what git
@@ -241,7 +241,7 @@ model's, a roster's, a script's, a clock's, a railroad's settings, a
 timetable's, the installation's — tells the
 backup it happened, the one place the two meet.
 
-**Every route is refused to a page on another origin.** A request carrying an
+Every route is refused to a page on another origin. A request carrying an
 `Origin` header that is not this server's own `Host` is answered 403 and
 nothing here runs, and no `Access-Control-*` header is sent at all. The app
 fetches these routes on its own origin — through vite's proxy in development
@@ -613,7 +613,7 @@ def _layout(store: AssetStore, name: str) -> Response:
     drawing, and a layout arriving here would be a second description of the
     same railroad.
 
-    **Three answers, and an app has to tell them apart.** 404 is a railroad
+    Three answers, and an app has to tell them apart. 404 is a railroad
     with no drawing — the name is wrong, or nothing has been drawn under it
     yet. 422 is a drawing that is there and does not derive: work in progress,
     which the editor shows as red pins and unpaired portals (`review`), and
@@ -639,7 +639,7 @@ def _layout(store: AssetStore, name: str) -> Response:
 def _backup(backup: Backup, method: str, route: str, body: Any) -> Response:
     """The six backup routes.
 
-    **A refusal comes back inside a 200**, the way `review`'s does. Nothing
+    A refusal comes back inside a 200, the way `review`'s does. Nothing
     here is a bad request: the store not being a repository, a remote that is
     not there and a restore over documents that were never backed up are all
     states of somebody's machine that the UI has to read and say, and a status
@@ -937,8 +937,8 @@ def _copy(store: AssetStore, backup: Backup, source: str, body: Any) -> Response
 def _delete_railroad(store: AssetStore, backup: Backup, name: str) -> Response:
     """Railroad `name` deleted, every document and scenario of it (#1073).
 
-    **The loaded railroad is refused**, a 409: the binding is running on it,
-    and the person loads another first. **Backed up first** where the store
+    The loaded railroad is refused, a 409: the binding is running on it,
+    and the person loads another first. Backed up first where the store
     is a repository, so the railroad as it last stood is in a commit and a
     restore brings it back; a backup that fails is a 409 in git's words and
     nothing is deleted, while one with nothing to commit goes ahead. A store

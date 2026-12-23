@@ -9,19 +9,19 @@ importing it: a part is read by its `Content-Length`, as pnzeo's
 `_content_length` and `_read_exact` read it, and a part without one ends the
 stream rather than being searched for its boundary.
 
-**One connection per camera URL**, however many pages are watching it. A
+One connection per camera URL, however many pages are watching it. A
 camera on the LAN is a small device that serves few clients and serves each of
 them the same picture; a second connection to it buys nothing but load. So
 every reader of one URL reads one `Stream`, and `Cameras` is what keeps it
 one. URLs are compared as written, as the roster compares them.
 
-**Each reader is handed the newest frame.** A reader that cannot keep up — a
+Each reader is handed the newest frame. A reader that cannot keep up — a
 page on a slow link, a tab gone to the background — skips the frames it was
 too slow for. It never holds up the camera's stream or another reader: the
 connection is read on a thread of its own, which only ever replaces the frame
 it holds, and a reader is a wait for that frame to change.
 
-**The connection outlives its last reader by a while.** A page that asks
+The connection outlives its last reader by a while. A page that asks
 again — a throttle handed another train and back, a reload — finds it still
 open rather than paying for a new handshake, and a camera nobody is watching
 is let go of once the wait is over.

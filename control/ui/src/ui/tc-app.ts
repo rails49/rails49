@@ -10,7 +10,7 @@
  * and the reverser. Which railroad they are about is not one of those
  * things, which is why it is here.
  *
- * **One session, and it is the app's** (`model/session.ts`, #756). The page's
+ * One session, and it is the app's (`model/session.ts`, #756). The page's
  * one connection to the broker, and what follows from it — the railroad the
  * row names, the run's picture, power and the driving mode — is held here
  * beside the loaded railroad, and every press goes to it: the band's, its
@@ -30,7 +30,7 @@
  * `model/commands.ts` decides what is dead, and a button and the key its
  * tooltip names cannot come to mean different things.
  *
- * **The broker is the only thing that loads a railroad**
+ * The broker is the only thing that loads a railroad
  * ([#371](https://github.com/rails49/control/issues/371)). One broker runs one
  * railroad and the layout interface says which on a retained row
  * ([ADR-0059](../../../docs/adr/0059-the-bus-is-a-broker-each-app-is-its-own-process-and-the-bridge-is-deleted.md),
@@ -608,12 +608,12 @@ export class TcApp extends LitElement {
     else if (this.view !== view) this.viewing(view);
   };
 
-  /** Another view current. **Leaving the Edit view saves the drawing**,
+  /** Another view current. Leaving the Edit view saves the drawing,
    *  where a save is owed, and names the railroad again where it lands
-   *  (`saveDrawing`, model/railroad.ts; ADR-0085). **Leaving the Stock view
-   *  saves the roster** and the models changed, as `Railroad.save` allows
-   *  (#1233). **The trains are read again
-   *  when the run view becomes current**, and when the railroad is built
+   *  (`saveDrawing`, model/railroad.ts; ADR-0085). Leaving the Stock view
+   *  saves the roster and the models changed, as `Railroad.save` allows
+   *  (#1233). The trains are read again
+   *  when the run view becomes current, and when the railroad is built
    *  again under the same name (`rebuilt`, model/session.ts): the store is
    *  not on the bus, so nothing publishes a roster change (ADR-0010), and a
    *  person who adds a locomotive on the stock screen and switches to the
@@ -860,7 +860,7 @@ export class TcApp extends LitElement {
    *  title names come through here, so the two cannot diverge, and a command
    *  that is dead does nothing whichever way it was reached.
    *
-   *  `invoke` and not `run`: a **run** is the railroad moving under a
+   *  `invoke` and not `run`: a run is the railroad moving under a
    *  dispatcher (GLOSSARY.md), which this app now has a view of, and a private
    *  method that dispatches rail buttons must not answer to that word. */
   private invoke(id: CommandId): void {

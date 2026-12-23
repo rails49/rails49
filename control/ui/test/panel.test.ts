@@ -2568,7 +2568,7 @@ describe("the trains overdue", () => {
  * Which trains are on the layout, and where each of them stands (#169).
  *
  * The roster pane lists them and the stock view's train editor reads them, and
- * both read this one answer: **placed** is presence in the run's picture, and a train
+ * both read this one answer: placed is presence in the run's picture, and a train
  * that is not in it is off the layout
  * ([ADR-0039](../../docs/adr/0039-a-train-may-be-off-the-layout.md)).
  */

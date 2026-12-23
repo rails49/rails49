@@ -8,14 +8,14 @@ once in each binding where it could be fixed in one and left wrong in the
 other (#752, #753). Power is one switch, `on`, `draining` or `off`
 (ADR-0078), and three things make up the rule:
 
-- **`off` is the emergency stop**, applied at once in every state. No guard
+- `off` is the emergency stop, applied at once in every state. No guard
   stands in front of it: a person who wants the supply gone now has seen
   something the railroad cannot.
-- **`draining` is the ordinary shutdown**, answered from `on` only. The
+- `draining` is the ordinary shutdown, answered from `on` only. The
   supply stays on while each moving train stops, and it ends in `off` the
   first moment `tc49/dispatch/state/moving` reads false — at the press, if it
   already does. `on` during a drain ends it.
-- **The moving row.** Kept stamp-guarded (#240), read by `payload.moving`, so
+- The moving row. Kept stamp-guarded (#240), read by `payload.moving`, so
   a row that cannot be read reads as a train moving, and so does no row at
   all: cutting the supply under a train strands it (ADR-0062), and a drain
   left running waits only for a person to press `off`.

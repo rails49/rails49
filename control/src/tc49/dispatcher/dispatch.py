@@ -5,7 +5,7 @@ Fully asynchronous at the bus boundary (SYSTEM.md, dispatcher footprint):
 requests arrive as events, every fate is announced as an event, and the
 request id is both correlation and idempotency key. The dispatcher grants on
 the events that arrive (ADR-0047): a sensor reading is applied where it
-lands, and a **sweep** — one grant pass over the active trains and the whole
+lands, and a sweep — one grant pass over the active trains and the whole
 pending queue — runs wherever the table or the waiting set changes: a
 request admitted, a reading opening track, the power coming back `on`, the
 sensors not reporting changing, the transits whose points are set changing.
@@ -241,9 +241,9 @@ class State:
     through."""
 
     layout: Layout
-    # train -> its length: the railroad's **roster**, and the whole of what
+    # train -> its length: the railroad's roster, and the whole of what
     # the dispatcher knows about stock. Being in it is what makes a train
-    # **known**, which is separate from being **placed** — a request naming a
+    # known, which is separate from being placed — a request naming a
     # train that is not here is answered `unknown_train`, and one naming a
     # train that is here and has no track kept is answered `no_origin`
     # (ADR-0039).
@@ -373,7 +373,7 @@ def disputes(blocks: AbstractSet[str]) -> Payload:
     its way, so the block is named, and nothing is told into it, the
     train's own move included.
 
-    **A clear reading disputes nothing.** A short train stands between its
+    A clear reading disputes nothing. A short train stands between its
     block's two sensors and both read clear, so the reading says nothing about
     where the train is, and it is told as any other.
 
@@ -382,10 +382,10 @@ def disputes(blocks: AbstractSet[str]) -> Payload:
     trustworthy: it is where the last session *believed* the railroad was,
     and the steel has stood unwatched since (GLOSSARY.md, recovery). Naming
     the blocks turns walking the whole railroad into checking a handful. It
-    **resolves** nothing: the check points, and a person ends every entry with
+    resolves nothing: the check points, and a person ends every entry with
     a `placement_wanted`, or the block's sensors read clear.
 
-    **At every power value** (#1154): a hand or a throttle can make one with
+    At every power value (#1154): a hand or a throttle can make one with
     the power on, the others run, and the person has to be told while they do.
 
     Only sensors that have reported take part: one the layout has said
@@ -418,7 +418,7 @@ def restored(
     """Where each train comes up, off the last picture the bus kept across a
     restart, or the run's own `cold` placement where there is none (#123).
 
-    The picture is **read**, in `lib.payload` where every payload is read: a
+    The picture is read, in `lib.payload` where every payload is read: a
     value waiting on a broker that outlived the app is a payload like any
     other, and rule 4 does not exempt the moment one is read at construction
     (#278). A value that states no picture leaves this exactly where an
@@ -432,11 +432,11 @@ def restored(
     kept for it and how far it was told, which the rules' restart takes
     (`rules.restarting`, rule 19), its block alone where the picture keeps it
     nothing; the queue comes back empty, and no request id resumes
-    (ADR-0033). Stock stays the **roster**'s, so the picture's word for a
+    (ADR-0033). Stock stays the roster's, so the picture's word for a
     train it does not carry is dropped, and a train the picture does not name
     falls back to its cold placement.
 
-    The picture's word is taken only where **the block still exists**. A
+    The picture's word is taken only where the block still exists. A
     picture is kept through a rebuild of the railroad under the same name
     (ADR-0071), and the drawing it was taken against may since have lost the
     block. Its length is not judged, as a placement's is not (#1597): a train
@@ -447,7 +447,7 @@ def restored(
     and `GONE`, for a person to come and place (#709); one its cold placement
     stood somewhere else is not.
 
-    It is taken **per train** (#164), so only the trains in a collision pay
+    It is taken per train (#164), so only the trains in a collision pay
     for one. A contested block goes to the train with fewer answers: one
     the picture does not name has only the document to stand on, while one it
     does name still has its own starting block. A train both of whose answers
@@ -571,8 +571,8 @@ class Dispatcher:
         the whole of what a run can be *built* standing somewhere — the
         harness's batch loop, which is built from a scenario document
         (`bench/runner.py`). A run an operator drives passes none: its trains
-        arrive by gesture, and a train nothing places comes up **off the
-        layout** — known, standing nowhere, and waiting for a person to put it
+        arrive by gesture, and a train nothing places comes up off the
+        layout — known, standing nowhere, and waiting for a person to put it
         somewhere (ADR-0039).
 
         `reread` reads the railroad's roster again, once and without waiting
@@ -1150,9 +1150,9 @@ class Dispatcher:
         dispatcher choice. A request chained by `after` is left to its launch
         too: its end is settled when the one it follows arrives.
 
-        Behind an **active** route both are already settled: a route is fixed
+        Behind an active route both are already settled: a route is fixed
         once chosen (ADR-0002), so the block it arrives at is known and the
-        end it leaves the train facing with it. Behind a still **pending**
+        end it leaves the train facing with it. Behind a still pending
         one nothing is, which is the only case DISPATCH.md's deferral to the
         launch stage was ever about (#135).
         """
@@ -1237,21 +1237,21 @@ class Dispatcher:
         """Where a train actually is, said by the person who can see it: the
         block it stands in, or nowhere at all.
 
-        **One gesture in two directions** (ADR-0039). Putting a locomotive on
+        One gesture in two directions (ADR-0039). Putting a locomotive on
         the track and lifting it off are the same act said with a different
         destination, so `block: null` is a placement whose answer is *off the
         layout* rather than a leaf of its own.
 
         The train has to be known either way, on this dispatcher's roster or,
-        read again, on the store's (ADR-0092), and **either direction is
-        accepted at any power** (#821, ADR-0069): a person puts a train on
+        read again, on the store's (ADR-0092), and either direction is
+        accepted at any power (#821, ADR-0069): a person puts a train on
         the rails or lifts it off whenever they need to, and what decides
-        whether a block can take it is whether the block is **free** — kept
+        whether a block can take it is whether the block is free — kept
         for no other train and on no other train's remaining route
         (`rules.free`). A
         removal opens everything kept for the train (rule 8), and a block
         that still reads `occupied` is disputed. A
-        **request in flight was a precondition** and is not one any more
+        request in flight was a precondition and is not one any more
         (ADR-0049): the gesture cancels it first and then places the
         train, so `request_cancelled` precedes `train_placed` or
         `train_removed` and those two always describe a train with no request.
@@ -1271,12 +1271,12 @@ class Dispatcher:
         request departs from nowhere, and no queued request outlives the
         placement to depart from the wrong block.
 
-        **A placement the railroad cannot accept changes nothing** (#1062):
+        A placement the railroad cannot accept changes nothing (#1062):
         the requests stand, and so does the train's move. Cancelled first, a
         train crossing would have its route opened under it and no
         `train_placed` to tell `layout`, which would go on driving it.
 
-        **A refusal is answered**, never dropped in silence: `placement_refused`
+        A refusal is answered, never dropped in silence: `placement_refused`
         names the train and block the gesture named and why (ADR-0092,
         decision 3), an unknown train being one the store's roster lacks too.
         A payload that cannot be read as a placement names no train, and is
@@ -1507,7 +1507,7 @@ class Dispatcher:
         #836). An id the dispatcher does not hold is dropped in silence and
         to the trace, as every gesture it cannot act on is (ADR-0034).
 
-        It is accepted **at any power**. Cancelling is how a person ends work
+        It is accepted at any power. Cancelling is how a person ends work
         the railroad cannot finish — a train that broke down, a route chosen
         against a railroad that has since changed under it — and making them
         turn the power off first would stop every other train to let one go.
@@ -1834,7 +1834,7 @@ class Dispatcher:
         the table takes it (`rules.reading`), and a repeat changes nothing.
 
         A sensor reading occupied that no train explains is named on
-        `state/disputed` and **a person is told and the rest keeps running**
+        `state/disputed` and a person is told and the rest keeps running
         (#1154, which supersedes ADR-0048's drain). A hand putting a locomotive
         on a detected block, a train pushed while the supply was off, a cut of
         cars a broken coupling left standing, a detector asserting on dirt —
@@ -1886,7 +1886,7 @@ class Dispatcher:
 
     def _check(self) -> bool:
         """The table's rules, checked (`rules.broken`): a rule broken now and
-        not at the last check **drains the railroad** and is written to stderr
+        not at the last check drains the railroad and is written to stderr
         (ADR-0076, ADR-0078). That is a bug in the software rather than a
         failure on the railroad, so it stops everything where a reading does
         not (#1154). Answers whether one was.
@@ -1928,7 +1928,7 @@ class Dispatcher:
         anywhere else asks for nothing — and a railroad that is already
         draining or off is already where a fault would put it.
 
-        **From the ask until the answer nothing is granted** (#1087). Power
+        From the ask until the answer nothing is granted (#1087). Power
         goes on reading `on` until `layout` answers, and a request or a reading
         arriving in between would otherwise be granted from the table the
         fault just said is wrong. The hold ends on the first `state/power`
@@ -1944,7 +1944,7 @@ class Dispatcher:
         """What the layout says about the one switch a person turns: `on`,
         `draining` or `off` (ADR-0078).
 
-        Anything but `on` **routes nothing**: no route is chosen, no move
+        Anything but `on` routes nothing: no route is chosen, no move
         told and no track kept, and every signalled end shows `stop`
         rather than going on showing `clear` over a train that will not be
         let past it (ADR-0041). Which of the others it is changes nothing here:
@@ -1956,7 +1956,7 @@ class Dispatcher:
         comes through `payload.power`, which answers `off` where a
         subscript would have raised (#175).
 
-        Power **returning** to `on` runs a sweep (ADR-0078, decision 6): a
+        Power returning to `on` runs a sweep (ADR-0078, decision 6): a
         person turning the power on is the whole of the go, after a drain, a
         cut or a fault alike, and every train carries on with what it was
         granted while the waiting requests are routed.
@@ -2410,12 +2410,12 @@ class Dispatcher:
 
     def _throw(self, payload: Payload) -> None:
         """A person throwing a point by hand, passed on unless the point is
-        **lit** (ADR-0068).
+        lit (ADR-0068).
 
         Dropped in silence and to the trace, as every gesture the dispatcher
         cannot act on is (ADR-0034), where the address is one no point on
         this railroad wears — the one a signal wears would change its aspect
-        instead — and where **any** point wearing it lies on the way of a
+        instead — and where any point wearing it lies on the way of a
         transit that is kept, or on the route of a request ahead of its
         train's kept track (`rules.claimed_transits`). Points sharing an address move together,
         so one of them on a lit road is the whole address on it.

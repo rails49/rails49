@@ -1,7 +1,7 @@
 """Why a request ended without arriving: the one set every reader answers to.
 
 A request ends by arrival, by rejection before admission, or by
-**cancellation** (ADR-0049). The third is this module. The dispatcher is the
+cancellation (ADR-0049). The third is this module. The dispatcher is the
 only app that mints a cancellation reason, and every reader of one — the
 scheduler dropping the request, the metrics counting it, a panel wording it —
 has to know the same names, so they live here rather than as bare literals at

@@ -1,5 +1,5 @@
 """Runs one decoder action at a time over CV requests and says how it stands
-on the setup row (GLOSSARY.md, **Decoder setup**; rails49/.github#116).
+on the setup row (GLOSSARY.md, Decoder setup; rails49/.github#116).
 
 The rules of every action:
 

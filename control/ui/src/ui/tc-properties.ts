@@ -2,7 +2,7 @@
  * The properties dialog: a symbol's name, and per kind what only that kind
  * has (EDITOR.md).
  *
- * **A name is typed only where a person has to say it out loud** (ADR-0023).
+ * A name is typed only where a person has to say it out loud (ADR-0023).
  * That is a block, which the operator names and the bus carries, and a portal
  * label, which is how a pair of mouths is known to be a pair. Every other name
  * — a turnout's, a slip's, a fixed crossing's, a pin's, a terminal's — is
@@ -32,7 +32,7 @@
  * both directions. An empty speed and the far sensor are what a block that
  * gives none has, and are written out of the document.
  *
- * **Transit names are not edited here.** A drawing can still write one on a
+ * Transit names are not edited here. A drawing can still write one on a
  * symbol's leg and derivation honours it, but the dialog does not offer it: a
  * derived transit is named for the two block ends it joins, and those names
  * carry the context. Dropping the field leaves a fixed crossing with nothing

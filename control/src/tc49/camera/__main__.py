@@ -1,7 +1,7 @@
 """`python -m tc49.camera` — the camera app as a process of its own.
 
 It serves `GET /picture/<railroad>/<train>` (`face.py`) and reads the cameras
-it relays (`stream.py`), and it is the one app that is **not on the bus**: it
+it relays (`stream.py`), and it is the one app that is not on the bus: it
 publishes nothing and reads no row, so it is given no broker. What it is
 given is the store, where the roster says which camera a train carries, read
 on every request rather than once per build — so it follows no railroad

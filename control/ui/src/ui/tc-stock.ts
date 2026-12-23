@@ -9,8 +9,8 @@
  * The railroad it is editing is not its own: the app holds the loaded railroad
  * and hands it down, exactly as it hands the drawing to the editor
  * ([ADR-0038](../../../docs/adr/0038-the-ui-is-one-app-with-views-of-one-railroad.md)).
- * **No session**, like the editor: this is a document view. **It reads no
- * document either**: the roster and the catalogue are the loaded railroad's to
+ * No session, like the editor: this is a document view. It reads no
+ * document either: the roster and the catalogue are the loaded railroad's to
  * read, to read again where the store did not answer, and to drop when the row
  * names another railroad, and saving them is its too, done by the app when
  * this view is left (`model/railroad.ts`, #758, #1233). What this sends
@@ -23,12 +23,12 @@
  * `model/stock.ts`'s answer, and so is every refusal and every key minted: a
  * rule lives where it can be driven from plain values (ui/README.md).
  *
- * **No press is answered with silence.** A press either does what it says or
+ * No press is answered with silence. A press either does what it says or
  * says why it cannot. The presses that write are dead until the documents
  * are read, the bar saying `unwritable()`
  * ([#565](https://github.com/rails49/control/issues/565)).
  *
- * **Composing a train and placing it are two actions**
+ * Composing a train and placing it are two actions
  * ([ADR-0039](../../../docs/adr/0039-a-train-may-be-off-the-layout.md)): a
  * rake is durable and lives in the roster, and where it stands belongs to the
  * run. It is made up here and put on the layout in the run view.
@@ -243,7 +243,7 @@ export class TcStock extends LitElement {
   @state() private editing = false;
 
   /** The train chosen, which is the train the picker puts something in, as a
-   *  **name**. Read through `pointed()` and never directly: a name is not a
+   *  name. Read through `pointed()` and never directly: a name is not a
    *  hold on the train, and the roster can stop having it (#445). */
   @state() private train: string | null = null;
 

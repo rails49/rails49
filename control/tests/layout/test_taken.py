@@ -6,9 +6,9 @@ its page minted, a second take is dropped, and `throttle: null` releases the
 train whoever holds it. A throttle holds one train (ADR-0089): its take of
 another releases the first as `null` would. `state/taken` says who holds which.
 
-The two edges are not symmetric, and that is the design. **Taking** a train
+The two edges are not symmetric, and that is the design. Taking a train
 writes nothing: it keeps whatever speed it had, and a person's first movement
-of the lever changes it. **Releasing** it writes what the driving mode makes
+of the lever changes it. Releasing it writes what the driving mode makes
 of it: in `manual`, `0.0`; in `automatic` with a move outstanding, nothing
 where the speed asked of the train is at or below its speed limit, and the
 limit where it is above or the train stands, the train being asked its limit

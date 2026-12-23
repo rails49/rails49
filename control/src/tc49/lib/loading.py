@@ -2,21 +2,21 @@
 
 One broker runs one railroad (ADR-0059, decision 2) and
 [ADR-0060](../../../docs/adr/0060-the-railroad-is-chosen-while-the-apps-run-not-at-startup.md)
-makes which one a choice a person makes **while the apps run**: the layout
+makes which one a choice a person makes while the apps run: the layout
 interface answers `tc49/layout/railroad_wanted` and publishes
 `tc49/layout/state/railroad`, and every other app follows that state row and
 never the gesture behind it.
 
 Loading a railroad is a cold start that happens without a restart. An app
-that hears another name on the row **clears the retained rows it owns and
-rebuilds**. Dropping what it holds is not enough: the broker keeps retained
+that hears another name on the row clears the retained rows it owns and
+rebuilds. Dropping what it holds is not enough: the broker keeps retained
 values while it runs, so the last railroad's rows — a desired speed per
 locomotive, occupancy per block end — would still be handed to whatever
 subscribes next, keyed to addresses and blocks the new railroad may not have,
 and nothing republishes a row for a block that no longer exists. One writing
 role (ADR-0035) is what lets each app say exactly which rows are its own.
 
-An app started on a railroad the store cannot give **stands**: it stays up
+An app started on a railroad the store cannot give stands: it stays up
 with no railroad, watches the bus and is built on the first one named that
 the store can give. The binding that writes the row says so on it, naming
 no railroad, and every other app standing publishes nothing (#727). A name a process was started on is a starting point and
@@ -26,7 +26,7 @@ and on a box whose store is empty, which is an ordinary state and not a fault
 
 This module is the seam the apps share: the two topics, the follower that
 watches the row (the scheduler and the dispatcher), the
-**answerer** that watches the gesture behind it (`layout` or `simulator`,
+answerer that watches the gesture behind it (`layout` or `simulator`,
 whichever binding of the layout interface is running), the documents an app
 comes up on and the ones it is rebuilt on, and the clearing.
 The rebuild loop is here too, run for whichever layout binding is running
@@ -81,7 +81,7 @@ one the store records, which a new box records none of, an empty store being
 an ordinary state and the fixtures in this repository being on no box (#564)
 — and `standing` puts it back where the one that was named is a railroad the
 store cannot give. It is not a railroad called nothing: an app holding it
-has nothing to be built on and is **standing**, waiting for the bus to name
+has nothing to be built on and is standing, waiting for the bus to name
 one (ADR-0060, as amended)."""
 
 
@@ -97,7 +97,7 @@ class Loaded:
     def __init__(self, name: str) -> None:
         """`name` is what the process was started on. `NO_RAILROAD` from
         every app's `main`, nothing on a command line naming a railroad
-        (ADR-0072, decision 5): an app that comes up **standing** and is
+        (ADR-0072, decision 5): an app that comes up standing and is
         built on whatever the bus names next (#564). A name is where a
         railroad with no row on the broker yet comes from — the store's
         record, for the binding of the layout interface, and a suite
@@ -133,7 +133,7 @@ class Loaded:
         """A railroad named on the row. A payload naming nothing readable is
         dropped: anything at all can arrive on a topic (BUS.md, rule 4).
 
-        **A build is the name and the stamp**, and this app rebuilds where
+        A build is the name and the stamp, and this app rebuilds where
         either differs from the build it runs. The binding that owns the row
         publishes it once per build, from its constructor, and a retained
         value is handed over again with the stamp it had — so the same stamp
@@ -148,7 +148,7 @@ class Loaded:
         than as a move: it has just read the store. A row on the same name
         that carries no readable stamp says nothing about a build.
 
-        **The row that was refused is not tried again.** A retained value is
+        The row that was refused is not tried again. A retained value is
         handed over afresh every time this app subscribes, and subscribing is
         what a rebuild does, so a railroad the store cannot give would
         otherwise be attempted, refused and attempted again for as long as
@@ -157,7 +157,7 @@ class Loaded:
         fixes the drawing and picks it again publishes a value with a later
         stamp, and that one is taken (#240).
 
-        **A row saying nothing was built is dropped** (ADR-0085, decision 4).
+        A row saying nothing was built is dropped (ADR-0085, decision 4).
         The railroad it names has a drawing that is not a valid drawing, so
         there is nothing to build: this app keeps what it holds, and clears
         none of its rows, so the placements stand on the broker for the build
@@ -202,7 +202,7 @@ class Loaded:
 
 
 class Answering(Loaded):
-    """The railroad the app that **answers** `tc49/layout/railroad_wanted` is
+    """The railroad the app that answers `tc49/layout/railroad_wanted` is
     running: the binding of the layout interface, which is the one app bound
     to a railroad and the writer of the state row (ADR-0060).
 
@@ -211,7 +211,7 @@ class Answering(Loaded):
     start either way — the rows this app owns go and it is built again — so
     everything below `moved` is `Loaded`'s and only what moves it differs.
 
-    **Track power off is the precondition.** The gesture is answered where
+    Track power off is the precondition. The gesture is answered where
     `tc49/layout/state/power` reads `off` and dropped otherwise: with the
     power off nothing moves and no turnout throws, and the person who turns
     it back on is the one confirming the rails match the drawing just loaded
@@ -219,7 +219,7 @@ class Answering(Loaded):
     sequence — nothing here commands a shutdown, and this app never writes
     `off` of its own accord.
 
-    **It binds every binding**, the one that drives no hardware too
+    It binds every binding, the one that drives no hardware too
     (ADR-0070, withdrawing ADR-0060's 2026-09-05 amendment). The simulator
     answers the band's power presses as the layout interface does and comes
     up `off`, so a simulated box reaches `off` the way a real one does, and
@@ -256,7 +256,7 @@ class Answering(Loaded):
     def follow(self, bus: Bus) -> None:
         """Watch the gesture and the supply it is conditional on.
 
-        **Before this app's opening rows**, unlike the followers': a state
+        Before this app's opening rows, unlike the followers': a state
         row is retained and a subscription made after it was published is
         handed it anyway, but a gesture is an event and there is no second
         delivery of one. A press landing between the rows and the
@@ -280,7 +280,7 @@ class Answering(Loaded):
         is that anything at all can arrive on a topic, and an unreadable
         frame is not news about the rails.
 
-        **Readable is the closed set and not merely a string.** Power is three
+        Readable is the closed set and not merely a string. Power is three
         values (`bus.inventory`), and a frame naming a fourth says nothing
         about the rails — but adopted, it is a value that is not `off`, and
         `_wanted` below then refuses every railroad a person picks until the
@@ -303,14 +303,14 @@ class Answering(Loaded):
         nowhere to go, this app answering nothing (ADR-0034), and the UI's
         settings dialog is what says why while the track has power.
 
-        **The railroad already running is answered like any other** (#688).
+        The railroad already running is answered like any other (#688).
         Naming a railroad means "run what the store holds", and after a
         restore the store holds something other than what this app was built
         from: it is built again, under the same precondition, and the row it
         publishes from its constructor carries a new stamp, which is what
         every app following the row rebuilds on.
 
-        **The precondition binds a railroad that is loaded.** An app that is
+        The precondition binds a railroad that is loaded. An app that is
         standing holds `NO_RAILROAD`: nothing is bound to the steel, no
         turnout can throw under it, and there is no drawing for the rails in
         front of a person to disagree with — which is the whole of what the
@@ -409,7 +409,7 @@ def standing[Read](
     *,
     wait: Callable[[float], object] | None = None,
 ) -> Read | None:
-    """The documents an app comes up on, waited for: what a **cold start**
+    """The documents an app comes up on, waited for: what a cold start
     does where `taken` is what a reload does.
 
     An app is started on no railroad, or on one the store may not have —
@@ -417,7 +417,7 @@ def standing[Read](
     record names one since deleted, or the store is empty because nothing
     seeds it and nobody has drawn yet (docs/DEPLOY.md, #564).
     A railroad is a starting point rather than a binding (ADR-0060), so an
-    app in that state **stands**: it stays up, holds `NO_RAILROAD`, watches
+    app in that state stands: it stays up, holds `NO_RAILROAD`, watches
     the bus, and is built on the first railroad named that the store can
     give. The binding of the layout interface publishes `NO_RAILROAD` on the
     row each time it comes to stand (`Answering.stands`, #727). Exiting
@@ -430,7 +430,7 @@ def standing[Read](
     that is not answering at all is waited for rather than refused, which is
     `lib/documents.py`'s own retry and not a case here.
 
-    **The broker comes before this**, which is why `bus` is an argument: an
+    The broker comes before this, which is why `bus` is an argument: an
     app that cannot hear the row has nothing to stand for. `lib/startup.py`
     states that order.
 
@@ -443,7 +443,7 @@ def standing[Read](
     the store is being read cannot leave this returning one railroad's
     documents under another's name.
 
-    The line saying the app stands is said **after** it is listening: a
+    The line saying the app stands is said after it is listening: a
     gesture is an event, and one sent by whoever read the line — a person
     with a shell, or the system suite naming a railroad to a process it
     started — is heard rather than gone.
@@ -480,7 +480,7 @@ def _drawn[Read](
     documents and `True`, or `nothing` under its name and `False` where its
     drawing is not a valid drawing (ADR-0085, decision 4).
 
-    A railroad whose drawing does not derive **stays named**. The binding
+    A railroad whose drawing does not derive stays named. The binding
     records it and says on the row that nothing was built, so the page opens
     the drawing for the fix rather than losing it (#885). `nothing` is what
     the binding runs on where there is nothing else — after a restart, or a
@@ -515,8 +515,8 @@ def _answered[Read](
     nothing and goes on running what it holds: what `taken` is for a
     follower, for the binding that answers the pick.
 
-    `reading` is `_drawn`'s. A drawing that is not a valid drawing **names
-    the railroad without building it** (ADR-0085, decision 4): the store
+    `reading` is `_drawn`'s. A drawing that is not a valid drawing names
+    the railroad without building it (ADR-0085, decision 4): the store
     records it as loaded, so a restart comes up on it, and the row says
     `built: false` with a new stamp. After a save of the loaded railroad
     that is the same name; after a pick, another. Either way this app keeps
@@ -560,7 +560,7 @@ def taken[Read](
     is running, where the store has no such railroad or its documents do not
     load.
 
-    A railroad the store cannot give is **said and not taken**: it is
+    A railroad the store cannot give is said and not taken: it is
     reported against the railroad still built, `keep` puts that one back, and
     what comes back are the documents the app already had — an app still
     running the last railroad being worth more than one running none
@@ -573,7 +573,7 @@ def taken[Read](
 
     Here rather than in `lib/startup.py` beside `connected` and `retained`:
     those are the shape a process comes up in, and this is what an app does
-    when the railroad **moves under it**, which is this module's whole
+    when the railroad moves under it, which is this module's whole
     subject. Here rather than in each app because it is one rule about the
     whole system — written once in each app that reads documents, it could
     be fixed in one place and left wrong in another (#502).
@@ -629,21 +629,21 @@ def rebuilding[Read](
     rows it clears on each move: the loop `layout` and the simulator share
     (ADR-0086). Each hands over its `binding`; everything else is here.
 
-    **The record first** (`Answering.recorded`), and the cold start on it,
+    The record first (`Answering.recorded`), and the cold start on it,
     standing where the store cannot give it (`standing`). A drawing that is
     not a valid drawing builds on `binding.nothing` and is named with
     `built: false` (`_drawn`).
 
-    Then one railroad each time round. **`follow` comes first**: what this
+    Then one railroad each time round. `follow` comes first: what this
     app watches is a gesture, and an event is not retained, so a press landing
     before the subscription — in the build, or between the app's opening rows
     and its own handlers — would simply be gone (ADR-0059, decision 5). The
-    railroad is **recorded** before the build, so the next start comes up on
+    railroad is recorded before the build, so the next start comes up on
     it. The build runs until another railroad is picked or `stop` is set, and
     a stop returns. A pick whose drawing is not a valid drawing is named and
     this build goes on running, its rows kept (`_answered`, ADR-0085,
-    decision 4). One that builds takes the trains with it **under the same
-    name**, less any whose block the new drawing lacks (ADR-0071), and the
+    decision 4). One that builds takes the trains with it under the same
+    name, less any whose block the new drawing lacks (ADR-0071), and the
     fast clock where it stood (#1372), and neither under another; then the
     rows the binding owns go (`dropped`). A cold start is handed no train
     and no clock.
@@ -696,7 +696,7 @@ def dropped(
 
     The filters are subscribed here and dropped again as soon as they have
     been read. Subscribing is how a broker hands over what it holds, and what
-    has to be found is precisely the row **this process never wrote** — a
+    has to be found is precisely the row this process never wrote — a
     desired speed for a locomotive the new railroad does not have, occupancy
     for a block end it does not have — which no rebuild republishes and
     nothing else would ever drop. A cold start has nothing to hand over, so
@@ -706,8 +706,8 @@ def dropped(
     `retained_s` is that moment, waited on `stop` so a signal arriving in it
     ends the process rather than being sat on.
 
-    **A rebuild under the same name keeps what a person told the apps about
-    the steel** (ADR-0071). With track power off a restore or a saved edit
+    A rebuild under the same name keeps what a person told the apps about
+    the steel (ADR-0071). With track power off a restore or a saved edit
     changes the drawing and not the track, and every train stands where it
     stood, so the app hands over `keep` — topics, not filters — and those
     rows stay on the broker for the app built next to adopt, as it would
@@ -735,7 +735,7 @@ def cleared(bus: Bus, filters: Sequence[str], keep: Sequence[str] = ()) -> list[
     stay (`dropped`).
 
     What the bus holds and not what this process published: the rows that
-    matter are the ones a **previous** railroad left — one per address, one
+    matter are the ones a previous railroad left — one per address, one
     per block end — which no rebuild republishes and nothing else drops. An
     app subscribes the filters it owns so that the broker hands them over,
     and then this drops whatever came (ADR-0060).

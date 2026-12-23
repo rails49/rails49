@@ -1,9 +1,9 @@
 """Backing an installation's store up with git (#321).
 
-Two halves, and the split is deliberate. The **policy** — when a commit is
+Two halves, and the split is deliberate. The policy — when a commit is
 made, what its message says, what is logged and what is refused — is driven
 through a fake git whose clock the test moves, so a burst of saves inside the
-idle window is one assertion and not a wait. The **driving** is then exercised
+idle window is one assertion and not a wait. The driving is then exercised
 against a real repository in `tmp_path`, because what this app knows about git
 is exactly that its commands mean what git says they mean, and a fake could
 agree with a mistake.

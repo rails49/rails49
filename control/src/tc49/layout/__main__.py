@@ -24,11 +24,11 @@ layout bindings run (`lib/loading.py`, ADR-0086): the record first, standing
 where the store cannot give it, `tc49/layout/railroad_wanted` followed before
 each build, a drawing that is not a valid drawing named with `built: false`,
 the trains kept under the same name. What is this binding's own is handed
-over as `_Binding`. **Two documents**: the transits a `move` may name and
+over as `_Binding`. Two documents: the transits a `move` may name and
 the signal at each block end come off the layout, and the addresses that
 answer for a train off the roster, no address ever reaching a command
 (#199), the roster read again for a placement or a take naming a train made
-since the build (ADR-0092, decision 2). **The rows it adopts** are the
+since the build (ADR-0092, decision 2). The rows it adopts are the
 traction rows a previous process left, waited for as each build begins and
 zeroed by the constructor (#333).
 
@@ -149,7 +149,7 @@ set (#1425), each train's speed now with its maximum speed and rates (#1565),
 the settled reading of each sensor under `settled/`, and every desired row
 under `wanted/` — one per
 address a railroad's wiring decides. The observed rows under `device/` are
-**not** here: they belong to whatever answers for that address, which is
+not here: they belong to whatever answers for that address, which is
 hardware and not this app (ADR-0043, ADR-0058), and a reload leaves them to
 be cleared by the thing that wrote them.
 
@@ -196,7 +196,7 @@ def serve(
     happens to be — in the loop, or in any of the waits above it — and `main`
     lets that out.
 
-    `railroad` is where this app starts **where the store records nothing**
+    `railroad` is where this app starts where the store records nothing
     (`Answering.recorded`), read once the broker is there.
 
     The installation's settings, its throttle silence, sensor silence and
@@ -432,7 +432,7 @@ def retained(
     why (#333, ADR-0054). Zeroing them is the constructor's, and it can only
     zero the rows it can see.
 
-    The window is waited out **whole**, for the reason `lib/startup.py` gives
+    The window is waited out whole, for the reason `lib/startup.py` gives
     a wait with nothing to name: what is being waited for is a row per
     address a previous process wrote to, and this app holds no list of which.
     A second on the way up, once, against a locomotive that would otherwise

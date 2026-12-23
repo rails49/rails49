@@ -7,12 +7,12 @@ seed used to be the scenario document, which says where the railroad
 (BUS.md, the bus), and the dispatcher finds it waiting on its own state
 topic and adopts it.
 
-Adoption is **selective** (#123): placement and the crossing hint are taken,
+Adoption is selective (#123): placement and the crossing hint are taken,
 `locks` and `requests` are not. The lock table is rebuilt one block per train
 exactly as a cold start builds it, the queue comes back empty, and no request
 id resumes — ADR-0033 is untouched.
 
-It is also **per train** (#164): a collision costs the trains in it and no
+It is also per train (#164): a collision costs the trains in it and no
 others, and what it protects — one train to a block, and no train standing in
 a block nothing holds — holds train by train.
 """

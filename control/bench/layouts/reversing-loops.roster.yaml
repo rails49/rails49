@@ -1,5 +1,5 @@
 # reversing-loops — the cars this railroad owns and the trains made up from them
-# (GLOSSARY.md, **Roster**).
+# (GLOSSARY.md, Roster).
 #
 # Most of the stock is synthetic: nobody owns one of these, so every benchmark
 # train is a single car of the `bench-<length>` model of its length
@@ -14,7 +14,7 @@
 # installation's own stock does not belong in this repository and moves out
 # under #318.
 #
-# Being on the roster is what makes a train **known**; where it stands, if
+# Being on the roster is what makes a train known; where it stands, if
 # anywhere, is the run's and not this file's (ADR-0039). A scenario over this
 # railroad places trains from here and states no length of its own, so one
 # train has one length however many scenarios name it.

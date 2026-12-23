@@ -6,7 +6,7 @@ binding of the layout interface that is running — the one app bound to a
 railroad, the writer of that row, and so the one that answers the gesture
 rather than following the row.
 
-Under both of them, the railroad an app is **built on**: the one it was
+Under both of them, the railroad an app is built on: the one it was
 started on where the store has it, and otherwise whatever the bus names next,
 the app standing with no railroad until then (#564).
 

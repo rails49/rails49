@@ -326,7 +326,7 @@ export function powerWanted(power: Power): Frame {
 
 /** A `railroad_wanted` frame: load this railroad, the apps staying up. The
  *  gesture behind `tc49/layout/state/railroad`: which railroad the apps run is
- *  a person's choice made **while they run**, so a railroad can be created
+ *  a person's choice made while they run, so a railroad can be created
  *  from the app and a box wired to steel can carry more than one track plan
  *  over its life
  *  ([ADR-0060](../../../docs/adr/0060-the-railroad-is-chosen-while-the-apps-run-not-at-startup.md)).
@@ -337,7 +337,7 @@ export function powerWanted(power: Power): Frame {
  *  press (ADR-0035), so a gesture that is refused leaves the page showing the
  *  railroad that is still running.
  *
- *  **Track power off is the precondition**, and the settings dialog is what
+ *  Track power off is the precondition, and the settings dialog is what
  *  says so: its list is dead while the rails have power
  *  (`model/settings.ts`), because with the power off nothing moves and no
  *  turnout throws, and the person who turns it back on is the one confirming
@@ -394,10 +394,10 @@ export interface ThrottleExtras {
   /** True where `layout` is to write the speed without momentum, the stop
    *  button's (#1851). False is left out too. */
   atOnce?: boolean;
-  /** Whether the throttle's brake is held (GLOSSARY.md, **Brake**, #1916),
+  /** Whether the throttle's brake is held (GLOSSARY.md, Brake, #1916),
    *  which `layout` reads as `false` where it is left out. */
   braking?: boolean;
-  /** Whether the train is to shunt (GLOSSARY.md, **Shunting**, #1917), read
+  /** Whether the train is to shunt (GLOSSARY.md, Shunting, #1917), read
    *  the same way. */
   shunting?: boolean;
 }
@@ -405,10 +405,10 @@ export interface ThrottleExtras {
 /** A `throttle_wanted` frame: how fast a person is driving a train, in
  *  signed scale km/h, `0` being stop.
  *
- *  **Signed for the train and not for a locomotive**: positive is the way the
+ *  Signed for the train and not for a locomotive: positive is the way the
  *  train points, so one lever drives a top-and-tail set and `layout` composes
  *  the sign each car's decoder is given out of the train's facing, its leading
- *  end and the way round that car is coupled (GLOSSARY.md, **Throttle**;
+ *  end and the way round that car is coupled (GLOSSARY.md, Throttle;
  *  ADR-0045). Which
  *  address it reaches is `layout`'s and no view's.
  *

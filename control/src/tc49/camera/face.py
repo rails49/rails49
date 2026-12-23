@@ -5,7 +5,7 @@ A page cannot reach the camera itself: a UI talks only to the bus, the store
 and its own app's face, and an HTTPS page cannot embed an HTTP stream
 (ADR-0082). So this answers for the camera, and the store never does.
 
-**Which camera is asked on every request.** The roster is read from the store
+Which camera is asked on every request. The roster is read from the store
 each time (`Documents.roster`) and the train's `camera`, the URL of its
 camera's stream, taken (`lib/roster.py`), so a camera car coupled to another
 train, or given another URL on the Stock screen, is what the next request
@@ -13,11 +13,11 @@ reads.
 
 The answers, each with no body but the picture:
 
-- **404** — the store has no such railroad, the roster no such train, or the
+- 404 — the store has no such railroad, the roster no such train, or the
   train carries no camera; and any other path or method.
-- **502** — the camera sent no first frame within `silence_s`: unreachable,
+- 502 — the camera sent no first frame within `silence_s`: unreachable,
   refusing, answering anything but 200 (a 401 included), or silent.
-- **200** once the first frame is in hand, a part per frame, each JPEG as
+- 200 once the first frame is in hand, a part per frame, each JPEG as
   the camera sent it, laid out as `multipart/x-mixed-replace` but typed
   `application/octet-stream`: WebKit fails a `fetch` of the multipart type
   before its first byte, and the page parses the parts itself (#955). It ends when the camera's

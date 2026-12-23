@@ -8,7 +8,7 @@
  * `tc49/layout/railroad_wanted`, which whichever binding of the layout
  * interface is running is what answers.
  *
- * **It asks and does not load.** The app opens a railroad on one thing and
+ * It asks and does not load. The app opens a railroad on one thing and
  * one thing only — `tc49/layout/state/railroad`, the row the answering app
  * publishes (#371) — so a press that is refused, because the store has no
  * such railroad, leaves the page on the
@@ -16,7 +16,7 @@
  * the answer, which is the same shape as the band's power presses
  * (ADR-0035).
  *
- * **Making a railroad is the dialog's too** (#737, ADR-0072 decision 3): New
+ * Making a railroad is the dialog's too (#737, ADR-0072 decision 3): New
  * writes an empty drawing and Copy loaded as… has the store copy every
  * document of the loaded one, and each then asks for what it wrote the same
  * way a press on the list does. A name or a write refused shows its words in

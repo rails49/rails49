@@ -1,6 +1,6 @@
 """The fast clock: the railroad's operating time (ADR-0090).
 
-It runs at its **speed-up** from a start time and counts days from 0: a time
+It runs at its speed-up from a start time and counts days from 0: a time
 is fast-clock seconds since midnight of day 0, with no upper limit (#1363). It
 stands while track power is off and runs on from the time it stood
 at when power is on again (#1350); when it stands and runs is
@@ -14,7 +14,7 @@ The clock is handed the real seconds it is read at rather than reading them,
 so the binding that runs it decides what a second is — the monotonic clock in
 `layout` — and a test drives it without sleeping.
 
-What the railroad **keeps** of it is its start time and its speed-up
+What the railroad keeps of it is its start time and its speed-up
 (`KeptClock`), the store's `layouts/<layout>.clock.yaml`: `start` as
 `"HH:MM"`, `speed_up` as a number. Read here from the document the store
 answers and written back as the same document, so the store and `layout`

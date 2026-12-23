@@ -8,7 +8,7 @@
  * walks — and the stock view beside it. It mounts the shell the way
  * `refusals.test.ts` does.
  *
- * **The row is the one thing that opens or closes a railroad.** The broker
+ * The row is the one thing that opens or closes a railroad. The broker
  * says which one it runs and the app reads it off the store (ADR-0059
  * decision 2), and nobody is at the keyboard to have meant that, so it is
  * loaded rather than asked about; the settings dialog's press is a gesture on

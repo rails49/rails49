@@ -6,10 +6,10 @@ three steps whichever app it is. Six command lines written one after another
 said all of that six times over, byte for byte, and two of them had already
 drifted (#430); six docstrings then stated the order again in their own
 words, so a reader had no one place to learn it and a change to it had six
-places to miss (#440). **The order is stated here.** It is settled, and it is
+places to miss (#440). The order is stated here. It is settled, and it is
 what the code does (#432):
 
-1. **The broker, first and blocking** (`connected` below). A publish made to
+1. The broker, first and blocking (`connected` below). A publish made to
    a broker that is not there is dropped rather than queued (ADR-0050), and
    what an app publishes first are its opening rows, so the wait comes before
    them. Before the documents as well, because the railroad they are read for
@@ -18,7 +18,7 @@ what the code does (#432):
    standing (`lib/loading.py`, `standing`): an app that cannot hear the row
    has nothing to stand for and no way out of a railroad that was never
    drawn (#564).
-2. **The documents of the railroad it comes up on**, waited for the same way.
+2. The documents of the railroad it comes up on, waited for the same way.
    An app with no layout has nothing to do, and there are two things to wait
    for: a store that is not up yet, which is `lib/documents.py`'s retry, and
    a railroad it has not got, which is `standing`. The binding of the layout
@@ -26,7 +26,7 @@ what the code does (#432):
    (`Documents.loaded`) — and comes up on that where it names one, standing
    where the store records none (ADR-0072, decision 5); every other app
    follows the row the binding then publishes.
-3. **The rows this app already owns**, if the broker is holding any
+3. The rows this app already owns, if the broker is holding any
    (`retained` below), and then the loop. A row a process of its own left
    behind is what an app restarted under a running railroad adopts rather
    than coming up as if the railroad were new (#123).
@@ -46,7 +46,7 @@ only place a shape seven of them share can live. Beside `loading.py` rather
 than inside it — what an app does when the railroad moves under it is that
 module's whole subject, and the way in is this one's.
 
-**Not every wait that looks alike is here, and the reason they differ is.**
+Not every wait that looks alike is here, and the reason they differ is.
 `retained` below names the row it is waiting for and comes back the instant
 that row lands. An app whose rows are keyed by address holds no list of which
 addresses a railroad has, so there is nothing for it to name: a broker holding
@@ -172,7 +172,7 @@ def retained(
     here, in the thing that assembles the app, and no app code learns which
     binding it got.
 
-    **Waited on `stop`**, which is the rule `dropped` states and this keeps:
+    Waited on `stop`, which is the rule `dropped` states and this keeps:
     a signal arriving inside the window ends the process rather than being sat
     on for the rest of it. The row is looked for a tick at a time because
     nothing wakes a waiter when one lands, and a stop ends the wait between
@@ -206,7 +206,7 @@ def command_line(
     the store serves the documents of the railroad it comes up on, and where
     the binding keeps its copy of where the trains stand.
 
-    **All seven start here**, and the arguments say which of the three an app
+    All seven start here, and the arguments say which of the three an app
     takes rather than which apps write a parser of their own. Every app is
     given a broker, having nowhere to publish and nothing to read without one,
     but the camera app, which is on no bus: it serves a picture over HTTP and
@@ -217,7 +217,7 @@ def command_line(
     it is handed here — a station, a startup file, an id, the recorder's file
     — it adds to the parser this returns.
 
-    **Which railroad is not a flag.** The store records which railroad is
+    Which railroad is not a flag. The store records which railroad is
     loaded: the binding of the layout interface writes the record each time
     it is built on one and starts on it, and every other app follows the row
     the binding publishes (ADR-0072, decision 5). A box that records none —

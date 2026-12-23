@@ -28,7 +28,7 @@ import type { Drawing } from "./drawing.js";
  *  (`model/session.ts`). Neither view retries anything: the wait is one number
  *  and lives beside the routes rather than in either model.
  *
- *  The loaded railroad **is** the run (#171), so a page with a railroad on it
+ *  The loaded railroad is the run (#171), so a page with a railroad on it
  *  wants to be on that railroad and there is no choice left for a person to
  *  make: a store that went away is not a reason to make somebody reload.
  *  Three seconds is long enough not to hammer a port nothing is listening on,
@@ -229,7 +229,7 @@ export async function review(drawing: Drawing): Promise<Review> {
  * draws: the store says what stock there is and how long each train is, the
  * bus says where it stands.
  *
- * **Derived, which is why it is a path below the roster**: what the run views
+ * Derived, which is why it is a path below the roster: what the run views
  * read is worked out from the cars a train is made of, and the document those
  * cars are written in is `/rosters/<railroad>` itself
  * ([#388](https://github.com/rails49/control/issues/388)).
@@ -242,7 +242,7 @@ export interface TrainsDoc {
 /** One train on the roster: how long it is, what a person driving it can
  *  switch, whether it carries a camera, the model whose photo it shows,
  *  whether it has a locomotive, its cars' addresses and its colour. All but
- *  the colour are **derived from the cars it is made of**
+ *  the colour are derived from the cars it is made of
  *  ([ADR-0045](../../../docs/adr/0045-the-railroad-owns-cars-and-a-train-is-an-ordered-list-of-them.md));
  *  the colour is written with the train.
  *  The cars themselves and which DCC number each function sits on are not
@@ -286,7 +286,7 @@ export async function readTrains(railroad: string): Promise<TrainsDoc> {
 }
 
 /**
- * A railroad's roster **as the document it is**: the cars it owns, and the
+ * A railroad's roster as the document it is: the cars it owns, and the
  * trains made up from them
  * ([ADR-0045](../../../docs/adr/0045-the-railroad-owns-cars-and-a-train-is-an-ordered-list-of-them.md)).
  *
@@ -300,7 +300,7 @@ export async function readTrains(railroad: string): Promise<TrainsDoc> {
 export interface RosterDoc {
   /** The railroad that owns it, which is the name in the path. */
   roster: string;
-  /** The **identified stock**: an item with an address, or with a field
+  /** The identified stock: an item with an address, or with a field
    *  corrected on that item. A railroad that owns nothing yet has none, which
    *  is a drawing saved this morning and not a fault. */
   cars?: Record<string, CarDoc>;
@@ -313,7 +313,7 @@ export interface RosterDoc {
  *  person wants one. */
 export interface CarDoc {
   model: string;
-  /** The number programmed into its decoder, **as a string**, naming no
+  /** The number programmed into its decoder, as a string, naming no
    *  system as a point's address does not. Absent where it has no decoder,
    *  and no two cars on one railroad may wear the same one. */
   addr?: string;
@@ -344,13 +344,13 @@ export interface RosterTrain {
   /** Lowest number highest, and absent is lowest of all. No default number is
    *  written into a document. */
   priority?: number;
-  /** What its route and marks wear on the panel (GLOSSARY.md, **Train
-   *  colour**). */
+  /** What its route and marks wear on the panel (GLOSSARY.md, Train
+   *  colour). */
   colour: TrainColour;
 }
 
 /** One place in a train: what stands there, and which way round it is
- *  coupled. It names **either a car or a model** — a car where the railroad
+ *  coupled. It names either a car or a model — a car where the railroad
  *  has something to say about that item, and otherwise the model, ten
  *  identical hoppers having nothing to tell one from another
  *  ([ADR-0061](../../../docs/adr/0061-stock-with-nothing-of-its-own-is-named-by-its-model.md)). */
@@ -420,7 +420,7 @@ function timetablePath(railroad: string, name: string): string {
  * One model: what a product *is*, independent of any railroad that owns one
  * ([ADR-0045](../../../docs/adr/0045-the-railroad-owns-cars-and-a-train-is-an-ordered-list-of-them.md)).
  *
- * The **document as written**, and not the merged model a car reads: this is
+ * The document as written, and not the merged model a car reads: this is
  * what the catalogue screen edits, so every field comes back as it is on disk
  * — including the ones nothing branches on, the shelf a locomotive lives on
  * among them. `model` is the name it is filed under and the key every car
@@ -433,7 +433,7 @@ export interface ModelDoc {
    *  where the document states none. No two models share one. */
   name?: string;
   /** `locomotive`, `passenger`, `freight` or `special`. A train's kind is
-   *  derived and is never one a document states (GLOSSARY.md, **Kind**). */
+   *  derived and is never one a document states (GLOSSARY.md, Kind). */
   kind: string;
   /** Millimetres of actual model track, measured over buffers on the item,
    *  whatever the scale (`catalogue/README.md`). */
@@ -456,7 +456,7 @@ export interface ModelDoc {
    *  nothing for a number to name, and the store refuses functions on one. */
   decoder?: boolean;
   /** What each DCC function does on this product, keyed by the function
-   *  number **written as a string**: YAML integer keys and JSON object keys
+   *  number written as a string: YAML integer keys and JSON object keys
    *  do not agree, so the number is quoted at both ends. */
   functions?: Record<string, ModelFn>;
 }
@@ -476,7 +476,7 @@ export interface ModelFn {
  * The installation's catalogue: every model it knows, by name.
  *
  * One catalogue for the box rather than one per railroad — a product does not
- * become a different product on another layout (GLOSSARY.md, **Catalogue**) —
+ * become a different product on another layout (GLOSSARY.md, Catalogue) —
  * so this takes no railroad. An installation that has written no model yet
  * answers an empty map, which is what a fresh box is and not a fault.
  */
@@ -537,7 +537,7 @@ export async function readDecoder(addr: string): Promise<DecoderDoc | null> {
  * Where one model's photo is, which is what an `<img>` on a row is pointed at.
  *
  * The picture hangs below the model's document and nothing on that document
- * says whether there is one: a model with no photo answers **404**, and that
+ * says whether there is one: a model with no photo answers 404, and that
  * is the whole of how a screen learns there is none to draw
  * ([#630](https://github.com/rails49/control/issues/630)).
  *
@@ -593,7 +593,7 @@ export interface Picture {
   shown: string;
 }
 
-/** The route a picture comes from. A **camera app** answers it and no app of
+/** The route a picture comes from. A camera app answers it and no app of
  *  this repository does, on the page's own origin as the store's routes are —
  *  in development vite proxies it to the port a camera listens on
  *  (docs/SYSTEM.md, [#629](https://github.com/rails49/control/issues/629)). */
@@ -603,7 +603,7 @@ const SNAPSHOT = "/camera/snapshot";
  * One picture, taken now.
  *
  * Not a store call, so the three ways one of those fails are not these: a
- * **200** carries the JPEG and **any other status means no picture**, there
+ * 200 carries the JPEG and any other status means no picture, there
  * being nothing else for a caller to read out of it (docs/SYSTEM.md). The
  * words are still the words a store call that came back without a document
  * gets — what was asked and what came back — so a screen shows `said(failure)`
@@ -657,7 +657,7 @@ export interface Backup {
  * up at all, whether it is doing so, what is waiting and what there is to come
  * back to.
  *
- * `ok` and `said` are on the answer to a **press** — backing up now, or
+ * `ok` and `said` are on the answer to a press — backing up now, or
  * restoring — and absent from a plain read. `said` is git's own words, passed
  * through: this app knows nothing about a rejected push or a missing remote
  * beyond being able to show what git called it.

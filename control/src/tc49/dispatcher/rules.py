@@ -394,7 +394,7 @@ def moving(table: Table, overdue: frozenset[str], held: frozenset[str]) -> bool:
     has not ended, other than one on `state/overdue` (`overdue`), and one no
     throttle holds (`held`, the trains `state/taken` names) whose block told
     into has both sensors `unknown`, which `layout` has stopped (GLOSSARY.md,
-    **Moving**). A train on a join's last move is not counted while the join
+    Moving). A train on a join's last move is not counted while the join
     is under way: a person drives it (BUS.md). Once the join is cancelled it
     counts until it is placed: no reading ends that telling (rule 17)."""
     for train, chain in table.chains.items():
@@ -714,7 +714,7 @@ def rule_19_restart(table: Table, pictured: Pictured) -> Chain | None:
     onto, the rest opened. A train told onto more than its block has a told
     move that has not ended, which `restarting` asks back as a cancel does;
     told track that ends on a transit is a join's last move, a restored
-    crossing (GLOSSARY.md, **Moving**). None where its pictured kept track
+    crossing (GLOSSARY.md, Moving). None where its pictured kept track
     has a piece the railroad lacks, or a told piece kept for another train
     in `table`: the train comes up in its block alone, as a placement by
     rule 8."""

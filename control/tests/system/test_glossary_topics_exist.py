@@ -50,7 +50,7 @@ def inventoried(name: str) -> bool:
     """Whether the inventory holds `name` as the prose writes it.
 
     Three ways, all three in `GLOSSARY.md` today. A whole topic —
-    `tc49/dispatch/state/allocation` — is a row. A **prefix**, written with a
+    `tc49/dispatch/state/allocation` — is a row. A prefix, written with a
     trailing slash where the prose means everything under it, holds where the
     inventory has a topic under it or is that topic itself: the device halves
     `tc49/layout/state/wanted/` and `tc49/layout/state/device/` name no row of

@@ -11,7 +11,7 @@
  * over the railroad. Every menu wears the one overlay, so the band's railroad
  * picker did it too while there was one.
  *
- * **No vitest suite can see #180's bug.** happy-dom does not render, so it has
+ * No vitest suite can see #180's bug. happy-dom does not render, so it has
  * no hit testing: `document.elementFromPoint` returns null there whatever is
  * on top, and the browser's own hit test is the whole of what put the press on
  * the overlay rather than on the drawing. What the suite does hold is

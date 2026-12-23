@@ -1,6 +1,6 @@
 """A train `layout` drives, shorter than a `centered` block, comes to rest
 with its middle near the block's middle, and its move ends when the whole
-train is in (#1663, GLOSSARY.md, **Stop position**), where the move says its
+train is in (#1663, GLOSSARY.md, Stop position), where the move says its
 request ends in the block: `last` true, as every move here is unless a test
 says otherwise. A move with `last` false takes the far stop (#1681).
 

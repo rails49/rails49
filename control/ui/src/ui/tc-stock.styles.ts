@@ -10,24 +10,24 @@ import { dot, fields, why } from "./shared.styles.js";
  * top, and under it the list, `minmax(300px, 380px)` until its divider is
  * dragged, beside the editor of the item chosen in it.
  *
- * **The space between the list and the editor is a divider**, `look-gap`
+ * The space between the list and the editor is a divider, `look-gap`
  * (rails49/look#62), in the middle of the 16px between the two boxes
  * ([#1401](https://github.com/rails49/control/issues/1401)). Once dragged
  * it sets the list's width, which the view hands over as `--list-size`. The
  * width is held to the limits a drag is held to (`model/divider.ts`) when
  * the window changes size.
  *
- * **No pane of the shell's width.** `--pane` is the width of the strip
+ * No pane of the shell's width. `--pane` is the width of the strip
  * beside a drawing surface — the editor's palette and the run view's pane,
  * each until its divider is dragged
  * ([#169](https://github.com/rails49/control/issues/169)) — and this view has
  * no surface, so it declares its own columns and leaves `--pane` alone.
  *
- * **One column where the view is narrower than 760 px**, read off the view's
+ * One column where the view is narrower than 760 px, read off the view's
  * own width with a container query rather than the window's: the list, and a
  * pressed card replaces it with the editor, which then has a back button.
  *
- * **Every photo is shown whole** (`object-fit: contain`) on white in a frame
+ * Every photo is shown whole (`object-fit: contain`) on white in a frame
  * 10:3 wide: train cars are wide and low, and a crop would cut off the end
  * that tells two of them apart.
  *

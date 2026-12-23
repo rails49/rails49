@@ -7,7 +7,7 @@ way the train points and the way round each of its cars is coupled (#296). So
 a person pushes the lever forward and the train moves nose-first, whichever
 way round the locomotives are wired and however many of them there are.
 
-The lever is signed for the **train**, positive nose-first, which is the whole
+The lever is signed for the train, positive nose-first, which is the whole
 difference from a `move`: a move states a magnitude and the block it is going
 into, and this states the direction outright. So facing is not in the number
 here, only in the refusal beside it — this app will not drive a train the rest
