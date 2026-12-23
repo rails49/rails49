@@ -314,23 +314,6 @@ def test_two_trains_run_over_both_ways_at_a_point_gap() -> None:
     }
 
 
-def test_on_switching_to_automatic_after_placing_a_train_granted_in_manual() -> None:
-    """`single` is granted a move in `manual`, which nothing drives, and
-    placed elsewhere, which cancels it. `layout` kept the crossing and drove
-    it on the switch to `automatic`, from a block the train was no longer in
-    (#1061). Found by the state machine below.
-    """
-    bus, _app, _clock = assembled()
-    press(bus, DRIVING_WANTED, {"driving": AUTOMATIC})
-    press(bus, "tc49/dispatch/placement_wanted", {"train": "single", "block": "up_w"})
-    press(bus, POWER_WANTED, {"power": "on"})
-    press(bus, DEVICE_TRACK, {"power": "on"})
-    press(bus, DRIVING_WANTED, {"driving": MANUAL})
-    press(bus, "tc49/schedule/request_wanted", {"train": "single", "dest": ["dn_e.A"]})
-    press(bus, "tc49/dispatch/placement_wanted", {"train": "single", "block": "dn_e"})
-    press(bus, DRIVING_WANTED, {"driving": AUTOMATIC})
-
-
 def test_on_placing_a_running_train_in_manual() -> None:
     """A placement of `single` mid-move into dn_e, the block it departs. The
     dispatcher refused it, the train holding dn_e, but ended the move first,

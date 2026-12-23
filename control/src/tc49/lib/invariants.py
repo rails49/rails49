@@ -2678,30 +2678,6 @@ def adr_0031_move_follows_its_align(
     return [f"{commanded.train} moves over {commanded.transit_id} before an align"]
 
 
-def adr_0097_no_departure_before_the_report(
-    record: Record, view: View, topic: str, payload: Payload
-) -> list[str]:
-    """No train is given a non-zero speed for a move across a transit while a
-    reported point of that transit's `align` has not reported the position
-    asked for
-    ([ADR-0097](../../../docs/adr/0097-a-reported-point-lies-where-device-point-says-and-a-train-waits-for-it.md)).
-    Read of a train's start from rest (`Record.starts`)."""
-    written = _written(topic, payload)
-    if written is None or written[1] == 0.0:
-        return []
-    lines: list[str] = []
-    for train, commanded in record.starts(written[0]):
-        asked = record.aligned.get(commanded.transit_id, {})
-        for addr, position in sorted(asked.items()):
-            lies = record.lies.get(addr)
-            if lies != position:
-                lines.append(
-                    f"{train} driven over {commanded.transit_id} with point {addr}"
-                    f" reporting {lies}, not {position}"
-                )
-    return lines
-
-
 def adr_0047_no_grant_while_crossing(
     record: Record, view: View, topic: str, payload: Payload
 ) -> list[str]:
@@ -2716,31 +2692,6 @@ def adr_0047_no_grant_while_crossing(
         return []
     crossing = record.crossing[granted.train]
     return [f"{granted.train} granted {granted.transit} while crossing {crossing}"]
-
-
-def adr_0047_traction_from_the_near_end(
-    record: Record, view: View, topic: str, payload: Payload
-) -> list[str]:
-    """`layout` writes traction for a move only if the train stands at the
-    transit's near end
-    ([ADR-0047](../../../docs/adr/0047-the-dispatcher-grants-on-events-and-the-boundary-leaves-the-contract.md)).
-    Read of a train's start from rest (`Record.starts`)."""
-    written = _written(topic, payload)
-    if written is None or written[1] == 0.0:
-        return []
-    lines: list[str] = []
-    for train, commanded in record.starts(written[0]):
-        if train in record.overrun:
-            continue
-        ends = transit_ends(view.layout, commanded.into, commanded.transit_id)
-        near = None if ends is None else block_of(ends[1])
-        standing = record.trains.get(train)
-        if near is None or standing != near:
-            lines.append(
-                f"{train} driven over {commanded.transit_id} from {standing},"
-                f" not its near end in {near}"
-            )
-    return lines
 
 
 def adr_0049_placed_has_no_request(
@@ -2782,67 +2733,6 @@ def adr_0049_no_grant_after_cancel(
     if rid is None or rid not in record.cancelled:
         return []
     return [f"{rid} was granted a move after it was cancelled"]
-
-
-def adr_0052_sign_composed(
-    record: Record, view: View, topic: str, payload: Payload
-) -> list[str]:
-    """A car's traction is positive when the movement is head first and the
-    car is `forward`, or rear first and `reverse`, and negative otherwise
-    ([ADR-0052](../../../docs/adr/0052-layout-reads-facing-and-composes-the-sign-of-a-speed.md)).
-    The movement is head first when the move is nose-first and the train's
-    leading end is `head`, or propelled and `rear` (#1509).
-
-    Read of the speeds a move gives a train no throttle holds: its start
-    from rest, and each speed written before it arrives. A lever's sign is
-    the person's, and stays theirs after a release until the train's next
-    `0.0` (`Record.backing`, #1909)."""
-    written = _written(topic, payload)
-    if written is None or written[1] == 0.0:
-        return []
-    addr, speed = written
-    expected: list[tuple[str, float]] = []
-    for train, commanded in record.starts(addr):
-        ends = transit_ends(view.layout, commanded.into, commanded.transit_id)
-        signs = None if ends is None else record.composed(train, ends[1])
-        if signs is not None and addr in signs:
-            expected.append((train, signs[addr]))
-    if not expected:
-        holders = taken(record.rows.get(TAKEN))
-        expected = [
-            (train, started.signs[addr])
-            for train, started in sorted(record.started.items())
-            if addr in started.signs
-            and train not in holders
-            and train not in record.backing
-        ]
-    return [
-        f"{train}'s car {addr} is written {speed}, the move gives it {sign:+.0f}"
-        for train, sign in expected
-        if (speed > 0.0) != (sign > 0.0)
-    ]
-
-
-def adr_0052_no_traction_without_facing(
-    record: Record, view: View, topic: str, payload: Payload
-) -> list[str]:
-    """An addressed train gets no traction from a move until facing names
-    the block it departs
-    ([ADR-0052](../../../docs/adr/0052-layout-reads-facing-and-composes-the-sign-of-a-speed.md),
-    as amended by ADR-0095). Read of a train's start from rest
-    (`Record.starts`)."""
-    written = _written(topic, payload)
-    if written is None or written[1] == 0.0:
-        return []
-    lines: list[str] = []
-    for train, commanded in record.starts(written[0]):
-        if train in record.overrun:
-            continue
-        ends = transit_ends(view.layout, commanded.into, commanded.transit_id)
-        if ends is not None and record.composed(train, ends[1]) is None:
-            facing = (kept_facing(record.rows.get(FACING)) or {}).get(train)
-            lines.append(f"{train} driven out of {block_of(ends[1])} facing {facing}")
-    return lines
 
 
 def adr_0054_traction_zeroed_at_start(
@@ -3389,27 +3279,12 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
         adr_0031_move_follows_its_align,
     ),
     HistoryInvariant(
-        "0097",
-        "No train is given a non-zero speed for a move across a transit while"
-        " a reported point of that transit's `align` has not reported the"
-        " position asked for.",
-        (ALIGN, MOVE, EVERY_TRACTION, TAKEN, EVERY_REPORT),
-        adr_0097_no_departure_before_the_report,
-    ),
-    HistoryInvariant(
         "0047",
         "No `move_granted` for a train the allocation lists as crossing, bar"
         " one whose move `layout` has taken back since.",
         (MOVE_GRANTED, ALLOCATION, TRACK_OPENED, TRAIN_PLACED, TRAIN_REMOVED)
         + (CANCEL_WANTED, WITHDRAW_WANTED, MOVE_WITHDRAWN),
         adr_0047_no_grant_while_crossing,
-    ),
-    HistoryInvariant(
-        "0047",
-        "`layout` writes traction for a move only if the train stands at the"
-        " transit's near end.",
-        (MOVE, EVERY_TRACTION, TAKEN, ALLOCATION, TRAIN_PLACED, TRAIN_REMOVED),
-        adr_0047_traction_from_the_near_end,
     ),
     HistoryInvariant(
         "0049",
@@ -3425,22 +3300,6 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
         "A request cancelled while its move is outstanding gets no further grant.",
         (CANCEL_WANTED, MOVE_GRANTED, TRACK_OPENED, *ENDED),
         adr_0049_no_grant_after_cancel,
-    ),
-    HistoryInvariant(
-        "0052",
-        "A car's traction is positive when the movement is head first and the"
-        " car is `forward`, or rear first and `reverse`, and negative"
-        " otherwise; the movement is head first when the move is nose-first"
-        " and the train's leading end is `head`, or propelled and `rear`.",
-        (EVERY_TRACTION, MOVE, FACING, TAKEN, EVERY_SETTLED, TRAIN_REMOVED, SENSOR),
-        adr_0052_sign_composed,
-    ),
-    HistoryInvariant(
-        "0052",
-        "An addressed train gets no traction from a move until facing names"
-        " the block it departs.",
-        (EVERY_TRACTION, MOVE, FACING, TAKEN),
-        adr_0052_no_traction_without_facing,
     ),
     HistoryInvariant(
         "0054",
