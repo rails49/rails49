@@ -1,9 +1,9 @@
-"""The lock table follows a train by what each sensor reads, against the move it
-was granted (#1165, #1171).
+"""The dispatcher's table follows a train by what each sensor reads, on the
+track kept for it (#1165, #1171).
 
 Driven at the bus on `crossover-yard/meet`, with the row a layout binding
 publishes. `freight_1` stands in `yard_w` and is sent to `yard_e` over `dn_w` and
-`dn_e`, and the lock table breaks no rule after any delivery (ADR-0076).
+`dn_e`, and the dispatcher's table breaks no rule after any delivery (ADR-0076).
 """
 
 from collections.abc import Callable

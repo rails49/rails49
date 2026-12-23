@@ -8,8 +8,8 @@
 # `blocker` is parked in e_main and has no request of its own, so its block is
 # permanently unavailable. `runner` wants east_1, and every route there ends
 # ... -> e_main -> east_1. The point of the scenario is WHERE the refusal comes
-# from: the first increment runner needs is w_main, which is free, so the lock
-# table alone would let it go. It is the safety check that refuses, on a block
+# from: the first increment runner needs is w_main, which is free, so kept
+# track alone would let it go. It is the safety check that refuses, on a block
 # three steps down the route — reason `unsafe`, obstacle e_main.
 #
 # The observable consequence is that runner never moves at all. Optimism would

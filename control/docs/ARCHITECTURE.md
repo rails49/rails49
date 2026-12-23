@@ -548,7 +548,7 @@ Five properties:
    handler is running when it publishes, `outside` for a fired event or a
    gesture and `retained` for a value handed to a late subscriber — and
    Hypothesis draws which channel's head goes next. Under `Incremental` the
-   lock table's rules and `safe()` hold after every message the dispatcher is
+   rules on kept track and `safe()` hold after every message the dispatcher is
    handed, read in the bus's `after` hook so a grant is checked on the state
    it left, and quiescence is still a permanent obstacle.
    The channels are offered oldest head first and a drawn 0 is the oldest,
@@ -561,7 +561,7 @@ case's trains standing, and each step is one of a drag, a cancel, a reorder, a
 point thrown, a power press, a placement, a dropout under a standing train, a
 reading in any block (#1154), or one turn of the live loop; ids are drawn
 from those the scheduler minted plus one nobody did. After every message the
-bus delivers the lock table's rules hold (`broken()` is empty), and a train
+bus delivers the rules on kept track hold (`broken()` is empty), and a train
 granted a move has no permanent obstacle on what is left of its route. `safe()`
 is not asserted here, because a reading or a placement can leave it false
 ([SAFETY.md](dispatcher/SAFETY.md#why-it-is-deadlock-free)). It checks only what

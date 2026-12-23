@@ -20,7 +20,7 @@ Reads a file the recorder wrote and prints the `--before` seconds up to
    listed as `decoder <addr>`.
 
 The state each section starts from is rebuilt from the messages before the
-window: the lock table and crossings from the last
+window: kept track and crossings from the last
 `tc49/dispatch/state/allocation`, each point's last `wanted/point` and
 `device/point`, each sensor's last level and each decoder's last speed.
 

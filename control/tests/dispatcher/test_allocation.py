@@ -1,6 +1,6 @@
 """The picture a joining client is served (ADR-0032, #106).
 
-`tc49/dispatch/state/allocation` is a projection of the lock table, published
+`tc49/dispatch/state/allocation` is a projection of the dispatcher's table, published
 beside its source exactly as `state/aspects` is: where each train stands, what
 is locked and to whom, and the live requests with the route each committed
 one is running. A client that connects to an idle railroad draws from this
@@ -121,7 +121,7 @@ def test_a_crossing_train_is_named_by_the_transit_it_is_on() -> None:
     of it. The transit is the whole of what marks it as being between blocks
     — a restarted session draws it on the connection and sends a person to
     look (#123) — and `trains` goes on naming the block the sensors last
-    confirmed, which is what the dispatcher's own lock table says.
+    confirmed, which is what the dispatcher's own table says.
     """
     trace = run(*load("crossover-yard/meet"))
     granted: dict[str, Any] | None = None

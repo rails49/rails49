@@ -1,5 +1,5 @@
-"""The lock table follows a train by what its sensors read, with every app that
-has a say in it on one bus (#1171).
+"""The dispatcher's table follows a train by what its sensors read, with every
+app that has a say in it on one bus (#1171).
 
 `layout`, the scheduler and the dispatcher on a line of four blocks,
 with `tc49.lib.invariants` held throughout, the sensors told what the steel would

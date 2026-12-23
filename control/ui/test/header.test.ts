@@ -125,7 +125,7 @@ describe("what the band says", () => {
     expect(chip.hasAttribute("title")).toBe(false);
   });
 
-  /** A lock-table rule the dispatcher found broken is why the railroad
+  /** A rule on kept track the dispatcher found broken is why the railroad
    *  drained when nobody pressed for it (#1118): a chip of its own beside the
    *  supply's, for as long as `state/broken` lists it. */
   it("shows each rule the dispatcher found broken as a chip, until the row clears it", async () => {

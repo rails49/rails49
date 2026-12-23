@@ -14,8 +14,8 @@
 # releases the block behind the train and the transit it crossed, and nothing
 # else. The standing lock on dn_e is never released, because occupancy is a
 # standing lock and the train is still standing there. "Active" and "idle" are
-# labels on the dispatcher's bookkeeping; the lock table does not notice when
-# one is swapped for the other.
+# labels on the dispatcher's bookkeeping; kept track does not change when one
+# is swapped for the other.
 
 scenario: completion
 layout: crossover-yard

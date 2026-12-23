@@ -89,7 +89,7 @@ def test_the_table_keeps_its_rules_after_every_event(
     strategy: type[Incremental | FullRoute],
     case: tuple[dict[str, Any], Any, Any, Any],
 ) -> None:
-    """The lock table's rules (#761) hold between events under both
+    """The rules on kept track (#761) hold between events under both
     strategies: the bus delivers one event at a time, so a subscriber to
     every topic reads the state each handler left behind, never one caught
     mid-handler."""
@@ -219,7 +219,7 @@ def test_the_rules_hold_in_any_order_mqtt_delivers(
     """Property 5. The assembly on a bus that keeps only the order BUS.md
     promises ("Order from one publisher") and draws every other: what one app
     sends on one topic to one subscriber stays in order, and nothing else
-    does. The lock table's rules and `safe()` hold after every message the
+    does. The rules on kept track and `safe()` hold after every message the
     dispatcher is handed, the invariants hold, and quiescence is still a permanent
     obstacle. A drawn index of 0 is the oldest message, so a counterexample
     shrinks to the fewest delivered out of order (#1043)."""

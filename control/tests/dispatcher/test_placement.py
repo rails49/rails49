@@ -177,7 +177,7 @@ def test_a_placement_into_a_block_another_route_claims_is_refused_while_on() -> 
     """The other half: a block on another train's route is not free, locked
     yet or not, and standing a train there would put it in front of a train
     the dispatcher is sending through. Under `Incremental` the route runs on
-    ahead of its locks, which is the claim the lock table alone would miss."""
+    ahead of its locks, which is the claim kept track alone would miss."""
     layout, _roster, _ = load("crossover-yard/meet")
     on = assemble_live(layout, STOCK, two_trains(), Incremental)
     press(on, REQUEST_WANTED, {"train": "freight_1", "dest": ["yard_e.A"]})
@@ -640,8 +640,8 @@ def test_a_placement_into_a_committed_block_is_dropped() -> None:
     """A resource is claimed when it is committed — on a route the
     dispatcher has chosen, with no lock on it yet — and that is the weaker of
     the two claims a route carries (GLOSSARY.md), not no claim at all. Under
-    `Incremental` a fixed route runs on ahead of its locks, so reading the
-    lock table alone would call those blocks free.
+    `Incremental` a fixed route runs on ahead of its locks, so reading
+    kept track alone would call those blocks free.
 
     Placing a train into one strands the request that owns it: the route is
     fixed (ADR-0002), and the placed train is idle, so its standing lock is a

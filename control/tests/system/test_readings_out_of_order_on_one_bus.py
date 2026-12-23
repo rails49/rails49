@@ -356,7 +356,7 @@ def runs_to_d(hand: list[Reading]) -> Replay:
 def test_a_hand_over_the_layout_leaves_the_run_as_it_was() -> None:
     """Every dispute the hand made ends when it leaves. No gesture is sent,
     the train runs to `d` without stopping short, its request completes, and
-    the lock table is what the run without the hand leaves."""
+    kept track is what the run without the hand leaves."""
     alone = runs_to_d([])
     replay = runs_to_d(HAND)
 
