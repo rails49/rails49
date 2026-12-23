@@ -36,12 +36,9 @@ join's last move (`JoinRemovals`), and leave cars in a block marked "Split"
 The dispatcher can restart (`MaxRestarts`). Keeping track and telling a train
 are separate steps.
 
-Rule 20: while what was shown of a train's nose is void, every `occupied`
-sensor on the track kept for it is explained.
-
-Property 8 is checked in its two halves. A reading a train made is
-never unexplained. A reading that stands on a stray, on a sensor on track kept
-for no train, is unexplained. Property 8's first half is checked only in a
+Property 8 is checked in its two halves, by rule 20 of
+[RULES.md](../docs/dispatcher/RULES.md): a reading a train made is explained,
+and a reading on a stray is not. Property 8's first half is checked only in a
 case that allows no stray. `del-10`, `del-14-unknown` and `del-15-void` leave
 property 8 out of their check (`CheckEight = FALSE`). Property 1, property 8
 and `Difference12` leave out a train placed with its nose beyond the sensor it
@@ -88,8 +85,8 @@ Train lengths 1, 2, 3, 5 and 9 cells: shorter than the gap between two
 sensors, longer than the gap and shorter than a block, as long as a block,
 longer than one block, longer than two.
 
-A train longer than its block runs back after a reversal. It is next told from
-the first block of its kept track, the new way. `MaxPuts` is how many times a
+A train longer than its block runs back after a reversal, as rules 14 to 16 of
+[RULES.md](../docs/dispatcher/RULES.md) say. `MaxPuts` is how many times a
 stray is put on in one run.
 
 ## Cases

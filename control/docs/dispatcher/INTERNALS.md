@@ -53,8 +53,8 @@ it reads is left out of both. It holds:
 - `split`: each train marked split and the block it was marked in;
 - `names`: the roster's train names, which a split's new train does not take.
 
-Which blocks are disputed is worked out from the table (`disputed`) and stored
-nowhere, so a reading is judged for as long as it stands.
+Which blocks are disputed is worked out from the table (`disputed`, rule 20 of
+[RULES.md](RULES.md)) and stored nowhere.
 
 ### Transitions
 
@@ -72,8 +72,8 @@ given and one `Refused`.
 | `keeping` | one more piece kept for a train |
 | `granting` | the train's next move told, and what that keeps |
 | `reaching` | the second block kept while a move runs |
-| `withdrawing` | `layout` took back the move; the train is at rest and the track told past its block opens |
-| `cancelling` | a person's cancel: the kept track not told opens, and a telling not ended is asked back |
+| `withdrawing` | `layout` took back the move (rule 7) |
+| `cancelling` | a person's cancel (rule 7) |
 | `asking_back` | a move asked back for a reading (#1499) |
 | `turning` | a train turned in its block (rule 12) |
 | `completing` | a request ended at its route's last block |
@@ -120,14 +120,11 @@ The rules decide what the bus code used to decide for itself, and its own
 state went with it (#2212):
 
 - a cancel that waits for its move: a request is cancelled at once, and rule
-  7 keeps the track told until it is passed or taken back. `Request`
-  carries no `cancelling`, `taken_back`, `last`, `cancel_reason`,
+  7 says what stays kept. `Request` carries no `cancelling`, `taken_back`, `last`, `cancel_reason`,
   `asked_back` or `cancelled`, and there is no `Waiting`;
 - an `align` held back while its transit conflicts with one the train still
-  keeps, and the `align` sent again after a withdrawal: rule 1 keeps no such
-  transit until the other opens, and a move taken back opens what it told,
-  so the next telling keeps the transit again and its `Kept` brings the
-  `align`;
+  keeps, and the `align` sent again after a withdrawal: rules 1 and 7 leave
+  nothing to hold back, and the `Kept` of each telling brings its `align`;
 - a route carrying a join's last move (`route_with_last`, `_announce_last`):
   the join's last transit and held block are on `Active.join`;
 - a restart's occupied lists (`Adopted`, `adopted_occupied`): the picture's
