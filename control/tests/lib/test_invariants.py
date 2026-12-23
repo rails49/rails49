@@ -1139,6 +1139,36 @@ def test_a_piece_is_kept_for_a_train_on_a_block_reading_occupied_only_to_its_nos
     ) == ["w_main kept for t1, which reads occupied"]
 
 
+def test_the_last_block_of_a_joins_route_may_read_occupied() -> None:
+    """r1 takes t1 from west_1 to w_main, where t2 stands, and carries a join.
+    The grant into w_main and w_main kept for t1 at t2's removal are no
+    breach. Without the join, the keeping is (ADR-0077)."""
+
+    def rows(join: dict[str, str]) -> Rows:
+        route = request(route=["west_1", "west_throat.from_1", "w_main"]) | join
+        return {
+            ALLOCATION: allocation(
+                {"t1": "west_1", "t2": "w_main"},
+                locks={"west_1": "t1", "w_main": "t2"},
+                requests=[route],
+            )
+        }
+
+    heard: Messages = [read("w_main"), (QUIET, {})]
+    removed = (TRAIN_REMOVED, {"train": "t2"})
+    kept = (TRACK_KEPT, {"train": "t1", "pieces": ["w_main"]})
+    joining = rows({"join": "t2"})
+
+    assert breaches_over(adr_0077_not_into_occupied, MEET, joining, [*heard, GRANT]) == []
+    assert (
+        breaches_over(adr_0077_not_into_occupied, MEET, joining, [*heard, removed, kept])
+        == []
+    )
+    assert breaches_over(
+        adr_0077_not_into_occupied, MEET, rows({}), [*heard, removed, kept]
+    ) == ["w_main kept for t1, which reads occupied"]
+
+
 def test_a_crossing_is_into_the_block_its_position_on_the_route_names() -> None:
     """t1 leaves C1 into CW, round the loop through A1 and back over the same
     transit into C1. Crossing it the first time with both of CW's sensors
@@ -4169,6 +4199,33 @@ def test_a_move_withdrawn_after_a_restart_is_taken_as_asked() -> None:
     assert breaches_over(
         adr_0047_no_grant_while_crossing, MEET, restarted, [TAKEN_BACK, NEXT_GRANT]
     ) == ["t1 granted west_throat.from_1 while crossing west_throat.from_1"]
+
+
+def test_a_move_withdrawn_with_its_head_in_ends_the_crossing() -> None:
+    """The sensors show t1's head in w_main when `layout` answers the ask,
+    and t1 is no longer crossing."""
+    head_in = [sensor("west_1.B"), sensor("w_main.A")]
+
+    assert (
+        breaches_over(
+            adr_0047_no_grant_while_crossing,
+            MEET,
+            PLACED,
+            [GRANT, *head_in, ASKED_BACK, TAKEN_BACK, GRANT],
+        )
+        == []
+    )
+
+
+def test_a_cancel_counts_after_its_moves_readings_have_ended() -> None:
+    """r1's move into w_main is over and its track opened when the cancel
+    comes. The request has not ended, so a further grant breaches."""
+    assert breaches_over(
+        adr_0049_no_grant_after_cancel,
+        MEET,
+        PLACED,
+        [GRANT, LEFT, (CANCEL_WANTED, {"id": "r1"}), ONWARD],
+    ) == ["r1 was granted a move after it was cancelled"]
 
 
 def test_the_invariants_a_move_taken_back_changes_read_both_topics() -> None:
