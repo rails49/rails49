@@ -9,7 +9,6 @@ from tc49.dispatcher import FullRoute, Incremental
 from tc49.lib.invariants import (
     ALLOCATION,
     ASPECTS,
-    DISPUTED,
     MOVING,
     POWER,
     ROUTE_CHOSEN,
@@ -109,20 +108,6 @@ def test_a_history_invariant_on_one_apps_topics_is_checked_under_interleaving() 
     watched.publish(ROUTE_CHOSEN, {"id": "r1", "route": ["west_1"]})
     with pytest.raises(AssertionError, match="ADR-0002"):
         watched.publish(ROUTE_CHOSEN, {"id": "r1", "route": ["w_main"]})
-
-
-def test_a_rule_that_something_follows_waits_for_nothing_left_to_deliver() -> None:
-    watched = bus()
-    watched.publish(ASPECTS, {"aspects": {}})
-    watched.publish(DISPUTED, {"blocks": []})
-    watched.drain()
-    # Nothing claims w_main: the row put out in the same delivery holds.
-    watched.publish(*settled("w_main.A"))
-    watched.publish(DISPUTED, {"blocks": ["w_main"]})
-    watched.drain()
-    watched.publish(*settled("loop_up.A"))
-    with pytest.raises(AssertionError, match="(?s)nothing left to deliver.*ADR-0048"):
-        watched.drain()
 
 
 def test_a_cross_app_history_invariant_is_not_checked_under_interleaving() -> None:

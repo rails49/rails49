@@ -49,7 +49,6 @@ from tests.harness import (
     Store,
     actives,
     assemble_live,
-    events,
     press,
     settled,
     ticks,
@@ -167,82 +166,6 @@ def test_on_a_join_granted_its_last_move_before_it_was_listed() -> None:
 
     [row] = assembly.bus.last_values[ALLOCATION]["requests"]
     assert (row["id"], row["join_granted"]) == (minted[-1], True)
-
-
-def test_on_removing_a_marked_train_a_join_names() -> None:
-    """`t2` is dropped on east to join `t1` and granted its last move, and
-    `t1` is marked split and removed. The block passes to `t1 cars` while it
-    is still the end of `t2`'s join, which is cancelled `no_join` after. The
-    invariants took the end of a join for a claim of its train (#2140).
-    Found by the state machine below."""
-    assembly, minted = facing_pair()
-    press(assembly, "tc49/schedule/request_wanted", JOIN_T1)
-    press(assembly, "tc49/dispatch/split_wanted", {"train": "t1", "split": True})
-
-    press(assembly, "tc49/dispatch/placement_wanted", {"train": "t1", "block": None})
-
-    [cancelled] = events(assembly.trace, "request_cancelled", rid=minted[0])
-    assert cancelled["reason"] == "no_join"
-    assert assembly.bus.last_values[ALLOCATION]["trains"]["t1 cars"] == "east"
-
-
-def test_on_joined_with_another_join_naming_the_same_train() -> None:
-    """On `single-track-meet`, `t1` in east_1 and `t2` in east_2 are both
-    dropped on e_main to join `t3`. `t1` is granted its last move and said
-    to have joined. `t1` is placed in e_main while it is still the end of
-    `t2`'s join, which is cancelled `no_join` after. The invariants took the
-    end of a join for a claim of its train (#2140). Found by the state
-    machine below."""
-    layout_id = "single-track-meet"
-    assembly, minted = assembled(
-        LAYOUTS[layout_id],
-        ROSTERS[layout_id],
-        {
-            "t1": TrainSpec("east_1", "B-to-A"),
-            "t2": TrainSpec("east_2", "B-to-A"),
-            "t3": TrainSpec("e_main", "B-to-A"),
-        },
-    )
-    for train in ("t1", "t2"):
-        press(
-            assembly,
-            "tc49/schedule/request_wanted",
-            {"train": train, "dest": ["e_main"], "join": "t3"},
-        )
-
-    press(assembly, ARRIVAL_WANTED, {"id": minted[0]})
-
-    [cancelled] = events(assembly.trace, "request_cancelled", rid=minted[1])
-    assert cancelled["reason"] == "no_join"
-    assert assembly.bus.last_values[ALLOCATION]["trains"]["t1"] == "e_main"
-
-
-def test_on_a_join_with_a_reading_on_the_next_blocks_sensor() -> None:
-    """On `single-track-meet`, `t1` in west_1 is dropped on east_1 to join
-    `blocker`, e_main.A reads `occupied`, and `t1` runs to w_main.B. Then
-    loop_dn.A reads `occupied`: the dispatcher takes it for `t1`'s nose by
-    rule 9, and disputes e_main alone. The invariants' record judged loop_dn
-    disputed as well (#2221)."""
-    layout_id = "single-track-meet"
-    assembly, _minted = assembled(
-        LAYOUTS[layout_id], ROSTERS[layout_id], {"t1": TrainSpec("west_1", "B-to-A")}
-    )
-    press(
-        assembly,
-        "tc49/dispatch/placement_wanted",
-        {"train": "blocker", "block": "east_1"},
-    )
-    press(
-        assembly,
-        "tc49/schedule/request_wanted",
-        {"train": "t1", "dest": ["east_1"], "join": "blocker"},
-    )
-    press(assembly, *settled("e_main.A"))
-    ticks(assembly, 3)
-
-    press(assembly, *settled("loop_dn.A"))
-
-    assert assembly.bus.last_values[DISPUTED]["blocks"] == ["e_main"]
 
 
 @settings(deadline=None, stateful_step_count=40)

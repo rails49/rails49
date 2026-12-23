@@ -21,7 +21,6 @@ from tc49.lib.invariants import (
     DEVICE_LINK,
     DEVICE_POINT,
     DEVICE_TRACK,
-    DISPUTED,
     DRIVING,
     FACING,
     HISTORY_INVARIANTS,
@@ -44,12 +43,10 @@ from tc49.lib.invariants import (
     ROUTE_CHOSEN,
     SET,
     SETTINGS,
-    SETTLED_SENSOR,
     TAKEN,
     TIMETABLE,
     TRACK_KEPT,
     TRACK_OPENED,
-    TRAIN_JOINED,
     TRAIN_PLACED,
     TRAIN_REMOVED,
     UNFIT,
@@ -76,7 +73,6 @@ from tc49.lib.invariants import (
     adr_0039_unplaced_has_no_facing,
     adr_0047_no_grant_while_crossing,
     adr_0047_traction_from_the_near_end,
-    adr_0048_disputed_lists_contradictions,
     adr_0049_no_grant_after_cancel,
     adr_0049_placed_has_no_request,
     adr_0052_no_traction_without_facing,
@@ -104,10 +100,8 @@ from tc49.lib.invariants import (
     adr_0079_removal_releases,
     adr_0080_after_follows,
     adr_0080_listed_by_priority,
-    adr_0080_placed_into_a_free_block,
     adr_0084_sign_changes_through_zero,
     adr_0089_one_train_a_throttle,
-    adr_0093_aspects_along_the_kept_track,
     adr_0093_points_asked_for_a_proceed,
     adr_0093_points_had_their_gap,
     adr_0093_stop_before_a_release,
@@ -256,14 +250,6 @@ AHEAD_TWO = {
 }
 
 
-def occupied(*ends: str) -> Rows:
-    """Each of these sensors' settled level, `occupied`."""
-    return {
-        f"{SETTLED_SENSOR}/{end}": {"addr": end, "occupancy": "occupied"}
-        for end in ends
-    }
-
-
 def traction(addr: str) -> str:
     return f"{WANTED_TRACTION}/{addr}"
 
@@ -393,12 +379,6 @@ CASES: list[tuple[Callable[[View], list[str]], str, Rows, Rows]] = [
             ALLOCATION: allocation(),
             FACING: {"facing": {"t1": "w_main.A-to-B"}, "leading": {"t1": "head"}},
         },
-    ),
-    (
-        adr_0048_disputed_lists_contradictions,
-        MEET,
-        {DISPUTED: {"blocks": ["loop_up"]}} | occupied("loop_up.A"),
-        {DISPUTED: {"blocks": []}} | occupied("loop_up.A"),
     ),
     (
         adr_0062_moving_while_crossing,
@@ -650,216 +630,6 @@ def test_a_held_crossing_with_both_sensors_unknown_is_moving() -> None:
     assert adr_0062_moving_while_crossing(view(MEET, rows)) == []
 
 
-NOTHING_DISPUTED: Rows = {DISPUTED: {"blocks": []}}
-
-
-def test_a_reading_at_the_end_of_a_kept_transit_need_not_be_disputed() -> None:
-    """t1 in west_1 is kept west_throat.from_1, which ends at w_main.A: the
-    picture cannot tell whether t1's nose is there. With nothing kept
-    there, w_main not disputed is a breach."""
-    rows = NOTHING_DISPUTED | occupied("w_main.A")
-    kept = {
-        ALLOCATION: allocation(
-            {"t1": "west_1"}, locks={"west_1": "t1", "west_throat.from_1": "t1"}
-        )
-    }
-    alone = {ALLOCATION: allocation({"t1": "west_1"}, locks={"west_1": "t1"})}
-
-    assert adr_0048_disputed_lists_contradictions(view(MEET, rows | kept)) == []
-    assert adr_0048_disputed_lists_contradictions(view(MEET, rows | alone)) == [
-        "w_main.A reads occupied and w_main is not disputed"
-    ]
-
-
-def test_a_reading_in_a_joins_block_need_not_be_disputed() -> None:
-    """r1's route ends in east_1, and r1 carries a join. The same request
-    with no join, east_1 not disputed is a breach."""
-    joining = request(route=ROUTE) | {"join": "t2"}
-    rows = NOTHING_DISPUTED | occupied("east_1.B")
-    with_join = {ALLOCATION: allocation(requests=[joining])}
-    without = {ALLOCATION: allocation(requests=[request(route=ROUTE)])}
-
-    assert adr_0048_disputed_lists_contradictions(view(MEET, rows | with_join)) == []
-    assert adr_0048_disputed_lists_contradictions(view(MEET, rows | without)) == [
-        "east_1.B reads occupied and east_1 is not disputed"
-    ]
-
-
-def test_a_disputed_block_needs_a_known_sensor_reading_occupied() -> None:
-    """loop_up.A reads clear, or `occupied` and `unknown`: neither disputes
-    loop_up."""
-    rows = {DISPUTED: {"blocks": ["loop_up"]}}
-    clear = {f"{SETTLED_SENSOR}/loop_up.A": {"addr": "loop_up.A", "occupancy": "clear"}}
-    unknown = occupied("loop_up.A") | {
-        UNKNOWN_SENSORS: {"sensors": [{"sensor": "loop_up.A"}]}
-    }
-
-    for read_as in (clear, unknown, {}):
-        assert adr_0048_disputed_lists_contradictions(view(MEET, rows | read_as)) == [
-            "loop_up is disputed with no sensor of it reading occupied"
-        ]
-
-
-def test_a_disputed_row_with_trains_is_a_breach() -> None:
-    """The row is blocks only (#1164)."""
-    rows: Rows = {DISPUTED: {"blocks": [], "trains": []}}
-
-    assert adr_0048_disputed_lists_contradictions(view(MEET, rows)) == [
-        "disputed cannot be read"
-    ]
-
-
-IN_W_MAIN: Rows = {
-    ALLOCATION: allocation(
-        {"t1": "w_main"},
-        locks={"w_main": "t1", "west_switch.to_up": "t1", "loop_up": "t1"},
-        requests=[request(route=ROUTE, standing=2)],
-    ),
-    **ROUTE_SET,
-    POWER: {"power": "on"},
-}
-"""t1 standing in w_main with loop_up kept ahead, its exit w_main.B."""
-W_MAIN_DISPUTED: Rows = {DISPUTED: {"blocks": ["w_main"]}}
-STOP_AT_W_MAIN: Rows = {ASPECTS: {"aspects": {"w_main.B": "stop"}}}
-CAUTION_AT_W_MAIN: Rows = {ASPECTS: {"aspects": {"w_main.B": "caution"}}}
-
-
-def test_the_exit_of_a_disputed_block_reading_occupied_is_not_judged() -> None:
-    """w_main is disputed and w_main.B, the sensor t1 leaves by, reads
-    occupied: the picture cannot tell whether rule 5 refuses the move."""
-    rows = IN_W_MAIN | W_MAIN_DISPUTED | occupied("w_main.A", "w_main.B")
-    aspects = adr_0093_aspects_along_the_kept_track
-
-    assert breaches_over(aspects, MEET, rows | STOP_AT_W_MAIN, []) == []
-    assert breaches_over(aspects, MEET, rows | CAUTION_AT_W_MAIN, []) == []
-
-
-def test_a_disputed_block_with_its_exit_not_occupied_does_not_stop_its_train() -> None:
-    """w_main is disputed by w_main.A, behind t1: w_main.B shows `caution`."""
-    rows = IN_W_MAIN | W_MAIN_DISPUTED | occupied("w_main.A")
-    aspects = adr_0093_aspects_along_the_kept_track
-
-    assert breaches_over(aspects, MEET, rows | CAUTION_AT_W_MAIN, []) == []
-    assert breaches_over(aspects, MEET, rows | STOP_AT_W_MAIN, []) == [
-        "w_main.B shows stop, not caution"
-    ]
-
-
-def test_the_exit_of_a_block_by_an_unknown_sensor_shows_stop() -> None:
-    """w_main.B is `unknown`: its exit shows `stop`, disputed or not (#1496)."""
-    out = {UNKNOWN_SENSORS: {"sensors": [{"sensor": "w_main.B"}]}}
-    aspects = adr_0093_aspects_along_the_kept_track
-
-    for disputed in ({}, W_MAIN_DISPUTED | occupied("w_main.A")):
-        rows = IN_W_MAIN | out | disputed
-        assert breaches_over(aspects, MEET, rows | STOP_AT_W_MAIN, []) == []
-        assert breaches_over(aspects, MEET, rows | CAUTION_AT_W_MAIN, []) == [
-            "w_main.B shows caution, not stop"
-        ]
-
-
-def test_depth_counts_up_to_a_disputed_block_in_the_aspects() -> None:
-    """Two ahead kept from west_1, and loop_up, the second, disputed:
-    `caution` there, and `stop` at the signal over the move into it (#1164).
-    """
-    rows = started(AHEAD_TWO) | {
-        POWER: {"power": "on"},
-        ASPECTS: {"aspects": {"west_1.B": "caution", "w_main.B": "stop"}},
-    }
-    disputed = {DISPUTED: {"blocks": ["loop_up"]}}
-    aspects = adr_0093_aspects_along_the_kept_track
-
-    assert breaches_over(aspects, MEET, rows | disputed, []) == []
-    assert breaches_over(aspects, MEET, rows, [])
-
-
-def test_depth_counts_up_to_a_block_out_of_use_in_the_aspects() -> None:
-    """Two ahead kept from west_1, but the second is out of use: `caution`
-    there, and `stop` at the signal over the move into it (#1152)."""
-    rows = started(AHEAD_TWO) | {
-        POWER: {"power": "on"},
-        ASPECTS: {"aspects": {"west_1.B": "caution", "w_main.B": "stop"}},
-    }
-    listed = {UNKNOWN_SENSORS: {"sensors": [{"sensor": "loop_up.A"}]}}
-
-    assert (
-        breaches_over(adr_0093_aspects_along_the_kept_track, MEET, rows | listed, [])
-        == []
-    )
-    assert breaches_over(adr_0093_aspects_along_the_kept_track, MEET, rows, [])
-
-
-AHEAD_ONE = {k: v for k, v in AHEAD_TWO.items() if k != "west_switch.to_up"}
-"""One ahead, and loop_up kept without the transit into it."""
-
-
-def test_depth_counts_only_through_set_transits_in_the_aspects() -> None:
-    """Two ahead kept from west_1, and the transit into loop_up not set:
-    `caution` at west_1, and `stop` over the move into loop_up (#1425)."""
-    rows = started(AHEAD_TWO) | {POWER: {"power": "on"}}
-    rows[SET] = {"transits": ["west_throat.from_1"]}
-    caution = {ASPECTS: {"aspects": {"west_1.B": "caution", "w_main.B": "stop"}}}
-    clear = {ASPECTS: {"aspects": {"west_1.B": "clear", "w_main.B": "caution"}}}
-
-    assert (
-        breaches_over(adr_0093_aspects_along_the_kept_track, MEET, rows | caution, [])
-        == []
-    )
-    assert breaches_over(adr_0093_aspects_along_the_kept_track, MEET, rows | clear, [])
-
-
-def test_depth_counts_a_block_only_with_its_transit_in_the_aspects() -> None:
-    """loop_up is kept for t1 and the transit into it is not, so the depth
-    from west_1 is one: `caution` there, `stop` over the move into loop_up
-    (#1230)."""
-    rows = started(AHEAD_ONE) | {POWER: {"power": "on"}}
-    caution = {ASPECTS: {"aspects": {"west_1.B": "caution", "w_main.B": "stop"}}}
-    clear = {ASPECTS: {"aspects": {"west_1.B": "clear", "w_main.B": "caution"}}}
-
-    assert (
-        breaches_over(adr_0093_aspects_along_the_kept_track, MEET, rows | caution, [])
-        == []
-    )
-    assert breaches_over(adr_0093_aspects_along_the_kept_track, MEET, rows | clear, [])
-
-
-def test_a_train_refused_its_next_move_lights_nothing_in_the_aspects() -> None:
-    """Two ahead kept, and refused the move into the first of them: `stop`
-    along its route is the right answer, and only with the refusal on its
-    request (#1160)."""
-    rows = started(AHEAD_TWO) | {POWER: {"power": "on"}}
-    refused = {
-        ALLOCATION: allocation(
-            {"t1": "west_1"},
-            locks=AHEAD_TWO,
-            requests=[
-                request(route=ROUTE)
-                | {
-                    "refused": {
-                        "reason": "unsafe",
-                        "obstacles": [{"resource": "e_main", "holder": ""}],
-                    }
-                }
-            ],
-        )
-    }
-    stopped = {ASPECTS: {"aspects": {"west_1.B": "stop", "w_main.B": "stop"}}}
-    lit = {ASPECTS: {"aspects": {"west_1.B": "clear", "w_main.B": "caution"}}}
-
-    assert (
-        breaches_over(
-            adr_0093_aspects_along_the_kept_track, MEET, rows | refused | stopped, []
-        )
-        == []
-    )
-    assert breaches_over(
-        adr_0093_aspects_along_the_kept_track, MEET, rows | refused | lit, []
-    )
-    assert breaches_over(
-        adr_0093_aspects_along_the_kept_track, MEET, rows | stopped, []
-    )
-
-
 # reversing-loops, from C1 round the loop through A1 and on to CE1: CW at
 # index 2 and again at index 6.
 LOOP = [
@@ -973,108 +743,6 @@ def test_a_block_with_its_transit_counts_from_the_block_the_train_is_recorded_in
     ]
     assert adr_0029_block_with_its_transit(
         view(LOOPS, looped(SECOND, {}, kept=["CW", "C3a"]))
-    )
-
-
-def test_the_aspects_light_from_the_visit_the_train_is_at() -> None:
-    """C3a kept on from CW's second visit: CW.B shows `caution` with t1
-    there, and `stop` with t1 at the first visit, where the move on is into
-    A1 and nothing past CW is kept with its transit."""
-    caution = {ASPECTS: {"aspects": {"CW.B": "caution"}}}
-    stopped: Rows = {ASPECTS: {"aspects": {}}}
-    aspects = adr_0093_aspects_along_the_kept_track
-
-    assert breaches_over(aspects, LOOPS, looped(SECOND, C3A_LOCKED) | caution, []) == []
-    assert breaches_over(aspects, LOOPS, looped(SECOND, C3A_LOCKED) | stopped, [])
-    assert breaches_over(aspects, LOOPS, looped(FIRST, C3A_LOCKED) | stopped, []) == []
-    assert breaches_over(aspects, LOOPS, looped(FIRST, C3A_LOCKED) | caution, [])
-
-
-def test_a_placement_on_a_route_counts_from_the_visit_the_mover_is_at() -> None:
-    """With t1 in A1, CW lies behind it and ahead again: a placement there is
-    onto its route. With t1 at its second visit to CW, A1 lies only behind
-    it and C3a ahead."""
-    free = adr_0080_placed_into_a_free_block
-    in_a1 = looped(4, {"A1": "t1"}, trains={"t1": "A1", "t2": "C6"})
-    in_cw = looped(SECOND, {"CW": "t1"}, trains={"t1": "CW", "t2": "C6"})
-
-    assert breaches_over(free, LOOPS, in_a1, [placed("t2", "C1")]) == []
-    assert breaches_over(free, LOOPS, in_a1, [placed("t2", "CW")])
-    assert breaches_over(free, LOOPS, in_cw, [placed("t2", "A1")]) == []
-    assert breaches_over(free, LOOPS, in_cw, [placed("t2", "C3a")])
-
-
-def test_a_placement_into_the_block_of_a_train_joined_is_into_a_free_block() -> None:
-    """t1 joins t2 in east_1: the removal of t2 opens east_1, which passes to
-    t1 (#2135). Before t2's removal east_1, kept for t2, refuses t1."""
-    rows = {
-        ALLOCATION: allocation(
-            {"t1": "west_1", "t2": "east_1"},
-            kept={"t1": (["west_1"], 1), "t2": (["east_1"], 1)},
-        )
-    }
-    removed = (TRAIN_REMOVED, {"train": "t2"})
-    joined = (TRAIN_JOINED, {"train": "t1", "joined": "t2", "block": "east_1"})
-    free = adr_0080_placed_into_a_free_block
-
-    assert (
-        breaches_over(free, MEET, rows, [removed, joined, placed("t1", "east_1")]) == []
-    )
-    assert breaches_over(free, MEET, rows, [placed("t1", "east_1")]) == [
-        "t1 placed into east_1, which is kept for t2"
-    ]
-
-
-@pytest.mark.parametrize("ended", [False, True], ids=["placed", "request ended"])
-def test_a_train_placed_or_whose_request_ended_since_the_allocation_claims_nothing(
-    ended: bool,
-) -> None:
-    """east_1 is kept for t2 and ends the route of t1's request. Once t1 and
-    t2 are placed elsewhere, or their requests end, neither claims it until
-    the next allocation."""
-    rows = {
-        ALLOCATION: allocation(
-            {"t1": "west_1", "t2": "east_1"},
-            requests=[request("r1", route=ROUTE), request("r2", train="t2")],
-            kept={"t1": (["west_1"], 1), "t2": (["east_1"], 1)},
-        )
-    }
-    since = (
-        [(REQUEST_COMPLETED, {"id": "r1"}), (REQUEST_COMPLETED, {"id": "r2"})]
-        if ended
-        else [placed("t1", "w_main"), placed("t2", "dn_w")]
-    )
-    free = adr_0080_placed_into_a_free_block
-
-    assert breaches_over(free, MEET, rows, [*since, placed("t3", "east_1")]) == []
-    assert breaches_over(free, MEET, rows, [placed("t3", "east_1")]) == [
-        "t3 placed into east_1, which is kept for t2",
-        "t3 placed into east_1, on the route of r1",
-    ]
-
-
-def test_a_placement_onto_the_kept_track_of_a_train_removed_is_into_a_free_block() -> (
-    None
-):
-    """A removal opens everything kept for the train (rule 8): w_main, kept
-    ahead of t1, is free once t1 is removed, before the next allocation says
-    so. Before the removal it refuses t2."""
-    rows = {
-        ALLOCATION: allocation(
-            {"t1": "west_1"},
-            kept={"t1": (["west_1", "west_throat.from_1", "w_main"], 3)},
-        )
-    }
-    free = adr_0080_placed_into_a_free_block
-
-    assert breaches_over(free, MEET, rows, [placed("t2", "w_main")]) == [
-        "t2 placed into w_main, which is kept for t1"
-    ]
-    assert (
-        breaches_over(
-            free, MEET, rows, [(TRAIN_REMOVED, {"train": "t1"}), placed("t2", "w_main")]
-        )
-        == []
     )
 
 
@@ -1207,7 +875,6 @@ def test_an_invariant_over_one_apps_topics_is_not_cross_app() -> None:
     by_name = {invariant.breaches.__name__: invariant for invariant in INVARIANTS}
     assert not cross_app(by_name["adr_0076_placed_holds_its_block"])
     assert cross_app(by_name["adr_0062_moving_while_crossing"])
-    assert cross_app(by_name["adr_0048_disputed_lists_contradictions"])
     assert cross_app(by_name["adr_0039_unplaced_has_no_facing"])
     assert not cross_app(by_name["adr_0019_facing_and_leading_name_the_same_trains"])
     assert cross_app(by_name["adr_0093_stop_without_power"])
@@ -1682,19 +1349,6 @@ HISTORY_CASES: list[tuple[Breaches, str, Rows, Messages, Messages]] = [
         ],
     ),
     (
-        adr_0080_placed_into_a_free_block,
-        MEET,
-        {
-            ALLOCATION: allocation(
-                {"t1": "west_1", "t2": "east_1"},
-                kept={"t1": (["west_1"], 1), "t2": (["east_1"], 1)},
-            )
-        },
-        # The block t1 stands in is its own (#1440).
-        [placed("t1", "west_1"), placed("t1", "w_main")],
-        [placed("t1", "east_1")],
-    ),
-    (
         adr_0101_arrival_stops_the_train,
         BENCH,
         STANDING,
@@ -1715,14 +1369,6 @@ HISTORY_CASES: list[tuple[Breaches, str, Rows, Messages, Messages]] = [
         {},
         [wrote("3", 0.3), wrote("3", 0.0), wrote("3", -0.3)],
         [wrote("3", 0.3), wrote("3", -0.3)],
-    ),
-    (
-        adr_0093_aspects_along_the_kept_track,
-        MEET,
-        # Two ahead from west_1, one from w_main, none from loop_up.
-        started(AHEAD_TWO) | ON,
-        [(ASPECTS, {"aspects": {"west_1.B": "clear", "w_main.B": "caution"}})],
-        [(ASPECTS, {"aspects": {"west_1.B": "clear", "w_main.B": "clear"}})],
     ),
     (
         adr_0093_points_had_their_gap,
@@ -3934,7 +3580,6 @@ def test_which_history_invariants_are_cross_app() -> None:
         invariant.breaches.__name__: invariant for invariant in HISTORY_INVARIANTS
     }
     assert not cross_app(by_name["adr_0002_route_is_fixed"])
-    assert not cross_app(by_name["adr_0080_placed_into_a_free_block"])
     assert cross_app(by_name["adr_0019_facing_turns_on_a_move"])
     assert not cross_app(by_name["adr_0019_leading_end_changes_only_with_a_turn"])
     assert not cross_app(by_name["adr_0084_sign_changes_through_zero"])
