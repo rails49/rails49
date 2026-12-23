@@ -2203,16 +2203,18 @@ class Dispatcher:
             {"id": req.id, "reason": refused.reason, "obstacles": refused.obstacles},
         )
 
-    def _granted(self, req: Request, result: tuple[Table, list[Result]]) -> None:
-        """What a transition returned for the train's next move, taken: a
-        refusal published, or what it keeps and tells. A move kept that waits
-        for its transit on `state/set` is no refusal."""
+    def _granted(self, req: Request, result: tuple[Table, list[Result]]) -> bool:
+        """What a transition returned for the train's next move or launch,
+        taken: a refusal published, or what it keeps and tells. A move kept
+        that waits for its transit on `state/set` is no refusal. Gives
+        whether it was taken."""
         refused = next((each for each in result[1] if isinstance(each, Refused)), None)
         if refused is not None:
             self._refused_grant(req, refused)
-            return
+            return False
         req.refused = None
         self._take(result)
+        return True
 
     def _last_moves(self) -> None:
         """Each join whose train stands in the block before, the move that
@@ -2292,13 +2294,10 @@ class Dispatcher:
         if req.join is not None:
             transit, held = self._last_step(req, route, depart)
             join = Join(transit, held, req.join)
-        result = launching(self._state.table, req.train, req.id, route, join)
-        refused = next((each for each in result[1] if isinstance(each, Refused)), None)
-        if refused is not None:
-            self._refused_grant(req, refused)
+        if not self._granted(
+            req, launching(self._state.table, req.train, req.id, route, join)
+        ):
             return
-        req.refused = None
-        self._take(result)
         # The request stays where it is in the list, started (ADR-0080).
         chosen = route.interleaved()
         if join is not None:
