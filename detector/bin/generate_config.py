@@ -283,7 +283,7 @@ def render_generated_ts(config: dict, r49: dict) -> str:
             "entry in DETECTOR_CLASSES and would be dropped from an export. The root",
             "itself is not offered in the UI; its children are.",
             "",
-            "A **nested object is a subtype**; any other value is a property of the",
+            "A nested object is a subtype; any other value is a property of the",
             "class it sits under (`width_mm` is the one such property today). That",
             "is what tells a subtype from a property with no reserved key names.",
         ),
