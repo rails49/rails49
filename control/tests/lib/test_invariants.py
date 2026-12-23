@@ -67,7 +67,7 @@ from tc49.lib.invariants import (
     adr_0025_move_follows_its_grant,
     adr_0026_two_blocks_ahead,
     adr_0029_block_with_its_transit,
-    adr_0031_no_traction_before_align,
+    adr_0031_move_follows_its_align,
     adr_0039_unplaced_has_no_facing,
     adr_0047_no_grant_while_crossing,
     adr_0047_traction_from_the_near_end,
@@ -1114,11 +1114,11 @@ HISTORY_CASES: list[tuple[Breaches, str, Rows, Messages, Messages]] = [
         [TO_DN, moved(), moved()],
     ),
     (
-        adr_0031_no_traction_before_align,
+        adr_0031_move_follows_its_align,
         BENCH,
         STANDING,
-        [moved(), ALIGNED, wrote("3", 0.3)],
-        [moved(), wrote("3", 0.3)],
+        [ALIGNED, moved()],
+        [moved(), ALIGNED],
     ),
     (
         adr_0097_no_departure_before_the_report,
@@ -2210,7 +2210,6 @@ STRAIGHT: tuple[str, Payload] = (
 naming that transit."""
 
 OVER_A_START: list[Breaches] = [
-    adr_0031_no_traction_before_align,
     adr_0097_no_departure_before_the_report,
     adr_0047_traction_from_the_near_end,
     adr_0052_sign_composed,
@@ -2236,20 +2235,6 @@ def test_a_start_from_rest_in_steps_breaches_no_rule_over_a_start(
         wrote("3", 0.3),
     ]
     assert breaches_over(breaches, BENCH, STANDING, stepped) == []
-
-
-def test_a_step_of_a_running_train_starts_no_move() -> None:
-    """A `move` heard while the train runs is not started by the train's next
-    step: `layout` has not acted on it. With the car at rest, the same speed
-    is that move's start, and owes its `align`."""
-    running: Messages = [*STARTED, STRAIGHT, wrote("3", 0.2)]
-    assert (
-        breaches_over(adr_0031_no_traction_before_align, BENCH, STANDING, running) == []
-    )
-    at_rest: Messages = [*STARTED, wrote("3", 0.0), STRAIGHT, wrote("3", 0.2)]
-    assert breaches_over(
-        adr_0031_no_traction_before_align, BENCH, STANDING, at_rest
-    ) == ["single driven over crossover.straight before an align named it"]
 
 
 # -- a train slowed at its far sensor (#1687) ---------------------------------
