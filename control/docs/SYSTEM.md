@@ -1518,7 +1518,7 @@ to date before any grant that follows, and the aspects row goes out before a
 `track_opened`, so a signal shows `stop` before the track it leads onto is
 released ([#2194](https://github.com/rails49/rails49/issues/2194)). The reading that ends a request's last move ends
 the request. Every changed reading ends in a **sweep** over the whole waiting set, as does
-anything else that changes the lock table or the waiting set: a request admitted, the
+anything else that changes the kept track or the waiting set: a request admitted, the
 power reading `on` again, the list of unknown sensors changing. Every grant is `safe()`-checked
 before it commits, so arrival order picks among safe options and never
 reaches an unsafe state; under MQTT a sensor that arrives late delays a grant
@@ -1655,8 +1655,8 @@ The layout interface is where the system meets the track: **commands in,
 observations out**, and it owns time. What it publishes is exactly what
 hardware can produce: anonymous occupancy sensors and track power. It never
 says which train it saw, because a detector cannot report that. The
-dispatcher recovers identity from its own lock table, which is also the record
-of which block is occupied: the interface keeps none. A train entering a block
+dispatcher recovers identity from the track it keeps for each train, which is also the record
+of which piece each train covers: the interface keeps none. A train entering a block
 trips its entry sensor with its head and its far sensor when its head reaches it, and
 each reading goes out on `state/settled/sensor/<block>.<end>`. A train with no
 further grant runs on and stops at the far sensor. A train `layout` drives
@@ -1683,7 +1683,7 @@ out by the end the train came in at is held until that stop.
 **A sensor not reporting reads unknown**, from the start of `layout` until it
 first reports a level and again after `sensor_silence` with no report or once it
 reports `unknown`, and `state/unknown_sensors` lists it. `unknown` creates no
-row, so the lock table stays correct: the level held stands. The train `layout` is driving into a block with both
+row, so the kept track stays correct: the level held stands. The train `layout` is driving into a block with both
 sensors unknown stops, and carries on by itself when one returns and does not say
 it has arrived, in `automatic` with the power on or draining. One unknown sensor
 stops nothing: the far sensor stops the train, or with that one unknown the entry
@@ -1998,7 +1998,7 @@ put it. It is not a command, and nothing moves on it.
 A reading no granted move accounts for **stops nothing but what it is about**
 ([#1154](https://github.com/rails49/control/issues/1154), in place of the drain of
 [ADR-0048](adr/0048-an-unexplained-reading-holds-the-run.md)). The dispatcher
-recovers train identity from its lock table, so a sensor reading occupied that no
+recovers train identity from the track it keeps for each train, so a sensor reading occupied that no
 train explains — a hand putting a locomotive down, a train driven out of its
 block, a detector asserting on dirt — says the table has stopped describing the
 steel there. The reading goes on `state/disputed`, a person is told, and a sweep
@@ -2010,11 +2010,11 @@ It guesses nothing: occupancy is anonymous, so there is no train to place. It
 does not raise either, a payload never being a reason to leave the bus
 (rule 4).
 
-A lock table that has stopped agreeing with itself **drains the railroad**
+Kept track that breaks the rules **drains the railroad**
 ([ADR-0076](adr/0076-a-broken-lock-table-holds-the-run.md)): that is a bug in the
 software rather than a failure on the railroad. After every
 event and before every grant pass the dispatcher checks the rules its maps
-keep between them, such as a placed train holding the lock on its block; a
+keep, such as no piece kept for two trains; a
 rule broken now and not at the last check publishes
 `tc49/layout/power_wanted` `{power: draining}`, as a person's press would, and
 is written to the dispatcher's stderr as `dispatcher: broken rule: …`. It grants
@@ -2027,10 +2027,9 @@ also go on `state/broken` whenever the list changes, and the run view's band
 shows each as `dispatcher: <rule>` for as long as it is listed
 ([#1118](https://github.com/rails49/control/issues/1118)).
 
-The **dispute check** is the lock table's: a block with a sensor whose
-`occupied` reading no train explained when it came is named on
-`state/disputed` for a person to walk, and so is a block that reads occupied
-where no train occupies it and no move enters it. What explains a reading is
+The **dispute check** is the rules' module's: a block with a sensor whose
+`occupied` reading no train explains, for as long as it stands, is named on
+`state/disputed` for a person to walk. What explains a reading is
 in [GOALS.md](GOALS.md#what-the-app-is-assumed-to-be-told). They place what
 they find, and a clear reading ends an entry too.
 

@@ -485,7 +485,7 @@ export class TcApp extends LitElement {
    * (`stranded`, `Railroad.stranded`); then only
    * what a person would act on (#517) — what the app could not do, an
    * invalid drawing (its label the store's refusal), what the hardware says is wrong with the supply,
-   * each lock-table rule the dispatcher found broken (#1118), the blocks the
+   * each rule on kept track the dispatcher found broken (#1118), the blocks the
    * detectors dispute (#1154), the sensors not reporting (#1153),
    * backup that is not running, and an installation update the box offers
    * (#1259) — and the fast clock (ADR-0090);

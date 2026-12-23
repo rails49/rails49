@@ -233,6 +233,8 @@ reading.
 - After a reversal a train is next told from the first block of its kept
   track, the new way. A piece already kept for it stays kept.
 - No rule names a train length.
+- The next sensor ahead, in rule 9, is the first one ahead that does not
+  already read `occupied`.
 - A sensor that has settled no level counts as `clear`. A sensor that does not
   report is on the list of `unknown` sensors.
 - Rule 14 is checked when a request starts: a reversing move is not told while
@@ -427,9 +429,11 @@ No property is without a check.
   [#2174](https://github.com/rails49/rails49/issues/2174).
 - A placed train longer than its block.
 - Stock on a transit kept for no train.
-- Stock on a sensor ahead of a train, on track it was told onto. The train's
-  own reading there does not come, its next reading is out of order and
-  disputes the block, and a person places the train again.
+- Stock on a sensor ahead of a train, on track it was told onto. Its
+  reading disputes the block until a reading shows the nose beyond it. Rule 9
+  passes over a sensor that already reads `occupied`, so the train's next
+  reading beyond shows the nose, and from then on the stock's reading is
+  explained. The piece behind that sensor stays kept while the stock stands.
 - Cars put on the sensor behind a train's new tail after a reversal, before
   its nose is next shown. The reading is explained until then, so the block
   is not disputed until then, and a second reversal in that time is told out

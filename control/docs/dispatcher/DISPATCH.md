@@ -598,7 +598,7 @@ safe, never an unsafe one. After a failure leaves a train unable to finish,
 only that train and those needing its blocks wait
 ([SAFETY.md](SAFETY.md#why-it-is-deadlock-free)).
 
-**The sweep is the grant phase**, run where the lock table or the waiting
+**The sweep is the grant phase**, run where the kept track or the waiting
 set changes: a request admitted, a reading releasing what a move held, the
 power reading `on` again, a request cancelled or moved in the list, the list of
 unknown sensors changing. A sweep covers the
@@ -672,7 +672,7 @@ same independence bought a different way
 **A reading no grant explains stops only what it is about**
 ([#1154](https://github.com/rails49/control/issues/1154), in place of the drain of
 [ADR-0048](../adr/0048-an-unexplained-reading-holds-the-run.md)). The
-dispatcher recovers train identity from its lock table, so a sensor reading occupied
+dispatcher recovers train identity from the track it keeps for each train, so a sensor reading occupied
 that no train explains says the table has stopped describing the steel there — a hand
 putting a locomotive down, a train driven out of its block, a detector
 asserting on dirt. A block with a sensor reading occupied is an obstacle no train is sent into
@@ -684,16 +684,11 @@ guessed: occupancy is anonymous, so there is no train to place. It does not
 raise, a payload never being a reason to leave the bus (bus's
 [BUS.md](../../../bus/docs/BUS.md), rule 4).
 
-**A lock table that stops agreeing with itself drains the railroad**
+**Kept track that breaks the rules drains the railroad**
 ([ADR-0076](../adr/0076-a-broken-lock-table-holds-the-run.md)), being a bug in the
-software rather than a failure on the railroad. The maps
-that say where each train is and what it holds keep rules between them — a
-placed train holds the lock on its block, every lock is a placed train's or
-residue, each entry on a train's `occupied` list is locked to it, an idle train
-holds its block, its residue and its `occupied` list and nothing more, an
-active train holds and is crossing what its outstanding move took, and no two
-trains' locked transits conflict — and the dispatcher checks them after every
-event and before every grant pass. A rule newly broken publishes
+software rather than a failure on the railroad. No piece is kept for two
+trains or twice for one, and no two kept transits conflict (rule 1); the
+dispatcher checks them after every event and before every grant pass. A rule newly broken publishes
 `tc49/layout/power_wanted` `{power: draining}`, the press a person makes for an
 ordinary shutdown, and is written to stderr. Power reads `on` until `layout`
 answers, so the dispatcher holds its grants until `state/power` reads anything
@@ -827,8 +822,8 @@ locks. A resource that is both shows as locked
 
    ![Crossing connector](../image.png)
 
-**A route that comes to a block or transit a second time.** The lock table
-keeps one holder and one entry for each block and transit, so a train never
+**A route that comes to a block or transit a second time.** A block or
+transit is kept for one train and once (rule 1), so a train never
 holds a block behind it and the same block ahead as two claims. A train's place
 on its route is a position, and what is ahead of it is read by position, not by
 the name of a block or transit. Where the route comes to a block or transit it

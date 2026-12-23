@@ -8,10 +8,10 @@ the dispatcher names each block that reads occupied with no train explaining it,
 at every power value (#1154, #1164). A clear reading disputes nothing.
 
 Every reading here is the first the dispatcher takes for its sensor, and every
-train is one a restart adopted. Such a reading is explained by any train that
-occupies the block, and by line 6 of the rule for what explains a reading
-(`tc49.dispatcher.table.reading`, #1492): residue of a removal, and either end
-of the transit a restored crossing names.
+train is one a restart adopted. Such a reading is explained by rule 20 of
+`docs/dispatcher/RULES.md` (`tc49.dispatcher.rules.rule_20_explained`): a
+restart voids what was shown of each nose (rule 19), so every `occupied`
+sensor on the track kept for a train is explained.
 
 It resolves nothing: occupancy is anonymous, so the check only points and a
 person ends every entry with a `placement_wanted`. And **silence is not a

@@ -113,8 +113,8 @@ export interface RunStatus {
    *  the supply, in its own words (BUS.md, device vocabulary), since a tripped
    *  district is said nowhere else
    *  ([ADR-0050](../../../docs/adr/0050-broken-hardware-is-reported-never-worked-around.md),
-   *  [#602](https://github.com/rails49/control/issues/602)); each lock-table
-   *  rule the dispatcher says it found broken (ADR-0076, #1118); what the
+   *  [#602](https://github.com/rails49/control/issues/602)); each rule on
+   *  kept track the dispatcher says it found broken (ADR-0076, #1118); what the
    *  detectors dispute (#1154); and the sensors not reporting (#1153). The
    *  band shows each beside the trouble, until the row clears it: that one is
    *  the app's and these are the railroad's. */

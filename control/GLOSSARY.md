@@ -692,7 +692,7 @@ completed, and idle otherwise, whether or not a request for it is pending
 _Avoid_: running/stopped, busy/free
 
 **Sweep**:
-The dispatcher's grants, run where the lock table or the waiting set changes:
+The dispatcher's grants, run where the kept track or the waiting set changes:
 the next moves of the active trains, then the whole request list in its order,
 then the second blocks of the active trains whose move runs
 ([DISPATCH.md](docs/dispatcher/DISPATCH.md#time-model)).
@@ -876,8 +876,8 @@ A client reconnecting to a run that never stopped. Nothing was lost
 _Avoid_: reconnect (the socket, not the catching up), recovery
 
 **Restart**:
-The apps coming back up while the rails stayed as they were. The dispatcher's
-lock table is lost ([SYSTEM.md](docs/SYSTEM.md#interruptions)).
+The apps coming back up while the rails stayed as they were. The dispatcher
+keeps the track each train was told onto and opens the rest ([SYSTEM.md](docs/SYSTEM.md#interruptions)).
 _Avoid_: reboot
 
 **Cold start**:
