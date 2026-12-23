@@ -45,6 +45,7 @@ from tests.harness import (
 from tests.kept_track import crossings, kept_for, placed_in
 
 UNKNOWN_SENSORS = "tc49/layout/state/unknown_sensors"
+SET = "tc49/layout/state/set"
 REQUEST_WANTED = "tc49/schedule/request_wanted"
 PLACEMENT_WANTED = "tc49/dispatch/placement_wanted"
 CANCEL_WANTED = "tc49/dispatch/cancel_wanted"
@@ -410,6 +411,19 @@ def test_a_list_that_has_not_changed_sweeps_nothing() -> None:
 
     lists(assembly, "e_main.A", "e_main.B")
     assert len(leaves(assembly, "grant_refused")) == refusals + 1
+
+
+def test_a_set_row_that_has_not_changed_sweeps_nothing() -> None:
+    """The same `state/set` row again changes nothing, so no sweep runs: the
+    waiting request says nothing more."""
+    assembly = runner_in_the_west()
+    lists(assembly, "e_main.B")
+    wants(assembly, "runner", "east_1.A")
+    refusals = len(leaves(assembly, "grant_refused"))
+
+    press(assembly, SET, assembly.bus.last_values[SET])
+
+    assert len(leaves(assembly, "grant_refused")) == refusals
 
 
 @pytest.mark.parametrize("unreadable", [{}, {"sensors": None}, {"sensors": 7}])

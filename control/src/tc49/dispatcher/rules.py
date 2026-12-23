@@ -1063,7 +1063,10 @@ def turning(table: Table, train: str) -> tuple[Table, list[Result]]:
 @_returns_in_order
 def set_listed(table: Table, transits: frozenset[str]) -> tuple[Table, list[Result]]:
     """The transits `layout` lists as set (`state/set`). A train waiting for
-    one is told at its next grant (`granting`)."""
+    one is told at its next grant (`granting`). A list equal to the one held
+    comes back as the table given, with no result."""
+    if transits == table.set_transits:
+        return table, []
     return replace(table, set_transits=transits), []
 
 
