@@ -1,7 +1,7 @@
 /**
  * Where the mirror's face is, on this page's own origin.
  *
- * A **face** is an app's own interface, about that app rather than about a
+ * A face is an app's own interface, about that app rather than about a
  * railroad, and this page's one counterparty is the mirror's (GLOSSARY.md,
  * ADR-0008 d.1). It answers under a prefix the door strips before the app
  * sees a request, so the page and the face share one origin and one
@@ -13,27 +13,27 @@
  * answer to where the app is, and the day the door's route moves only one of
  * them would follow.
  *
- * **Every address here carries nothing on it but a railroad.** What the page
- * asks about the station — what **release**s the configured source carries,
+ * Every address here carries nothing on it but a railroad. What the page
+ * asks about the station — what releases the configured source carries,
  * and how far a flash in flight has got — are questions about the app rather
  * than questions with parameters, and the one thing it asks *for* there names a
- * **tag** and nothing else: where releases are read from is that app's own
+ * tag and nothing else: where releases are read from is that app's own
  * configuration, and a page that could name it would be a page deciding what
  * the command station is offered to run (control ADR-0042, `firmware.py`). The
- * railroad whose **script** is being edited is the exception and is a level of
+ * railroad whose script is being edited is the exception and is a level of
  * the address, because it is what is being edited rather than where to edit it
  * — the store is the mirror's configuration in exactly the way the release
  * API is (ADR-0015 d.5, `face.py`).
  *
- * **The journal is the one thing here the page does not ask about the
- * mirror.** It is the **translator**'s record of what the station said about
+ * The journal is the one thing here the page does not ask about the
+ * mirror. It is the translator's record of what the station said about
  * power, kept on a volume both apps mount, and the mirror's face serves the
  * file as it is (ADR-0022 d.4): the
  * translator has no face, and a page may talk to its own app's face and no
  * other (the organisation's ADR-0002). What the page makes of the bytes is
  * `incidents.js`'s, as what it makes of a release document is `releases.js`'s.
  *
- * **The store is asked through here and never directly.** A UI talks to the
+ * The store is asked through here and never directly. A UI talks to the
  * bus, the store and its own app's face (the organisation's ADR-0002), and the
  * store this page's script lives in is on the box's own network where a browser
  * cannot reach it: the face is what reads and writes the document, and this
@@ -66,7 +66,7 @@ import {
  *  a request (ADR-0004 d.2). */
 export const FACE = "/dccex-usb";
 
-/** Where the **release**s the configured source carries are asked for. The
+/** Where the releases the configured source carries are asked for. The
  *  page asks its own app's face and never the release API: a UI talks to the
  *  bus, the store and its own app's face and nothing else (the organisation's
  *  ADR-0002), and where releases are read from is a flag on that app rather
@@ -80,15 +80,15 @@ const RELEASES = "releases";
  * The releases the configured source carries, or `null` where the face did
  * not say.
  *
- * **Nothing said is not nothing published**, so anything but an answer
+ * Nothing said is not nothing published, so anything but an answer
  * comes back as `null`: a face that is away, an answer that is not a list of
  * releases, a status that is not a 200 — an empty list drawn for any of them
  * would be this page reporting a source it never read, and would send somebody
  * to a release API that is perfectly well (ADR-0009 d.2). The source carrying
  * nothing is a different sentence and it is the face's `[]`.
  *
- * **What this does is the asking, and the reading is `releases.js`'s
- * `carried()`.** The document is read one field at a time, as the app reads
+ * What this does is the asking, and the reading is `releases.js`'s
+ * `carried()`. The document is read one field at a time, as the app reads
  * the release API, and a list that carries entries and names no release among
  * them comes back as `null` rather than as an empty list — the rule is
  * `face.py`'s `carried()`, which draws the same line on the same document at
@@ -118,7 +118,7 @@ export async function releases(): Promise<Carried[] | null> {
   }
 }
 
-/** Where a **release** is asked to be written onto the station, and where how
+/** Where a release is asked to be written onto the station, and where how
  *  far that writing has got is read.
  *
  *  Two things on one path, which is the face's own arrangement: a POST writes
@@ -142,18 +142,18 @@ const REASON = "reason";
 /**
  * A named release written onto the station, and what became of it.
  *
- * **It names a tag and nothing else.** Where releases are read from is the
+ * It names a tag and nothing else. Where releases are read from is the
  * app's configuration and no request can reach it, so a body that named a
  * source would be a page choosing what the command station is offered to run
  * on a LAN that carries no authentication (control ADR-0042, `firmware.py`).
  *
- * **It waits for the write.** The face answers when esptool has finished,
+ * It waits for the write. The face answers when esptool has finished,
  * which is a minute or two: what the caller asked is whether the station now
  * runs that build, and that is not knowable before the tool has run
  * (`face.py`). What the page does meanwhile is say which step is running
  * (`flash.js`).
  *
- * **A refusal is the face's sentence and not one of this page's.** The mirror
+ * A refusal is the face's sentence and not one of this page's. The mirror
  * says what it turned a flash down for — a tag with no release, a source that
  * could not be asked, a release with no asset or no digest, a station that is
  * not there, a flash already in flight — and a page that wrote its own
@@ -199,14 +199,14 @@ const FLASHING = "flashing";
  * How far the flash in flight has got, or `null` where none is running and
  * where the face did not say.
  *
- * **It is asked for rather than waited on** (ADR-0012, ADR-0010). The POST
+ * It is asked for rather than waited on (ADR-0012, ADR-0010). The POST
  * above sits inside esptool for a minute or two and answers once; this is the
  * question a page can ask while that is happening, and any page can ask it —
  * one opened or reloaded mid-flash is told what is under way, because the
  * answer is about the mirror and not about who pressed.
  *
- * **What this does is the asking, and the reading is `flash.js`'s
- * `progress()`**, which is where a `releases` document's reading is and for the
+ * What this does is the asking, and the reading is `flash.js`'s
+ * `progress()`, which is where a `releases` document's reading is and for the
  * same reason: the `fetch`, the status and the envelope need a browser and are
  * here, and what the page makes of the answer needs nothing and is in a module
  * a bare node runs (`tests/ui/test_flash.py`, ADR-0009 d.3).
@@ -231,23 +231,23 @@ export async function flashing(): Promise<Flashing | null> {
   }
 }
 
-/** Where the **journal** is served: a GET hands back the file as it stands
+/** Where the journal is served: a GET hands back the file as it stands
  *  (ADR-0022 d.4, `face.py`). It is also what the download link on the view
  *  points at, which is a browser fetching the same address for itself. */
 export const JOURNAL_PATH = `${FACE}/journal`;
 
 /**
- * The **journal** as the file stands, or `null` where the face did not serve
+ * The journal as the file stands, or `null` where the face did not serve
  * it.
  *
- * **Nothing said is not an empty journal**, so anything but an answer comes
+ * Nothing said is not an empty journal, so anything but an answer comes
  * back as `null`: a face that is away, a mirror started with no journal, a
  * status that is not a 200. A page drawing no incidents for any of them would
  * be reporting a railroad that said nothing about power when it had not been
  * told (ADR-0009 d.2). A journal with nothing in it is a different sentence
  * and it is the face's empty body.
  *
- * **It is read as bytes and counted as bytes.** The size on the view is the
+ * It is read as bytes and counted as bytes. The size on the view is the
  * file's size, which is the length of what came back rather than a header the
  * door may have changed; the lines come off the same bytes, so the two cannot
  * disagree. What is made of them — the lines, a half-written last one
@@ -271,7 +271,7 @@ export async function journal(): Promise<Served | null> {
   }
 }
 
-/** Where the translator's **log** is served: a GET hands back the file, or
+/** Where the translator's log is served: a GET hands back the file, or
  *  the part of it from byte N with `Range: bytes=N-` (`face.py`). */
 export const LOG_PATH = `${FACE}/log`;
 
@@ -283,7 +283,7 @@ const TRIMMED = 416;
 const PARTIAL = 206;
 
 /**
- * The translator's **log** from byte `from` on (`log.ts`'s `Logged`).
+ * The translator's log from byte `from` on (`log.ts`'s `Logged`).
  *
  * A `200` is the whole file and a `206` is the part asked for. A `416` is a
  * file trimmed under the page. Anything else with a reason on it is the
@@ -317,7 +317,7 @@ export async function log(from: number): Promise<Logged> {
   }
 }
 
-/** Where one railroad's **script** is read and applied: the railroad is a
+/** Where one railroad's script is read and applied: the railroad is a
  *  level of the address, escaped as one, so a name with a space or a slash in
  *  it is a name and never a route (`face.py`'s `under()`).
  *
@@ -343,12 +343,12 @@ const APPLIED = "applied";
 const NOT_FOUND = 404;
 
 /**
- * One railroad's **script**, as the box opens with it: the store's text, the
+ * One railroad's script, as the box opens with it: the store's text, the
  * sample where the store holds none, or nothing where it could not be read
  * (`script.ts`'s `opened()`).
  *
- * **A railroad with no script and a script that could not be read are
- * different answers**, and the face draws the line for this page: a `404` is a
+ * A railroad with no script and a script that could not be read are
+ * different answers, and the face draws the line for this page: a `404` is a
  * railroad nobody has written one for, which opens on the sample, and anything
  * else is a page that has not been told what the store holds and must not offer
  * to overwrite it (ADR-0009 d.2, ADR-0015 d.5).
@@ -379,10 +379,10 @@ export async function script(railroad: string): Promise<Opened> {
 }
 
 /**
- * A railroad's **script** applied: the text sent to the face, which compiles
+ * A railroad's script applied: the text sent to the face, which compiles
  * it and puts it to the store, and what became of that.
  *
- * **The compiling is the face's and so is the storing** (ADR-0015 d.5). A text
+ * The compiling is the face's and so is the storing (ADR-0015 d.5). A text
  * that does not compile comes back refused with the line and the message, which
  * is what the page shows: the mirror says what it turned an Apply down for, and
  * a page that wrote its own sentence over that would be guessing at an answer

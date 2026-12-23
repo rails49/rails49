@@ -7,20 +7,20 @@
  * for a given keystroke is the same for ever and is asserted as a pair of
  * strings on a machine with nothing plugged in (`tests/ui/test_message.py`).
  *
- * **The angle brackets are the station's and not the operator's.** Everything
+ * The angle brackets are the station's and not the operator's. Everything
  * the station understands is typed here, `<0>` included, because that is what
  * a raw monitor is; what a person types is `s` as readily as `<s>`, and both
  * are the same command. So the brackets are supplied where they are missing
  * and kept where they are there, and the two spellings come out as one
  * message.
  *
- * **Nothing is sent for nothing typed.** An empty box, a box of spaces and a
+ * Nothing is sent for nothing typed. An empty box, a box of spaces and a
  * pair of brackets with nothing in them all come back as `null`: a `<>` on the
  * wire is a message the station would refuse, and a page that sent one would
  * be typing at the railroad on its own account.
  *
  * It reads no protocol beyond the delimiters. Which commands exist is the
- * station's, what a reply means is the **decoder**'s (`decoder.js`), and what
+ * station's, what a reply means is the decoder's (`decoder.js`), and what
  * makes the bytes a whole message at the device is the mirror's framing, which
  * every client of the port reaches the same way (ADR-0007 d.2).
  *

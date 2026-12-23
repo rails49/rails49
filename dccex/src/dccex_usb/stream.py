@@ -7,26 +7,26 @@ upgrading a request it has already made — a key on the way in, a token back,
 and frames after that. The upgrade and the frames either side of it are this
 file (ADR-0004 d.3, ADR-0007).
 
-**The rule and nothing of the transport.** A handshake is a key answered with
+The rule and nothing of the transport. A handshake is a key answered with
 a token, and a frame is a header, a mask and a payload. Nothing here holds a
 socket, which is what lets the rule be read and tested on its own with no
 mirror and no browser — `framing.py` is the same thing one protocol further
 in.
 
-**Every byte the station sends rides as binary.** A text frame has to carry
+Every byte the station sends rides as binary. A text frame has to carry
 valid UTF-8 and a serial line promises none: one garbled byte would end the
 stream, where the mirror's contract is that every byte reaches every client
 unchanged (docs/dccex_usb/README.md). What the page makes of them is the page's
 business.
 
-**What a browser sends is payload and not a message.** Whole `<…>` messages
+What a browser sends is payload and not a message. Whole `<…>` messages
 are the mirror's rule and the mirror is what applies it (`framing.py`), so a
 frame's payload is handed on as the bytes it is — split across frames, or
 several messages to a frame, the way a client's bytes arrive split across TCP
 reads on 2560. Text and binary are the same bytes here; the browser chooses
 which it types in.
 
-**A client's frames are masked and a server's are not**, and a frame that
+A client's frames are masked and a server's are not, and a frame that
 breaks the rule is not something to work around: it is a peer that is not
 speaking the protocol, and the stream ends saying which rule it broke
 (control ADR-0050).

@@ -1,4 +1,4 @@
-"""What the **band** and the **tile**s read, given the facts a page hands them.
+"""What the band and the tiles read, given the facts a page hands them.
 
 Scenarios: the station said these lines at these moments, the bus says this
 about the railroad's power, and it is now — so the band reads this and the
@@ -7,7 +7,7 @@ said, decoded on the page (ADR-0008 d.2), and the railroad's power is a row
 `layout` reports on the bus (ADR-0017), so a scenario is those two and nothing
 else, and the readings are a pure function of them.
 
-**They are run rather than read**, as the decoder's pairs and the box's are
+They are run rather than read, as the decoder's pairs and the box's are
 (`tests/ui/test_decoder.py`, `tests/ui/test_message.py`), and for the reason
 this issue's criterion names: what a page shows an operator is worth nothing
 asserted against the source that would produce it. The scenarios go through the
@@ -47,7 +47,7 @@ NOW = 1_000_000
 
 def silent_ms() -> int:
     """`SILENT_MS`, read out of the module that exports it: how long the
-    station may say nothing before the **link** is down."""
+    station may say nothing before the link is down."""
     match = re.search(r"SILENT_MS\s*=\s*(\d+)", READINGS.read_text())
     assert match is not None, "the readings say nothing about when the link is down"
     return int(match.group(1))
@@ -65,7 +65,7 @@ def drawn(**scenario: Any) -> dict[str, Any]:
 
 
 def band(**scenario: Any) -> dict[str, Any]:
-    """What the band carries: the railroad, the **link** and the two
+    """What the band carries: the railroad, the link and the two
     presses."""
     carried: dict[str, Any] = drawn(**scenario)["band"]
     return carried
@@ -109,7 +109,7 @@ def built(*payload: str) -> list[bool]:
 
 
 def tiles(**scenario: Any) -> dict[str, dict[str, Any]]:
-    """One **tile** per track, by the letter of each.
+    """One tile per track, by the letter of each.
 
     Keyed by the letter rather than listed, because what a tile reads is four
     readings and a failure that named the track is the one worth reading. The
@@ -189,7 +189,7 @@ def live() -> dict[str, Any]:
 
 @pytest.mark.node
 def test_the_band_carries_the_railroad_the_link_and_the_presses() -> None:
-    """The band is the railroad, the **link** and two presses, and nothing else
+    """The band is the railroad, the link and two presses, and nothing else
     (docs/ui/README.md, ADR-0017, ADR-0026, #239, ADR-0027). A reading
     added without a scenario beside it is a reading an operator can be shown
     that nobody ever read (ADR-0009 d.3)."""
@@ -373,7 +373,7 @@ def test_the_button_is_layouts_row_and_never_the_stations_power_line() -> None:
     """Two channels, and the readings do not read one off the other (ADR-0017
     d.1, superseding ADR-0011 d.1).
 
-    The station saying its rails are hot is a track's reading on a **tile**;
+    The station saying its rails are hot is a track's reading on a tile;
     what the button draws and what a press asks for are `layout`'s, because
     `layout` is what the ask goes to. A band that coloured itself off `<p1>`
     would disagree with `control`'s band while a report was on its way.
@@ -473,11 +473,11 @@ def test_the_railroad_row_says_whether_the_railroad_is_built() -> None:
 
 @pytest.mark.node
 def test_there_is_a_tile_per_track_in_letter_order() -> None:
-    """One per track the station names, in letter order (GLOSSARY.md **tile**).
+    """One per track the station names, in letter order (GLOSSARY.md tile).
     D is set to NONE and has a tile all the same.
 
-    The **link** is not among them: the **band** carries it. Nor is the
-    **build**: the releases view carries it.
+    The link is not among them: the band carries it. Nor is the
+    build: the releases view carries it.
     """
     assert [tile["track"] for tile in live()["tiles"]] == ["A", "B", "C", "D"]
 
@@ -580,7 +580,7 @@ def test_the_first_readings_are_averaged_as_they_come() -> None:
 def test_a_line_the_decoder_does_not_know_is_still_the_station_speaking() -> None:
     """This fork answers a subset of DCC-EX's vocabulary and upstream adds to
     it (ADR-0009 d.5). A line the page cannot gloss is a station that is
-    plainly answering, and a **link** that went down under one would be the
+    plainly answering, and a link that went down under one would be the
     page calling a talking station dead."""
     assert band(said=[("<l 3 0 128 0>", NOW - 10)], now=NOW)["answering"] is True
 
@@ -588,7 +588,7 @@ def test_a_line_the_decoder_does_not_know_is_still_the_station_speaking() -> Non
 @pytest.mark.node
 def test_a_station_that_says_nothing_is_a_link_that_is_down() -> None:
     """Before anything has arrived, and with no socket anywhere in it: the
-    **link** is the station answering rather than a socket being open
+    link is the station answering rather than a socket being open
     (ADR-0008, control ADR-0066)."""
     assert band(now=NOW) == {
         "railroad": "",
@@ -711,7 +711,7 @@ def test_the_readings_hold_no_clock_and_no_socket() -> None:
     list that named only some of them held this module to less than its
     siblings for no reason anybody wrote down (#122).
 
-    The one `import` is the **decoder**, and it is the point: a reading is the
+    The one `import` is the decoder, and it is the point: a reading is the
     conversation decoded on the page (ADR-0008 d.2), so the module that folds
     the lines in is the module that asks what they mean.
     """

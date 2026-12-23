@@ -12,7 +12,7 @@ and says when its receive buffer has filled — so the cutover's SIGTERM check
 (#16) is driven by something repeatable rather than an `nc` reconstructed at
 midnight, which is the version that accidentally reads.
 
-It is **not in the gate.** The gate is one command on a laptop with nothing
+It is not in the gate. The gate is one command on a laptop with nothing
 plugged in; this wants a mirror on the other end of a socket, and with
 `--prompt 0` it wants a command station behind that.
 
@@ -29,7 +29,7 @@ reading nothing, until it is interrupted. That is the state to take the
 mirror's SIGTERM in: if the shutdown waits for this client to take what is
 outstanding to it, it waits forever.
 
-**Whether the mirror exited is watched where the mirror runs, not here.** The
+Whether the mirror exited is watched where the mirror runs, not here. The
 abort throws away what the mirror had buffered for this client and closes the
 socket; what the kernel had already sent is still in flight to a receiver that
 is not taking it, and the close is at the end of that. So this end goes quiet

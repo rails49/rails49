@@ -1,5 +1,5 @@
 /**
- * The **journal** read: the lines the translator kept in, the **incident**s a
+ * The journal read: the lines the translator kept in, the incidents a
  * person should look at and the counts beside them out.
  *
  * The file is what the station said about power and nothing more — the
@@ -9,20 +9,20 @@
  * station prints no flip count and no peak current; what is below counts them
  * out of its words.
  *
- * **One pure function of the lines and the period** (ADR-0022 d.5, as the
+ * One pure function of the lines and the period (ADR-0022 d.5, as the
  * decoder, ADR-0009 d.1). No socket, no clock and no DOM: the only time it
  * knows is the `at` each line carries, so the same file reads the same way for
  * ever and is asserted as lines in and incidents out on a machine with nothing
  * plugged in (`tests/ui/test_journal.py`).
  *
- * **It reads the station's words and not a reading somebody made of them.** A
- * `<p…>` goes through the **decoder**, which is where the `<…>` syntax is
+ * It reads the station's words and not a reading somebody made of them. A
+ * `<p…>` goes through the decoder, which is where the `<…>` syntax is
  * known (ADR-0009 d.3); a `<* TRACK X … *>` is read here, being the line the
  * decoder has no gloss for. A line's `district` says the same letter the
  * message does; its `mode` and `limit` are the one thing a reader cannot get
  * back afterwards and are taken from the line.
  *
- * **Splitting the file into lines is the caller's.** What arrives here is the
+ * Splitting the file into lines is the caller's. What arrives here is the
  * lines already parsed, so that a truncated last line — the file is served
  * while the translator appends to it (ADR-0022 d.4) — is the page's to drop
  * rather than this module's to guess at.
@@ -56,7 +56,7 @@ export const REPEATS = 3;
 export const REPEATED_MS = 1000;
 
 /** An incident with a trip in it: a district the station cut itself
- *  (GLOSSARY.md, **trip**). */
+ *  (GLOSSARY.md, trip). */
 const TRIP = "trip";
 
 /** A current over the district's limit that did not become a trip. */
@@ -73,7 +73,7 @@ const REPEATED = "repeated reversal";
 const SLOW = "slow reversal";
 
 /** The link going down: the station stopped answering, and every district's
- *  readings went with it (GLOSSARY.md, **link**). */
+ *  readings went with it (GLOSSARY.md, link). */
 const LINK = "link";
 
 /** The station restarting under a railroad that was running (ADR-0021). */
@@ -127,7 +127,7 @@ const HOUR_MS = 3600000;
  *
  * `mode` and `limit` are `null` where the station had said nothing yet, which
  * is an ordinary state of the first second of a link; `build` is empty
- * whenever the station is not answering (GLOSSARY.md, **build**).
+ * whenever the station is not answering (GLOSSARY.md, build).
  *
  * @typedef {object} Line
  * @property {string} at when the line arrived, ISO 8601
@@ -338,7 +338,7 @@ function inside(at, line, period) {
  * Whether the period reads `line`, which is the question `read` below asks of
  * every line and the one the view asks again of the lines it draws.
  *
- * One rule and one place: the lines an **incident** is made of and the ones no
+ * One rule and one place: the lines an incident is made of and the ones no
  * incident took are the period's as much as the counts are, so a second
  * spelling of it in `incidents.js` would be a second answer to which lines a
  * reader is looking at (#266).

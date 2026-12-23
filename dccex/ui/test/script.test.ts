@@ -1,5 +1,5 @@
 /**
- * The **script** edited on a mounted pane: the loaded railroad's text in the
+ * The script edited on a mounted pane: the loaded railroad's text in the
  * editor, a text typed, and the two warnings a person reads before anything is
  * lost or stopped.
  *
@@ -11,13 +11,13 @@
  * the editor an outage leaves alone, and the mirror's own sentence where the
  * script does not compile (issue 185, issue 238, issue 242, ADR-0015 d.5).
  *
- * **The editor is read off its own state** and not off a box's value
+ * The editor is read off its own state and not off a box's value
  * (ADR-0019). What the keys in it do is the editor's own suite's
  * (`editor.test.ts`); what is here is that the pane opens one, keeps it across
  * a draw, and opens a new document in it for another railroad.
  *
  * The facts are the ones a page would hand it: which railroad `control` has
- * loaded, off the bus, and the two hands that ask the **face** for a script
+ * loaded, off the bus, and the two hands that ask the face for a script
  * and apply one (`dccex-app.ts`). Neither hand reaches anything here — what
  * they are handed is what a test records and answers.
  */

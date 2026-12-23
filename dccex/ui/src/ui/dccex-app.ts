@@ -1,39 +1,39 @@
 /**
  * The page: the band, the rail and the work pane between them.
  *
- * **The conversation is held here.** The page opens the **stream**, keeps the
+ * The conversation is held here. The page opens the stream, keeps the
  * lines that arrive on it and the lines it sent, and hands them down —
  * because what is made of that conversation is the whole page and not one pane
  * of it: the band's readings and the tiles' particulars are the same bytes the
  * monitor is drawing (ADR-0008 d.2), and a second stream for them would be a
  * second client of the mirror's port for one page.
  *
- * The work pane shows one **view** and the **rail** picks it
+ * The work pane shows one view and the rail picks it
  * (docs/ui/README.md, issue 169). There are four: the monitor view, which is
- * the **tile**s and the **monitor** under them — the station's particulars
+ * the tiles and the monitor under them — the station's particulars
  * and its conversation as it arrives (#4, #6, #7) — the releases, which is
- * what the station could be written with (#8), the **script**, which is what
+ * what the station could be written with (#8), the script, which is what
  * this railroad wants of the station and is a document in `control`'s store
- * (issue 185, ADR-0015), and the **journal**, which is what the station said
+ * (issue 185, ADR-0015), and the journal, which is what the station said
  * about power while nobody was watching (issue 266, ADR-0022). What the page
  * around them proves is the installation the rest of the UI rests on: it is
  * built by node inside the image, served by nginx out of it, and draws in the
  * look rules (docs/ui/README.md, ADR-0008).
  *
- * **Which one that is is kept in the hash** (`view.ts`). The rail's press
+ * Which one that is is kept in the hash (`view.ts`). The rail's press
  * writes it and this reads it back, so the address bar says which view a page
  * is on: one can be sent to somebody, a reload comes back where it was, and
  * the back button steps through the views. One direction each, and no field
  * here holding a second answer.
  *
- * **The journal view is taken away with it, and for the opposite reason.** It
+ * The journal view is taken away with it, and for the opposite reason. It
  * holds no gesture anybody is waiting on: a reader who comes back to it is
  * asking what the file says now, which is what building the pane again asks
- * the **face** (`dccex-journal.ts`, ADR-0022 d.4). Keeping a whole journal and
+ * the face (`dccex-journal.ts`, ADR-0022 d.4). Keeping a whole journal and
  * the rows made of it in the document behind another view would be a megabyte
  * nobody is looking at.
  *
- * **The monitor view is drawn while it is showing and not otherwise.** What
+ * The monitor view is drawn while it is showing and not otherwise. What
  * the page holds crosses a switch — the lines, the queue behind a pause, the
  * readings, the schedule — and what the pane holds does not: a reader who
  * comes back is at the newest line with an empty box. Keeping it in the
@@ -41,7 +41,7 @@
  * goes on drawing two thousand rows and measuring a scroller that cannot
  * answer.
  *
- * **The releases and the script stay in the document and are hidden**, which
+ * The releases and the script stay in the document and are hidden, which
  * is the exception, and each has its own reason. A flash in flight is the
  * releases pane's — which step it is on, how far the write has got and what
  * became of it (`dccex-releases.ts`) — and the minute it
@@ -54,8 +54,8 @@
  * again on the way back would have discarded somebody's typing without asking,
  * which is the one thing that view promises not to do (issue 185).
  *
- * **The counterparties are the page's, the flash included** (#9). Choosing a
- * release stops the locomotives, cuts track power and asks the **face** to
+ * The counterparties are the page's, the flash included (#9). Choosing a
+ * release stops the locomotives, cuts track power and asks the face to
  * write, in that order and with the operator warned first (`flash.js`,
  * ADR-0006 d.2) — and what the row runs it with is handed down from here: the
  * same `#sends` the monitor is handed, so the stop and the cut go up the
@@ -66,11 +66,11 @@
  * where the following of the write starts, which is the paragraph below on the
  * flash's own schedule.
  *
- * **And the bus is held here, for the band's two presses** (ADR-0017,
+ * And the bus is held here, for the band's two presses (ADR-0017,
  * ADR-0026). They ask `layout` for power rather than typing at the station,
  * because `layout` drains the railroad on `draining` and zeroes every speed
  * before it cuts on `off` (`control` ADR-0078), and the translator runs the
- * **script**'s power handler — so the page is a client of `control`'s broker
+ * script's power handler — so the page is a client of `control`'s broker
  * as well as of the mirror's face, which is the second of the three things a
  * UI may talk to (the organisation's ADR-0002). One connection, held here for
  * the same reason the stream is: a pane that opened one of its own would be a
@@ -78,8 +78,8 @@
  * handed down to the band beside the station's readings, and both presses are
  * dead on the same rule (ADR-0026 d.4).
  *
- * **The script's counterparties are the page's too** (issue 185). One
- * railroad's script and a script applied are both asked of the **face**, which
+ * The script's counterparties are the page's too (issue 185). One
+ * railroad's script and a script applied are both asked of the face, which
  * reaches the store server-side because a browser on this origin cannot (the
  * organisation's ADR-0002, ADR-0015 d.5) — and they are asked from here and
  * handed down, so the pane holds edits and not a counterparty. Which railroad
@@ -87,11 +87,11 @@
  * names and the pane edits: this page asks nobody which railroads there are,
  * because there is no railroad to pick (issue 238).
  *
- * **And the page is what polls** (ADR-0010 d.1). The station volunteers a
+ * And the page is what polls (ADR-0010 d.1). The station volunteers a
  * banner when it comes up and a `<p…>` when power changes, and an idle one on
  * a bench says nothing at all; on the box this UI exists for there is no
- * **translator** running to ask it anything. So this page asks, on its own
- * schedule, up its own stream, as a throttle would — and the **mirror** goes
+ * translator running to ask it anything. So this page asks, on its own
+ * schedule, up its own stream, as a throttle would — and the mirror goes
  * on originating nothing, which is the whole of its correctness argument
  * (ADR-0010 d.2). The polls go up the way anything typed goes up, but they are
  * not written to the monitor, and the answers to them are shown only when they
@@ -101,24 +101,24 @@
  * asked there spent its first five seconds reporting a station that was
  * answering as one that was not (#82).
  *
- * **One question is asked on the link rather than on the schedule**: the most
+ * One question is asked on the link rather than on the schedule: the most
  * each track may draw, which the tiles carry under each track's current. It is
- * compiled into the **build** and does not move while the station is running,
+ * compiled into the build and does not move while the station is running,
  * so it is asked as the link comes up and not again until it comes up again
  * (issue 170).
  *
- * **Holding the view still and emptying it are the page's**, because the
- * conversation is. **Paused**, what arrives is queued out of sight and
+ * Holding the view still and emptying it are the page's, because the
+ * conversation is. Paused, what arrives is queued out of sight and
  * nothing on screen is trimmed — which is what scrolling up cannot do, since
  * at capacity the line a reader is reading goes off the front while they read
  * it (#75, #4). The stream, the polls and the readings are untouched: it is
  * the view and not the conversation, so the band and the tiles go on saying
  * what the station is doing. Resuming appends the queue in arrival order and
- * the usual trim applies from there. **Cleared**, the conversation and any
+ * the usual trim applies from there. Cleared, the conversation and any
  * queue are empty and nothing else is: not the readings, not the schedule,
  * not what each subject last said.
  *
- * **What any of that does to the conversation is `monitor.js`'s.** The
+ * What any of that does to the conversation is `monitor.js`'s. The
  * lines on screen, the queue behind a pause, what it dropped and what each
  * subject last said are one value there, and a line arriving, a press of the
  * pause and a press of the clear are three pure functions of it — so the
@@ -127,7 +127,7 @@
  * held or not, and calls them. The monitor draws the two controls and is
  * handed what they do the way it is handed its lines and its sending.
  *
- * **A flash in flight is followed on a schedule of its own** (ADR-0012 d.3,
+ * A flash in flight is followed on a schedule of its own (ADR-0012 d.3,
  * issue 172). The mirror reads esptool's output as it writes and answers how
  * far it has got at a route of its own, so the page asks — twice a second
  * while there is a flash to follow, and once on load, which is how a tab opened
@@ -137,13 +137,13 @@
  * not one worth spending. What it is told goes down to the releases pane, which
  * draws the bar (`dccex-releases.ts`).
  *
- * **The releases are asked for once and not on the poll** (#8). What the
+ * The releases are asked for once and not on the poll (#8). What the
  * station is doing changes under the eye, which is what the schedule above is
  * for; what the configured source carries changes when somebody publishes, and
  * a page that asked the release API through the face every five seconds would
  * spend somebody else's rate limit on an answer that is the same all evening.
  * What does change — which release is on the station — arrives on the
- * banner and is read off the **build** (ADR-0008 d.3).
+ * banner and is read off the build (ADR-0008 d.3).
  *
  * None of it changes the chrome: the band and the rail do not vary between
  * rails49 UIs, and the page is the same on a box with a command station and no
@@ -216,15 +216,15 @@ import "./dccex-tiles.js";
  * every client on the port about sixty bytes a second. The station reports one
  * instantaneous ADC sample per track, which scatters widely around the real
  * current, so the page asks often and averages (`readings.js`). It is also what
- * keeps the **link** fresh, since any answer is the station speaking.
+ * keeps the link fresh, since any answer is the station speaking.
  */
 const CURRENTS = "<JI>";
 
-/** What the page asks the station once, each time the **link** comes up: the
+/** What the page asks the station once, each time the link comes up: the
  * most each track may draw.
  *
  * Once, because a limit does not move while the station is running — it is
- * compiled into the **build**, and a station running a different one has come
+ * compiled into the build, and a station running a different one has come
  * up again, which is this link coming up again. So it is asked on the link
  * rather than on the schedule: the tiles carry it under each track's current
  * and there is nothing to refresh (`readings.js`, issue 170).
@@ -235,7 +235,7 @@ const LIMITS = "<JG>";
  *
  * The status request, which is what a throttle asks with and what an operator
  * types most: the station answers it with the power state and its banner, and
- * those are each track's power and the **build** (ADR-0008 d.2, d.3). `<=>`
+ * those are each track's power and the build (ADR-0008 d.2, d.3). `<=>`
  * asks what each track is set to. The answer to
  * `<s>` is eight lines and every client on the port receives it, so it is not
  * asked every second.
@@ -269,7 +269,7 @@ export const POLL_MS = 250;
  * and a page drawing every one of them would be asking the mirror sixty
  * questions a minute to move a bar by a pixel (ADR-0012 d.3).
  *
- * It is asked of the **face** and not up the stream: how far a write has got is
+ * It is asked of the face and not up the stream: how far a write has got is
  * this app's own business about itself, and the station is away for the whole
  * of it.
  */
@@ -277,7 +277,7 @@ export const FOLLOW_MS = 500;
 
 /** How often the readings are worked out again with nothing having arrived.
  *
- * The **link** going down is the absence of a line, so it is a thing that
+ * The link going down is the absence of a line, so it is a thing that
  * happens on the clock rather than on the stream: a page that only recomputed
  * when the station spoke would say a station was answering for as long as it
  * stayed silent.
@@ -313,7 +313,7 @@ export class DccexApp extends LitElement {
    *
    *  A page that has not reached the broker has not reached it — that is the
    *  reading, and it is what disables both presses on the band rather than a
-   *  hedge (`bus.ts`). The name on it is the railroad the **script** view
+   *  hedge (`bus.ts`). The name on it is the railroad the script view
    *  edits as well as the one the band says (issue 238), and it carries the
    *  railroad being unreported apart from `control` having loaded none,
    *  because the two are different things to a pane holding somebody's edits
@@ -519,7 +519,7 @@ export class DccexApp extends LitElement {
    *  unreported rather than reading an outage as the railroad being unloaded
    *  (issue 242, `readings.js`'s `Layout`).
    *
-   *  The translator's **log** is beside the editor, and the pane is handed
+   *  The translator's log is beside the editor, and the pane is handed
    *  the ask for it (#365). */
   #script(): TemplateResult {
     return html`
@@ -631,7 +631,7 @@ export class DccexApp extends LitElement {
    * `on` from the power button and `off` from STOP. A word that maps to
    * nothing publishes nothing. It goes on the bus and not up the stream:
    * `layout` is what checks the railroad can spare the power it is being asked
-   * for, runs the **script**'s handler and tells the station through the
+   * for, runs the script's handler and tells the station through the
    * translator, and a press that typed at the station would skip all three
    * (`control` ADR-0062).
    *
@@ -707,8 +707,8 @@ export class DccexApp extends LitElement {
 
   /** The readings as they stand, on the page's own clock.
    *
-   * **And the one question that is asked on the link rather than on the
-   * schedule**: the most each track may draw, asked as the link comes up. The
+   * And the one question that is asked on the link rather than on the
+   * schedule: the most each track may draw, asked as the link comes up. The
    * link coming up is a change in the readings — the station said something
    * after a silence, or after never having spoken — so this is where it is
    * seen, and a station written and restarted is asked again (issue 170).
@@ -753,12 +753,12 @@ export class DccexApp extends LitElement {
   readonly #applies = (railroad: string, text: string): Promise<Applied> =>
     applies(railroad, text);
 
-  /** Ask the face for the translator's **log** from byte `from` on
+  /** Ask the face for the translator's log from byte `from` on
    *  (`face.ts`). The log pane times the asking: about once a second while
    *  the script view is showing (#365). */
   readonly #logs = (from: number): Promise<Logged> => log(from);
 
-  /** Ask the face for the **journal** as the file stands (`face.ts`).
+  /** Ask the face for the journal as the file stands (`face.ts`).
    *
    * The counterparty is the page's and the asking is the pane's to time: it
    * asks when a reader opens the view and when they press the reload, and on
@@ -804,7 +804,7 @@ export class DccexApp extends LitElement {
    * `face.ts`'s answer and is drawn as no bar: a bar left standing for an
    * answer nobody got would say the station was being written (ADR-0009 d.2).
    *
-   * **One ask at a time.** Two out at once could be answered in either order,
+   * One ask at a time. Two out at once could be answered in either order,
    * and the older answer landing last would walk the bar backwards — the
    * defect the count of clients had, which the page stopped numbering for when
    * it stopped drawing it (#88, issue 111).
@@ -824,12 +824,12 @@ export class DccexApp extends LitElement {
   /** Hear the station's lines into the readings, and hand them all to the
    *  conversation.
    *
-   * **Only the station's are heard.** A line this page sent is this page
+   * Only the station's are heard. A line this page sent is this page
    * speaking, and folding one in would be a page keeping its own link up by
    * polling: the band would then be saying that the page is running rather
    * than that the station is answering (ADR-0008, control ADR-0066).
    *
-   * **Every line is heard, whether the view is held or not.** A pause is the
+   * Every line is heard, whether the view is held or not. A pause is the
    * view and not the conversation, so the band and the tiles go on saying
    * what the station is doing while a reader holds the monitor still.
    *
@@ -837,7 +837,7 @@ export class DccexApp extends LitElement {
    * what is appended and what is queued, what the queue drops and what it
    * forgets — is `arrived`'s (`monitor.js`).
    *
-   * **A reply the box waits for is read here**, after the line is kept, so a
+   * A reply the box waits for is read here, after the line is kept, so a
    * note on a stopped list follows the reply that stopped it (`paced.js`).
    */
   #keep(said: Said[]): void {

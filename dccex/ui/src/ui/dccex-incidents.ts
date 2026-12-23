@@ -1,5 +1,5 @@
 /**
- * The **incident**s on the **journal** view: newest first, each opening on the
+ * The incidents on the journal view: newest first, each opening on the
  * journal lines it is made of.
  *
  * A row is what a person came to the view for — when it happened, which
@@ -13,23 +13,23 @@
  * those are is the reading module's: an incident names them, and the flip a
  * short outlived is one of them.
  *
- * **The reading and every word of it are `incidents.js`'s.** The order, the
+ * The reading and every word of it are `incidents.js`'s. The order, the
  * stamps, the kinds and the numbers come down as strings and this component
- * draws them, as the **tile**s and the **release**s are drawn — so what an
+ * draws them, as the tiles and the releases are drawn — so what an
  * operator reads is asserted by running that module and what is asserted here
  * is that it lands on the row it is about (`tests/ui/test_incidents.py`,
  * `ui/test/incidents.test.ts`).
  *
- * **A routine line is a row of the same shape with nothing counted on it.** A
+ * A routine line is a row of the same shape with nothing counted on it. A
  * flip nothing came of and the power going on and off are the railroad working
  * and are not incidents (docs/ui/README.md); they are drawn only when a
  * reader asks for them, which is the toggle on the controls, and they carry
  * the station's words where an incident carries its kind.
  *
- * **The instant is on the row and not only in the stamp.** The time is drawn
+ * The instant is on the row and not only in the stamp. The time is drawn
  * on the reader's own clock, and the stamp the line carries rides on the
  * element's `datetime`, so nothing about when something happened is lost to the
- * formatting — the rule the **monitor** draws a line by (`monitor.js`).
+ * formatting — the rule the monitor draws a line by (`monitor.js`).
  */
 
 import { lookTheme } from "@rails49/look";

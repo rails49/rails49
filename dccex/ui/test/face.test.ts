@@ -1,5 +1,5 @@
 /**
- * The ask about the **journal**, driven against a face with nothing
+ * The ask about the journal, driven against a face with nothing
  * behind it.
  *
  * What the page makes of the file is the reading module's and is run through it

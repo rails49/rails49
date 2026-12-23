@@ -1,5 +1,5 @@
 /**
- * The divider between the script view's editor and its **log** (#365, #416).
+ * The divider between the script view's editor and its log (#365, #416).
  *
  * What it holds is the log's share of the room the two are in. What is drawn
  * and dragged is look's `look-gap` (rails49/look#62). Each `look-gap-move`

@@ -1,23 +1,23 @@
-"""What the **journal** view draws, given a journal and a period.
+"""What the journal view draws, given a journal and a period.
 
-The reading is held next door — which lines are an **incident** and what the
+The reading is held next door — which lines are an incident and what the
 counts come to (`tests/ui/test_journal.py`, ADR-0022 d.5) — and what is held
 here is what a person reads: the rows newest first, the lines under each one,
 the routine lines a toggle brings in, the counts as words, the periods the file
 offers, and every sentence the controls are pressed with.
 
-**The journals are the reading suite's own.** The lines are written with its
+The journals are the reading suite's own. The lines are written with its
 helpers, so a line in this file is the line the translator writes and there is
 one spelling of it for both halves (#266, ADR-0022 d.2).
 
-**It is run rather than read**, as the decoder's pairs and the band's readings
+It is run rather than read, as the decoder's pairs and the band's readings
 are (`tests/ui/test_decoder.py`): a sentence an operator reads is worth
 nothing asserted against the source that would produce it. The scenarios go
 through the real module under `node`, by way of `tests/ui/incidents.mjs`, and
 these checks carry the `node` marker — the gate does not collect them and the
 workflow runs them in a job a pull request requires (`scripts/check.sh`, #101).
 
-**And the drawing is mounted rather than read** (#126). That the words land on
+And the drawing is mounted rather than read (#126). That the words land on
 the row they are about is asserted by mounting the three components in
 happy-dom (`ui/test/counts.test.ts`, `ui/test/incidents.test.ts`,
 `ui/test/controls.test.ts`, `ui/test/journal.test.ts`). What is read off the
@@ -279,7 +279,7 @@ def test_the_link_line_says_why_the_link_went_down(why: str) -> None:
 @pytest.mark.node
 def test_the_station_s_own_row_is_the_link_losses_and_the_restarts() -> None:
     """The two things in the journal that are about no district, counted of the
-    station and headed by its word (GLOSSARY.md, **station**)."""
+    station and headed by its word (GLOSSARY.md, station)."""
     assert drew(A_TRIP_AND_A_LINK_LOSS)["station"] == {
         "district": "station",
         "says": ["1 link loss", "0 restarts"],
@@ -351,7 +351,7 @@ def test_the_list_is_headed_by_its_own_columns() -> None:
 def test_the_periods_are_the_three_spans_the_builds_and_the_days_in_the_file() -> None:
     """Newest build first, because the last one in the file is what the station
     is running now. The empty build is not one of them: it is the station not
-    answering rather than something it was running (GLOSSARY.md, **build**).
+    answering rather than something it was running (GLOSSARY.md, build).
     The days come last (#370)."""
     (served,) = run([{"served": lines(TWO_BUILDS)}])
     assert served["choices"] == [
@@ -526,7 +526,7 @@ def test_a_stamp_carries_the_day_and_is_the_clock_of_the_machine_reading_it() ->
     """The day, because the journal is read a week later and a time alone says
     which minute without saying which evening. Local, because the person
     reading is at the layout correlating what they saw with what the station
-    said — the rule the **monitor** stamps a line by, and the same function
+    said — the rule the monitor stamps a line by, and the same function
     (`monitor.js`).
 
     The instant itself is not lost to it: it rides on the row's `datetime`
@@ -613,8 +613,8 @@ def test_the_controls_are_sized_for_a_thumb() -> None:
 
 
 def test_the_pane_holds_no_counterparty_of_its_own() -> None:
-    """The page asks the **face** and hands the answers down, as it does with
-    the releases and the **script** (the organisation's ADR-0002,
+    """The page asks the face and hands the answers down, as it does with
+    the releases and the script (the organisation's ADR-0002,
     `dccex-app.ts`).
 
     The view is handed what reads the journal; the three
@@ -631,7 +631,7 @@ def test_the_pane_holds_no_counterparty_of_its_own() -> None:
 
 def test_the_view_asks_on_opening_and_on_the_reload_and_on_no_schedule() -> None:
     """A record read afterwards is not a reading that moves under the eye, and
-    the page takes the pane away when another **view** is showing — so coming
+    the page takes the pane away when another view is showing — so coming
     to the journal is what asks for it (ADR-0010, `dccex-app.ts`).
 
     What a press does is asserted by mounting the pane

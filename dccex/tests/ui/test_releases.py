@@ -1,12 +1,12 @@
-"""What the page lists the **release**s as, given what the **face** answered.
+"""What the page lists the releases as, given what the face answered.
 
 Scenarios: the face said the source carries these releases and the station
-says it is running this **build**, so the page lists them in this order, with
+says it is running this build, so the page lists them in this order, with
 these dates, and marks that one. The listing is a pure function of the two —
 no socket, no clock and no DOM — which is what lets the whole of it be
 asserted on a machine with nothing plugged in.
 
-**Listing reaches no network here and none in a browser either.** The
+Listing reaches no network here and none in a browser either. The
 scenarios are the face's answer already: the release API is read by the app
 from its configured source and the page is handed what it carries (the
 organisation's ADR-0002, `face.py`), so there is nothing for this suite to
@@ -14,7 +14,7 @@ reach and nothing for a browser to. What holds that on the page's side is
 `test_the_page_asks_its_own_face_and_no_release_api` below, and on the app's
 side `tests/dccex_usb/test_face.py`.
 
-**The rows are run rather than read**, as the decoder's pairs and the band's
+The rows are run rather than read, as the decoder's pairs and the band's
 readings are (`tests/ui/test_decoder.py`, `tests/ui/test_readings.py`): a list
 an operator reads is worth nothing asserted against the source that would
 produce it. The scenarios go through the real function under `node`, by way of
@@ -23,7 +23,7 @@ out of: a rule about which of two sentences a document gets is worth no more
 asserted against the module that would apply it, so the documents go through
 the reader the same way (#95).
 
-**And the drawing is mounted rather than read** (#126). The words are asserted
+And the drawing is mounted rather than read (#126). The words are asserted
 here and that they land on the row they are about is asserted by mounting the
 component in happy-dom and reading the list back (`ui/test/releases.test.ts`) —
 a check that the component says `ON_STATION` somewhere cannot say which release
@@ -204,7 +204,7 @@ def test_the_release_on_the_station_is_the_one_whose_tag_is_the_build() -> None:
 
 @pytest.mark.node
 def test_with_no_build_no_release_is_marked() -> None:
-    """The build goes with the **link**: a station that is not answering has
+    """The build goes with the link: a station that is not answering has
     no build, and a row claiming to be what is on a board the page cannot see
     would be the page reporting what it never read (ADR-0008 d.3)."""
     assert [row["onStation"] for row in rows(carried=CARRIED)] == [False] * 3
@@ -281,7 +281,7 @@ def test_the_listing_holds_nothing() -> None:
     holds is a claim that lasts until somebody is in a hurry. It is the union
     of the siblings' lists, because this one says what all of them say.
 
-    **Read off the code and not off the file.** The prose here says *document*
+    Read off the code and not off the file. The prose here says *document*
     where it means the JSON body the face answers with, so a substring check
     like the decoder's would go red on the sentences rather than on the
     module: `code()` takes the comments off first and what is left is what a
@@ -330,11 +330,11 @@ def test_the_row_writes_none_of_the_module_s_sentences_out_again() -> None:
 
 
 def test_the_row_is_the_whole_of_a_view_of_its_own() -> None:
-    """One of the two views the **rail** picks between, and the only thing on
+    """One of the two views the rail picks between, and the only thing on
     it (docs/ui/README.md, #169).
 
     It sat under the tiles and over the conversation until the rail had
-    buttons. What it is compared against — the **build** — is on the band over
+    buttons. What it is compared against — the build — is on the band over
     every view, so nothing went with the move that the list needs beside it.
     """
     app = code(APP.read_text())
@@ -359,7 +359,7 @@ def test_the_list_is_open_on_the_view_that_is_nothing_else() -> None:
 
 def test_the_row_holds_no_counterparty_of_its_own() -> None:
     """Choosing a release flashes it as of #9, and what it is flashed with is
-    handed down: the **stream** the stop and the cut go up and the **face**
+    handed down: the stream the stop and the cut go up and the face
     that is asked to write are the page's (the organisation's ADR-0002,
     `dccex-app.ts`).
 

@@ -1,5 +1,5 @@
 /**
- * The translator's **log** as the page holds it: what the face has served so
+ * The translator's log as the page holds it: what the face has served so
  * far, and the byte the next ask starts at (#365).
  *
  * The face serves the file whole or from byte N (`Range: bytes=N-`), and

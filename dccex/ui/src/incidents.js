@@ -1,5 +1,5 @@
 /**
- * What the **journal** view draws: the counts in a table, the **incident**s
+ * What the journal view draws: the counts in a table, the incidents
  * newest first with the lines each is made of, and the words its controls are
  * pressed with.
  *
@@ -11,18 +11,18 @@
  * `decoder.js`: one module reads the station's words and one says what the
  * page shows for them.
  *
- * **It is pure, and the only time it knows is what it is handed** (ADR-0009
+ * It is pure, and the only time it knows is what it is handed (ADR-0009
  * d.3, ADR-0022 d.5). The stamps come off the lines and the clock comes in as
  * an argument, so a journal reads the same way for ever and every sentence an
  * operator reads is asserted by running this rather than by reading the
  * component that draws it (`tests/ui/test_incidents.py`).
  *
- * **Splitting the served file into lines is here, because it is the caller's**
+ * Splitting the served file into lines is here, because it is the caller's
  * (`journal.js`). The mirror serves the file while the translator appends to
  * it (ADR-0022 d.4), so the last line can be half written: a line that does
  * not parse is dropped and the rest of the file is read.
  *
- * **A reading nobody took is blank and every number is drawn.** A district the
+ * A reading nobody took is blank and every number is drawn. A district the
  * station printed no current for and a district that was never powered have no
  * peak and no rate, and a zero somebody could count there would be a
  * measurement nobody made (ADR-0009 d.2). A count of none is a count and is
@@ -49,7 +49,7 @@ export const ALL = "all";
 export const DAY = "last day";
 export const WEEK = "last 7 days";
 
-/** The periods that are not a **build** or a day, in the order they are
+/** The periods that are not a build or a day, in the order they are
  *  offered. Builds and days come off the file (`choices`). */
 export const SPANS = [ALL, DAY, WEEK];
 
@@ -62,7 +62,7 @@ const WEEK_MS = 7 * DAY_MS;
 
 /** What the station's own row and the station's own incidents are headed with:
  *  the link going down and the station restarting are about no district
- *  (GLOSSARY.md, **station**). */
+ *  (GLOSSARY.md, station). */
 export const STATION = "station";
 
 /** The columns of the table, in order. The kinds are the reading module's, so
@@ -152,7 +152,7 @@ const M = 1000000;
  */
 
 /**
- * One row of the list: an **incident**, or one line no incident took.
+ * One row of the list: an incident, or one line no incident took.
  *
  * A routine row carries the line's words and none of the numbers: there is
  * nothing to count about a flip nothing came of, and a blank reads as the
@@ -209,7 +209,7 @@ function padded(value, width = 2) {
  *
  * The day is on it because the journal is read a week later and a time alone
  * would say which minute without saying which evening. The time is the
- * **monitor**'s own `stamped()`, so a line a person is correlating with what
+ * monitor's own `stamped()`, so a line a person is correlating with what
  * they saw reads the same on both views, and local because the person reading
  * is at the layout (`monitor.js`). The instant itself rides on the row's
  * `datetime` (`dccex-incidents.ts`), so nothing is lost to the formatting.
@@ -320,12 +320,12 @@ export function parsed(served) {
 }
 
 /**
- * The **build**s the journal carries, newest first.
+ * The builds the journal carries, newest first.
  *
  * Newest first because the last one in the file is what the station is running
  * now, and a reader asking what happened under a build is usually asking about
  * that one. The empty build is not one of them: it is the station not
- * answering rather than something it was running (GLOSSARY.md, **build**).
+ * answering rather than something it was running (GLOSSARY.md, build).
  *
  * @param {readonly Line[]} lines the journal, in the order it was written
  * @returns {string[]}
@@ -461,7 +461,7 @@ function named(incident) {
 /**
  * One incident as a row, with the lines it is made of under it.
  *
- * **Which lines those are is the reading module's and not this one's**
+ * Which lines those are is the reading module's and not this one's
  * (ADR-0022 d.3). An incident names them, by their place in the journal it was
  * read out of, so the flip a short outlived is under the row it caused and the
  * flips a burst took are under the burst — which no window read off the start
@@ -535,11 +535,11 @@ function counts(district, held) {
  * The journal drawn: the counts per district, the station's own row, and the
  * incidents newest first.
  *
- * **Newest first**, because the question a person opens the view with is what
+ * Newest first, because the question a person opens the view with is what
  * happened last. Where a routine line and an incident carry the same stamp the
  * incident is first: it is the thing to look at.
  *
- * **The routine lines are shown only when they are asked for.** A flip nothing
+ * The routine lines are shown only when they are asked for. A flip nothing
  * came of, a programming track's alert on an acknowledgement and every `<p…>`
  * are the railroad working, and a list that put them beside the incidents
  * would bury the five lines somebody came to read (docs/ui/README.md).

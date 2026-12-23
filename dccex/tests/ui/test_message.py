@@ -5,7 +5,7 @@ pure function of the text in the box (`ui/src/message.js`) — no socket, no
 state, no clock and no DOM — so every spelling an operator may use is held
 here as two strings, on a machine with nothing plugged in.
 
-**The function is run rather than read**, for the reason
+The function is run rather than read, for the reason
 `tests/ui/test_decoder.py` gives and with more at stake: these bytes go down the
 cable to a command station, and a rule about what goes down a cable asserted
 against the source that would produce it is not asserted. So the pairs go
@@ -19,7 +19,7 @@ JSDoc: they are two of the nine run under a bare node, because they are what
 decides what a person reads and what reaches the station. `tsc` checks them as
 strictly as the rest (`ui/tsconfig.json`).
 
-**Sending is exercised without a command station attached** twice over. Here,
+Sending is exercised without a command station attached twice over. Here,
 as the page's own rule; and at the other end, where a page on the stream types
 at a pty and the device gets whole messages
 (`tests/dccex_usb/test_face.py`).

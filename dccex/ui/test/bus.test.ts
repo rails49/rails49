@@ -1,5 +1,5 @@
 /**
- * The **bus** as the page reaches it, driven against a broker with nothing
+ * The bus as the page reaches it, driven against a broker with nothing
  * behind it.
  *
  * What a payload *means* is the readings module's and is run through it

@@ -7,7 +7,7 @@ import { css } from "lit";
  * theme tokens and it follows the system's light or dark setting (`look.css`).
  * The chrome's colours are look's and none of them belongs on a pane.
  *
- * A **gloss** is beside the line and never instead of it: the bytes stay
+ * A gloss is beside the line and never instead of it: the bytes stay
  * monospaced and dark and the sentence is smaller, quieter and in the page's
  * own face, so that what is being read is what the station said and the page's
  * reading of it is what is offered (ADR-0009).
@@ -17,16 +17,16 @@ import { css } from "lit";
  * side: a `<…>` message is short, and a long one is wrapped rather than cut,
  * so what the station said is on the page whole.
  *
- * **What this page sent is marked and coloured**, in a column the station's
+ * What this page sent is marked and coloured, in a column the station's
  * lines leave empty. Two channels rather than one, because which lines this
  * page put on the railroad is the thing it must never be ambiguous about, and
- * a colour alone is nothing to a reader who does not see it. **And what the
- * page says in its own voice** — the note a resume leaves where a pause
+ * a colour alone is nothing to a reader who does not see it. And what the
+ * page says in its own voice — the note a resume leaves where a pause
  * dropped lines — is drawn as the gloss is, in the page's own face and
  * quieter, so that nothing in the monospaced column is read as bytes off the
  * cable that never came off it.
  *
- * **The controls sit above the conversation.** A pause and a clear are
+ * The controls sit above the conversation. A pause and a clear are
  * gestures about the view, so they are outside the scroller and stay where
  * they are as the conversation moves under them, and they are drawn quieter
  * than the send at the foot: what is typed there is what goes on the
@@ -34,7 +34,7 @@ import { css } from "lit";
  * Beside them is what the pause is holding back, as a count rather than as
  * lines.
  *
- * **The box at the foot is sized for a thumb.** The field and every button on
+ * The box at the foot is sized for a thumb. The field and every button on
  * the pane are Shoelace's `large` size, which is taller than look's minimum
  * for a thumb (`--rail-button`). The field takes what is left of the width and
  * may shrink to nothing, so a long command never pushes the send off the side.

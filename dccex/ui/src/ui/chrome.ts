@@ -12,8 +12,8 @@ import { html, nothing, type TemplateResult } from "lit";
 import { band, type Layout, type Readings } from "../readings.js";
 import { DRAWN, VIEWS, type View } from "../view.js";
 
-/** The band: the UI name, the railroad `control` has loaded, the **link**
- *  and track power (docs/ui/README.md). The **build** is the releases view's
+/** The band: the UI name, the railroad `control` has loaded, the link
+ *  and track power (docs/ui/README.md). The build is the releases view's
  *  and not the band's (ADR-0027).
  *
  *  What it says is `readings.js`'s `band()`. Power is `layout`'s row. Both
@@ -41,7 +41,7 @@ export function drawBand(readings: Readings, layout: Layout): TemplateResult {
   `;
 }
 
-/** The rail: one `look-view` per **view**, the one showing marked current.
+/** The rail: one `look-view` per view, the one showing marked current.
  *  Choosing another fires `look-view`; the page writes the hash, and the view
  *  comes back down from it (`view.ts`). */
 export function drawRail(view: View): TemplateResult {

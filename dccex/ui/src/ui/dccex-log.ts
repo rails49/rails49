@@ -1,5 +1,5 @@
 /**
- * The translator's **log**, beside the script view's editor (#365).
+ * The translator's log, beside the script view's editor (#365).
  *
  * While it is showing it asks for the log about once a second, from the byte
  * it has read up to, and adds what is new at the bottom. A file the translator
@@ -9,7 +9,7 @@
  * Where the face will not serve the log, its sentence is what is shown, as it
  * came: a mirror started without `--log` says so.
  *
- * **It follows the bottom** unless the reader has scrolled up, and follows
+ * It follows the bottom unless the reader has scrolled up, and follows
  * again once they scroll back down to it.
  *
  * The asking is the page's, handed down, as the script's is

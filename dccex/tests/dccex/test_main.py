@@ -3,7 +3,7 @@
 Against a real broker and a real listener on real sockets, because that is what
 is under test — an app started against nothing, in whatever order the machine
 brings the two up (control ADR-0059, decision 5). The station is reached by
-**address** here rather than by the injected connection `test_translator.py`
+address here rather than by the injected connection `test_translator.py`
 drives: an address is what `--station` gives and opening it is what this command
 line has to get right. Nothing needs hardware, which is the rule the whole gate
 sits under.
@@ -71,7 +71,7 @@ RETAINED_S = 0.5
 the desired picture — before it opens the link, where the deployment gives
 each of them a second.
 
-Room enough for the **railroad** row, which is the one with a consequence: an
+Room enough for the railroad row, which is the one with a consequence: an
 app that opened its link before that row landed would have asked the store
 for no railroad's script, and the power ON it then refuses is not replayed
 when the script arrives a moment later (ADR-0013 d.6). The desired picture

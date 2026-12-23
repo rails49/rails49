@@ -1,5 +1,5 @@
 /**
- * The script view: the loaded railroad's **script** in an editor, with the
+ * The script view: the loaded railroad's script in an editor, with the
  * translator's log beside it. What it does, and when:
  * docs/ui/README.md, "The script".
  */

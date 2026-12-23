@@ -1,17 +1,17 @@
 """What the page makes of a line of the station's conversation.
 
 Pairs: these bytes, this sentence, and the fact that came with it. The
-**decoder** is a pure function of one line (ADR-0009 d.1) — no socket, no
+decoder is a pure function of one line (ADR-0009 d.1) — no socket, no
 state, no clock and no DOM — so every line the page claims to recognise is held
 here as what it says and what it reads as, on a machine with nothing plugged
 in.
 
-**Both halves are the same reading** (#7). The sentence goes beside the bytes
+Both halves are the same reading (#7). The sentence goes beside the bytes
 on the monitor and the fact goes to the band and the tiles, and they come off
 one line and one regular expression, so a page cannot show a reading it cannot
 say or say something it has not read (ADR-0008 d.2).
 
-**The function is run rather than read.** Every other check of the page in this
+The function is run rather than read. Every other check of the page in this
 suite reads its sources, because the gate is Python and there is no browser in
 it (`tests/ui/test_stream.py`). This one cannot: a sentence the page shows an
 operator is worth nothing asserted against the source that would produce it,
@@ -23,7 +23,7 @@ nothing is bundled and nothing is fetched. It is why the decoder is written as
 JavaScript with its types in JSDoc rather than as TypeScript — `tsc` still
 checks it (`ui/tsconfig.json`), and a bare node can still run it.
 
-**This docstring is where they are listed, and the list is the canonical one.**
+This docstring is where they are listed, and the list is the canonical one.
 Every module under `ui/src` written that way is named below, and a header
 elsewhere points here rather than counting: "the fifth module of the page" is a
 sentence that stops being true the day a sixth is added, and five of them were
@@ -34,7 +34,7 @@ was typed; `ui/src/readings.js`, what the band and the tiles read;
 done to the railroad before one is written; `ui/src/framing.js`, where the
 stream is and where a line ends; `ui/src/monitor.js`, what the monitor
 works out without drawing; `ui/src/journal.js`, what the journal comes to;
-`ui/src/incidents.js`, what the journal **view** draws of it; and
+`ui/src/incidents.js`, what the journal view draws of it; and
 `ui/src/paced.js`, what the box sends and when — ten, each run rather than
 read for the same reason this one is (`tests/ui/test_message.py`,
 `tests/ui/test_paced.py`, `tests/ui/test_readings.py`,
@@ -44,7 +44,7 @@ read for the same reason this one is (`tests/ui/test_message.py`,
 under `ui/src` is TypeScript and needs a browser, which is what keeps it out of
 this list (`tests/ui/test_stream.py`).
 
-**The node is not asked of every machine the gate runs on.** These checks
+The node is not asked of every machine the gate runs on. These checks
 carry the `node` marker, `scripts/check.sh` does not collect them, and the
 workflow runs them in a job a pull request requires (#101). Where they do run a
 node that is not there is red rather than skipped, as everything else a gate
@@ -112,7 +112,7 @@ CASES: dict[str, str] = {
 }
 
 #: The lines that carry a fact as well as a sentence, and the fact they carry.
-#: Every reading the **band** and the **tile**s are made of is off one of these
+#: Every reading the band and the tiles are made of is off one of these
 #: (ADR-0008 d.2); a line not named here says its sentence and nothing more.
 FACTS: dict[str, dict[str, object]] = {
     "<p0>": {"hot": False, "joined": False},
@@ -344,7 +344,7 @@ def test_the_decoder_is_the_one_place_a_line_is_read() -> None:
     Four modules ask it, and none of them knows a letter of the station's
     vocabulary. The monitor asks for the sentence it draws beside the bytes,
     `readings.js` asks for the fact and folds it into what the band and the
-    tiles show (#7), `journal.js` asks what a `<p…>` in the **journal** said
+    tiles show (#7), `journal.js` asks what a `<p…>` in the journal said
     about a district's power (#265), and `monitor.js` asks what a `<l>` says
     about a loco's speed to fold a ramp into one row (#359) — which is what
     keeps the vocabulary in one file as the page grows things to do with it.

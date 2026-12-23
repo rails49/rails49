@@ -634,8 +634,8 @@ def test_a_handler_that_raises_after_the_default_does_not_send_it_twice(
 async def _handler_that_raises_after_the_default_does_not_send_it_twice(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """The default runs behind a raising handler **unless the handler had
-    called it**: one desired value is one packet on the rails."""
+    """The default runs behind a raising handler unless the handler had
+    called it: one desired value is one packet on the rails."""
     bus, _ = bus_and_tap()
     port = Port()
     with caplog.at_level(logging.ERROR):
@@ -2012,7 +2012,7 @@ def test_the_poll_asks_for_the_status_and_for_the_stash() -> None:
 
 async def _poll_asks_for_the_status_and_for_the_stash() -> None:
     """The status because an overload is not broadcast, the stash because a
-    restart is read off it (ADR-0021 d.3), and **nothing more**.
+    restart is read off it (ADR-0021 d.3), and nothing more.
 
     A poll runs for as long as the link does, so a command in it that a
     station acts on rather than answers is acted on for as long as the
@@ -3021,7 +3021,7 @@ async def _power_line_whose_district_was_set_to_another_mode_is_a_line(
     tmp_path: Path,
 ) -> None:
     """What a line says is the line and not the station's words alone: the
-    **mode** and the **limit** it carries are the part a reader cannot get
+    mode and the limit it carries are the part a reader cannot get
     back afterwards, so a district set to another mode says something new
     about itself in the same words (d.2 as amended)."""
     bus, _ = bus_and_tap()

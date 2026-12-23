@@ -4,18 +4,18 @@ The firmware is built elsewhere, against the station's own source, and that
 does not change; what this makes is the writing of a released build onto the
 box something the running system does on a gesture, rather than something a
 person does from a checkout (control ADR-0065). The gesture names one thing, a
-`tag`, and **this app is the only thing that can answer it**: flashing means
+`tag`, and this app is the only thing that can answer it: flashing means
 owning the serial port, the mirror holds it for as long as the railroad is up,
 and no container can stop a sibling without handing a process the Docker
 daemon's socket.
 
-**Nothing outside this process can make the gesture.** It arrived on a bus in
+Nothing outside this process can make the gesture. It arrived on a bus in
 `control` and it arrives at this app's own face now (ADR-0001, #13), which is
 in this process and on this loop. `wanted` is the whole of the way in, and it
 is a call: there is no topic, no second port and no command-line option that
 reaches it.
 
-**The gesture names a tag and never a source.** The LAN is the trust boundary
+The gesture names a tag and never a source. The LAN is the trust boundary
 and carries no authentication on purpose (control ADR-0042), so an ask that
 said where to fetch from would let anyone on the wifi have the station fetch
 and run an arbitrary binary. Where releases are read from is a flag on this
@@ -24,22 +24,22 @@ app, and a tag can only choose among the builds already published there.
 is read, and the point of the gesture is to be able to say afterwards what was
 written.
 
-**The order is the point.** The release is resolved, the binary fetched and
+The order is the point. The release is resolved, the binary fetched and
 its digest checked *before* the device is let go. A network failure then costs
 nothing, where the other order leaves the railroad with a closed port and no
 firmware. esptool verifies what it wrote and not what was fetched, so the
 digest the release API reports for the asset is what says the bytes are the
 ones that were published.
 
-**esptool is a subprocess with a timeout**, injected as a runner so the suite
+esptool is a subprocess with a timeout, injected as a runner so the suite
 substitutes a fake — nothing in the gate may need a command station, and the
 suite's device is a pty, which esptool cannot flash. A subprocess is also what
 keeps its failures off this process: it manipulates the port and exits on
 error, and this is the process every throttle, DecoderPro and the translator
 depend on being up.
 
-**What became of the gesture is answered, and how far it has got is asked
-for.** `wanted` comes back with a `Wrote` — what it was refused for, or nothing
+What became of the gesture is answered, and how far it has got is asked
+for. `wanted` comes back with a `Wrote` — what it was refused for, or nothing
 where the build was written, and the sentence that says which — so whoever
 asked is told rather than sent to read a log on the box (control ADR-0050).
 Every refusal is still said on the box as well, because the device is the
@@ -50,12 +50,12 @@ percentage the tool prints, kept as its output arrives and read by whoever asks
 this app's — the link goes down while it is written and comes back carrying the
 `build` it now reports (ADR-0012 d.4).
 
-**The refusals are this file's terms and not a protocol's.** A `Refusal` says
+The refusals are this file's terms and not a protocol's. A `Refusal` says
 what went wrong with a station and a release; the status that carries it to a
 caller is a fact about the way that caller asked, and belongs to whatever
 answered them (`face.py`).
 
-**And a refusal names no source.** The gesture cannot name one and the answer
+And a refusal names no source. The gesture cannot name one and the answer
 must not either: a sentence goes to the face and the page shows what the face
 said word for word (#66), so a URL spelled into one is a URL in a browser —
 which the page promises there is not (`ui/src/releases.js`,
@@ -64,7 +64,7 @@ and names the tag that was asked for, and none of them says where releases are
 read from. That is on this box's log, one line above, where whoever is fixing
 a source that is away already is (#94).
 
-**A second gesture while a flash is in flight is refused, not queued.** A
+A second gesture while a flash is in flight is refused, not queued. A
 command is honoured now or ignored, which is what this app already does with
 what a client sends while the device is away; a queued flash is a station that
 reboots minutes after somebody asked.
@@ -287,7 +287,7 @@ class Device(Protocol):
 def release_url(releases: str, tag: str) -> str:
     """Where the release API is asked about one tag.
 
-    The tag is **escaped whole**: it arrives from a caller on a LAN with no
+    The tag is escaped whole: it arrives from a caller on a LAN with no
     authentication on it (control ADR-0042), and a tag that kept its slashes
     would name a path of the caller's choosing under the host this app was
     configured with.
@@ -440,7 +440,7 @@ async def run(command: Sequence[str], timeout_s: float, saw: Saw) -> Ran:
     carries is the last thing the tool said, and which stream it said it on is
     not something a person reading a bus row has any use for.
 
-    **Read as it runs and not at the exit** (ADR-0012 d.1). A flash is a minute
+    Read as it runs and not at the exit (ADR-0012 d.1). A flash is a minute
     or two, and how far it has got is a question asked while it is running: a
     tool whose output is collected and read afterwards can only be asked once
     it has nothing left to say.
@@ -564,7 +564,7 @@ class Flasher:
     async def wanted(self, tag: str) -> Wrote:
         """A build asked for: refused here, or written and answered.
 
-        **The flash is a task of its own and this waits on it**, because both
+        The flash is a task of its own and this waits on it, because both
         halves of that matter. It is a task because this runs on the loop that
         is the mirror: the fan-out goes on for the whole of a fetch — which the
         device is held through — and the port goes on being served for the
@@ -573,7 +573,7 @@ class Flasher:
         is waited on because whoever asked is owed what became of it, and
         esptool exiting non-zero is not knowable before esptool has run.
 
-        **A caller that goes away does not take the flash with it**, which is
+        A caller that goes away does not take the flash with it, which is
         what the shield is for. The station is being written by then; a browser
         closing its tab, or the request's own patience running out, must not
         leave it half written. What is lost is only the answer, which nobody is

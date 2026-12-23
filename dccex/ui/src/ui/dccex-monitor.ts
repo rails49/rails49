@@ -2,18 +2,18 @@
  * The monitor: the station's conversation as it arrives, each line stamped
  * with the time it arrived, newest at the bottom.
  *
- * It is the page's and not the mirror's — the mirror carries the **stream**
+ * It is the page's and not the mirror's — the mirror carries the stream
  * and reads nothing on it (docs/dccex_usb/README.md) — and what makes it a
  * monitor rather than another client of the port is that a person is reading
  * it (ADR-0007).
  *
- * **A line the decoder knows carries its gloss** (#5): one plain sentence
+ * A line the decoder knows carries its gloss (#5): one plain sentence
  * beside the bytes, drawn quieter and smaller than them, and nothing at all
  * beside a line it does not know. A line this page sent carries none (#327).
  * The reading is the decoder's — a pure function this component asks and
  * holds no part of (ADR-0009 d.1) — and the drawing is this component's.
  *
- * **And there is a box at the foot** (#6). What is typed in it goes up the
+ * And there is a box at the foot (#6). What is typed in it goes up the
  * stream as one whole `<…>` message and is shown in the lines above, marked
  * differently from what the station said, so a reader can tell their own
  * traffic from the railroad's. Everything the station understands is typed
@@ -22,7 +22,7 @@
  * `message.js`'s, writing it is the stream's, and holding the conversation is
  * the page's (`dccex-app.ts`); this component holds the box and draws lines.
  *
- * **Alerts a track cleared are one row** (#358). An ack pulse on PROG is an
+ * Alerts a track cleared are one row (#358). An ack pulse on PROG is an
  * `ALERT`, a `CURRENT` and a `NORMAL` for the track, and a CV read is nine of
  * them. Cleared alerts on one track with no other station line between them
  * are drawn as one row, `track B: 9 alerts cleared, peak 396 mA`, stamped with
@@ -33,7 +33,7 @@
  * a run. Which lines fold is `folded`'s (`monitor.js`); which folds are open
  * is this component's.
  *
- * **A loco's speed changes are one row** (#359). The station says `<l cab slot
+ * A loco's speed changes are one row (#359). The station says `<l cab slot
  * speed functions>` after every speed change, so a throttle ramping a loco is
  * one line per step. A cab's `<l>` lines with the same slot, direction and
  * functions are drawn as one row that updates in place, stamped with its first
@@ -43,7 +43,7 @@
  * other cabs do not end a run, so two locos ramping at once are two rows; any
  * other station line ends every run. It opens and folds as the alert row does.
  *
- * **The box takes a list** (#357). Text that opens with `<`, closes with `>`
+ * The box takes a list (#357). Text that opens with `<`, closes with `>`
  * and has `>` then `<` inside is a list of messages, sent in order, each its
  * own `»` line. After a PROG command (`<W>`, `<V>`, `<B>`, `<R>`, `<r>`) the
  * next waits for the station's `<r…>`, `<v …>`, `<w …>` or `<X>`, and after
@@ -52,48 +52,48 @@
  * commands were not sent and why. What is typed while a list runs waits
  * behind it. The rules are `paced.js`'s.
  *
- * **The box remembers what was sent.** ↑ and ↓, as keys or as the two
+ * The box remembers what was sent. ↑ and ↓, as keys or as the two
  * buttons beside the send, step through the last commands as a shell does, and
  * what was being typed comes back past the newest one. Tapping a sent line puts
  * it in the box. ↑ recalls a list as the whole typed text, one entry. The
  * history is what `sends` handed back, not the page's polls,
  * and it is kept in `localStorage` for this device.
  *
- * **The lines are handed to it and the sending is handed to it**, because what
+ * The lines are handed to it and the sending is handed to it, because what
  * is made of the conversation is the whole page and not this pane: the band
  * and the tiles read the same bytes (ADR-0008 d.2), and a monitor that owned
  * the stream would be the one pane of the page the rest had to ask.
  *
- * **Every row is keyed** (#74). The page keeps the last two thousand lines and
+ * Every row is keyed (#74). The page keeps the last two thousand lines and
  * drops the oldest, so at capacity every arriving line shifts the whole
  * conversation up by one — and an unkeyed list, which Lit matches by
  * position, re-commits every binding on all two thousand rows for it. Keyed,
  * the shift moves the rows it already drew. The key is assigned where the
  * conversation is kept, which is the rules' (`Line`, `monitor.js`).
  *
- * **And one row is the page's own note.** A resume that dropped lines
+ * And one row is the page's own note. A resume that dropped lines
  * puts one in where the gap is, saying how many went; it is drawn as the page
  * speaking and not as anything the station said — no stamp, no mark and no
- * **gloss**, because none of those would be true of it. What it says is the
+ * gloss, because none of those would be true of it. What it says is the
  * rules' and this draws it, as the count beside the controls is.
  *
- * **And it can be paused and cleared** (stories 12 and 13). The two controls
+ * And it can be paused and cleared (stories 12 and 13). The two controls
  * are drawn as icons — a pause that becomes a play while the view is held,
  * and the lines going — each carrying its word as a tooltip and as a label,
  * so the word is there for a reader who is not reading the shape (issue 167).
- * What they do is the page's, handed down the way the sending is: **pause**
+ * What they do is the page's, handed down the way the sending is: pause
  * holds the view, so that nothing on screen is trimmed while a reader reads it
  * — which is what scrolling up cannot do, since at capacity the oldest lines
  * go on being dropped — and what arrives behind it is queued out of sight
  * with a count on the monitor, the cap it is dropped past said rather than
- * hidden. **Clear** empties the conversation and any queue and nothing else.
+ * hidden. Clear empties the conversation and any queue and nothing else.
  * Neither stops the stream, the polling or the tiles: they are the view and not
  * the conversation, and a line typed at the box while the view is held goes up
  * the stream and waits behind the pause with the rest. The queue and the
  * counting are `monitor.js`'s, run rather than read; the drawing is this
  * component's.
  *
- * **And a burst of arrivals is one drawing of it** (#74). Lit batches what
+ * And a burst of arrivals is one drawing of it (#74). Lit batches what
  * changes within a task, and the frames a busy line arrives in are each their
  * own task, so a station talking steadily is one update per frame it sends. The
  * monitor waits for the frame the browser is going to paint instead: what
@@ -102,12 +102,12 @@
  * painting nothing, so it draws nothing until it is looked at again, and what
  * it draws then is the conversation as it stands.
  *
- * **The view follows the newest line while the reader is at the bottom and
- * stays where it is once they have scrolled up**, so reading back does not
+ * The view follows the newest line while the reader is at the bottom and
+ * stays where it is once they have scrolled up, so reading back does not
  * fight the stream. Where they were is measured before the lines change,
  * because afterwards every view is at the bottom of what it was.
  *
- * **And staying where they were survives a trim** (#75). At capacity the page
+ * And staying where they were survives a trim (#75). At capacity the page
  * drops the oldest lines, so the pixels that go are the ones above the view: a
  * reader holding a scroll position is holding a distance from the top of a list
  * that just got shorter, and what they were reading comes up under them by the
@@ -117,7 +117,7 @@
  * it is best-effort and off in cases of its own — and the one thing the
  * monitor promises a reader who has scrolled up (#4) does not rest on it.
  *
- * **What it works out without drawing is run rather than read** (#78). Whether
+ * What it works out without drawing is run rather than read (#78). Whether
  * the reader is at the bottom, the time a line arrived and what waits behind a
  * pause are `monitor.js`'s, which is JavaScript so that a bare node can put the
  * pairs that matter through them. What is left here needs a browser — the

@@ -9,12 +9,12 @@
  * a press, a warning that opens about the release it names, a second press,
  * and three steps in the order they are drawn (#126).
  *
- * **And the bar is read off the page the same way.** How far a flash has got is
+ * And the bar is read off the page the same way. How far a flash has got is
  * the page's poll of the face handed down (`dccex-app.ts`), so what is asserted
  * here is what a `flashing` on the row draws: one bar, what it reads, and
  * whether it counts (ADR-0012 d.3).
  *
- * **Why the steps are drawn now rather than awaited.** `flash.js` says its
+ * Why the steps are drawn now rather than awaited. `flash.js` says its
  * first two steps and sends the two messages between them without awaiting
  * anything, so Lit's one drawing per turn would show the last of the three and
  * never the two before it. `drawnNow` is what makes each of them a thing on

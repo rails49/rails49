@@ -13,13 +13,13 @@ are held until its message is whole and then written in one write, so two
 clients never interleave a command (framing.py). A client that goes away
 mid-message takes its partial message with it.
 
-**It originates nothing.** Every byte the device is sent came from a client —
+It originates nothing. Every byte the device is sent came from a client —
 not from opening the device, reopening it, shutting down, a client arriving, or
 a timer, because there is none (ADR-0010). The readings on a page are made of
 what the station said, and what asks the station to say it is the page, on its
 own schedule, as a throttle would.
 
-**A client that has stopped reading is cut off.** The fan-out is a write per
+A client that has stopped reading is cut off. The fan-out is a write per
 client with nobody waiting on it, so a client that never takes its bytes — a
 sleeping laptop, a throttle whose Wi-Fi dropped — has them buffered for it
 without limit until the process dies of it and every other client loses the
@@ -30,7 +30,7 @@ client half a message it reads as garbage, and not silence either: a peer that
 has gone is reported rather than absorbed (control ADR-0050). It may reconnect
 and pick the live conversation up.
 
-**While the device is away a client's messages are dropped**, not queued. A
+While the device is away a client's messages are dropped, not queued. A
 command is honored now or ignored: a queue that flushes on reconnect is a
 train that moves minutes after someone asked for it. Reopening the device is
 this app's own business — it goes away when the command station is switched
@@ -45,7 +45,7 @@ same outage — a path that is not there, one that will not take the line
 discipline, one that is gone again the moment it is open — and the watcher
 outlives all of them.
 
-**An outage that outlasts the grace takes the clients with it.** A client
+An outage that outlasts the grace takes the clients with it. A client
 cannot tell an away device from a quiet one, and this port has no way to
 tell it: the socket closing is the whole signal, and it is the one that ends
 the translator's session and lowers `device/link` (control ADR-0066). So a
@@ -68,7 +68,7 @@ There is no client limit beyond the OS's and no authentication: the LAN is
 the trust boundary (control ADR-0042), and the port is published to it by the
 container. The server binds every interface for the same reason.
 
-**The device is let go on demand and taken back after**, which is `released()`
+The device is let go on demand and taken back after, which is `released()`
 and the one thing here that is not the mirror's own business: writing the
 station's flash means owning the port, and the process holding it is the only
 one that can hand it over (control ADR-0065). What is done with it meanwhile is
@@ -421,7 +421,7 @@ class Station:
     def clients(self) -> int:
         """How many clients are on this port at this moment.
 
-        The one reading the **station** cannot say about itself, which is why
+        The one reading the station cannot say about itself, which is why
         it is the app's own to answer (ADR-0008 d.4): the mirror knows how
         many sockets it is fanning out to, and nothing on the cable does. It
         counts what the fan-out counts — a client is on the port from the
@@ -448,7 +448,7 @@ class Station:
     async def released(self) -> AsyncGenerator[None]:
         """Let the device go for the duration of the block, and take it back.
 
-        The device is **closed before the block runs** and is reopened by the
+        The device is closed before the block runs and is reopened by the
         existing path after it, however the block ended: two openers fight
         over the line discipline and the reset lines, so a flash needs the
         mirror off the port entirely (control ADR-0065).
@@ -462,7 +462,7 @@ class Station:
         again, so a station that is still rebooting is waited for on the
         ordinary backoff rather than specially.
 
-        **A handover that ends on a closed station takes nothing back.**
+        A handover that ends on a closed station takes nothing back.
         `close()` can run while the block is still going — a signal mid-flash
         cancels the mirror, and the flash it is inside is shielded from that
         cancellation — and a watcher started then reopens and holds the device

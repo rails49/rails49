@@ -1,4 +1,4 @@
-"""A railroad's **script**, loaded from its text: the handlers, and the event
+"""A railroad's script, loaded from its text: the handlers, and the event
 each one is keyed on.
 
 The script is where this railroad's `<…>` that the bus has no word for is
@@ -7,11 +7,11 @@ turnout throwing does to a track or a signal (ADR-0013, ADR-0015). It is a
 railroad's document in `control`'s store, one per railroad, and what is here
 is the loading of it: text in, a `Script` out, or whatever the text raised.
 
-**Text and never a path.** Loading takes what the store answered, so the
+Text and never a path. Loading takes what the store answered, so the
 tests hand over the sample directly and nothing here reaches a store or a
 file (ADR-0015 d.2, `store.py`).
 
-**The names a script is written with are injected and not imported.** `on` is
+The names a script is written with are injected and not imported. `on` is
 the only one, put in the globals the text runs in, so a railroad's document
 is the handlers and nothing above them — no import line, and no name of this
 package in a document a person edits on a page.
@@ -42,7 +42,7 @@ nothing on the bus wants a district (ADR-0029 d.2)."""
 
 DESIRED_ROWS = (ROW_POWER, ROW_POINT, ROW_SIGNAL, ROW_TRACTION, ROW_FUNCTION)
 """The desired values a handler may be keyed on, in the script's own words. A
-handler on one of these runs **in place of** the translator's command for it
+handler on one of these runs in place of the translator's command for it
 (ADR-0013 d.2).
 
 `power` is the track's, which the bus carries on `wanted/track`: what a
@@ -92,12 +92,12 @@ class Script:
         handler stays a function the script's own code may call.
 
         `address` is left out where the row has one thing in it — `power` is
-        the railroad's — and where a handler is to run for **every** address
+        the railroad's — and where a handler is to run for every address
         of its row. Given, it is the string the bus carries and the hardware
         answers to, as an address is everywhere else (control ADR-0059).
 
         A row this translator has no event for, or an address that is not a
-        string, **raises**: a script that names one is a script that does not
+        string, raises: a script that names one is a script that does not
         load, which the translator says on its link row rather than running
         with a handler that would never fire (ADR-0015 d.4).
         """

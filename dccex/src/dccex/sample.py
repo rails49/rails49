@@ -1,7 +1,7 @@
-"""The sample **script**, and the shape every script has.
+"""The sample script, and the shape every script has.
 
 A script is a railroad's document in the store and not a module of this
-package, so what is here is its **text**: the sample is loaded the way the
+package, so what is here is its text: the sample is loaded the way the
 store's answer is loaded (`script.load`), and nothing imports it as Python.
 That is also why it is a string rather than a file beside this one — a script
 names no module of ours, imports nothing and is written with `on` alone.
@@ -11,7 +11,7 @@ the tests load it, fire events and assert the bytes sent
 (`tests/dccex/test_translator.py`), `docs/dccex/README.md` shows it, and it is
 what a railroad with no script of its own is offered to start from (#185).
 
-**The values in it are this installation's**, not defaults and not a
+The values in it are this installation's, not defaults and not a
 recommendation: what a district can take is what is wired to it, and which
 track the reversing loop is on is this railroad's wiring.
 """

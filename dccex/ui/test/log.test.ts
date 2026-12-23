@@ -1,5 +1,5 @@
 /**
- * The translator's **log** beside the script view's editor (#365): what the
+ * The translator's log beside the script view's editor (#365): what the
  * page makes of each answer (`log.ts`), the ask (`face.ts`'s `log()`), and the
  * pane that times the asking (`dccex-log.ts`).
  *

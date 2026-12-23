@@ -11,13 +11,13 @@
 # clean, builds the image under the commit it built from, brings the project
 # up and appends what it did to the box's record (ADR-0005). Nothing here is run on this machine but `ssh`.
 #
-# **It is not the cutover.** The first time 2560 changes hands on the layout
+# It is not the cutover. The first time 2560 changes hands on the layout
 # box is #16 and is followed from `docs/cutover.md`: `control`'s deploy goes
 # first, because that is what removes the orphaned container and repoints the
 # translator, and this runs after it. Every time after that is this script and
 # nobody watching a train.
 #
-# **Going back is not this script run backwards** (ADR-0005 d.8). The image it
+# Going back is not this script run backwards (ADR-0005 d.8). The image it
 # replaced is still on the box, so a rollback names the commit on the line
 # before and skips the build:
 #

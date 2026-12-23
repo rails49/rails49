@@ -14,7 +14,7 @@
  * with the pairs that matter on a machine with no browser in it
  * (`tests/ui/test_monitor.py`).
  *
- * **The conversation is one value and three functions** (#144). What a line
+ * The conversation is one value and three functions (#144). What a line
  * arriving, a pause, a resume and a clear do to what is on screen was written
  * as private methods of the page, where the only thing that could be held to
  * it was a reader of `dccex-app.ts` — and two of the rules it was holding
@@ -22,9 +22,9 @@
  * now, as a value in and a value out, so that the pairs that matter go
  * through them under a bare node.
  *
- * None of them is a reading of the railroad. What the **band** and the
- * **tile**s show is `readings.js`'s and what a line means is the
- * **decoder**'s; these are about a person reading a page — where they are in
+ * None of them is a reading of the railroad. What the band and the
+ * tiles show is `readings.js`'s and what a line means is the
+ * decoder's; these are about a person reading a page — where they are in
  * it, the clock beside what they are reading, and what the page is holding
  * back while they read (#125). What a speed line says is asked of the
  * decoder, so a speed row says it as the gloss does (#359).
@@ -438,13 +438,13 @@ function forgotten(last, went) {
 /**
  * The conversation after `said` arrived.
  *
- * **A status line is kept only when it changed.** Every poll is answered with
+ * A status line is kept only when it changed. Every poll is answered with
  * the same banner and power lines, and a monitor full of them hides what is
  * new (`quieted`). What the readings hear is the page's business and is not
  * touched here: every line reaches them, shown or not, paused or not
  * (`dccex-app.ts`).
  *
- * **A paused conversation queues what is worth showing and appends nothing.**
+ * A paused conversation queues what is worth showing and appends nothing.
  * The trim never runs, which is the whole of what a pause promises a reader:
  * the line they are reading is not taken off the front while they read it. A
  * line this page sent queues with the rest — the view is one thing, and

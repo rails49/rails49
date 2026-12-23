@@ -1,10 +1,10 @@
 """Tests at the face seam, with no socket and no release API.
 
-The face is two things and they are tested as two. **Routing** is a function
+The face is two things and they are tested as two. Routing is a function
 of a method, a path and a body, and what it answers is a status and a body —
 so every question about what the face says is asked of `Face.answer` directly,
 with what fetches a URL injected, and none of those tests opens a socket or
-reaches a network. **The server** is the port that carries it, and what is
+reaches a network. The server is the port that carries it, and what is
 asserted of it is that it is handed back unstarted, that a request on it gets
 the answer routing gave, that serving it leaves the mirror's own port and the
 device alone, and — for the one route whose answer is not the end of the
@@ -128,7 +128,7 @@ CARRIED = [
     }
     for tag in TAGS
 ]
-"""What the face answers for `listing()`: each release as its **tag**, its
+"""What the face answers for `listing()`: each release as its tag, its
 title, the moment it was published and whether it carries a firmware to write
 with a digest to check the write against (#8, #81)."""
 
@@ -213,7 +213,7 @@ def face(
     and every other route answers as it always did. What the script routes are
     asked of is a face built with `holding()` below.
 
-    The **journal** is left out by default for the same reason and says so the
+    The journal is left out by default for the same reason and says so the
     same way, and what its two routes are asked of is a face built with
     `kept()` below (ADR-0022 d.4).
     """
@@ -230,7 +230,7 @@ def face(
 
 def test_a_request_to_the_face_answers_the_releases_the_source_carries() -> None:
     """The whole of what the face is for here: a client asks what releases
-    the configured source carries and gets them back — the **tag** each is
+    the configured source carries and gets them back — the tag each is
     named by, the moment it was published and whether there is a firmware on
     it to write — so nobody has to type a tag from memory and nobody has to
     ask the release API themselves (#8)."""
@@ -2060,7 +2060,7 @@ def test_two_pages_typing_at_once_never_interleave_a_command() -> None:
     writes it in one frame (`ui/src/stream.ts`, #6), so a browser never even
     offers the mirror half a command.
 
-    **And no command station is attached.** The device is a pty, as everything
+    And no command station is attached. The device is a pty, as everything
     else in this suite that drives one is, so sending is exercised on a machine
     with nothing plugged into it.
     """

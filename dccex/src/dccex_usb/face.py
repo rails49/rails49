@@ -6,14 +6,14 @@ ADR-0002). This one is the mirror's, and it is what the page for the command
 station talks to and the only thing it talks to: a command station is not a
 fact about a railroad, so there is no bus here to carry the question and no
 store to keep the answer (ADR-0001). The one document it reaches for is the
-railroad's **script**, which *is* a fact about a railroad and is `control`'s
+railroad's script, which *is* a fact about a railroad and is `control`'s
 to keep: the face reads and writes it where it lives and keeps none of its own
 (ADR-0015 d.1, `store.py`).
 
-**Five things are asked of it about the station: what releases the source
+Five things are asked of it about the station: what releases the source
 carries, that one of them be written onto the station, how far that writing
 has got, the station's own conversation, both ways, and how many clients are
-on the mirror's port.** The second is what the face was wanted for, and the
+on the mirror's port. The second is what the face was wanted for, and the
 third is what it answers while the second is still in flight: a flash is a
 minute or two, and the page asks about it rather than being told (ADR-0010,
 ADR-0012, #171). The fifth is this app's own business about itself, and it is
@@ -25,8 +25,8 @@ serial port, so the app that holds the device is the only thing that can do it
 told what happened, where a refusal used to be a line in a log addressed to
 nobody (ADR-0001 d.2, control ADR-0050).
 
-**The fourth is the monitor's stream, and it is one more client of the mirror
-and not a second mirror** (ADR-0007, #14). A browser opens it by upgrading a
+The fourth is the monitor's stream, and it is one more client of the mirror
+and not a second mirror (ADR-0007, #14). A browser opens it by upgrading a
 request on the page's own origin, and what is on the other end of the upgrade
 is a client of 2560 like JMRI or a throttle: the bytes come off the same
 fan-out, a monitor that stops reading is cut off by the same rule, and an
@@ -34,44 +34,44 @@ outage disconnects it with the rest. Nothing of the conversation is read here
 and nothing is decided about it — the mirror's framing is what makes what a
 page types a whole `<…>` message, exactly as it does for every other client.
 
-**And two about the translator's script, which the page edits through here**
+And two about the translator's script, which the page edits through here
 (ADR-0015 d.5, #185, #238): one railroad's script, and a script applied. Which
 railroad is the page's to name, off the bus: it edits the loaded railroad's
 script and no other, so there is nothing here that lists them (org ADR-0014).
 The store is the face's counterparty and never the page's — a browser on this origin cannot reach it, and a UI talks to the
 bus, the store and its own app's face (the organisation's ADR-0002) — so the
 address is a flag on this app and the asking is `store.py`'s. An applied
-script is **compiled here and never run**: what it does not compile is a
+script is compiled here and never run: what it does not compile is a
 sentence the person editing reads, and running a railroad's document inside
 the process that holds the cable is the translator's job and not this one's
 (`dccex.script`, ADR-0013). A mirror started with no store answers both of
 them with a status and a sentence and is otherwise the app it has always been,
 which is what a box mirroring a cable with nothing else running gets.
 
-**And one about the journal, which the translator keeps and the page reads**
+And one about the journal, which the translator keeps and the page reads
 (ADR-0022 d.4): the file as it is. The record is the
 translator's — every `<* TRACK … *>` the station said, every `<p…>` that said
 something new about a district, the link going down and up, and a restart,
 each stamped with when it arrived — and
 this app's part in it is the volume the two containers share: the file is
-served as the bytes it is, and **no line of it is read here**. What a line means, and whether it is part of an
-**incident**, is the page's over the whole file, under a rule that can change
+served as the bytes it is, and no line of it is read here. What a line means, and whether it is part of an
+incident, is the page's over the whole file, under a rule that can change
 while the file does not (d.3, d.5). A mirror started with no journal answers
 it with a status and a sentence, as one with no store does.
 
-**And one about the translator's log**, which it copies to a file on the
+And one about the translator's log, which it copies to a file on the
 journal's volume (#364): the file as it is, or from a byte on, so a page
 polling it reads only what is new. A mirror started with no log answers it
 with a status and a sentence.
 
-**Nothing here guards the railroad.** This face cannot read a run state or a
+Nothing here guards the railroad. This face cannot read a run state or a
 track row — the mirror is not on the bus and a command station is not a fact
 about a railroad — so the guarantee that a station is not written under a
 moving train is the operator's, by way of the page that sequences it
 (ADR-0006). The mirror checks nothing, as it never has.
 
-**Routing is a function of a method, a path and a body, and it answers with a
-status and a body.** Nothing in it touches a socket, which is what lets every
+Routing is a function of a method, a path and a body, and it answers with a
+status and a body. Nothing in it touches a socket, which is what lets every
 question about what the face says be asked of it directly: what carries it
 over TCP is a way of reaching this function and has no answers of its own. The
 stream is the one route whose answer is not the end of the connection, and it
@@ -79,14 +79,14 @@ is routed the same way: routing says whether the upgrade is allowed and what
 token answers it, and the socket that then carries the conversation is the
 server's (`Monitor`).
 
-**The source of releases is configuration and never payload.** The LAN carries
+The source of releases is configuration and never payload. The LAN carries
 no authentication on purpose (control ADR-0042), so a request that could name
 where to read releases from would be a request that decides what the station
 is offered to run. The face is constructed with the source the app was started
 with, and a request cannot reach it: a query string is not read, and a body is
 not read for one either.
 
-**A browser reaches this through the door and never the LAN** (ADR-0004). The
+A browser reaches this through the door and never the LAN (ADR-0004). The
 page is served at the box's `dccex` label and the face is the same label under
 a path prefix the door strips, so the two share one origin and one certificate
 and the routing below is asked for `/releases` rather than for the address a
@@ -94,7 +94,7 @@ browser typed. What that buys is what is enforced here: a page from another
 origin is refused, because on one origin the browser names the page that asked
 and a face is private to its app.
 
-**A source that cannot be reached is an answer with a reason on it.** The
+A source that cannot be reached is an answer with a reason on it. The
 release API is somebody else's service on somebody else's network, and the
 mirror's job is to mirror what it is doing rather than to fall over with it: a
 source that is away, or that answers with something that is not a list of
@@ -146,7 +146,7 @@ mirror's own rule (`Monitor`)."""
 
 MAX_BODY_BYTES = 1 << 16
 """How much body the face reads. What a page asks this app is a tag, a gesture
-and a railroad's **script**, which is a page or two of Python; anything larger
+and a railroad's script, which is a page or two of Python; anything larger
 is not a question this answers, and reading it would be a buffer somebody else
 decides the size of (control ADR-0042)."""
 
@@ -185,7 +185,7 @@ REASON = "reason"
 RELEASES_PATH = "/releases"
 """What the releases the source carries are asked for at, with the door's
 prefix already off it (ADR-0004). Each of them goes back as four things: the
-**tag** it is chosen by, its title, the day it was published, and whether it
+tag it is chosen by, its title, the day it was published, and whether it
 carries a firmware to write. A tag is still the only thing a caller ever names
 (GLOSSARY.md); the others are what a page needs to say what a release is, which
 is newest and which one there would be nothing to write (#8)."""
@@ -276,7 +276,7 @@ CLIENTS = "clients"
 """What the count goes back under."""
 
 SCRIPTS_PATH = "/scripts"
-"""What one railroad's **script** is read and applied at, one level above the
+"""What one railroad's script is read and applied at, one level above the
 railroad's name, with the door's prefix already off it (ADR-0004). The same
 shape the store's own route has, because it is the same document being named
 (ADR-0015 d.1). Two things and no third: a GET reads the text and a PUT
@@ -314,7 +314,7 @@ answer a page gets on a box where this app is mirroring a cable with nothing
 else running (`__main__.py`)."""
 
 JOURNAL_PATH = "/journal"
-"""What the **journal** is served at, with the door's prefix already off it
+"""What the journal is served at, with the door's prefix already off it
 (ADR-0004). A GET is the file as it is."""
 
 NDJSON = "application/x-ndjson"
@@ -332,7 +332,7 @@ with no store is: a box mirroring a cable with nothing else running has no
 translator beside it and no record to serve (`__main__.py`, ADR-0022 d.1)."""
 
 LOG_PATH = "/log"
-"""What the translator's **log** is served at, with the door's prefix already
+"""What the translator's log is served at, with the door's prefix already
 off it (ADR-0004). A GET is the file as it is, or from byte N with
 `Range: bytes=N-`."""
 
@@ -427,7 +427,7 @@ class Counts(Protocol):
 
 class Keeps(Protocol):
     """What the face needs of `control`'s store: where it is, one railroad's
-    **script** text, and a text put there.
+    script text, and a text put there.
 
     `Store` satisfies it by having the members (`store.py`). Narrow for the
     reason `Writes` and `Counts` above are narrow — the face is routing — and
@@ -447,7 +447,7 @@ class Keeps(Protocol):
 
 
 class Kept(Protocol):
-    """What the face needs of the **journal**: the file's bytes as they are,
+    """What the face needs of the journal: the file's bytes as they are,
     and where it is.
 
     No reading, which is the whole of ADR-0022 d.4: the translator writes the
@@ -471,7 +471,7 @@ class Answered(NamedTuple):
     one answer that does not end the connection: what the caller does next is
     talk, which is the server's to carry (`Monitor`).
 
-    `served` is the **journal** or the **log**, and `None` and not empty is
+    `served` is the journal or the log, and `None` and not empty is
     what says there are no bytes to pass on: a journal with nothing in it is
     `b""` and an answer of the face's own is rendered from `body` (ADR-0022
     d.4). `span` is the `Content-Range` of a part of the log.
@@ -486,7 +486,7 @@ class Answered(NamedTuple):
 
 
 class Carried(NamedTuple):
-    """One release the source carries, as the face answers it: the **tag** it
+    """One release the source carries, as the face answers it: the tag it
     is named by, its title, the moment it was published, and whether it
     carries a firmware to write.
 
@@ -594,7 +594,7 @@ def named(body: bytes) -> str | None:
 
 
 def written(body: bytes) -> str | None:
-    """The **script** text an applied script carries in `body`, or None where
+    """The script text an applied script carries in `body`, or None where
     it carries none.
 
     Read the way `named` above is read — one field, and every shape it is not
@@ -621,7 +621,7 @@ def uncompiled(text: str) -> str | None:
     """Why `text` is not Python — the line and the message — or None where it
     compiles.
 
-    **Compiled and never run** (ADR-0015 d.5). A script's handlers are what
+    Compiled and never run (ADR-0015 d.5). A script's handlers are what
     running it registers, and running a railroad's document in the process
     that holds the command station's device would put a person's code beside
     every throttle's bytes: what the face owes the person editing is that a
@@ -650,14 +650,14 @@ def elsewhere(origin: str, host: str) -> bool:
     """Whether the page that asked is on some origin other than the one the
     request was addressed to.
 
-    **The host and nothing else.** The door terminates TLS and the face is
+    The host and nothing else. The door terminates TLS and the face is
     behind it (control ADR-0042, ADR-0004), so a page served over `https` asks
     a face spoken to over plain HTTP: the scheme a browser names is never the
     scheme this is reached on, and a port the door answered on is not the port
     this binds. What the two can be held to is the name they share, which is
     the box's `dccex` label.
 
-    **A request with no origin on it is not a page from another one.** An
+    A request with no origin on it is not a page from another one. An
     origin is what a browser attaches, and holding a page to what its browser
     says is the whole of what this is: `curl` on the box names none, and
     neither does a browser reading the same origin it is on. What limits the
@@ -690,7 +690,7 @@ class Face:
     nothing, and one served without the mirror would answer that nobody is on
     a port it is not serving.
 
-    **The store and the journal are the two that may be absent**, and `None`
+    The store and the journal are the two that may be absent, and `None`
     is what says so. A mirror is an app that holds a cable and repeats it, and
     a box running one beside a command station and nothing else has no store
     to be given and no translator writing a record (ADR-0001, ADR-0022 d.1,
@@ -744,7 +744,7 @@ class Face:
         `/log`, and a prefix that arrived is a path this does not answer
         (ADR-0004).
 
-        **A page from another origin is refused before anything is routed**,
+        A page from another origin is refused before anything is routed,
         because what it asked for does not matter: a face is private to its
         app and is not somewhere else to get at the command station. The
         stream is the route that most needs it: a browser does not ask
@@ -873,7 +873,7 @@ class Face:
         """A named release written onto the command station, and the caller
         told what happened.
 
-        **This waits for the flash**, which is minutes of esptool with a
+        This waits for the flash, which is minutes of esptool with a
         timeout of its own: what a caller asked is whether the station now
         runs that build, and esptool exiting non-zero is not knowable before
         esptool has run. The mirror goes on mirroring throughout — the flash
@@ -881,7 +881,7 @@ class Face:
         clients on 2560 see is the device being away, which is what they
         already get when the cable is out (station.py).
 
-        **Nothing here guards the railroad.** This face cannot read the run
+        Nothing here guards the railroad. This face cannot read the run
         state or the track row; whether it is safe to reset the station under
         a moving train is the operator's, by way of the page that sequences
         it (ADR-0006). The mirror checks nothing, as it never has.
@@ -899,10 +899,10 @@ class Face:
         return refused(STATUS[wrote.refusal], wrote.said)
 
     async def _kept(self) -> Answered:
-        """The **journal** as it stands, the bytes the translator wrote and
+        """The journal as it stands, the bytes the translator wrote and
         nothing read out of them (ADR-0022 d.4).
 
-        **A journal that is not there is an empty body and not a `404`.** It is
+        A journal that is not there is an empty body and not a `404`. It is
         the ordinary state of a box whose translator has written no line yet,
         and the page reads nothing out of a file with nothing in it either
         way: a status that said the record was missing would send somebody
@@ -921,7 +921,7 @@ class Face:
         return Answered(HTTPStatus.OK, {}, served=served, kind=NDJSON)
 
     async def _logged(self, span: str) -> Answered:
-        """The translator's **log**, whole, or from byte N where the request
+        """The translator's log, whole, or from byte N where the request
         named `Range: bytes=N-`.
 
         A range at the end is a `206` with no bytes: nothing new. A range past
@@ -958,7 +958,7 @@ class Face:
         )
 
     async def _script(self, railroad: str) -> Answered:
-        """One railroad's **script**, as the text the store holds, or a `404`
+        """One railroad's script, as the text the store holds, or a `404`
         where it holds none for that railroad.
 
         A railroad with no script is an answer and not an outage: it is the
@@ -984,18 +984,18 @@ class Face:
         """A script applied: compiled here, and put to the store where it
         compiles.
 
-        **In that order, and the store is not asked for one that does not
-        compile** (ADR-0015 d.5). A text that is not Python is a text the
+        In that order, and the store is not asked for one that does not
+        compile (ADR-0015 d.5). A text that is not Python is a text the
         translator would come up with no handlers from, and storing one would
         stand the railroad down at the next fetch for a document the person
         editing was never told was broken (ADR-0015 d.3, d.4): what goes back
         instead is the line and the message, which is what the page shows.
 
-        **It is not run.** Compiling says the text is Python; what its handlers
+        It is not run. Compiling says the text is Python; what its handlers
         do is the translator's to find out, in the process that has a station
         to send to (`dccex.script`).
 
-        **Nothing here guards the railroad**, as nothing here guards a flash.
+        Nothing here guards the railroad, as nothing here guards a flash.
         Applying a script is a railroad stood down at the next fetch, and the
         page is what says so before the press (ADR-0015 d.3, ADR-0006).
         """
@@ -1129,7 +1129,7 @@ def response(answered: Answered) -> bytes:
     An upgrade is the one answer that ends neither: it hands the connection
     over, and what is on it after this is frames (`stream.py`).
 
-    The **journal** is the one body that is not rendered here: it is a file
+    The journal is the one body that is not rendered here: it is a file
     another app wrote and it goes out as it is, under what it is rather than
     under JSON (ADR-0022 d.4).
     """
@@ -1204,21 +1204,21 @@ class Monitor:
     """One monitor's stream: a browser at one end, and at the other a client
     of the mirror's port like any other (ADR-0007, #14).
 
-    **Nothing is buffered here.** What the browser has not taken is waited on
+    Nothing is buffered here. What the browser has not taken is waited on
     before more is read off the mirror, so a monitor that has stopped reading
     is a client of 2560 that has stopped reading, and what ends it is the
     mirror's own rule — more than `MAX_OUTSTANDING_BYTES` outstanding, and the
     connection is cut off (`station.py`). A buffer of this stream's own would
     be a second rule about a slow client, and the first one would never fire.
 
-    **What the mirror does is what the browser sees.** An outage past its
+    What the mirror does is what the browser sees. An outage past its
     grace, a cut-off, the app shutting down: each of them is the mirror
     closing this client's connection, and each of them ends the stream with a
     goodbye that says so. Nothing is inferred about the device from here — the
     socket closing is the whole signal, as it is for every other client
     (control ADR-0066).
 
-    **What the browser sends is bytes on their way to the mirror's framing.**
+    What the browser sends is bytes on their way to the mirror's framing.
     A frame's payload is written to the port as it arrives, and what makes it
     a whole `<…>` message under the same size cap is `framing.py`, reached the
     same way every other client reaches it.
@@ -1316,7 +1316,7 @@ class Monitor:
 class Server:
     """The port the face is reached on, and nothing about what it says.
 
-    **Handed back unstarted.** Constructing one binds nothing; `start()`
+    Handed back unstarted. Constructing one binds nothing; `start()`
     binds and serves, `port` is the port the OS chose when asked for 0, and
     `close()` gives it back — the same split `Station` is driven by, and what
     lets a test start and stop one without a process around it.
@@ -1399,7 +1399,7 @@ class Server:
     ) -> None:
         """One request answered, and the connection ended either way.
 
-        **What `patience_s` bounds is the caller and not the answer.** A
+        What `patience_s` bounds is the caller and not the answer. A
         caller that opened a connection and said nothing, or that is not
         taking what it asked for, is not something the process that holds the
         command station waits on for ever. How long the answering itself takes
@@ -1422,7 +1422,7 @@ class Server:
     ) -> None:
         """One request answered, or one stream taken up.
 
-        A stream is joined to the mirror **before** the upgrade is written: a
+        A stream is joined to the mirror before the upgrade is written: a
         caller told its stream was open and then handed a closed socket has
         been told something untrue, and the one thing that fails here is the
         mirror's port not being there, which is an app on its way down.
@@ -1476,8 +1476,8 @@ class Server:
         is this app's own, so a port that cannot be joined is an app that is
         going down, which is what the station being away already says.
 
-        **A station that is not serving says so by raising, not by refusing a
-        connection.** `Station.port` raises `RuntimeError` before `start()`
+        A station that is not serving says so by raising, not by refusing a
+        connection. `Station.port` raises `RuntimeError` before `start()`
         and after `close()`, and `mirroring` only notices a station that has
         stopped within its own period — so on the way up and for that period
         on the way down, the face is answering and there is no port to join.

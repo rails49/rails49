@@ -1,4 +1,4 @@
-// What the **journal** view draws, run.
+// What the journal view draws, run.
 //
 // `tests/ui/test_incidents.py` holds the journals and the scenarios and this is
 // what puts them through the real module: a JSON array of asks on stdin, a

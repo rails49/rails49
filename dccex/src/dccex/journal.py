@@ -2,15 +2,15 @@
 
 One JSON object per line, appended to a file on a volume the box keeps. It is
 written whether or not a page is open, because the translator is the client
-that wants the record (d.1), and **nothing here decides anything about a
-line** (d.3): whether a line is part of an **incident** is read off the file
+that wants the record (d.1), and nothing here decides anything about a
+line (d.3): whether a line is part of an incident is read off the file
 afterwards, by the page, under a rule that can change while the file does not.
 
 What goes on a line is the translator's (`DccEx._journalled`); what is here is
 the file and the clock. Each line is stamped with when it arrived and flushed
 as it is written, so a reader of the file is never one line behind a railroad.
 
-**The translator is the only writer, and it keeps the file to a size.**
+The translator is the only writer, and it keeps the file to a size.
 Above `TRIMMED_ABOVE` bytes the oldest lines go, down to the newest
 `TRIMMED_TO` bytes, and the last `<p…>` about each district from the part that
 went is kept in front of them, so the file still says each district's power

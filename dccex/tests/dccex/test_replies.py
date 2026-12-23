@@ -56,7 +56,7 @@ def test_the_lock_is_read_off_what_the_station_broadcasts() -> None:
 
 
 def test_the_banner_reads_as_the_build_the_station_runs() -> None:
-    """The `G-` field, which is the **build**. It reaches no row this app
+    """The `G-` field, which is the build. It reaches no row this app
     publishes — that went to the mirror's face with the flash (control#567) —
     and is read because every journal line carries it (ADR-0022 d.2)."""
     assert replies.reply(
@@ -237,7 +237,7 @@ def test_another_client_s_reply_and_the_other_r_forms_read_as_nothing() -> None:
 
 
 def test_what_a_track_is_set_to_reads_as_the_mode() -> None:
-    """The word the `<=` command takes, which is what a **script** writes:
+    """The word the `<=` command takes, which is what a script writes:
     a DC track carries its cab after the mode and the cab is left on the
     line."""
     assert replies.reply(b"<= A MAIN>") == replies.Mode(track="A", mode="MAIN")
@@ -312,7 +312,7 @@ def test_the_journal_keeps_no_power_line_that_names_no_district() -> None:
 
 def test_the_journal_keeps_nothing_else_on_the_port() -> None:
     """The rest is another client's conversation, and the journal is what the
-    station said about power (GLOSSARY.md, **journal**)."""
+    station said about power (GLOSSARY.md, journal)."""
     for other in (
         b"<* Calling EXRAIL *>",
         b"<* License GPLv3 fsf.org (c) dcc-ex.com *>",

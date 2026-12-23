@@ -7,7 +7,7 @@ import { css } from "lit";
  * Shoelace's theme tokens and they follow the system's light or dark setting
  * (`look.css`). The chrome's colours stay on the chrome.
  *
- * **They wrap rather than running off the side.** The chooser, the switch and
+ * They wrap rather than running off the side. The chooser, the switch and
  * the reload are Shoelace's `large`; the chooser and the reload are taller
  * than the look rules' minimum for a thumb, `--rail-button`. The download link
  * is held to that minimum (`dccex-monitor.styles.ts`).

@@ -1,5 +1,5 @@
 """What the page itself does: opens the stream, polls, keeps the readings, and
-shows the **view** its hash names.
+shows the view its hash names.
 
 Read off the sources rather than run, for the reason `tests/ui/test_stream.py`
 gives — there is no browser in a Python gate to hold a timer, a socket or an
@@ -9,7 +9,7 @@ names (`ui/test/view.test.ts`); what is held here is that the page feeds the
 readings the station's own lines, asks the station anything at all, and reads
 the view off the one place it is kept.
 
-**That the mirror originates nothing is held on the mirror's side**, where it
+That the mirror originates nothing is held on the mirror's side, where it
 can be: `tests/dccex_usb/test_station.py` runs the app's whole life against a
 device that never goes away and asserts that the only bytes that reached it
 are the one message a client sent (ADR-0010 d.5).
@@ -49,7 +49,7 @@ BUS = "bus.ts"
 
 
 def asked_of_the_face(page: str) -> set[str]:
-    """The names the page imports from the **face**.
+    """The names the page imports from the face.
 
     Read rather than matched against a line, because the line wraps: the page
     asks the face for six things now and what a reader of either suite wants
@@ -95,10 +95,10 @@ def test_the_poll_goes_up_the_way_anything_typed_does() -> None:
 
 
 def test_the_most_each_track_may_draw_is_asked_on_the_link_and_not_the_poll() -> None:
-    """The one question that is asked on the **link** rather than on the
+    """The one question that is asked on the link rather than on the
     schedule (issue 170).
 
-    A limit is compiled into the **build** and does not move while the station
+    A limit is compiled into the build and does not move while the station
     is running, so asking four times a second would spend every client's line on
     an answer that is the same all evening. A station running a different one
     has come up again, which is the link coming up again — so it is asked where
@@ -123,8 +123,8 @@ def test_the_page_asks_when_the_stream_is_open() -> None:
     socket `CONNECTING`; `send` refused it and returned `null`, so nothing
     left, and nothing asked again until the interval fired five seconds later.
     Until an answer arrives the readings are made of silence, so every load of
-    the page said a healthy station was not answering, with the **build** blank
-    on the band and no **tile**s on the monitor view.
+    the page said a healthy station was not answering, with the build blank
+    on the band and no tiles on the monitor view.
 
     So the page asks on the stream saying it is open — the signal `Stream`
     hands up beside the lines (`tests/ui/test_stream.py`) — and the one `#ask`
@@ -224,7 +224,7 @@ def test_one_ask_about_a_flash_is_in_flight_at_a_time() -> None:
 
     Which order a browser hands back the answers to two requests in is the
     browser's, so an older answer can land after a newer one and sit there: the
-    count of **client**s drew a number from a minute ago that way, and the
+    count of clients drew a number from a minute ago that way, and the
     numbering that guarded it went when the page stopped drawing it (#111). A
     stage and a percentage asked for twice a second are that shape of reading
     once more — a fetch that takes longer than the schedule would have two in
@@ -246,7 +246,7 @@ def test_the_page_asks_the_face_and_the_row_presses() -> None:
 
     What the row does is press; what asks the mirror to write and what asks how
     far that write has got are both here, and the row is handed the answer as it
-    is handed the releases and the **build** (ADR-0012 d.3).
+    is handed the releases and the build (ADR-0012 d.3).
     """
     page = code(APP.read_text())
     assert {"flash", "flashing", "releases"} <= asked_of_the_face(page)
@@ -270,7 +270,7 @@ def test_the_view_the_work_pane_shows_is_kept_in_the_hash() -> None:
     A view kept in a field of the page's own would be a view nobody could send
     to anybody, a reload would open on the monitor whatever was in front of a
     person, and the browser's back button would step off the page. So a press
-    on the **rail** writes the hash and the page reads the hash: one direction
+    on the rail writes the hash and the page reads the hash: one direction
     each, and no second answer to which view is showing. Which view a hash
     names is `ui/src/view.js`'s and is run rather than read.
     """
@@ -305,7 +305,7 @@ def test_the_monitor_view_is_drawn_only_while_it_is_showing() -> None:
     another view would go on measuring a scroller with no height and go on
     drawing two thousand rows nobody is looking at.
 
-    **Drawn on its own view and not on everything that is not the releases.**
+    Drawn on its own view and not on everything that is not the releases.
     The condition names the monitor rather than the view it is not, because a
     third view arriving is otherwise a third view with a monitor behind it
     (#185).
@@ -395,7 +395,7 @@ def test_the_link_can_go_down_with_nothing_arriving() -> None:
 def test_one_module_commands_track_power_and_the_rest_of_the_page_does_not() -> None:
     """The flash sequence, and nothing else (ADR-0026 d.2, ADR-0006 d.2).
 
-    The band used to type `<0>` or `<1>` at the station through the **face**,
+    The band used to type `<0>` or `<1>` at the station through the face,
     which skipped `layout` and the translator — and `layout` is what refuses an
     OFF while a run is going and zeroes every locomotive before a cut
     (`control` ADR-0062). It asks `layout` on the bus now, so the only module
@@ -440,7 +440,7 @@ def test_the_flash_sequence_is_the_one_caller_that_cuts_power() -> None:
     (`tests/ui/test_flash.py`); what is held here is that this is the only
     module that carries one at all.
 
-    **And nothing turns power back on.** A page that put the rails back after
+    And nothing turns power back on. A page that put the rails back after
     a flash would be commanding power with nothing having checked what is on
     the layout — the thing this page does not do (ADR-0026 d.2). What happens
     after a station comes back is the operator's.

@@ -9,7 +9,7 @@ signal, on a script's text changing under it (ADR-0015 d.3), and on losing a
 broker it had reached (#426). Nothing here is ordered by anything else coming
 up first, which is why compose carries no `depends_on`.
 
-**A store, and no railroad on the command line.** Which railroad this app runs
+A store, and no railroad on the command line. Which railroad this app runs
 comes off `tc49/layout/state/railroad` rather than off a flag, because the
 station it holds is the same station whichever railroad is loaded on it
 ([docs/dccex/README.md](../../docs/dccex/README.md), ADR-0015). So the flags
@@ -24,10 +24,10 @@ value that is this deployment's rather than the railroad's:
   route this app reads: `GET /scripts/<railroad>` (rails49/control#586).
 - `--id`, the name its link row is keyed by, defaulting to the package's
   (control#368, decision 7).
-- `--journal <path>`, the file the **journal** is appended to, which is a
+- `--journal <path>`, the file the journal is appended to, which is a
   file on a volume the box keeps and is this deployment's rather than the
   railroad's. Left out, nothing is written (ADR-0022 d.1).
-- `--log <path>`, the file the **log** is copied to: everything this process
+- `--log <path>`, the file the log is copied to: everything this process
   writes to stdout and stderr, each line stamped, on the volume the journal is
   on, where the mirror's face serves it (`log.py`). Left out, the log reaches
   `docker logs` alone.
@@ -38,13 +38,13 @@ with nothing arriving. Nothing outside this process has an opinion about
 these, and what the station is asked and how often a lost link is retried are
 the translator's own (`translator.py`).
 
-**The id names the broker's client too**, `tc49-<id>`, where the other apps
+The id names the broker's client too, `tc49-<id>`, where the other apps
 name themselves after the package. This is the one app a railroad may run
 twice — two stations, two translators, decision 7 — and two clients sharing
 one client id take turns disconnecting each other on the broker for as long as
 both are up.
 
-**A railroad loaded under it rebuilds nothing here**: this app owns no row
+A railroad loaded under it rebuilds nothing here: this app owns no row
 keyed by a railroad, and what the row decides is which railroad's script is
 asked for (`DccEx._on_railroad`, control ADR-0060, ADR-0015 d.3).
 
@@ -52,14 +52,14 @@ The startup order is `control`'s for every app (`src/tc49/lib/startup.py`).
 control ADR-0075 declares that module for no other repository, so the pieces of
 it this app uses are copied below from `control` at 8950c92. The broker first,
 then `DccEx` on it, the constructor stating this app's two opening rows —
-`device/link/<id>: down` and a dark `device/track` carrying why. Then **the row
-that names the railroad**, waited for by name because there is one of it, and
+`device/link/<id>: down` and a dark `device/track` carrying why. Then the row
+that names the railroad, waited for by name because there is one of it, and
 the script asked for once on this thread: a store that has not answered leaves
 this app with no handlers, which is a state it comes up in and says on its link
-row rather than one it waits out (ADR-0015 d.4). **No rows of a previous process
-to adopt**, and none of this app's own to read back: the two it owns are stated
+row rather than one it waits out (ADR-0015 d.4). No rows of a previous process
+to adopt, and none of this app's own to read back: the two it owns are stated
 by the constructor. Last the *desired* picture, which is `layout`'s to write and
-the broker's to retain, waited for **before the link is opened** so that the
+the broker's to retain, waited for before the link is opened so that the
 whole of it is held when the first connection is handed it — and after the
 script, so that what a connect replays goes out through the handlers that are
 going to run (control#333, control ADR-0054). A CV request is an event, so
@@ -70,12 +70,12 @@ Then the loop: `DccEx.run()` keeping the link, `DccEx.following()` asking the
 store for the script, and beside them a wait for the bus (`MqttBus.wait`, on a
 worker thread so the loop runs on) and a drain each time it returns.
 
-**asyncio owns this process**, so the thread that drains the bus is the thread
+asyncio owns this process, so the thread that drains the bus is the thread
 that writes to the station and no write is marshalled across one
 (`DccEx._send`, `bus.mqtt`,
 [docs/dccex/README.md](../../docs/dccex/README.md)).
 
-**A broker that restarts ends the process.** The client does not rejoin
+A broker that restarts ends the process. The client does not rejoin
 (`rejoin=False`, as `bus`'s `docs/BUS.md` has every app). The next drain
 raises `BrokerLost`, the process ends non-zero with "lost, exiting" on stderr,
 and `restart: unless-stopped` brings it up cold. A broker not reached yet is
@@ -83,7 +83,7 @@ still waited for.
 
 The railroad is stood down before the process ends, on the signal, on the
 stop, on a new script and on a lost broker (`DccEx.shutdown`, ADR-0015 d.3).
-It comes **before** the link is let go — cancelling `DccEx.run` closes the
+It comes before the link is let go — cancelling `DccEx.run` closes the
 writer, and zeros sent after that have nowhere to go.
 
 `DccEx` is handed a `Bus` and nothing else in the package changes: which
@@ -286,7 +286,7 @@ def _railroad(bus: MqttBus, stop: threading.Event, timeout_s: float) -> None:
     """Wait for the row that names the railroad, and deliver it, before the
     script it decides is asked for.
 
-    Waited for **by name**, which `retained` can do here where the
+    Waited for by name, which `retained` can do here where the
     desired picture below leaves it nothing to name: there is one railroad row
     and this comes back the instant it lands. A broker holding none is a
     railroad nobody has chosen, which is an ordinary state of a box — this app
@@ -301,7 +301,7 @@ def _retained(bus: MqttBus, stop: threading.Event, timeout_s: float) -> None:
     """Give the broker its moment to hand over the desired rows it holds, and
     deliver them, before anything opens a link they could go out over.
 
-    The window is waited out **whole**, because there is nothing to name: what
+    The window is waited out whole, because there is nothing to name: what
     is being waited for is a row per address `layout` has written to, and this
     app holds no list of which. A second on the way up, once, against a
     locomotive commanded ahead of the power it needs.

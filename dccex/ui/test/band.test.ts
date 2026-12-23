@@ -1,5 +1,5 @@
 /**
- * The **band**, drawn, with a station answering and with one that is not, and
+ * The band, drawn, with a station answering and with one that is not, and
  * with what `layout` says about the railroad's power and which railroad it has
  * loaded.
  *

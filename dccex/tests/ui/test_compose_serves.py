@@ -21,10 +21,10 @@ The network is deliberately not declared external in `compose.yaml`, so `up`
 works on a clean clone. That is the one thing the file has to do, and this is
 the check that holds it.
 
-**This is not part of the gate.** Like the check beside it, it carries the
+This is not part of the gate. Like the check beside it, it carries the
 `docker` marker, which `scripts/check.sh` does not collect, and the workflow
 runs it in a job of its own that the pull request requires (#54, #56). Where it
-runs, a missing daemon is a **failure**; run by hand on a machine with no
+runs, a missing daemon is a failure; run by hand on a machine with no
 daemon it skips and says why.
 
 That marker is on the module, so what `environment()` drops is asserted from
@@ -369,7 +369,7 @@ def test_a_project_already_up_is_refused_with_a_sentence(up: Up) -> None:
 
 
 def test_the_project_comes_down_and_leaves_nothing(up: Up) -> None:
-    """**Last in this file on purpose**: it takes the project down.
+    """Last in this file on purpose: it takes the project down.
 
     The fixture takes it down in a `finally`, so it comes down even when an
     assertion above went red — but a `finally` nobody looks at is a claim

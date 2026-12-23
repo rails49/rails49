@@ -3,21 +3,21 @@
 ADR-0026 superseded ADR-0017 d.1 to d.3, and twelve citations of those
 decisions stayed in `ui/src` and `docs/ui` until the final review of #322
 found them (#324). Nothing read which decisions were superseded. This module
-reads it off the **Status:** line of each record in `docs/adr/` and holds the
+reads it off the Status: line of each record in `docs/adr/` and holds the
 prose to it (#337).
 
-**What is red.** A citation of this repository's `ADR-NNNN d.M` where that
+What is red. A citation of this repository's `ADR-NNNN d.M` where that
 record's status says d.M is superseded, and a bare `ADR-NNNN` of this
 repository where the status says the whole record is. A bare citation of a
 record only part of which is superseded is not red, and neither is a decision
 that was amended.
 
-**What passes.** A citation in a sentence that says "supersed", in any case,
+What passes. A citation in a sentence that says "supersed", in any case,
 which is how a page names the decision that replaced it (`ui/src/flash.js`). A
 citation the modules beside this one resolve to another owner: `control`'s, or
 the organisation's, whose record numbered 0002 is not this repository's.
 
-**What is read.** The trees `tests/test_adr_numbers_resolve.py` reads, by its
+What is read. The trees `tests/test_adr_numbers_resolve.py` reads, by its
 `prose()`, minus this module and `tests/test_citations_resolve.py`, whose
 citations of the number 0002 are the test data of each. The records are not
 read: an ADR cites what it supersedes on purpose.

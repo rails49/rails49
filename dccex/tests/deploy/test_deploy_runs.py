@@ -6,7 +6,7 @@ leaves in `.env` is a sequence — a file written before compose is told to read
 it, and put back afterwards — and reading the lines in order is how the bug
 this is about (#83) was written in the first place.
 
-**So the box's half is run here.** The script is one ssh and one heredoc, and
+So the box's half is run here. The script is one ssh and one heredoc, and
 what goes over the wire is a program: a fake `ssh` on `PATH` saves the heredoc
 instead of carrying it, and it is run under `bash` on this machine against a
 clone this module makes, a fake `docker` that fails or does not, and a fake
@@ -16,7 +16,7 @@ script over a git checkout has already asked of the machine, so neither is a
 marker of its own (`pyproject.toml`). A machine without either is red here
 rather than skipped.
 
-**Two absolute paths and the origin are pointed at what this machine has.**
+Two absolute paths and the origin are pointed at what this machine has.
 `/etc/rails49/box.env` is root-owned and `/var/lib/rails49/deploys/dccex` is the
 box's record, and neither is this suite's to make; the origin is this
 repository on GitHub, which the script writes down as a constant of its own and
@@ -28,13 +28,13 @@ is written: a substitution that silently found nothing would run a script that
 refuses at its first guard and prove nothing. That these three are the ones
 written down is `test_stack.py`'s claim and stays there.
 
-**What the clone's own origin says before the run is this module's to vary.**
+What the clone's own origin says before the run is this module's to vary.
 A clone with no remote named `origin` is the one `git remote set-url` fails on
 (#119), and a clone somebody repointed by hand is the one the setting is there
 for at all, so `Remote` below names the three boxes deployed onto here and the
 end state each reaches is asserted rather than read off the script.
 
-**What is not held here** is the exit status reaching the person who typed the
+What is not held here is the exit status reaching the person who typed the
 command: `ssh` carries it back from a box and the fake one does not, so what is
 asserted is that the program exits non-zero, which is the half of it that is
 this repository's.

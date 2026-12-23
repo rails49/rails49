@@ -1,4 +1,4 @@
-"""The store's route as the face reaches it: one railroad's **script** read and
+"""The store's route as the face reaches it: one railroad's script read and
 written.
 
 Against a fake store on loopback (`tests/stores.py`): the routes are

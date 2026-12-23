@@ -9,7 +9,7 @@ what it drops decides which project every command below it acts on, and
 the path finds. That is a `monkeypatch`, a program of this module's own and
 some assertions, and a machine with no daemon can make them.
 
-**So it lives here, in the gate.** A check under the `docker` marker is a check
+So it lives here, in the gate. A check under the `docker` marker is a check
 `scripts/check.sh` does not collect, and the gate's own rule is that a
 daemonless machine — the agent sandbox is one — must be able to run all of it
 (`scripts/check.sh`, `tests/deploy/test_deploy_runs.py` argues the same rule

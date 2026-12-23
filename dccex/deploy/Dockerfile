@@ -1,7 +1,7 @@
 # The mirror's image: this repository's Python, run on a box that has Docker
 # and nothing else.
 #
-# It is **the** image of this repository and not the mirror's alone — the
+# It is the image of this repository and not the mirror's alone — the
 # translator runs from this one too when it lands, because the two share a
 # lock file and the esptool pin `firmware.py` is written against, and a second
 # image would be a second answer to what this repository was tested at
@@ -11,8 +11,8 @@
 # The name is the commit it was built from — `ghcr.io/rails49/dccex:<commit>`,
 # and the name never moves (ADR-0005 d.1). The commit is on the image as
 # `org.opencontainers.image.revision` as well, so `docker inspect` still
-# answers the question for one somebody renamed (d.4). **A tag is not what
-# this is called**: a tag names a firmware release, which is the thing that
+# answers the question for one somebody renamed (d.4). A tag is not what
+# this is called: a tag names a firmware release, which is the thing that
 # gets written onto the command station (GLOSSARY.md).
 #
 # Two stages, so that what ships is the interpreter and the packages and not
@@ -24,7 +24,7 @@
 # `/src/bus`, and copies only what builds `rails49-bus`: its `pyproject.toml`,
 # `README.md` and `src`.
 #
-# **Both bases are pinned by digest, with the tag kept in front of it.** A tag
+# Both bases are pinned by digest, with the tag kept in front of it. A tag
 # is republished, so a base moves underneath the name d.1 says never moves; a
 # digest names one build of one base and cannot be moved, and the tag stays
 # because a digest says nothing to a reader about what the image is. The
@@ -39,7 +39,7 @@
 #     docker buildx imagetools inspect python:3.12-slim-bookworm
 #
 # and the `Digest:` it prints replaces the one below, the tag left as it is.
-# The two here are what those tags pointed at on **2026-09-24**, read from a
+# The two here are what those tags pointed at on 2026-09-24, read from a
 # machine that could reach both registries, because nothing resolves them from
 # where this is written: the gate has no registry and neither does the sandbox
 # this repository is worked in, and a digest that cannot be checked from where
@@ -88,7 +88,7 @@ FROM python:3.12-slim-bookworm@sha256:392307d22300de8b5986851a12d9176dfc0fc073e6
 # What the deploy names the image after, recorded on the image itself
 # (ADR-0005 d.4).
 #
-# **The default is empty, and not `dev`.** `dev` is what a clone that has not
+# The default is empty, and not `dev`. `dev` is what a clone that has not
 # been told a commit builds *under*, and a name is where it belongs; in a
 # field that means the commit this was built from it is a commit reference
 # that is none. ADR-0005 d.4's amendment is the argument, and `ui.Dockerfile`

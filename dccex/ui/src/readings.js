@@ -1,5 +1,5 @@
 /**
- * The readings the **band** and the **tile**s are made of: what the station
+ * The readings the band and the tiles are made of: what the station
  * has said, and what a page draws out of it.
  *
  * Every reading about the station is the conversation, decoded on the page —
@@ -7,16 +7,16 @@
  * d.2) — so what goes in here is lines and the moments they arrived, and what
  * comes out is the words on the chrome and on the tiles.
  *
- * **Two of the readings are not the station's.** The railroad's power is a row
+ * Two of the readings are not the station's. The railroad's power is a row
  * `layout` reports on the bus, because `layout` is what the band asks for power
  * and what the station is told by the translator (ADR-0017); which railroad
  * `control` has loaded is a second row on the same connection (the
  * organisation's ADR-0014, #239). So this module reads both payloads and folds
  * them into the band, and the two channels are not mixed: a track's power on a
- * **tile** is still the station's `<p…>`, and nothing here reads one off the
+ * tile is still the station's `<p…>`, and nothing here reads one off the
  * other.
  *
- * **A pure function of what was said and of the moment it is asked for.** No
+ * A pure function of what was said and of the moment it is asked for. No
  * socket, no clock and no DOM: the page hands in its own clock, which is what
  * lets the whole of it be asserted — including what the page shows fifteen
  * seconds from now — on a machine with nothing plugged in
@@ -27,7 +27,7 @@
  * it is not asserted. `tsc` checks it as it checks the rest
  * (`ui/tsconfig.json`).
  *
- * **The link is the station answering, not a socket being open** (ADR-0008,
+ * The link is the station answering, not a socket being open (ADR-0008,
  * control ADR-0066). A socket stays up through a pulled cable, a station
  * switched off and a flash; what says the station is there is that it has said
  * something lately, and the page is what asks it to (ADR-0010 d.1).
@@ -36,7 +36,7 @@
 import { read } from "./decoder.js";
 
 /**
- * How long the station may say nothing before the **link** is down.
+ * How long the station may say nothing before the link is down.
  *
  * Twenty polls' worth, so a few answers lost on a busy line are not an
  * outage on the chrome, and a station that has genuinely gone is called gone
@@ -77,13 +77,13 @@ const PRESSED_STOP = "stopped";
  * rails, and it is on this value because it comes up the same connection (the
  * organisation's ADR-0014, #239).
  *
- * **It has three answers and not two** (#242). The name is the railroad
+ * It has three answers and not two (#242). The name is the railroad
  * `control` has loaded. `null` is a railroad row that says none is, which is an
  * ordinary state of a box (control #727). `undefined` is unreported: no
  * railroad row has arrived since the connection came up, which is the whole of
  * an outage and the gap between a reconnect and the retained row landing. The
  * three are three readings on the band — the name, `no railroad loaded`, and
- * a blank slot (#246) — and the **script** view acts on them differently: a
+ * a blank slot (#246) — and the script view acts on them differently: a
  * row that says none is loaded leaves nothing to edit, and an outage leaves the
  * editor where it is (`dccex-script.ts`).
  *
@@ -118,7 +118,7 @@ export const UNREACHABLE = /** @type {Layout} */ ({
 /**
  * What `layout` reports the power as, off one payload on its state row.
  *
- * **A payload this page cannot read reads as `off`** (ADR-0026 d.3, #205).
+ * A payload this page cannot read reads as `off` (ADR-0026 d.3, #205).
  * That is the one reading here that is not what was said, and it is the safe
  * one: the button then offers the press that turns power on, which is a press
  * `layout` checks for itself, where a button drawn green over a payload nobody
@@ -148,7 +148,7 @@ export function reported(payload) {
 /**
  * Which railroad `control` has loaded, off one payload on its railroad row.
  *
- * The `name` field, which is the field the **translator** reads the same row
+ * The `name` field, which is the field the translator reads the same row
  * for (the organisation's ADR-0014, `src/dccex/translator.py`). `""` is a box
  * that has loaded no railroad, which is an ordinary state of one (control
  * #727), and it reads as `null` — as does a payload that is not JSON, one
@@ -293,7 +293,7 @@ const LETTERS = "ABCDEFGH";
  *
  * Every field is the latest word on it, and `null` (`false` for `joined`)
  * until there has been one.
- * Nothing here is derived: whether the **link** is up is a question about the
+ * Nothing here is derived: whether the link is up is a question about the
  * moment it is asked, which is `asOf`'s.
  *
  * @typedef {object} Kept
@@ -333,7 +333,7 @@ export const QUIET = /** @type {Kept} */ ({
  */
 
 /**
- * One **tile**: one track's readings, as they are drawn (GLOSSARY.md **tile**,
+ * One tile: one track's readings, as they are drawn (GLOSSARY.md tile,
  * issue 170).
  *
  * The power is what it is rather than a word, because the tile draws it as a
@@ -390,7 +390,7 @@ export const QUIET = /** @type {Kept} */ ({
  */
 
 /**
- * What the band carries: the railroad, the **link** and the power button.
+ * What the band carries: the railroad, the link and the power button.
  *
  * One value rather than a list of readings, because they are different things
  * — a word `layout` said, a light, and a control — and what they have in
@@ -420,7 +420,7 @@ export const QUIET = /** @type {Kept} */ ({
  * dead for saying something new would be worse than one that said nothing.
  * What the line carried beyond that is the decoder's to say.
  *
- * **Only what the station said.** A line this page sent is the page speaking,
+ * Only what the station said. A line this page sent is the page speaking,
  * and folding one in would be a monitor keeping its own link up by polling —
  * the link would then say that the page is running rather than that the
  * station is answering.
@@ -470,7 +470,7 @@ export function heard(kept, line, at) {
 /**
  * The readings as they stand at `now`.
  *
- * **They all blank together when the link goes down**, and that is the correct
+ * They all blank together when the link goes down, and that is the correct
  * reading rather than a gap: the build and the tracks are the station talking,
  * and the station is not talking (ADR-0008 d.3). The build in particular is
  * never held over — a build from before a flash reported as the one on the
@@ -528,13 +528,13 @@ function live(layout) {
 /**
  * What the power button reads, is titled, and asks `layout` for.
  *
- * **It is `layout`'s row and not the station's** (ADR-0026 d.2). `layout`
+ * It is `layout`'s row and not the station's (ADR-0026 d.2). `layout`
  * drains the railroad on `draining` and zeroes every locomotive's speed before
  * it cuts on `off` (`control` ADR-0078), and the translator runs the
- * **script**'s power handler: a press that sent `<1>` or `<0>` through the
- * **face** skipped all of it. So the colour is the row `layout` reports and
+ * script's power handler: a press that sent `<1>` or `<0>` through the
+ * face skipped all of it. So the colour is the row `layout` reports and
  * the press is a row the page writes, and the station's own `<p…>` is a
- * track's reading on a **tile** rather than this.
+ * track's reading on a tile rather than this.
  *
  * It asks for what look's toggle fires, through `asked`: `draining` from `on`
  * and `on` otherwise (ADR-0026 d.2). It is dead on the same rule as STOP.
@@ -569,32 +569,32 @@ function stop(layout) {
 }
 
 /**
- * What the band carries: the railroad, the **link**, and the two presses
- * (ADR-0017, ADR-0026, docs/ui/README.md). The **build** is not on it
+ * What the band carries: the railroad, the link, and the two presses
+ * (ADR-0017, ADR-0026, docs/ui/README.md). The build is not on it
  * (ADR-0027).
  *
- * **Two channels meet here and nowhere else.** The link is the station
- * talking, decoded off the **stream** (ADR-0008 d.2); the power and the
+ * Two channels meet here and nowhere else. The link is the station
+ * talking, decoded off the stream (ADR-0008 d.2); the power and the
  * railroad's name are rows `layout` reports on the bus (`bus.ts`). This is
  * where they are put together, because what a band carries is one value and
  * the component that draws it works out no reading of its own.
  *
- * **The railroad does not go with the link.** It is `layout`'s row rather than
+ * The railroad does not go with the link. It is `layout`'s row rather than
  * the station's, so a station that has stopped answering is still a railroad
  * `control` has loaded; what takes it away is the bus going, which hands this
  * module `UNREACHABLE` (`bus.ts`).
  *
- * **A railroad nobody has reported is blank and not a sentence** (#246). An
+ * A railroad nobody has reported is blank and not a sentence (#246). An
  * outage, and the gap after a reconnect, leave the railroad unreported, and
  * `control` may have one loaded the whole time — so `no railroad loaded`
  * there is the page reporting a state nobody told it (ADR-0009 d.2). Blank, and
  * the presses beside it are already dead. A row that says none is loaded is the
  * other state and keeps the sentence (#242, `Layout`).
  *
- * **A railroad that is not built is named, with `not built` after it**
+ * A railroad that is not built is named, with `not built` after it
  * (ADR-0028 d.2). The marker follows a name and nothing else.
  *
- * **Both presses are dead on one rule** (ADR-0026 d.4): while the bus is
+ * Both presses are dead on one rule (ADR-0026 d.4): while the bus is
  * unreachable or `layout` has not reported the power. A silent station does
  * not hold either.
  *
@@ -634,7 +634,7 @@ function milliamps(measured) {
 /**
  * What a track's power reads in words: the label the tile's symbol carries, so
  * that a reader who cannot see the colour is given the same reading — as the
- * **link**'s words are on the band (issue 168).
+ * link's words are on the band (issue 168).
  *
  * `unknown` rather than `off` where the station has said nothing about the
  * track: a state nobody confirmed drawn as a state is a reading nobody took
@@ -650,17 +650,17 @@ function says(letter, hot) {
 }
 
 /**
- * One **tile** per track the station names, in letter order (GLOSSARY.md
- * **tile**, issue 170).
+ * One tile per track the station names, in letter order (GLOSSARY.md
+ * tile, issue 170).
  *
  * The station's answer to `<=>` lists every track its firmware is built with,
  * so a track set to `NONE` has a tile too. A track the station has given a
  * current for and not yet a mode has one as well, and its mode is blank until
  * the answer to `<=>` arrives.
  *
- * **The whole row goes when the link goes down**, because `asOf` has taken the
+ * The whole row goes when the link goes down, because `asOf` has taken the
  * tracks away: the tiles are the station talking and the station is not
- * talking (ADR-0008 d.3). The **link** is the **band**'s and is not a tile
+ * talking (ADR-0008 d.3). The link is the band's and is not a tile
  * (issue 168, issue 170).
  *
  * @param {Readings} readings

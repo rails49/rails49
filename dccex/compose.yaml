@@ -60,7 +60,7 @@ services:
     # (ADR-0004 d.5).
     #
     # `traefik.docker.network` names the network the door dials this container
-    # on. **Joining it is `compose.box.yaml`'s**: it is created by the
+    # on. Joining it is `compose.box.yaml`'s: it is created by the
     # installation under a fixed name, and a stack that declared it external
     # here would refuse to come up on a clean clone, which is the one thing
     # this file has to do.

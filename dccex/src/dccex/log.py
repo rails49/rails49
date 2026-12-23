@@ -11,7 +11,7 @@ Each line is stamped with when it was written and flushed as it is written.
 The file is appended to, so a process that comes back up adds to the log the
 one before it ended.
 
-**Nothing clears it, and it is kept to a size.** Above `TRIMMED_ABOVE` bytes
+Nothing clears it, and it is kept to a size. Above `TRIMMED_ABOVE` bytes
 the oldest lines go, down to the newest `TRIMMED_TO` bytes at a line
 boundary. The trim is written beside the file and renamed over it, as the
 journal's is (`journal.py`), so the face serves the old file or the new one.

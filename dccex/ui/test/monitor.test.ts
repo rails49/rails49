@@ -1,8 +1,8 @@
 /**
- * The **monitor**, mounted: a line the **decoder** knows and one it does not,
+ * The monitor, mounted: a line the decoder knows and one it does not,
  * the page's own note among them, and the two controls pressed.
  *
- * Which lines carry a **gloss** and what each one says is the decoder's and is
+ * Which lines carry a gloss and what each one says is the decoder's and is
  * run through it (`tests/ui/test_decoder.py`); what is asserted here is that
  * the sentence reaches the row it is about and that a line the decoder said
  * nothing about is drawn with nothing beside it. The absence is the page
@@ -10,7 +10,7 @@
  * source-text check is worst at: a template that drew an empty sentence and
  * one that drew none read the same off the source (#126).
  *
- * **And the controls are drawn as icons and pressed** (#144, #167). Which
+ * And the controls are drawn as icons and pressed (#144, #167). Which
  * shape each carries and the word it carries as a tooltip and as a label are
  * read back off the mounted button; the glyphs are Bootstrap's, drawn by
  * Shoelace (ADR-0023). That the pause and the clear run

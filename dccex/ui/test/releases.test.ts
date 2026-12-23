@@ -1,5 +1,5 @@
 /**
- * The **release** row, mounted, marking the **build** that is on the station.
+ * The release row, mounted, marking the build that is on the station.
  *
  * The ordering, the dates and which row is marked are the listing module's and
  * are run through it (`tests/ui/test_releases.py`); what is asserted here is
@@ -8,7 +8,7 @@
  * an operator would read it beside, which is the whole of the claim #1 asked
  * for (#126).
  *
- * The facts are the ones a page would hand it: what the **face** answered
+ * The facts are the ones a page would hand it: what the face answered
  * under `releases`, and what the station says it is running.
  */
 

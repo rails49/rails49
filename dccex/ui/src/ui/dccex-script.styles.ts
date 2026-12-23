@@ -3,11 +3,11 @@ import { css, unsafeCSS } from "lit";
 import { ACROSS } from "./dccex-divider.styles.js";
 
 /**
- * The **script** view: the editor, and the controls at the foot, on one side
- * of a divider and the translator's **log** on the other. The band
+ * The script view: the editor, and the controls at the foot, on one side
+ * of a divider and the translator's log on the other. The band
  * names the railroad, so the view does not.
  *
- * **The view has no padding and the editor no frame** (issue 416). The
+ * The view has no padding and the editor no frame (issue 416). The
  * editor's side and the log reach the view's edges, and the divider is the
  * only thing between them. The rows that hold text or presses are padded at
  * the sides, and the last of them at the foot.
@@ -16,25 +16,25 @@ import { ACROSS } from "./dccex-divider.styles.js";
  * theme tokens and it follows the system's light or dark setting (`look.css`).
  * The chrome's colours stay on the chrome.
  *
- * **The editor is monospace and it takes the height it is given.** A script is
+ * The editor is monospace and it takes the height it is given. A script is
  * Python, where the indentation is the structure: a proportional font hides
  * which lines line up, and an editor that grew with its text would push the
  * controls off a phone. So the editor scrolls and the pane does not.
  *
- * **The editor's own colours are here** and not in the module that builds it:
+ * The editor's own colours are here and not in the module that builds it:
  * every highlighting tag is given a class and the classes are coloured below,
  * so the view's colours are in one sheet and the sheet is what a check reads
  * (ADR-0019 d.3, `editor.ts`, `tests/ui/test_script.py`). CodeMirror mounts
  * its base rules in this shadow root ahead of these, so a rule here of the
  * same weight wins — which is what the `.cm-` selectors are written to.
  *
- * **The dangerous press is drawn as one**, and the warning above it in the
+ * The dangerous press is drawn as one, and the warning above it in the
  * theme's warning ink — the same pair the flash is drawn with, because this
  * is the other gesture on this page that stops a railroad (ADR-0006,
  * `dccex-releases.styles.ts`). The look rules' `--stop` is the chrome's and
  * means a fault or a stop there.
  *
- * **The presses are Shoelace buttons**: Apply is `primary`, the yes to the
+ * The presses are Shoelace buttons: Apply is `primary`, the yes to the
  * warning and the discard are `danger`, and Cancel is the default.
  */
 export const scriptStyles = css`

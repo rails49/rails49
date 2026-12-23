@@ -18,7 +18,7 @@ import { defineConfig } from "vitest/config";
 // (`ui/test/support/broker.ts`, ADR-0017 d.5). The alias is this file's and
 // not the build's — the page that runs on the box dials the real one.
 //
-// **This is not the gate.** `scripts/check.sh` is Python and runs with no
+// This is not the gate. `scripts/check.sh` is Python and runs with no
 // node on the machine; these run in the root workflow's `dccex` job beside
 // the modules a bare node runs (`../.github/workflows/ci.yml`, `pyproject.toml`).
 export default defineConfig({

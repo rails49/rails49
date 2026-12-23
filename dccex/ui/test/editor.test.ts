@@ -1,12 +1,12 @@
 /**
- * The **editor**, over a document: what the keys do, what is coloured, and
+ * The editor, over a document: what the keys do, what is coloured, and
  * what it refuses to do (ADR-0019 d.2).
  *
  * CodeMirror is made here directly rather than through a mounted pane, because
  * what is asserted is the editor and not the view around it — the pick, Apply
  * and the two warnings are `script.test.ts`'s.
  *
- * **What is read is the state and the markup, never a rectangle.** happy-dom
+ * What is read is the state and the markup, never a rectangle. happy-dom
  * lays CodeMirror out nowhere (`mounted.ts`), so a width, a caret position on
  * screen and a scroll are not things this can see. The keys reach the editor
  * as a `keydown` on the text, which is where its keymap listens.
@@ -15,7 +15,7 @@
  * else. CodeMirror reads the platform, and the platform here is not a Mac, so
  * what is pressed below is the Ctrl one.
  *
- * **What is coloured has two halves and both are here.** That a run of Python
+ * What is coloured has two halves and both are here. That a run of Python
  * is given a class is read off the markup; that the class is readable is
  * computed from Shoelace's own palette, which arrives with the dependency and
  * is reachable only where `node_modules` is. The gate holds the step the sheet

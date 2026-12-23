@@ -8,7 +8,7 @@
  * say it has gone, and read back what the page published and what it asked for
  * (`vitest.config.ts`, `ui/test/bus.test.ts`).
  *
- * **It is the page's counterparty and not a broker.** Nothing here speaks
+ * It is the page's counterparty and not a broker. Nothing here speaks
  * MQTT, keeps a session or honours a QoS: what a check asserts is what the page
  * asked for, which is where a wrong topic, a retained row or a second
  * connection shows (ADR-0017 d.5, ADR-0026 d.2). `control`'s page is a client

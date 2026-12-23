@@ -11,7 +11,7 @@ image it ever ran in. A suite that reads the files cannot tell two programs of
 the same name apart, and the interpreter, the packages and the entry point in
 this image are not the ones the rest of the suite runs under.
 
-**The device is the container's own pty.** There is no command station here
+The device is the container's own pty. There is no command station here
 and there is no host device to pass in, so the check makes one where the app
 will look for it: a pty opened inside the container, with `/dev/dccex` pointed
 at its slave, and the master held by this check as the station's end of the
@@ -20,16 +20,16 @@ yet is an outage and not a crash (`station.py`) — so the order below is the
 container first and the station after, which is also the order a box powers
 things on in.
 
-**There is a second build, and it is given no commit.** One build and one
+There is a second build, and it is given no commit. One build and one
 container serve every assertion about a running mirror; what an image carries
 when nobody named a commit for it is about the build argument itself, so it
 gets a build of its own with nothing passed and nothing run from it (#97).
 Everything under the label is the first build's layers.
 
-**This is not part of the gate.** It carries the `docker` marker, which
+This is not part of the gate. It carries the `docker` marker, which
 `scripts/check.sh` does not collect, and the workflow runs it in a job of its
 own that the pull request requires (#54, #56). Where it runs, a missing daemon
-is a **failure**; run by hand on a machine with no daemon it skips and says
+is a failure; run by hand on a machine with no daemon it skips and says
 why, because a laptop without Docker cannot be made to run this by going red.
 """
 
