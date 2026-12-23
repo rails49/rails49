@@ -30,7 +30,7 @@ from tc49.lib.layout import (
 )
 
 
-def _refused(*_: Any, **__: Any) -> NoReturn:
+def _unchangeable(*_: Any, **__: Any) -> NoReturn:
     raise TypeError("a table is not changed in place")
 
 
@@ -41,8 +41,8 @@ class FrozenDict[K, V](dict[K, V]):
     def __hash__(self) -> int:  # pyright: ignore[reportIncompatibleVariableOverride]
         return hash(frozenset(self.items()))
 
-    __setitem__ = __delitem__ = __ior__ = _refused
-    clear = pop = popitem = setdefault = update = _refused
+    __setitem__ = __delitem__ = __ior__ = _unchangeable
+    clear = pop = popitem = setdefault = update = _unchangeable
 
 
 class FrozenList[T](list[T]):
@@ -52,8 +52,8 @@ class FrozenList[T](list[T]):
     def __hash__(self) -> int:  # pyright: ignore[reportIncompatibleVariableOverride]
         return hash(tuple(self))
 
-    __setitem__ = __delitem__ = __iadd__ = __imul__ = _refused
-    append = extend = insert = pop = remove = reverse = sort = clear = _refused
+    __setitem__ = __delitem__ = __iadd__ = __imul__ = _unchangeable
+    append = extend = insert = pop = remove = reverse = sort = clear = _unchangeable
 
 
 @dataclass(frozen=True)
@@ -1492,7 +1492,7 @@ def _crossing(chain: Chain) -> bool:
     return told and _recorded(chain) + 1 < chain.told
 
 
-def lit(table: Table) -> frozenset[str]:
+def claimed_transits(table: Table) -> frozenset[str]:
     """The transits a throw is dropped for: those kept for a train, and those
     of each route ahead of its train's kept track."""
     transits: set[str] = set()

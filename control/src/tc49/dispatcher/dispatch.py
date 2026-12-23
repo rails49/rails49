@@ -81,6 +81,7 @@ from tc49.dispatcher.rules import (
     aspects,
     broken,
     cancelling,
+    claimed_transits,
     completing,
     crossing,
     disputed,
@@ -91,7 +92,6 @@ from tc49.dispatcher.rules import (
     joining,
     keeping,
     launching,
-    lit,
     marking,
     nose_in,
     not_reporting,
@@ -2408,7 +2408,7 @@ class Dispatcher:
         this railroad wears — the one a signal wears would change its aspect
         instead — and where **any** point wearing it lies on the way of a
         transit that is kept, or on the route of a request ahead of its
-        train's kept track (`rules.lit`). Points sharing an address move together,
+        train's kept track (`rules.claimed_transits`). Points sharing an address move together,
         so one of them on a lit road is the whole address on it.
 
         Otherwise it goes out as an `align` naming no transit, carrying the
@@ -2437,7 +2437,7 @@ class Dispatcher:
         worn = {transit for transit, _ in wearing}
         if not worn:
             return
-        if worn & lit(self._state.table):
+        if worn & claimed_transits(self._state.table):
             return
         self._bus.publish(
             "tc49/layout/align",

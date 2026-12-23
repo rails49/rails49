@@ -24,6 +24,7 @@ from tc49.dispatcher.rules import (
     aspects,
     broken,
     cancelling,
+    claimed_transits,
     completing,
     disputed,
     faced,
@@ -34,7 +35,6 @@ from tc49.dispatcher.rules import (
     joining,
     keeping,
     launching,
-    lit,
     marking,
     moving,
     not_reporting,
@@ -1414,9 +1414,9 @@ def test_a_throw_is_dropped_on_a_kept_transit_and_on_a_route_ahead() -> None:
     cancelled, _ = cancelling(told, "t")
     ran, _ = read(told, "U.B occupied", "X.A occupied", "U.B clear", "X.A clear")
 
-    assert lit(told) == {UX, XY, YZ}
-    assert lit(cancelled) == {UX}
-    assert lit(ran) == {XY, YZ}
+    assert claimed_transits(told) == {UX, XY, YZ}
+    assert claimed_transits(cancelled) == {UX}
+    assert claimed_transits(ran) == {XY, YZ}
 
 
 STOP = {end: "stop" for end in ("U.B", "X.A", "X.B", "Y.A", "Y.B", "Z.A")}
