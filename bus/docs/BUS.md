@@ -1764,7 +1764,13 @@ payload is read defensively, and one that fails the read is dropped.
   the join `no_join` as `cancel_wanted` cancels a request, and so does
   "joined" of a join that train is on, which places it in another block; a
   placement in its own block leaves it
-  ([#2132](https://github.com/rails49/rails49/issues/2132)).
+  ([#2132](https://github.com/rails49/rails49/issues/2132)). Its removal
+  after the grant leaves the held block kept, now for the joining train:
+  `track_kept` names it after `train_removed`. The joining train's
+  readings there then show its nose and release the track behind it,
+  `state/moving` counts it, and its requests are rejected `crossing` until
+  a placement or a removal
+  ([#2197](https://github.com/rails49/rails49/issues/2197)).
 - `tc49/dispatch/placement_wanted` — browser-writable — `train`; `block`:
   block name, or `null` for off the layout. The key's presence is
   load-bearing: a payload without `block` fails the read, while an explicit
@@ -1881,7 +1887,8 @@ payload is read defensively, and one that fails the read is dropped.
   with no move outstanding and not crossing. `crossing` names a train listed in
   `crossing` on `state/allocation` with no request of its own, as a restart
   leaves it, until a placement or a removal ends the entry
-  ([#1326](https://github.com/rails49/control/issues/1326)). `no_cars` names
+  ([#1326](https://github.com/rails49/control/issues/1326)), and a train
+  whose join was cancelled on its last move, until a placement or a removal. `no_cars` names
   a train on the roster that lists no cars: it holds a block and gets no
   request. It is checked right after `unknown_train`, on any railroad.
 - `tc49/dispatch/request_completed` — `id`. Published when the train

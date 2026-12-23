@@ -80,6 +80,7 @@ from tc49.dispatcher.rules import (
     WithdrawWanted,
     aspects,
     broken,
+    cancelled_joins,
     cancelling,
     claimed_transits,
     completing,
@@ -855,11 +856,17 @@ class Dispatcher:
             self._reject(rid, Reason.NO_ORIGIN, request.train)
             return
         expected = self._expected_block(request.train)
-        if expected is not None and request.train in crossing(self._state.table):
+        table = self._state.table
+        if expected is not None and request.train in crossing(table):
             # Listed crossing with no request of its own, as a restart leaves
             # it (#1326): it may stand anywhere on that transit until its
             # nose is shown in the next block, `layout` takes the move back,
             # or a placement or a removal ends the entry.
+            self._reject(rid, Reason.CROSSING, request.train)
+            return
+        if request.train in cancelled_joins(table):
+            # Its join cancelled on its last move: a person drove it, and
+            # places it or removes it.
             self._reject(rid, Reason.CROSSING, request.train)
             return
         if departs_elsewhere(request.depart, expected):
@@ -1382,7 +1389,9 @@ class Dispatcher:
         Accepted at any power (ADR-0069). Its requests are cancelled first,
         `removed`, so `train_removed` describes a train with none. The table
         then takes the removal (`rules.removing`, rule 8): everything kept for
-        the train opens, and a block that still reads `occupied` is disputed.
+        the train opens, but for the block of a join's last move, which stays
+        kept for the joining train, and a block that still reads `occupied`
+        is disputed.
         It sweeps for what opened, and the sweep grants only while power
         reads `on`.
 
