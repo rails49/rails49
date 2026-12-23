@@ -1025,20 +1025,28 @@ def test_a_placement_into_the_block_of_a_train_joined_is_into_a_free_block() -> 
     ]
 
 
-def test_a_train_placed_since_the_last_allocation_claims_nothing() -> None:
+@pytest.mark.parametrize("ended", [False, True], ids=["placed", "request ended"])
+def test_a_train_placed_or_whose_request_ended_since_the_allocation_claims_nothing(
+    ended: bool,
+) -> None:
     """east_1 is kept for t2 and ends the route of t1's request. Once t1 and
-    t2 are placed elsewhere, neither claims it until the next allocation."""
+    t2 are placed elsewhere, or their requests end, neither claims it until
+    the next allocation."""
     rows = {
         ALLOCATION: allocation(
             {"t1": "west_1", "t2": "east_1"},
-            requests=[request("r1", route=ROUTE)],
+            requests=[request("r1", route=ROUTE), request("r2", train="t2")],
             kept={"t1": (["west_1"], 1), "t2": (["east_1"], 1)},
         )
     }
-    elsewhere = [placed("t1", "w_main"), placed("t2", "dn_w")]
+    since = (
+        [(REQUEST_COMPLETED, {"id": "r1"}), (REQUEST_COMPLETED, {"id": "r2"})]
+        if ended
+        else [placed("t1", "w_main"), placed("t2", "dn_w")]
+    )
     free = adr_0080_placed_into_a_free_block
 
-    assert breaches_over(free, MEET, rows, [*elsewhere, placed("t3", "east_1")]) == []
+    assert breaches_over(free, MEET, rows, [*since, placed("t3", "east_1")]) == []
     assert breaches_over(free, MEET, rows, [placed("t3", "east_1")]) == [
         "t3 placed into east_1, which is kept for t2",
         "t3 placed into east_1, on the route of r1",
