@@ -1,14 +1,14 @@
 """A sensor reading no granted move accounts for (ADR-0048, #260, #1154).
 
-Occupancy is anonymous, so the dispatcher recovers the train from its own lock
-table. It judges each reading as it changes to `occupied`, by the six lines of
-the rule for what explains a reading (`tc49.dispatcher.table.reading`, #1492),
-and keeps the answer until the sensor reads `clear` or a train is placed in
-the block. The tests below name the line each asserts. Line 1 holds only for
+Occupancy is anonymous, so the dispatcher recovers the train from the track
+it keeps for each train. It judges each `occupied` reading by rule 20 of
+`docs/dispatcher/RULES.md` (`tc49.dispatcher.rules.rule_20_explained`), for
+as long as it stands, until the sensor reads `clear` or a train is placed in
+the block. The tests below name the line of the rule of #1492 each asserts. Line 1 holds only for
 a reading in the order the train reaches its move's sensors: the sensor it
 leaves by, the next block's entry sensor, then that block's far sensor. A
-reading the table
-does not explain — a hand putting a locomotive on a detected block, a train
+reading no train
+explains — a hand putting a locomotive on a detected block, a train
 driven into a block behind the one standing there, a detector asserting on
 dirt — is a failure where it happens, and **the rest keeps running**: the
 reading is named on `state/disputed` for a person and no train is sent into a
@@ -146,7 +146,7 @@ def test_a_train_in_a_block_reading_clear_is_granted(
     strategy: type[Incremental | FullRoute],
 ) -> None:
     """A short train stands between its block's two sensors, and both read
-    clear. It is where the lock table says, so nothing is disputed (#1164)."""
+    clear. It is where its kept track says, so nothing is disputed (#1164)."""
     layout, roster, _ = load("crossover-yard/meet")
     assembly = assemble_live(layout, roster, STOOD, strategy)
 

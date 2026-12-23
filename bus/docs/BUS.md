@@ -408,9 +408,9 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 | `tc49/dispatch/state/moving` | state | dispatcher | whether any train has a move not yet ended, other than one no throttle holds stopped with both its sensors unknown or one on `state/overdue`, which `layout` reads to end a drain ([control's control's ADR-0078](../../control/docs/adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md)) |
 | `tc49/dispatch/state/aspects` | state | dispatcher | every signalled end's aspect |
 | `tc49/dispatch/state/allocation` | state | dispatcher | the run's whole picture |
-| `tc49/dispatch/state/disputed` | state | dispatcher | the blocks with a sensor whose `occupied` reading no train explained when it came ([#153](https://github.com/rails49/control/issues/153), [#1164](https://github.com/rails49/control/issues/1164), [#1492](https://github.com/rails49/control/issues/1492)) |
+| `tc49/dispatch/state/disputed` | state | dispatcher | the blocks with a sensor whose `occupied` reading no train explains, judged for as long as it stands ([#153](https://github.com/rails49/control/issues/153), [#1164](https://github.com/rails49/control/issues/1164), [#1492](https://github.com/rails49/control/issues/1492)) |
 | `tc49/dispatch/state/unfit` | state | dispatcher | the trains the last rebuild under the same name took off the layout, and why ([#709](https://github.com/rails49/control/issues/709)) |
-| `tc49/dispatch/state/broken` | state | dispatcher | the lock table's rules it found broken ([#1118](https://github.com/rails49/control/issues/1118)) |
+| `tc49/dispatch/state/broken` | state | dispatcher | the rules on kept track it found broken ([#1118](https://github.com/rails49/control/issues/1118)) |
 | `tc49/curves/state/curve/<addr>` | state | curves | the speed curve of the locomotive at one address, the same both ways, the highest speed measured and its top speed, and the top speed estimated from the passes since its decoder was last set ([rails49/.github#90](https://github.com/rails49/.github/issues/90), [#1534](https://github.com/rails49/control/issues/1534), [rails49/.github#116](https://github.com/rails49/.github/issues/116)) |
 | `tc49/curves/decoder_wanted` | event | any (browser) | set up or adjust the decoder at one address ([rails49/.github#116](https://github.com/rails49/.github/issues/116)) |
 | `tc49/curves/state/setup/<addr>` | state | curves | how the last setup or adjust of the decoder at one address stands ([rails49/.github#116](https://github.com/rails49/.github/issues/116)) |
@@ -2020,10 +2020,10 @@ payload is read defensively, and one that fails the read is dropped.
   [#709](https://github.com/rails49/control/issues/709)). Read by the run
   view.
 - `tc49/dispatch/state/broken` — `rules`: sorted list of strings, one per
-  lock-table rule the dispatcher's last check found broken, the same line it
+  rule on kept track the dispatcher's last check found broken, the same line it
   writes to stderr ([control's control's ADR-0076](../../control/docs/adr/0076-a-broken-lock-table-holds-the-run.md)).
   Published from the constructor, `[]` when nothing is broken, and again
-  whenever the list changes, back to `[]` once the tables agree again. A
+  whenever the list changes, back to `[]` once no rule is broken. A
   broken rule is a bug; the run view shows each as `dispatcher: <rule>` on the
   band, so a drain the dispatcher asked for itself says why
   ([#1118](https://github.com/rails49/control/issues/1118)).

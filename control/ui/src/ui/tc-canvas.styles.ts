@@ -250,7 +250,7 @@ const editing = css`
 const running = css`
   /* A route in its train's colour, the claim read in the line's width
      (ui/PANEL.md): widest on the track a train is on, 1.6 W where the
-     dispatcher holds the lock, and a thin line along the middle of the plain
+     track is kept for the train, and a thin line along the middle of the plain
      track where the route is chosen and the claim has not been made yet. The
      claim is a class on each leg and wire, and the colour is the element's
      --train (render/units.ts, trainStyle). The artwork and the canvas draw

@@ -198,7 +198,7 @@ export const drivingStyles = css`
   }
 
   /* Outlined as the run view outlines a block (ui/PANEL.md): solid where the
-     dispatcher holds the lock, dashed where the route is only chosen. */
+     block is kept for the train, dashed where the route is only chosen. */
   .block.locked {
     border-color: var(--ink);
   }

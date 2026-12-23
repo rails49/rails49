@@ -622,7 +622,7 @@ export class Panel {
    *  as the dispatcher last said (#709). Read and never derived: which
    *  trains the last build had standing is the dispatcher's alone. */
   private unfitRows: Unfit[] = [];
-  /** The lock table's rules the dispatcher last said it found broken, each
+  /** The rules on kept track the dispatcher last said it found broken, each
    *  a line of its own (ADR-0076, #1118). Read and never derived. */
   private brokenRules: string[] = [];
   /** The sensors `layout` last said are not reporting, whole from the row
@@ -1228,7 +1228,7 @@ export class Panel {
     return this.faultWord;
   }
 
-  /** The lock table's rules the dispatcher last said it found broken, in
+  /** The rules on kept track the dispatcher last said it found broken, in
    *  its own words (ADR-0076, #1118). A broken rule is a bug, and the reason
    *  a drain nobody pressed for happened; the band shows each as a fault. */
   private broken(): string[] {
