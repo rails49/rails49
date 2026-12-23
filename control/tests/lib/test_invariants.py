@@ -20,7 +20,6 @@ from tc49.lib.invariants import (
     DEVICE_LINK,
     DEVICE_POINT,
     DEVICE_TRACK,
-    DRIVING,
     FACING,
     HISTORY_INVARIANTS,
     INVARIANTS,
@@ -547,7 +546,7 @@ def test_each_function_is_named_for_its_adr() -> None:
 
 
 def test_an_unreadable_row_breaks_no_reader() -> None:
-    topics = (ALLOCATION, ASPECTS, FACING, MOVING, POWER, UNFIT, DRIVING, TAKEN)
+    topics = (ALLOCATION, ASPECTS, FACING, MOVING, POWER, UNFIT, TAKEN)
     rows: Rows = {
         topic: {"trains": 7, "kept": "x", "requests": [None, {"route": 3}]}
         for topic in (*topics, DEVICE_TRACK, f"{DEVICE_LINK}/x", traction("3"))
@@ -634,7 +633,7 @@ LOOP = [
     "j5.C3b_A__CE1_A",
     "CE1",
 ]
-FIRST, SECOND = 2, 6
+SECOND = 6
 """The indices in LOOP of t1's two visits to CW."""
 
 ON_FROM_CW = LOOP[SECOND - 2 :]
@@ -918,14 +917,6 @@ def sensor(end: str, occupied: bool = True) -> tuple[str, Payload]:
     )
 
 
-def reported(end: str, occupied: bool = True) -> tuple[str, Payload]:
-    """A sensor's report, before its level has stood."""
-    return (
-        "tc49/layout/sensor",
-        {"addr": end, "occupancy": "occupied" if occupied else "clear"},
-    )
-
-
 def read(block: str, occupied: bool = True) -> tuple[str, Payload]:
     """The level of the sensor at the block's `A` end, for a rule about the
     block and not about which end."""
@@ -948,11 +939,9 @@ STANDING: Rows = {
     ALLOCATION: allocation({"single": "up_w"}, locks={"up_w": "single"}),
     FACING: {"facing": {"single": "up_w.A-to-B"}, "leading": {"single": "head"}},
     POWER: {"power": "on"},
-    DRIVING: {"driving": "automatic"},
     TAKEN: {"taken": {}},
 }
-"""`single` standing in up_w, nose to its B end, on a live railroad in
-`automatic`."""
+"""`single` standing in up_w, nose to its B end, on a live railroad."""
 
 TO_DN: tuple[str, Payload] = (
     MOVE_GRANTED,
@@ -996,35 +985,7 @@ def wrote(addr: str, speed: float) -> tuple[str, Payload]:
     return (traction(addr), {"addr": addr, "speed": speed})
 
 
-REPORTED: tuple[str, Payload] = (
-    ALIGN,
-    {
-        "connection": "crossover",
-        "transit": "to_dn",
-        "points": [
-            {"addr": "12", "position": "thrown", "reported": True},
-            {"addr": "13", "position": "thrown", "reported": False},
-        ],
-    },
-)
-"""The same way with point 12 reported (ADR-0097)."""
-
-
-def lies(addr: str, position: str) -> tuple[str, Payload]:
-    return (
-        f"tc49/layout/state/device/point/{addr}",
-        {"addr": addr, "position": position},
-    )
-
-
-def faces(facing: str, leading: str) -> Rows:
-    """The facing row with `single` facing `facing`, led by its `leading`."""
-    return {FACING: {"facing": {"single": facing}, "leading": {"single": leading}}}
-
-
 RUNNING: Rows = STANDING | {traction("3"): {"addr": "3", "speed": 0.3}}
-STARTED: Messages = [TO_DN, ALIGNED, moved(), wrote("3", 0.3)]
-
 GAPPED: Rows = TO_DN_LOCKED | {
     SETTINGS: {"point_gap": 0.5},
     ASPECTS: {"aspects": {"up_w.B": "stop"}},
@@ -1332,15 +1293,6 @@ def test_a_move_for_another_transit_than_its_grant_breaks_the_move_invariant() -
         )
         == 1
     )
-
-
-HELD: Rows = STANDING | {TAKEN: {"taken": {"single": "t-1"}}}
-
-
-# -- momentum: a speed changing in steps (rails49/.github#90, #1471) ----------
-
-
-# -- a train slowed at its far sensor (#1687) ---------------------------------
 
 
 FACES: Rows = {FACING: {"facing": {"t1": "west_1.A-to-B"}, "leading": {"t1": "head"}}}
@@ -1680,274 +1632,6 @@ def test_a_train_the_facing_row_did_not_name_gains_a_leading_end_unjudged(
     assert found == []
 
 
-def _carried_into_loop_up() -> Record:
-    """A record of `single` driven out of west_1 into w_main and on into
-    loop_up, its head short of w_main.B."""
-    rows: Rows = {
-        ALLOCATION: allocation({"single": "west_1"}),
-        FACING: {"facing": {"single": "west_1.A-to-B"}, "leading": {"single": "head"}},
-    }
-    record = Record(RAILROADS[MEET], rows, STOCK[BENCH])
-    onward: Messages = [
-        (
-            MOVE,
-            {
-                "train": "single",
-                "connection": "west_throat",
-                "transit": "from_1",
-                "into": "w_main",
-                "last": False,
-            },
-        ),
-        wrote("3", 0.3),
-        (
-            FACING,
-            {"facing": {"single": "w_main.A-to-B"}, "leading": {"single": "head"}},
-        ),
-        (
-            MOVE,
-            {
-                "train": "single",
-                "connection": "west_switch",
-                "transit": "to_up",
-                "into": "loop_up",
-                "last": True,
-            },
-        ),
-        wrote("3", 0.3),
-    ]
-    for topic, payload in onward:
-        record.observe(topic, payload)
-    return record
-
-
-def test_a_further_move_owes_nothing_for_the_block_it_passed() -> None:
-    """A further move replaces what was started, so the far sensor it passes
-    owes no stop; the block it now enters does (#1169)."""
-    record = _carried_into_loop_up()
-    record.observe(*sensor("w_main.B"))
-
-    assert record.arrived == {}
-    record.observe(*sensor("loop_up.A"))
-    record.observe(*sensor("loop_up.B"))
-    assert record.arrived == {"3": "single"}
-
-
-def test_the_entry_sensor_with_the_head_short_of_the_exit_is_not_the_train() -> None:
-    """Nor is the far sensor after it: the head is not in (#1492). Once the
-    exit sensor reports, the head may come in."""
-    record = _carried_into_loop_up()
-    for end in ("loop_up.A", "loop_up.B"):
-        record.observe(*sensor(end))
-    assert record.arrived == {}
-
-    record.observe(*reported("w_main.B"))
-    for end in ("loop_up.B", "loop_up.A"):
-        record.observe(*sensor(end, False))
-    for end in ("loop_up.A", "loop_up.B"):
-        record.observe(*sensor(end))
-    assert record.arrived == {"3": "single"}
-
-
-def _heard(*messages: tuple[str, Payload]) -> Record:
-    """A record of `single` on the bench, having heard these."""
-    record = Record(RAILROADS[BENCH], STANDING, STOCK[BENCH])
-    for topic, payload in messages:
-        record.observe(topic, payload)
-    return record
-
-
-def test_a_move_is_under_way_from_the_grant_to_its_far_sensor() -> None:
-    """Rule 11: past the entry sensor and past the tail it is still going.
-    The far sensor ends it only once the head is in: before that, its
-    reading is not the train (#1492)."""
-    assert not _heard().under_way("single")
-    assert _heard(TO_DN).under_way("single")
-    assert _heard(TO_DN, sensor("dn_e.A")).under_way("single")
-    assert _heard(TO_DN, sensor("dn_e.A"), sensor("dn_e.A", False)).under_way("single")
-    assert _heard(TO_DN, sensor("dn_e.A", False)).under_way("single")
-    assert _heard(TO_DN, sensor("dn_e.B")).under_way("single")
-    assert not _heard(TO_DN, sensor("dn_e.A"), sensor("dn_e.B")).under_way("single")
-
-
-def test_a_move_reading_nothing_at_its_far_sensor_ends_on_its_entry_sensor() -> None:
-    """With the far sensor listed the tail clearing is the arrival, whichever
-    comes first; with it listed and the tail not in, it goes on."""
-    head = sensor("dn_e.A")
-    tail = sensor("dn_e.A", False)
-    gone = listing("dn_e.B")
-
-    assert _heard(TO_DN, gone, head).under_way("single")
-    assert not _heard(TO_DN, gone, head, tail).under_way("single")
-    assert not _heard(TO_DN, head, tail, gone).under_way("single")
-    assert _heard(TO_DN, gone, tail).under_way("single")
-    assert _heard(TO_DN, head, tail, listing("dn_e.A")).under_way("single")
-
-
-def test_a_move_stops_being_under_way_on_a_placement_or_a_removal() -> None:
-    assert not _heard(TO_DN, placed("single", "up_e")).under_way("single")
-    assert not _heard(TO_DN, (TRAIN_REMOVED, {"train": "single"})).under_way("single")
-
-
-BACK: tuple[str, Payload] = (
-    MOVE,
-    {
-        "train": "single",
-        "connection": "crossover",
-        "transit": "to_dn",
-        "into": "up_w",
-        "last": True,
-    },
-)
-"""`single` asked back out by the end it came into dn_e at."""
-
-
-def test_a_move_held_for_reversing_is_not_started_by_a_change_at_the_entry_sensor() -> (
-    None
-):
-    """A speed written with it held is a change to the speed limit at the
-    entry sensor, on the move under way: only
-    the arrival lets the held move start, from the train's `0` there
-    (#1169)."""
-    record = _heard(*STARTED, sensor("dn_e.A"), BACK)
-
-    assert record.starts("3") == []
-    record.observe(*wrote("3", 0.3))
-    assert "single" in record.commanded
-
-    record.observe(*sensor("dn_e.B"))
-    record.observe(*wrote("3", 0.0))
-    assert [train for train, _commanded in record.starts("3")] == ["single"]
-
-
-def test_a_move_out_through_the_far_end_is_not_held() -> None:
-    onward: tuple[str, Payload] = (
-        MOVE,
-        {
-            "train": "single",
-            "connection": "crossover",
-            "transit": "straight",
-            "into": "up_e",
-            "last": True,
-        },
-    )
-    at_rest = _heard(*STARTED, wrote("3", 0.0), onward)
-    assert [train for train, _ in at_rest.starts("3")] == ["single"]
-
-
-def test_reported_points_are_checked_until_the_tail_is_in() -> None:
-    """Its entry sensor occupied then clear, and the train is past the points
-    whatever the block behind says (ADR-0097, #1169)."""
-    aligned: tuple[str, Payload] = (
-        ALIGN,
-        {
-            "connection": "crossover",
-            "transit": "to_dn",
-            "points": [{"addr": "12", "position": "thrown", "reported": True}],
-        },
-    )
-    at_point: tuple[str, Payload] = (
-        "tc49/layout/state/device/point/12",
-        {"addr": "12", "position": "thrown"},
-    )
-    run = [TO_DN, aligned, at_point, moved(), wrote("3", 0.3)]
-    assert _heard(*run, sensor("dn_e.A")).started["single"].reported == (
-        ("12", "thrown"),
-    )
-    assert (
-        _heard(*run, sensor("dn_e.A"), sensor("dn_e.A", False))
-        .started["single"]
-        .reported
-        == ()
-    )
-
-
-def test_a_move_a_person_ran_past_its_entry_sensor_has_no_start_left() -> None:
-    """Released after its head is in, the train has left its near end, so the
-    speed it is given next is no start from there (#1169)."""
-    moving = [TO_DN, ALIGNED, (TAKEN, {"taken": {"single": "t-1"}}), moved()]
-    record = _heard(*moving, sensor("dn_e.A"))
-
-    assert record.commanded == {}
-    assert record.started["single"].far == "dn_e.B"
-
-
-def test_a_move_held_for_a_reported_point_has_not_begun_at_its_entry_sensor() -> None:
-    """A person ran the train in while `layout` holds the move for a point not
-    yet reported (ADR-0097, decision 6): released then it is owed a 0, the move
-    having not started, until the point says where it lies (#1170)."""
-    aligned: tuple[str, Payload] = (
-        ALIGN,
-        {
-            "connection": "crossover",
-            "transit": "to_dn",
-            "points": [{"addr": "12", "position": "thrown", "reported": True}],
-        },
-    )
-    moving = [TO_DN, aligned, (TAKEN, {"taken": {"single": "t-1"}}), moved()]
-    record = _heard(*moving, sensor("dn_e.A"))
-
-    assert record.started == {}
-    assert record.waits("single")
-    assert record.under_way("single")
-
-
-THROTTLED: Rows = RUNNING | {TAKEN: {"taken": {"single": "t-1"}}}
-"""`single` running under a person's throttle."""
-
-
-def test_a_report_begins_nothing_for_a_train_no_throttle_holds() -> None:
-    """This app drives it, so its speed write is what begins the move."""
-    record = _heard(TO_DN, REPORTED, moved(), sensor("dn_e.A"), lies("12", "thrown"))
-
-    assert record.started == {}
-    assert "single" in record.commanded
-
-
-def test_a_report_begins_no_move_held_for_reversing() -> None:
-    """The move under way goes on owing its stop at its own far sensor."""
-    record = Record(RAILROADS[BENCH], THROTTLED, STOCK[BENCH])
-    for topic, payload in [
-        TO_DN,
-        ALIGNED,
-        moved(),
-        sensor("dn_e.A"),
-        REPORTED,
-        BACK,
-        sensor("up_w.B"),
-        lies("12", "thrown"),
-    ]:
-        record.observe(topic, payload)
-
-    assert record.started["single"].far == "dn_e.B"
-    assert "single" in record.commanded
-
-
-def test_a_report_of_another_position_begins_nothing() -> None:
-    """The move still waits for the position its `align` asked."""
-    record = Record(RAILROADS[BENCH], THROTTLED, STOCK[BENCH])
-    for topic, payload in [
-        TO_DN,
-        REPORTED,
-        moved(),
-        sensor("dn_e.A"),
-        lies("12", "closed"),
-    ]:
-        record.observe(topic, payload)
-
-    assert record.started == {}
-    assert record.waits("single")
-
-
-def test_a_report_begins_nothing_before_the_head_is_in() -> None:
-    record = Record(RAILROADS[BENCH], THROTTLED, STOCK[BENCH])
-    for topic, payload in [TO_DN, REPORTED, moved(), lies("12", "thrown")]:
-        record.observe(topic, payload)
-
-    assert record.started == {}
-    assert "single" in record.commanded
-
-
 def test_a_write_of_the_position_a_point_has_starts_no_gap() -> None:
     """12 is written thrown again a moment before up_w.B leaves `stop`. It
     moves nothing, so the gap runs from its first write (#1427)."""
@@ -2107,7 +1791,7 @@ def test_a_placement_clears_a_withdrawal_waiting_for_its_move() -> None:
     for topic, payload in [*WITHDRAWN, placed("single", "up_w"), moved()]:
         record.observe(topic, payload)
 
-    assert list(record.commanded) == ["single"]
+    assert "single" not in record.granted
 
 
 INTO_W_MAIN: Payload = {
@@ -2182,8 +1866,7 @@ def test_a_move_withdrawn_after_a_cancel_is_taken_as_asked() -> None:
 
 def test_a_move_withdrawn_after_a_restart_is_taken_as_asked() -> None:
     """The dispatcher comes up with t1 told onto west_throat.from_1 and asks
-    that move back (rule 19). The record follows no move of t1, and takes
-    `layout`'s answer to the ask."""
+    that move back (rule 19). The record takes `layout`'s answer to the ask."""
     restarted = {
         ALLOCATION: allocation(
             {"t1": "west_1"},
@@ -2234,7 +1917,7 @@ def test_a_cancel_counts_after_its_moves_readings_have_ended() -> None:
 
 
 def test_the_crossing_invariant_reads_both_topics_of_a_move_taken_back() -> None:
-    """It reads what the record keeps of a train's moves, which a
+    """It reads which trains the record keeps as crossing, which a
     `withdraw_wanted` and the `move_withdrawn` that answers it change."""
     by_name = {
         invariant.breaches.__name__: invariant for invariant in HISTORY_INVARIANTS
