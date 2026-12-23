@@ -1381,9 +1381,9 @@ class Record:
         self.crossing: dict[str, str] = {}
         # train -> its kept track, as the last allocation gave it
         self.kept: dict[str, KeptTrack] = {}
-        # train -> the block it stood in when an allocation first listed its
-        # split mark, while the allocations list it
-        self.split: dict[str, str] = {}
+        # the trains a `train_placed` or `train_removed` named since the last
+        # allocation
+        self.placed_since: set[str] = set()
         self.requests: dict[str, str] = {}  # id -> train, until it ends
         self.submitted: dict[str, str] = {}  # id -> train, as submitted, until it ends
         self.listed: tuple[str, ...] = ()  # the last allocation's ids, in order
@@ -1580,6 +1580,7 @@ class Record:
         elif topic == TRAIN_REMOVED:
             train = named_train(payload)
             if train is not None:
+                self.placed_since.add(train)
                 if train in taken(self.rows.get(TAKEN)):
                     self.unreleased.add(train)
                 self.trains.pop(train, None)
@@ -1775,14 +1776,10 @@ class Record:
             self.rows[topic] = payload
 
     def _allocation(self, payload: object) -> None:
+        self.placed_since.clear()
         kept = kept_allocation(payload)
         if kept is not None:
             self.trains, self.crossing = dict(kept.trains), dict(kept.crossing)
-            self.split = {
-                train: self.split.get(train) or self.trains[train]
-                for train in kept.split
-                if train in self.trains
-            }
         self.kept = {} if kept is None else dict(kept.kept)
         # A join no longer granted, cancelled or revoked, ends the last move's
         # treatment of its train, as `layout` ends it.
@@ -2190,6 +2187,7 @@ class Record:
     def _placed(self, payload: object) -> None:
         placed = placement(payload)
         if placed is not None:
+            self.placed_since.add(placed.train)
             self.withdrawn.pop(placed.train, None)
             self.asked.pop(placed.train, None)
             self.joins_completed.pop(placed.train, None)
@@ -2200,12 +2198,6 @@ class Record:
         self.going.pop(placed.train, None)
         self.granted_far.pop(placed.train, None)
         train, block = placed.train, placed.block
-        marked = self.keeping(block)
-        if marked is not None and marked != train and self.split.get(marked) == block:
-            # A split: the block passes from the marked train with no
-            # `track_opened`.
-            del self.split[marked]
-            self._released({"train": marked, "pieces": [block]})
         before = self.trains.get(train)
         holder = None if before is None else self.keeping(before)
         if before is not None and holder not in (None, train):
@@ -3312,41 +3304,28 @@ def adr_0080_placed_into_a_free_block(
     no other active train's remaining route, from the block of it its
     `standing` names, or all of it before an allocation gives one
     ([ADR-0080](../../../docs/adr/0080-the-waiting-requests-are-a-list-a-person-orders.md)).
-    What is kept is the last allocation's, and a train removed since has
-    nothing kept for it (rule 8). Its own kept track is no claim: its route
-    (ADR-0049) and the block it stands in (#1440). Nor is the kept track or
-    the route of a train marked split in that block: the block passes to
-    the new train. Nor is any route a claim on a block marked split: the
-    block is kept for the new train instead of opening (rule 18), and only
-    an open block is kept for a train (rule 1). A placement the last
-    allocation already shows, the block kept for the train standing in it,
-    keeps nothing new and is no claim on any route: where a reading's sweep
-    places a split's new train, the allocation goes out before its
-    `train_placed` (#1025). Nor is the block a join's
-    route ends in a claim: it is
-    kept for the train the join names, and another train is placed there
-    only as that train leaves it, which ends the join. So the block of a
-    train joined passes to the joining train."""
+    What is kept is the last allocation's. A train placed or removed since
+    claims nothing: the messages since do not say what is kept for it. Its
+    own kept track is no claim: its route (ADR-0049) and the block it stands
+    in (#1440). A placement the last allocation already shows, the block
+    kept for the train standing in it, claims nothing (#1025). Nor is the
+    block a join's route ends in a claim: it is kept for the train the join
+    names, and another train is placed there only as that train leaves it,
+    which ends the join. So the block of a train joined passes to the
+    joining train."""
     placed = placement(payload) if topic == TRAIN_PLACED else None
     if placed is None or placed.block is None:
         return []
     train, block = placed.train, placed.block
+    if record.trains.get(train) == block and record.keeping(block) == train:
+        return []
     lines: list[str] = []
     holder = record.keeping(block)
-    if (
-        holder is not None
-        and holder != train
-        and holder in record.trains
-        and record.split.get(holder) != block
-    ):
+    if holder not in (None, train, *record.placed_since):
         lines.append(f"{train} placed into {block}, which is kept for {holder}")
-    if block in record.split.values() or (
-        record.trains.get(train) == block and record.keeping(block) == train
-    ):
-        return lines
     for rid, route in sorted(record.routes.items()):
         mover = record.requests.get(rid)
-        if mover is None or mover == train or record.split.get(mover) == block:
+        if mover in (None, train, *record.placed_since):
             continue
         if block == route[-1] and rid in record.joins:
             continue
