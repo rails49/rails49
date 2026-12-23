@@ -533,6 +533,19 @@ def rule_8_placement(
     return Chain((block,), ends, told=1), tuple(p for p in had if p != block)
 
 
+def rule_8_join(layout: Layout, chain: Chain) -> Chain:
+    """Rule 8, its sentence on a join: a block a join's last move is told
+    into stays kept at the removal of the standing train, for the joining
+    train. Gives `chain` with that block kept at its head and told."""
+    assert chain.joining is not None
+    ends = piece_ends(layout, chain.joining, chain.sensors[-1])
+    assert ends is not None  # the join's transit reaches its held block
+    pieces = (*chain.pieces, chain.joining)
+    return replace(
+        chain, pieces=pieces, sensors=(*chain.sensors, ends[1]), told=len(pieces)
+    )
+
+
 def rule_9_nose(
     table: Table, chain: Chain, sensor: str, now: Mapping[str, bool]
 ) -> int | None:
@@ -887,13 +900,34 @@ def faced(table: Table, train: str, facing: str) -> tuple[Table, list[Result]]:
 
 @_returns_in_order
 def removing(table: Table, train: str) -> tuple[Table, list[Result]]:
-    """`train` taken off the layout by a person."""
-    kept, opened = rule_8_placement(table.layout, table.chains[train], None)
+    """`train` taken off the layout by a person. A block a join's last move
+    is told into, kept for `train`, passes to the joining train
+    (`rule_8_join`). It opens where two trains are told into it, and rule 18
+    keeps it for the cars where `train` is marked "Split" there."""
+    had = table.chains[train]
+    kept, opened = rule_8_placement(table.layout, had, None)
     chains = {t: chain for t, chain in table.chains.items() if t != train}
     if kept is not None:  # only with rule 8 deleted, as the search deletes it
         chains[train] = kept
+    joining = [chain.joining for t, chain in table.chains.items() if t != train]
+    handed: list[Kept] = []
+    for other, chain in table.chains.items():
+        block = chain.joining
+        if (
+            other == train
+            or block not in had.pieces
+            or joining.count(block) > 1
+            or table.split.get(train) == block
+        ):
+            continue
+        chains[other] = rule_8_join(table.layout, chain)
+        passed = chains[other].pieces[len(chain.pieces) :]
+        if passed:
+            handed.append(Kept(other, passed))
+    gone = {p for each in handed for p in each.pieces}
+    opened = tuple(p for p in opened if p not in gone)
     new = replace(table, chains=chains)
-    return _judged(table, new, [Opened(train, opened), Removed(train)])
+    return _judged(table, new, [Opened(train, opened), Removed(train), *handed])
 
 
 @_returns_in_order
@@ -1459,6 +1493,16 @@ def crossing(table: Table) -> dict[str, str]:
         for train, chain in sorted(table.chains.items())
         if _crossing(chain)
     }
+
+
+def cancelled_joins(table: Table) -> frozenset[str]:
+    """The trains whose join was cancelled on its last move and that a
+    person has not placed or removed since."""
+    return frozenset(
+        train
+        for train, chain in table.chains.items()
+        if chain.joining is not None and chain.active is None
+    )
 
 
 def _recorded(chain: Chain) -> int:
