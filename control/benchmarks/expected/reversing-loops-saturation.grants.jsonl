@@ -55,11 +55,6 @@
 {"time": 0.0, "event": "grant_refused", "id": "t4-1", "reason": "unsafe", "obstacles": [{"resource": "C2", "holder": "t3"}, {"resource": "C2", "holder": "t3"}]}
 {"time": 0.0, "event": "grant_refused", "id": "t5-1", "reason": "unsafe", "obstacles": [{"resource": "A2", "holder": "t4"}, {"resource": "A2", "holder": "t4"}]}
 {"time": 0.0, "event": "grant_refused", "id": "t6-1", "reason": "held", "obstacles": [{"resource": "C3a", "holder": "t5"}]}
-{"time": 0.0, "event": "grant_refused", "id": "t2-1", "reason": "unsafe", "obstacles": [{"resource": "C1", "holder": "t1"}, {"resource": "CE2", "holder": "t1"}]}
-{"time": 0.0, "event": "grant_refused", "id": "t3-1", "reason": "unsafe", "obstacles": [{"resource": "A1", "holder": "t2"}, {"resource": "A1", "holder": "t2"}]}
-{"time": 0.0, "event": "grant_refused", "id": "t4-1", "reason": "unsafe", "obstacles": [{"resource": "C2", "holder": "t3"}, {"resource": "C2", "holder": "t3"}]}
-{"time": 0.0, "event": "grant_refused", "id": "t5-1", "reason": "unsafe", "obstacles": [{"resource": "A2", "holder": "t4"}, {"resource": "A2", "holder": "t4"}]}
-{"time": 0.0, "event": "grant_refused", "id": "t6-1", "reason": "held", "obstacles": [{"resource": "C3a", "holder": "t5"}]}
 {"time": 0.0, "event": "track_kept", "train": "t1", "pieces": ["j1.A3_A__CE2_B", "A3"]}
 {"time": 0.0, "event": "move_granted", "id": "t1-1", "train": "t1", "transit": "j2.C1_A__CE2_A", "into": "CE2", "aspect": "caution"}
 {"time": 0.0, "event": "grant_refused", "id": "t2-1", "reason": "transit_conflict", "obstacles": [{"resource": "j1.A3_A__CE2_B", "holder": "t1"}, {"resource": "j1.A3_A__CE2_B", "holder": "t1"}]}
