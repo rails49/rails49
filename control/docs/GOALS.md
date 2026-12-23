@@ -526,26 +526,19 @@ an oversight.
 **The operator is assumed to leave the railroad to the app**, and that is a
 decision of the same kind. The app is correct about the railroad it is told
 about, and a person can change the steel without saying so. Some of that it
-sees. Rule 20 says which readings are explained and for how long a reading is
-judged.
+sees. Which readings are unexplained, which block is **disputed** and when a
+dispute ends are rule 20 of
+[RULES.md](dispatcher/RULES.md#the-rules-for-failures). What a train is told
+near a reading is rules 4 and 5, and what opens when `layout` takes a move
+back is rule 7.
 
-Any other reading is unexplained, and its block is **disputed** (rule 20). A
-disputed block is named for a person to walk. No train is told into it (rule
-4), and a train in it is told no move that leaves by the sensor with the
-unexplained reading (rule 5); the others run
+A disputed block is named for a person to walk, and the others run
 ([#1154](https://github.com/rails49/control/issues/1154)). Where a train is
 told into a block that becomes disputed, the move is asked back
-([BUS.md](../../bus/docs/BUS.md#layout), `withdraw_wanted`), and rule 7 says
-what opens when `layout` takes it back. So a hand over the layout
-stops no train at once, bar a train whose nose comes into a block while the
-hand is over that block's far sensor: `layout` stops it there, and gives it
-its speed back when the sensor reads `clear`. A hand's disputes end when it
-leaves. A `clear` reading never contradicts a train, since both sensors of a
-block read `clear` with a train between them.
-
-A dispute under a train that stands on the sensor whose reading is
-unexplained does not end by itself: the train keeps that sensor from reading
-`clear`. A person ends it by placing the train again.
+([BUS.md](../../bus/docs/BUS.md#layout), `withdraw_wanted`). So a hand over
+the layout stops no train at once, bar a train whose nose comes into a block
+while the hand is over that block's far sensor: `layout` stops it there, and
+gives it its speed back when the sensor reads `clear`.
 
 Most of it it cannot see, and none of this is guarded:
 
