@@ -1159,9 +1159,13 @@ def test_the_last_block_of_a_joins_route_may_read_occupied() -> None:
     kept = (TRACK_KEPT, {"train": "t1", "pieces": ["w_main"]})
     joining = rows({"join": "t2"})
 
-    assert breaches_over(adr_0077_not_into_occupied, MEET, joining, [*heard, GRANT]) == []
     assert (
-        breaches_over(adr_0077_not_into_occupied, MEET, joining, [*heard, removed, kept])
+        breaches_over(adr_0077_not_into_occupied, MEET, joining, [*heard, GRANT]) == []
+    )
+    assert (
+        breaches_over(
+            adr_0077_not_into_occupied, MEET, joining, [*heard, removed, kept]
+        )
         == []
     )
     assert breaches_over(
