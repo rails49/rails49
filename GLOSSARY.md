@@ -267,8 +267,8 @@ stopped)
 
 **Out of use**:
 What a failure takes while it holds: a block, a transit, a train or the whole
-railroad. Nothing is granted to it until use resumes. What that means for a
-block in `control` is rules 4 and 5 of
+railroad. Nothing is granted to it until use resumes. For a block in
+`control`: no train is told into the block or out of it, rules 4 and 5 of
 [control/docs/dispatcher/RULES.md](control/docs/dispatcher/RULES.md). What
 each failure takes is [docs/OPERATING.md](docs/OPERATING.md).
 _Avoid_: blocked, disabled, failed

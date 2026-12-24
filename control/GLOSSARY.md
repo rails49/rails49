@@ -679,7 +679,7 @@ _Avoid_: unexpected sensor, stray reading, phantom occupancy, false positive
 (one cause of such a reading)
 
 **Out of use**:
-The [org glossary](../GLOSSARY.md)'s word. Here: a block the dispatcher tells no train into while a failure holds on it. What that means is rules 4 and 5 of [RULES.md](docs/dispatcher/RULES.md). What resumes use is the org's [OPERATING.md](../docs/OPERATING.md).
+The [org glossary](../GLOSSARY.md)'s word. Here: a block the dispatcher tells no train into or out of while a failure holds on it, by rules 4 and 5 of [RULES.md](docs/dispatcher/RULES.md). What resumes use is the org's [OPERATING.md](../docs/OPERATING.md).
 _Avoid_: blocked, disabled, failed
 
 **Accident**:

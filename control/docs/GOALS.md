@@ -240,11 +240,11 @@ checked against these twelve properties
    again.
 4. The guarantee [SAFETY.md](dispatcher/SAFETY.md) states.
 5. No train is told it may run into a block while one of its sensors reads
-   `occupied` or `unknown`, or while the block is disputed. No train is told
-   a move that leaves its block by a sensor that is `unknown` or has an
-   unexplained reading. For a reversing move this holds before the train is
-   told to reverse, on the sensor the move leaves by. A join's last move is the exception by design. It is
-   the one guard against stock the dispatcher does not know about.
+   `occupied` or `unknown`, or while the block is disputed. A join's last
+   move is the exception by design. No train is told a move or a reversal
+   while a sensor on the track kept for it is `unknown` or has an
+   unexplained reading. It is the one guard against stock the dispatcher
+   does not know about.
 6. A point on a transit kept for a train moves only to set that transit, and
    only before the train is told it may run onto it. With 1 and 2, no point
    moves under a train the dispatcher has on the railroad, its own tail
