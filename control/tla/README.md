@@ -15,12 +15,13 @@
 Rules 1, 4, 5, 7 to 9 and 11 to 20. Properties 1, 2, 3, 5, 8, 9 and 12, and of
 property 7 that a train is told only onto track kept for it. Each rule it
 covers has a constant that deletes it: `OnlyOpen` (rule 1), `BothClear` (4),
-`LeaveKnown` (5 for a sensor that is `unknown`), `LeaveExplained` (5 for an
-unexplained reading), `ReverseExplained` (5 asked before a reversal),
+`KeptKnown` (5 for a sensor that is `unknown`), `KeptExplained` (5 for an
+unexplained reading at a move), `ReverseExplained` (5 for an unexplained
+reading at a reversal),
 `CancelOpens` (7, first sentence), `TakeBackOnly` (7,
 second sentence), `GivesBack` (8), `JoinKeeps` (8, its sentence on a join),
 `InOrder` (9), `TailRule` (11), `OwnClear` (12), `Opens` (13), `RestOnly` (14),
-`ReverseKnown` (14, its clause on an `unknown` sensor), `ReversalVoids` (15),
+`ReversalVoids` (15),
 `ReversalMode = "strict"` (16), `JoinRule` (17), `SplitRule` (18),
 `RestartKeeps` (19) and `Explains` (20). `FarShowsNothing = FALSE` adds a far
 sensor's own clear, which rule 12 rules out.
@@ -38,21 +39,15 @@ are separate steps.
 Property 8 is checked in its two halves, by rule 20 of
 [RULES.md](../docs/dispatcher/RULES.md): a reading a train made is explained,
 and a reading on a stray is not. Property 8's first half is checked only in a
-case that allows no stray. `del-15-void` leaves property 8 out of its check
-(`CheckEight = FALSE`). `unknown` leaves out properties 3, 8 and 9:
+case that allows no stray. `unknown` leaves out properties 3, 8 and 9:
 `Property3`, `OpensInTime`, `Property8` and `Property9`, which
 [GOALS.md](../docs/GOALS.md) lets a failure break. Property 1, property 8 and
 `Difference12` leave out a train placed with its nose beyond the sensor it
 leaves by: it stands outside the person's word.
 
-Property 5 is checked at a move told under a request: a placement is no
-telling. Property 12 lets a join's last move keep track up to the block of
-the join.
-
-Property 5 is checked with both its clauses on a move that leaves a block: by
-a sensor that is `unknown` and by one with an unexplained reading. Its clause
-on an unexplained reading is also checked at a reversal, for the sensor the
-train is next told out by, the new way.
+Property 5 is checked at a move told under a request, at a reversal and at a
+join's last move: a placement is no telling. Property 12 lets a join's last
+move keep track up to the block of the join.
 
 Properties 3 and 9 leave out a train whose nose was past the sensor it left
 by when the dispatcher restarted, until a person places it again. Property 3
@@ -119,11 +114,11 @@ run are in [RULES.md](../docs/dispatcher/RULES.md#tla-cases).
 | `add-far-own-clear` | a far sensor's own clear added | `Property1` |
 | `del-13-opens` | rule 13 deleted | `OpensInTime` |
 | `del-14-rest` | rule 14 deleted | `OpensInTime` |
-| `del-15-void` | rule 15 deleted, one stray put on once | `Property1` |
+| `del-15-void` | rule 15 deleted | `Property8` |
 | `del-16-run` | rule 16 deleted, a transit of 3 cells | `OpensInTime` |
 | `unknown` | a sensor goes `unknown` once, properties 3, 8 and 9 left out | no error |
 | `del-4` | rule 4 deleted, one stray put on once | `Property5` |
-| `del-5` | rule 5 deleted, a sensor goes `unknown` once | `Property5` |
+| `del-5` | rule 5 for a sensor that is `unknown` deleted, a sensor goes `unknown` once | `Property5` |
 | `cancel` | requests can be cancelled | no error |
 | `del-7-not-told` | rule 7's first sentence deleted, requests can be cancelled | `Property12` |
 | `del-7-told` | rule 7's second sentence deleted, requests can be cancelled | `Property1` |
@@ -132,8 +127,8 @@ run are in [RULES.md](../docs/dispatcher/RULES.md#tla-cases).
 | `clear-under-long` | a sensor reads `clear` under a train once, a train of 5 cells | `Property1` |
 | `dispute` | one stray put on once, trains can be removed and placed | no error |
 | `del-20` | rule 20 deleted, one stray put on once | `Property8` |
-| `del-5-unexplained` | rule 5 for an unexplained reading deleted, one stray put on once | `Property5` |
-| `del-5-reversal` | rule 5 asked before a reversal deleted, one stray put on once | `Property5` |
+| `del-5-unexplained` | rule 5 for an unexplained reading at a move deleted, one stray put on once | `Property5` |
+| `del-5-reversal` | rule 5 for an unexplained reading at a reversal deleted, one stray put on once | `Property5` |
 | `place-beyond` | trains can be placed with the nose beyond the sensor they leave by | no error |
 | `restart` | the dispatcher restarts once | no error |
 | `del-19` | rule 19 deleted, the dispatcher restarts once | `Property1` |
