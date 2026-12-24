@@ -22,6 +22,7 @@ CONSTANTS
                     \* "any": on any sensor
   Reversals,        \* TRUE: a train may be told to reverse
   InOrder,          \* rule 9, FALSE deletes it
+  OnTold,           \* rule 9 reads told track, FALSE: the track kept for the train
   FarShowsNothing,  \* rule 12, second sentence, FALSE adds a far sensor's own clear
   ReversalVoids,    \* rule 15, FALSE deletes it
   ReversalMode,     \* "run": rule 16. "strict" deletes it: nothing counts as passed.
@@ -31,7 +32,6 @@ CONSTANTS
   Opens,            \* rule 13, FALSE deletes it
   RestOnly,         \* rule 14, FALSE deletes it
   OnlyOpen,         \* rule 1, FALSE deletes it
-  BothClear,        \* rule 4, FALSE deletes it
   KeptKnown,        \* rule 5 for a sensor that is unknown, FALSE deletes it
   KeptExplained,    \* rule 5 for an unexplained reading at a move, FALSE deletes it
   ReverseExplained, \* rule 5 for an unexplained reading at a reversal, FALSE deletes it
@@ -191,14 +191,18 @@ Wake(t) ==
   /\ dim' = [dim EXCEPT ![t] = 0]
   /\ UNCHANGED <<len, nose, dir, limit, stray, puts, turnedAt, on, dead, fails, hole, holes, dispatcher, others>>
 
-\* The sensor a nose is due at next, in the order of rule 9. Something on it
-\* is the known hole of property 1.
+\* The track the train was told onto: kept for it, up to the far sensor of the
+\* last block it was told into.
+Told(t, c) == PieceOf(c) \in kept[t] /\ ~Before(Far(goal[t], dir[t]), c, dir[t])
+
+\* The sensor a nose is due at next, in the order of rule 9. Something on it,
+\* on told track, is the known hole of property 1.
 DueNext(s, t) ==
   /\ Before(nose[t], s, dir[t])
   /\ ~\E c \in Sensors : Before(nose[t], c, dir[t]) /\ Before(c, s, dir[t])
 Allowed(s) ==
   \/ Strays = "any"
-  \/ \A t \in Trains : on[t] /\ DueNext(s, t) => Strays = "far" /\ ~IsEntry(s, dir[t])
+  \/ \A t \in Trains : on[t] /\ DueNext(s, t) /\ Told(t, s) => Strays = "far" /\ ~IsEntry(s, dir[t])
 
 PutOn(s) ==
   /\ Synced
@@ -257,10 +261,11 @@ Adj(s) == IF s = Lo(PieceOf(s)) THEN PieceOf(s) - 1 ELSE PieceOf(s) + 1
 
 \* Rule 9. An occupied reading shows the nose at a sensor only if it is one
 \* the train can make next: the first sensor ahead of where its nose was last
-\* shown that did not already read occupied. Rule 16: the nose is due next
-\* beyond the sensors taken as under the train.
+\* shown that did not already read occupied, on told track. Rule 16: the nose
+\* is due next beyond the sensors taken as under the train.
 Due(t, s, rd) ==
   /\ s \in ListSensors(t)
+  /\ OnTold => Told(t, s)
   /\ Before(reached[t], s, dir[t])
   /\ s \notin under[t]
   /\ InOrder => \A c \in ListSensors(t) :
@@ -286,7 +291,7 @@ Opened(t, rd, at, d) ==
 \* sensor is one the train may be at: on track kept for it, not ahead of where
 \* its nose was last shown, and not a sensor the whole train has been shown
 \* beyond. While what was shown of a train's nose is void, every occupied
-\* sensor on the track kept for it is explained. A reading that shows a nose
+\* sensor on the track it was told onto is explained. A reading that shows a nose
 \* is at the sensor the nose was last shown at. After a reversal or a
 \* placement nothing was shown of the nose, so no sensor on the kept track is
 \* ahead of it. Any other reading is unexplained, and its block is disputed. A
@@ -295,7 +300,7 @@ Opened(t, rd, at, d) ==
 MayBeAt(t, s) ==
   /\ on[t]
   /\ s \in ListSensors(t)
-  /\ void[t] \/ ~Before(reached[t], s, dir[t])
+  /\ IF void[t] THEN Told(t, s) ELSE ~Before(reached[t], s, dir[t])
   /\ void[t] \/ s \notin past[t]
 \* Rule 17. On a join's last move, the readings the train makes on the
 \* sensors of the block it joins in are explained.
@@ -392,10 +397,13 @@ KeptExplainedOf(t) == \A c \in ListSensors(t) : ~Unexplained(c)
 
 \* A train is told it may run over the next transit into the next block Y,
 \* both kept for it. Rule 4: only while both sensors of Y read clear. Rule 5.
+\* The telling waits until the reading of every stray has reached the
+\* dispatcher: one that arrives after it is on told track.
 Tell(t) ==
   LET d == dir[t]  Y == goal[t] + 2 * dir[t] IN
   /\ req[t] = "running" /\ goal[t] # Ahead(t)
-  /\ BothClear => read[Entry(Y, d)] = "clear" /\ read[Far(Y, d)] = "clear"
+  /\ \A s \in stray : read[s] = Level(s)
+  /\ read[Entry(Y, d)] = "clear" /\ read[Far(Y, d)] = "clear"
   /\ KeptKnown => KeptKnownOf(t)
   /\ KeptExplained => KeptExplainedOf(t)
   /\ goal' = [goal EXCEPT ![t] = Y]

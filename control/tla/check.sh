@@ -38,6 +38,7 @@ cases=(
   "reversal-unchecked|Property1|MaxStray = 1;MaxPuts = 1;ReversalMode = \"all\""
   "del-1-only-open|Property2|OnlyOpen = FALSE;Trains = {a, b};Lengths = {1, 3};Blocks = 4"
   "del-9-nose|Property1|MaxStray = 1;MaxPuts = 1;InOrder = FALSE"
+  "del-9-told|Property1|MaxStray = 1;MaxPuts = 1;OnTold = FALSE"
   "del-11-tail|OpensInTime|TailRule = FALSE"
   "del-11-as-long-as-block|OpensInTime|TailRule = FALSE;Lengths = {3};Reversals = FALSE"
   "del-12-own-clear|OpensInTime|OwnClear = FALSE"
@@ -47,7 +48,6 @@ cases=(
   "del-15-void|Property8|ReversalVoids = FALSE"
   "del-16-run|OpensInTime|TransitCells = 3;Lengths = {1, 2, 3, 4, 6};Blocks = 4;ReversalMode = \"strict\""
   "unknown|no error|MaxUnknown = 1|$accident"
-  "del-4|Property5|BothClear = FALSE;MaxStray = 1;MaxPuts = 1"
   "del-5|Property5|KeptKnown = FALSE;MaxUnknown = 1"
   "cancel|no error|Cancels = TRUE"
   "del-7-not-told|Property12|Cancels = TRUE;CancelOpens = FALSE"
@@ -79,6 +79,7 @@ MaxStray = 0
 Strays = \"behind\"
 Reversals = TRUE
 InOrder = TRUE
+OnTold = TRUE
 FarShowsNothing = TRUE
 ReversalVoids = TRUE
 ReversalMode = \"run\"
@@ -88,7 +89,6 @@ OwnClear = TRUE
 Opens = TRUE
 RestOnly = TRUE
 OnlyOpen = TRUE
-BothClear = TRUE
 KeptKnown = TRUE
 CancelOpens = TRUE
 TakeBackOnly = TRUE
