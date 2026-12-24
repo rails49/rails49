@@ -1338,8 +1338,8 @@ def aspects(table: Table, power: str, refused: AbstractSet[str]) -> dict[str, st
     and of each block kept ahead of it: `clear` where two blocks or more
     past it are kept with the transit into them set (`_depth`), `caution`
     where one is, and `stop` where none is (ADR-0093). A join's last move
-    shows `caution` at
-    the exit of the block before while `state/set` lists its transit."""
+    shows `caution` at the exit of the block before while `state/set` lists
+    its transit."""
     shown: dict[str, str] = {
         end: Aspect.STOP for end in sorted(table.layout.end_connection)
     }

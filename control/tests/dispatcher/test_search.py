@@ -967,9 +967,9 @@ def _launches(case: Case, state: State, i: int, train: str) -> Iterator[Step]:
         launched, results, found = _took(railroad, table, done)
         if _refused(results):
             continue
-        blind = _blind(table, train)
-        if launched.chains[train].sensors != chain.sensors and blind:
-            fault = Fault("property 5", f"{train} told to reverse with {blind}")
+        refusing = _sensor_refusing_rule_5(table, train)
+        if launched.chains[train].sensors != chain.sensors and refusing:
+            fault = Fault("property 5", f"{train} told to reverse with {refusing}")
             found = [*found, fault]
         label = f"{train} launched {'-'.join(route.blocks)}"
         if not _nose_in(launched.chains[train]):
@@ -1690,9 +1690,10 @@ def property_5(railroad: Railroad, before: Table, results: list[Result]) -> list
     """At a telling: no train is told it may run into a block while one of
     its sensors reads `occupied` or `unknown`, or while the block is
     disputed, and no train is told a move while a sensor on the track kept
-    for it is `unknown` or has an unexplained reading (`_blind`). `before`
-    is the table the telling was made on. A join's last move is told into
-    the standing train's block by design."""
+    for it is `unknown` or has an unexplained reading
+    (`_sensor_refusing_rule_5`). `before` is the table the telling was made
+    on. A join's last move is told into the standing train's block by
+    design."""
     faults: list[Fault] = []
     levels = rules.levels(before)
     for told in results:
@@ -1710,13 +1711,15 @@ def property_5(railroad: Railroad, before: Table, results: list[Result]) -> list
             faults.append(
                 Fault("property 5", f"{told.train} told into disputed {told.into}")
             )
-        blind = _blind(before, told.train)
-        if blind:
-            faults.append(Fault("property 5", f"{told.train} told a move with {blind}"))
+        refusing = _sensor_refusing_rule_5(before, told.train)
+        if refusing:
+            faults.append(
+                Fault("property 5", f"{told.train} told a move with {refusing}")
+            )
     return faults
 
 
-def _blind(table: Table, train: str) -> str:
+def _sensor_refusing_rule_5(table: Table, train: str) -> str:
     """The first sensor of a block kept for `train` that is `unknown` or has
     an unexplained reading, or "" where there is none."""
     levels = rules.levels(table)
