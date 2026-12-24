@@ -63,8 +63,7 @@ into that block, the next move kept ahead (`reaching`). A transit is set as
 soon as it is kept: the `Align` is taken at once.
 
 The switches. A switch is one more kind of step, off unless a case
-turns it on. One is on at a time. The one exception: a move taken back runs
-with the false reading, since the false reading causes it.
+turns it on. One is on at a time.
 
 The false reading. A sensor reads
 `occupied` with nothing on the track there, and later `clear`. It comes at
@@ -77,10 +76,11 @@ track it was told onto (`told_sensors`), the known hole of property 1
 (`due`). A train told to reverse that has not yet turned has its nose due
 next both ways, and neither is tried.
 
-A telling asked back (`WithdrawWanted`) is followed both ways: not answered,
-the move stands; taken back, where the train's head has not passed the
-sensor it leaves its block by, the module takes `withdrawing` and the train
-goes no further than that sensor until it is told the move again.
+A telling asked back at a cancel or a restart (`WithdrawWanted`) is
+followed both ways: not answered, the move stands; taken back, where the
+train's head has not passed the sensor it leaves its block by, the module
+takes `withdrawing` and the train goes no further than that sensor until it
+is told the move again.
 
 An unknown sensor. A sensor stops reporting, at most once in a run, and
 later reports again: the module takes `not_reporting` with the sensor
@@ -2360,7 +2360,7 @@ def test_no_reading_order_breaks_a_property(name: str, visited: int) -> None:
         pytest.param(
             "one train longer than one block",
             UNKNOWN,
-            95331,
+            95329,
             marks=pytest.mark.by_hand,
         ),
         ("one short train", CANCEL, 35105),
@@ -2803,7 +2803,7 @@ def test_property_7_finds_a_signal_still_showing_as_its_track_opens() -> None:
 
 @pytest.mark.parametrize(
     ("name", "visited"),
-    [("one short train", 29719), ("one long train", 12399)],
+    [("one short train", 29009), ("one long train", 12087)],
 )
 def test_no_false_reading_breaks_a_property(name: str, visited: int) -> None:
     """The false reading among the steps, once in a run, on every sensor at

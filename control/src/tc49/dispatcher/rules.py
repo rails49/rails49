@@ -771,17 +771,9 @@ def _judged(
     table: Table, new: Table, results: list[Result]
 ) -> tuple[Table, list[Result]]:
     """`new` and `results`, with the splits they make (rule 18), and
-    `Disputed` last where the blocks disputed differ from those of `table`.
-    Before it, each telling into a block now disputed is asked back
-    (`asking_back`) where the train's nose is short of the sensor it leaves
-    by."""
+    `Disputed` last where the blocks disputed differ from those of `table`."""
     new, results = rule_18_split(new, results)
     now = disputed(new)
-    for train, chain in new.chains.items():
-        into = _last_block(chain)
-        if chain.pieces[into] in now and (chain.void or chain.reached < into - 1):
-            new, asked = asking_back(new, train)
-            results = [*results, *asked]
     if now != disputed(table):
         results = [*results, Disputed(now)]
     return new, results

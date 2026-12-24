@@ -5,16 +5,13 @@ stops (#1176, difference 19 of #2197).
 `layout`, the scheduler and the dispatcher on a line of four blocks,
 with `tc49.lib.invariants` held throughout. The train stays at its far sensor,
 and the move it was to make next never starts.
-
-A move taken back for a reading ahead of the train is granted again when the
-sensor reads `clear`, and the train runs on (#1499).
 """
 
 import pytest
 from bus.inventory import AUTOMATIC, MANUAL
 
 from tests.harness import kept_pieces, occupying
-from tests.layout.railroad import ALIGN, heard, speeds, switches
+from tests.layout.railroad import heard, speeds, switches
 from tests.system.test_far_sensor_stop import TRAIN, Railroad
 
 CANCEL_WANTED = "tc49/dispatch/cancel_wanted"
@@ -117,50 +114,3 @@ def test_a_request_cancelled_with_its_train_short_of_its_far_sensor_is_revoked(
     assert kept_pieces(picture) == {"b": TRAIN}
     assert occupying(picture) == {TRAIN: ["b"]}
     assert picture["trains"] == {TRAIN: "b"}
-
-
-def test_a_move_taken_back_for_a_reading_ahead_starts_the_train_again_on_clear() -> (
-    None
-):
-    """The train runs through `b` on the move into `c`, its head short of
-    `b.B`, when something reads on `c.A`. The move is taken back and the train
-    stops at `b.B`. When `c.A` reads `clear` the move is granted again with an
-    `align` for its transit, so `layout` starts the train, and it arrives
-    (#1499)."""
-    railroad = Railroad()
-    answered = heard(railroad.bus, MOVE_WITHDRAWN)
-    aligned = heard(railroad.bus, ALIGN)
-    railroad.requests("c.A")
-    railroad.read("b.A")
-    railroad.read("a.B", "clear")
-    assert [payload["into"] for _topic, payload in railroad.granted] == ["b", "c"]
-    assert [payload["connection"] for _topic, payload in aligned] == ["ab", "bc"]
-
-    railroad.read("c.A")
-
-    assert [payload["into"] for _topic, payload in answered] == ["c"]
-    assert railroad.stops() == 0
-
-    railroad.read("b.A", "clear")
-    railroad.read("b.B")
-
-    assert speeds(railroad.written)[-1] == ("3", 0.0)
-    assert railroad.stops() == 1
-    assert [payload["into"] for _topic, payload in railroad.granted] == ["b", "c"]
-
-    railroad.read("c.A", "clear")
-
-    assert [payload["into"] for _topic, payload in railroad.granted] == ["b", "c", "c"]
-    assert speeds(railroad.written)[-1][1] > 0.0
-    assert [payload["connection"] for _topic, payload in aligned] == ["ab", "bc", "bc"]
-
-    railroad.read("c.A")
-    railroad.read("b.B", "clear")
-    railroad.read("c.A", "clear")
-    railroad.read("c.B")
-
-    assert speeds(railroad.written)[-1] == ("3", 0.0)
-    assert railroad.stops() == 2
-    assert len(railroad.completed) == 1
-    assert railroad.moving() is False
-    assert railroad.bus.last_values[ALLOCATION]["trains"] == {TRAIN: "c"}

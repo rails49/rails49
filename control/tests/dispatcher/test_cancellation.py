@@ -30,7 +30,6 @@ from tests.harness import (
     load,
     power,
     press,
-    settled,
     stock,
     ticks,
 )
@@ -456,36 +455,6 @@ def test_a_move_withdrawn_for_a_request_not_cancelled_changes_nothing() -> None:
     assert [line["event"] for line in events(assembly.trace)[before:]] == [
         "move_withdrawn"
     ]
-
-
-def test_a_cancelled_request_whose_move_was_asked_back_for_a_reading_retires() -> None:
-    """`freight_1` runs through `dn_w` short of `dn_w.B`, and `dn_e.A` ahead
-    of it reads occupied: its move is asked back for the reading (#1499).
-    The cancel does not ask again: the move is asked back once (the module's
-    `asked_back`). The request ends `revoked` at the cancel (difference 19),
-    and on `layout`'s answer the train gives up what it was told ahead."""
-    assembly = whole_route()
-    for sensor in ("dn_w.B", "dn_e.A", "dn_e.B"):
-        press(assembly, *settled(sensor, False))
-    request = drag(assembly, "freight_1", "yard_e.A")
-    press(assembly, *settled("yard_w.B"))  # difference 12
-    press(assembly, *settled("dn_w.A"))
-    assert entered(assembly) == "dn_e"
-    press(assembly, *settled("dn_e.A"))
-    assert len(leaves(assembly, "withdraw_wanted")) == 1
-
-    cancel(assembly, request)
-
-    assert len(leaves(assembly, "withdraw_wanted")) == 1
-    assert [(c["id"], c["reason"]) for c in cancellations(assembly)] == [
-        (request, "revoked")
-    ]
-
-    press(assembly, MOVE_WITHDRAWN, taken_back(assembly))
-
-    held = [r for r, by in locks(assembly).items() if by == "freight_1"]
-    assert "dn_w" in held
-    assert "dn_e" not in held
 
 
 def test_a_move_withdrawn_for_another_transit_changes_nothing() -> None:

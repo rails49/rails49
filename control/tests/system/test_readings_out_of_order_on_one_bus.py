@@ -236,36 +236,6 @@ def test_1490_a_short_disturbance_costs_the_train_no_stop() -> None:
     assert replay.row(ALLOCATION)["trains"] == {TRAIN: "c"}
 
 
-def test_two_readings_ahead_in_one_turn_ask_the_move_back_once() -> None:
-    """Both sensors of `c` read `occupied` in the same instant. The move is
-    asked back once, and the move granted again when they read `clear` is
-    one `layout` takes: the train runs into `c` without stopping."""
-    replay = Replay()
-    replay.requests("c.A")
-    replay.replay(
-        [
-            *INTO_B,
-            (4.86, "c.A", "occupied"),
-            (4.86, "c.B", "occupied"),
-            (7.86, "c.A", "clear"),
-            (7.86, "c.B", "clear"),
-            (30.10, "b.B", "occupied"),
-            (32.0, "b.B", "clear"),
-            (35.0, "c.A", "occupied"),
-            (36.0, "c.A", "clear"),
-            (43.0, "c.B", "occupied"),
-        ]
-    )
-    replay.to(48.0)
-
-    assert [p["into"] for _t, p in replay.heard(WITHDRAW_WANTED)] == ["c"]
-    assert [p["into"] for _t, p in replay.heard(MOVE_WITHDRAWN)] == ["c"]
-    assert replay.into(MOVE_GRANTED) == ["b", "c", "c"]
-    [at_c] = replay.stops()
-    assert arrived(at_c, 43.0)
-    assert replay.row(ALLOCATION)["trains"] == {TRAIN: "c"}
-
-
 # -- #1441 --------------------------------------------------------------------
 
 
