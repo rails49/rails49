@@ -214,18 +214,7 @@ the stock, against the requirement in
 It prevents an accident: a train is told into stock a sensor shows, or told
 to back into it.
 
-Rule 10. A sensor on the track the train was placed on or told onto that is
-`unknown`, or was `unknown` at some time since the nose was last shown,
-is left out of the order of rule 9. The next sensor beyond it that reads
-`occupied` shows the nose.
-
-Without it: a short train coasts past a dead sensor, the entry sensor of
-its move or the sensor it leaves by, and its request never ends,
-property 9.
-
-It prevents no accident. It keeps a request from not ending.
-
-Rule 20. An `occupied` reading is explained when it shows a nose (rules 9 and 10),
+Rule 20. An `occupied` reading is explained when it shows a nose (rule 9),
 or when its sensor is one the train may be at: on track kept for that
 train, not ahead of where its nose was last shown, and not a sensor the
 whole train has been shown beyond. While what was shown of a train's nose
@@ -286,7 +275,6 @@ Number 14, running without sensors, was removed before these rules.
 | --- | --- |
 | 1. Block X opens when its exit sensor reads `clear` with the nose in the next block, whatever the sensor read before. | 11, with 13 |
 | 2. A reversing train's block opens at the `clear` of the sensor it leaves by, with the nose in the next block. | 11, with 13 and 15 |
-| 3. A transit whose entry sensor was `unknown` as the train passed opens when that sensor returns `clear`. | 11, with 10 and 13 |
 | 4. A removal opens everything kept for the train, the transit it was crossing included. A block with a sensor that still reads `occupied` is disputed. | 8 and 20 |
 | 5. A train in a disputed block is told a move that leaves by the end away from the unexplained reading. | 5 |
 | 6. A train in a block whose sensor behind it is `unknown` is told a move out. | 5 |
@@ -313,36 +301,36 @@ c4446c91c, paths under `control/`.
 
 ### TLA+ cases
 
-All 48 cases run by hand, never in the gate. The base case is one train on 5 blocks of
+All 46 cases run by hand, never in the gate. The base case is one train on 5 blocks of
 3 cells with transits of 1 cell, lengths 1, 2, 3, 5 and 9, with reversals.
 Case names are those of [`tla/README.md`](../../tla/README.md). A case run
 has its last result and date in its row.
 
 | Cases | Reason | TLC finds | Last result | Date |
 | --- | --- | --- | --- | --- |
-| `one-train` | each train length on the map | no error | no error | 2026-12-20 |
-| `two-trains` | property 2 | no error | no error | 2026-12-20 |
-| `long-transit`, `block-4`, `block-4-long` | a transit shorter than the train and one longer; a block length that changes which sensors a train spans | no error | no error | 2026-12-20 |
-| `one-false`, `one-false-long`, `one-false-block-5` | one reading no train made | no error | no error | 2026-12-20 |
-| `one-false-far` | a past fault: the stray on a far sensor of [#2168](https://github.com/rails49/rails49/issues/2168) | no error | no error | 2026-12-20 |
-| `del-1`, `del-9`, `del-11`, `del-12`, `del-13`, `del-14`, `del-15`, `del-16` | one for each rule's deletion | the property the rule names | `del-1` property 2; `del-9`, `del-15` property 1; `del-11`, `del-12`, `del-13`, `del-14`, `del-16` property 3 | 2026-12-20 |
-| `del-4`, `del-5`, `del-7` first sentence, `del-7` second sentence, `del-8`, `del-10`, `del-14` its clause on an `unknown` sensor | one for each rule's deletion | the property the rule names | `del-4`, `del-5` property 5; `del-7` first sentence, `del-8` property 12; `del-7` second sentence property 1; `del-10`, `del-14` on an `unknown` sensor property 9 | 2026-12-20 |
-| `del-11` on a train as long as its block | a past fault: the run of [#2155](https://github.com/rails49/rails49/issues/2155) | property 3 | property 3 | 2026-12-20 |
-| `del-16` on a transit of 3 cells | a past fault: the long transit | property 3 | property 3 | 2026-12-20 |
-| `add-far-own-clear`, `reversal-unchecked` | a variant decided against | property 1 | property 1 | 2026-12-20 |
-| `two-false`, `two-false-no-reversal`, `false-on-entry` | the known hole of property 1, shown | property 1 | property 1 | 2026-12-20 |
-| `clear-under-long`: one `clear` under a train longer than its block | the run of [#1956](https://github.com/rails49/rails49/issues/1956), shown as the cost of the third assumption | property 1 | property 1 | 2026-12-20 |
-| `cancel`, `place`, `unknown`: a cancel and a move taken back, a removal and a placement, an `unknown` sensor | each feature of rules 7, 8 and 10 | no error | no error | 2026-12-20 |
-| `join`, `split`, `restart`, `dispute` | each feature of rules 17 to 20 | no error | no error | 2026-12-20 |
-| `join-remove`: a removal of either train on a join's last move | rule 8's last sentence | no error | no error | 2026-12-23 |
-| `del-8-join` | rule 8's last sentence, deleted | property 7: the train is told into a block kept for no train | property 7 | 2026-12-23 |
-| `del-17`, `del-18`, `del-19`, `del-20`, `del-5` on an unexplained reading | one for each rule's deletion | the property the rule names | `del-17`, `del-19` property 1; `del-18` the requirement in [GOALS.md](../GOALS.md#required-properties); `del-20` property 8; `del-5` on an unexplained reading property 5 | 2026-12-20 |
-| `del-5` before a reversal | rule 5 asked before a reversal, deleted | property 5 | property 5 | 2026-12-20 |
-| `place-beyond`: a train placed with its nose beyond the sensor it leaves by | difference 12 | no error; the next block is disputed | no error | 2026-12-20 |
+| `one-train` | each train length on the map | no error | no error | 2026-12-24 |
+| `two-trains` | property 2 | no error | no error | 2026-12-24 |
+| `long-transit`, `block-4`, `block-4-long` | a transit shorter than the train and one longer; a block length that changes which sensors a train spans | no error | no error | 2026-12-24 |
+| `one-false`, `one-false-long`, `one-false-block-5` | one reading no train made | no error | no error | 2026-12-24 |
+| `one-false-far` | a past fault: the stray on a far sensor of [#2168](https://github.com/rails49/rails49/issues/2168) | no error | no error | 2026-12-24 |
+| `del-1`, `del-9`, `del-11`, `del-12`, `del-13`, `del-14`, `del-15`, `del-16` | one for each rule's deletion | the property the rule names | `del-1` property 2; `del-9`, `del-15` property 1; `del-11`, `del-12`, `del-13`, `del-14`, `del-16` property 3 | 2026-12-24 |
+| `del-4`, `del-5`, `del-7` first sentence, `del-7` second sentence, `del-8` | one for each rule's deletion | the property the rule names | `del-4`, `del-5` property 5; `del-7` first sentence, `del-8` property 12; `del-7` second sentence property 1 | 2026-12-24 |
+| `del-11` on a train as long as its block | a past fault: the run of [#2155](https://github.com/rails49/rails49/issues/2155) | property 3 | property 3 | 2026-12-24 |
+| `del-16` on a transit of 3 cells | a past fault: the long transit | property 3 | property 3 | 2026-12-24 |
+| `add-far-own-clear`, `reversal-unchecked` | a variant decided against | property 1 | property 1 | 2026-12-24 |
+| `two-false`, `two-false-no-reversal`, `false-on-entry` | the known hole of property 1, shown | property 1 | property 1 | 2026-12-24 |
+| `clear-under-long`: one `clear` under a train longer than its block | the run of [#1956](https://github.com/rails49/rails49/issues/1956), shown as the cost of the third assumption | property 1 | property 1 | 2026-12-24 |
+| `cancel`, `place`: a cancel and a move taken back, a removal and a placement | each feature of rules 7 and 8 | no error | no error | 2026-12-24 |
+| `unknown`: an `unknown` sensor | properties 1, 2, 5, 7 and 12 and the requirement; properties 3, 8 and 9 are left out, as [GOALS.md](../GOALS.md#required-properties) lets a failure break them | no error | no error | 2026-12-24 |
+| `join`, `split`, `restart`, `dispute` | each feature of rules 17 to 20 | no error | no error | 2026-12-24 |
+| `join-remove`: a removal of either train on a join's last move | rule 8's last sentence | no error | no error | 2026-12-24 |
+| `del-8-join` | rule 8's last sentence, deleted | property 7: the train is told into a block kept for no train | property 7 | 2026-12-24 |
+| `del-17`, `del-18`, `del-19`, `del-20`, `del-5` on an unexplained reading | one for each rule's deletion | the property the rule names | `del-17`, `del-19` property 1; `del-18` the requirement in [GOALS.md](../GOALS.md#required-properties); `del-20` property 8; `del-5` on an unexplained reading property 5 | 2026-12-24 |
+| `del-5` before a reversal | rule 5 asked before a reversal, deleted | property 5 | property 5 | 2026-12-24 |
+| `place-beyond`: a train placed with its nose beyond the sensor it leaves by | difference 12 | no error; the next block is disputed | no error | 2026-12-24 |
 
-`del-10`, `del-14` on an `unknown` sensor and `del-15` leave property 8 out
-of their check. Property 8's first half is checked only in a case that allows
-no stray.
+`del-15` and `unknown` leave property 8 out of their check. Property 8's
+first half is checked only in a case that allows no stray.
 
 ### Search cases
 
@@ -363,7 +351,7 @@ by hand has its last result and date in its row.
 | A train longer than one block and a short train | line | property 2 at a long train's tail | by hand | no fault, 732,005 states, 76 s | 2026-12-20 |
 | One switch on, a train that fits between two sensors: the false reading, an `unknown` sensor, a cancel and a move taken back, a removal and a placement, a restart | loop | each step against every position and move of one train | yes | | |
 | A cancel and a move taken back, a removal and a placement, a restart, a train longer than its block | line | the same, with track kept behind the train | yes | | |
-| An unknown sensor, a train longer than its block | line | the same, with track kept behind the train | by hand | no fault, 141,142 states, 12 s | 2026-12-20 |
+| An unknown sensor, a train longer than its block | line | the same, with track kept behind the train | by hand | no fault, 96,096 states, 10 s | 2026-12-24 |
 | A join: two short trains, either train removed on the last move; a split: a long train and the cars it leaves | loop | rules 17 and 18, and rule 8 on a join | yes | | |
 | The closing check on the two false-reading cases | as the case | a false reading changes nothing for good | yes | | |
 | Deletion tests, two short trains: rule 1 for another train's piece | loop | one for each rule's deletion | yes | | |
@@ -374,11 +362,13 @@ by hand has its last result and date in its row.
 | Deletion tests, one train longer than one block: rule 11; rule 16, which crosses the long transit | line | the same, and past faults put back: #2155, the long transit | yes | | |
 | Deletion tests, one train longer than one block with a removal: rule 8 | line | one for each rule's deletion | yes | | |
 | Deletion tests, one train longer than one block with a restart: rule 19 | line | the same | yes | | |
-| Deletion tests, one train longer than two blocks with an unknown sensor: rule 10 | line | the same | yes | | |
 | Deletion tests, a long train with a split: rule 18 | loop | the same | yes | | |
 | Deletion tests, a join, two short trains: rule 17, property 7 and the requirement left out; rule 8's last sentence | loop | the same | yes | | |
-| Rule 2 and rule 14's clause on an `unknown` sensor | | no deletion test ([#2210](https://github.com/rails49/rails49/issues/2210)). Rule 2's first half cannot fail as the module is built; its second half is the order the dispatcher publishes in: `tests/dispatcher/test_rule_list_on_a_bus.py::test_with_the_aspects_row_after_the_track_opened_the_invariants_fail` turns the order round and the invariants fail, and the bus tests of `tests/dispatcher/test_stop_before_release.py` check the order. Rule 14's clause: TLC's `del-14-unknown` | | | |
+| Rule 2 and rule 14's clause on an `unknown` sensor | | no deletion test ([#2210](https://github.com/rails49/rails49/issues/2210)). Rule 2's first half cannot fail as the module is built; its second half is the order the dispatcher publishes in: `tests/dispatcher/test_rule_list_on_a_bus.py::test_with_the_aspects_row_after_the_track_opened_the_invariants_fail` turns the order round and the invariants fail, and the bus tests of `tests/dispatcher/test_stop_before_release.py` check the order. Rule 14's clause has no deletion case in TLC either | | | |
 | Two trains with one switch on | loop | a step against a second train's kept track. Two short trains with the false reading are 2.7 million states, 250 s and 7 GB today | by hand | not run | |
+
+A case with an `unknown` sensor leaves out properties 3, 8 and 9, which
+[GOALS.md](../GOALS.md#required-properties) lets a failure break.
 
 The loop is today's railroad of the search, seven cells to a block. The line
 is one long block of 17 cells, three short blocks of 6 and one transit of 3
@@ -398,8 +388,9 @@ All in the gate. Each asserts which piece opens at which reading.
 7. What the deadlock check is told for two trains on a single line.
 8. A 1300 mm train, blocks of 1000 mm, transits of 200 mm, two blocks out and
    one back after a reversal.
-9. Difference 3: a transit whose entry sensor was `unknown` as the train
-   passed opens when the sensor returns `clear`.
+
+Number 9 was removed.
+
 10. Difference 5: a train in a disputed block is told a move that leaves by
     the end away from the unexplained reading.
 11. Difference 6: a train in a block whose sensor behind it is `unknown` is
@@ -424,7 +415,7 @@ All in the gate.
 | Difference | Check |
 | --- | --- |
 | 1, 2, 13 | property 3 in both checks; the deletions of rules 11, 15 and 16 |
-| 3, 5, 6, 11, 16 | a scenario test of its own |
+| 5, 6, 11, 16 | a scenario test of its own |
 | 4, 17 | scenario 5 |
 | 7 | `layout`'s tests |
 | 8, 9, 10 | the deadlock check's tests |
@@ -438,13 +429,13 @@ All in the gate.
 | --- | --- | --- | --- |
 | 1 | yes | yes | scenario tests |
 | 2 | no piece is kept for two trains | both halves | |
-| 3 | yes | yes | scenario tests |
+| 3 | yes, bar `unknown` | yes, bar an `unknown` sensor | scenario tests |
 | 4 | no | no | the deadlock check's tests |
 | 5 | yes | yes | |
 | 6 | no | yes | |
 | 7 | a train is told only onto kept track, and the telling is taken back before the piece opens | yes | |
-| 8 | yes, bar `del-10`, `del-14` on an `unknown` sensor and `del-15` | yes | |
-| 9 | yes | yes, as today | |
+| 8 | yes, bar `del-15` and `unknown` | yes, bar an `unknown` sensor | |
+| 9 | yes, bar `unknown` | yes, bar an `unknown` sensor | |
 | 10 | no | the block is kept for no other train | the route clause: the tests of `dispatch.py` |
 | 11 | no | no | its own tests, as today |
 | 12 | yes | yes | |
@@ -455,9 +446,8 @@ No property is without a check.
 
 - Something on the sensor a nose is due at next, and two readings no train
   made one after the other. TLC shows both.
-- Stock and an `unknown` sensor together. Stock on the sensor that is next
-  once a dead one is left out is taken for the nose, and a telling can rest
-  on a `clear` whose `occupied` is still on its way. No TLC case has both.
+- Stock and an `unknown` sensor together. A telling can rest on a `clear`
+  whose `occupied` is still on its way. No TLC case has both.
 - A `clear` reading under a train. TLC shows it.
 - A route that ends in a block shorter than the train: scenario 3 of
   [#2174](https://github.com/rails49/rails49/issues/2174).

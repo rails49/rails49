@@ -553,7 +553,7 @@ Most of it it cannot see, and none of this is guarded:
   sensor then goes `unknown`, and whose entry sensor returns `clear` having never
   read it. It is given its speed back, and nothing but the overdue stop stops
   it: `layout` takes the far sensor's reading as out of order, the nose not
-  having been seen in. The dispatcher takes it as the nose (rule 10).
+  having been seen in. The dispatcher takes it as out of order too (rule 9).
 - A sensor that reads `clear` between two cars of a passing train for the
   clear hold, which ends the move early. From the moment a train's nose
   reaches the point a sensor watches until its tail has left it, no `clear`
