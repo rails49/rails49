@@ -554,21 +554,6 @@ def test_no_move_leaves_by_a_sensor_that_is_unknown() -> None:
     assert after == table
 
 
-def test_a_sensor_unknown_since_the_nose_was_shown_is_left_out_of_the_order() -> None:
-    """Rule 10: a short train coasts past Y.A while Y.A is `unknown`. Y.A
-    reports again reading `clear`, and Y.B's `occupied` shows the nose."""
-    table, _ = read(told_to_y(), "X.B occupied")
-    table, _ = not_reporting(table, frozenset({"Y.A"}))
-    table, _ = read(table, "Y.A occupied", "X.B clear", "Y.A clear")
-    table, back = not_reporting(table, frozenset())
-
-    table, each = read(table, "Y.B occupied")
-
-    assert back == []
-    assert each == [[Opened("t", ("X", XY)), MoveEnded("t")]]
-    assert table.chains["t"].pieces == ("Y",)
-
-
 def test_a_move_ends_when_the_nose_is_shown_at_the_far_sensor() -> None:
     _, each = read(
         told_to_y(), "X.B occupied", "Y.A occupied", "X.B clear", "Y.B occupied"

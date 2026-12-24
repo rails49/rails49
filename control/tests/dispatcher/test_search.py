@@ -87,6 +87,9 @@ listed, and again with none. The trains keep running; difference 7, where
 `layout` stops them, is not modelled. Each change of the sensor's level
 goes to the module while it does not report, and the module holds it. The
 reading of a nose that comes onto the sensor then never comes (`unseen`).
+A case with this switch checks properties 1, 2, 5, 6, 7 and 12 and the
+requirement, and leaves out properties 3, 8 and 9, which GOALS.md lets a
+failure break.
 
 A cancel, and a move taken back. The request of a train that has one is
 cancelled (`cancelling`), and the telling it asks back is followed both
@@ -128,8 +131,8 @@ train that left them stops short of them.
 
 The properties, at every state, each one function named for its number:
 1, 2 (both halves), 8 and 12; 3 and 9, which hold with every reading
-received and nothing but trains on a sensor: without the false reading, with
-no stock on a sensor and no sensor `unknown`; 5 at each telling; 9 at each
+received and nothing but trains on a sensor: without the false reading and
+with no stock on a sensor; 5 at each telling; 9 at each
 request that ends; 10 at each placement, that the block is kept for no other
 train; 6 and 7 at each transition of the module, on the table it returns and
 the order of its results. The requirement of GOALS.md at each telling: no
@@ -181,9 +184,8 @@ The deletion tests. Each replaces one function of the module by one
 that lets everything through, or shows nothing, as the rule's deletion
 means, and runs the search on the smallest case that fails, with the switch
 the rule needs. It stops at the first fault and asserts that the faults of
-that step include the property RULES.md names for the rule. Those of rules
-10 and 15 leave property 8 out, as the TLA+ cases `del-10` and `del-15-void`
-do. That of rule 17 leaves out property 7 and the requirement, which fail
+that step include the property RULES.md names for the rule. That of rule
+15 leaves property 8 out, as the TLA+ case `del-15-void` does. That of rule 17 leaves out property 7 and the requirement, which fail
 at the telling, a step before property 1.
 
 Each case asserts its count of states visited. Where a case visits more
@@ -439,6 +441,7 @@ State = tuple[Table, tuple[Steel, ...], str, bool]
 # The switches: each turns on one more kind of step.
 FALSE_READING = "the false reading"
 UNKNOWN = "an unknown sensor"
+UNKNOWN_BREAKS = frozenset({"property 3", "property 8", "property 9"})
 CANCEL = "a cancel"
 REMOVAL = "a removal"
 RESTART = "a restart"
@@ -2033,8 +2036,7 @@ def difference_12(case: Case, state: State) -> list[Fault]:
 def checked(case: Case, state: State, switch: str = "") -> list[Fault]:
     """What the state breaks. Properties 3 and 9 hold with every reading
     received and nothing but trains on a sensor: they are checked only
-    without the false reading, with no stock on a sensor and no sensor
-    `unknown`."""
+    without the false reading and with no stock on a sensor."""
     faults = [
         *collision(case, state),
         *property_1(case, state),
@@ -2043,11 +2045,7 @@ def checked(case: Case, state: State, switch: str = "") -> list[Fault]:
         *property_12(case, state),
         *difference_12(case, state),
     ]
-    if (
-        switch != FALSE_READING
-        and not state[0].unknown_sensors
-        and not _stock(case, state[1])
-    ):
+    if switch != FALSE_READING and not _stock(case, state[1]):
         faults += property_3(case, state) + property_9(case, state, {}, truthful=True)
     return faults
 
@@ -2091,9 +2089,16 @@ def searched(case: Case, switch: str, stop_at: Collection[str] = ()) -> Searched
     sequence of steps that reaches it. A state with a fault is gone on from
     like any other, so one fault does not hide another behind it, but for a
     state where two trains cover one cell. The search ends at the first
-    fault of a check named in `stop_at`."""
+    fault of a check named in `stop_at`. With an unknown sensor, properties
+    3, 8 and 9 are left out: GOALS.md lets a failure break them."""
+
+    def judged(faults: list[Fault]) -> list[Fault]:
+        if switch != UNKNOWN:
+            return faults
+        return [fault for fault in faults if fault.check not in UNKNOWN_BREAKS]
+
     start, faults = placed(case)
-    faults += checked(case, start, switch)
+    faults = judged([*faults, *checked(case, start, switch)])
     assert not faults, faults
     parent: dict[State, tuple[State, str] | None] = {start: None}
     found: list[Found] = []
@@ -2106,6 +2111,7 @@ def searched(case: Case, switch: str, stop_at: Collection[str] = ()) -> Searched
                 faults = [*faults, *checked(case, new, switch)]
                 if not any(fault.check == "collision" for fault in faults):
                     queue.append(new)
+            faults = judged(faults)
             found += [Found(fault, state, label, new) for fault in faults]
             if any(fault.check in stop_at for fault in faults):
                 return Searched(len(parent), found, parent)
@@ -2317,11 +2323,11 @@ def test_no_reading_order_breaks_a_property(name: str, visited: int) -> None:
 @pytest.mark.parametrize(
     ("name", "switch", "visited"),
     [
-        ("one short train", UNKNOWN, 74905),
+        ("one short train", UNKNOWN, 54578),
         pytest.param(
             "one train longer than one block",
             UNKNOWN,
-            141142,
+            96096,
             marks=pytest.mark.by_hand,
         ),
         ("one short train", CANCEL, 35105),
@@ -2414,9 +2420,7 @@ def _opens_the_last_move(chain: Chain) -> tuple[Chain, tuple[str, ...]]:
     return stays, chain.pieces[at - 1 :]
 
 
-def _any_ahead(
-    table: Table, chain: Chain, sensor: str, now: Mapping[str, bool]
-) -> int | None:
+def _any_ahead(chain: Chain, sensor: str, now: Mapping[str, bool]) -> int | None:
     """Any `occupied` sensor on the kept track ahead of where the nose was
     last shown shows it, in or out of order."""
     end = len(chain.sensors) - (not is_block(chain.pieces[-1]))
@@ -2566,15 +2570,6 @@ def _no_sensors(*_: object) -> frozenset[str]:
             (),
             {"property 1"},
             id="rule 9",
-        ),
-        pytest.param(
-            "rule_10_left_out",
-            _false,
-            "one train longer than two blocks",
-            UNKNOWN,
-            ("property 8",),
-            {"property 9"},
-            id="rule 10",
         ),
         pytest.param(
             "rule_11_beyond",

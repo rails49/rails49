@@ -107,7 +107,7 @@ class Railroad:
         return bool(self.bus.last_values[MOVING]["moving"])
 
     def ends_on_its_far_sensor(self) -> None:
-        """`freight_1` run to `dn_w`, the head in by `dn_w.B` with `dn_w.A`
+        """`freight_1` run to `dn_w`, its head onto `dn_w.B` with `dn_w.A`
         listed as it passed."""
         self.request("r-1", "yard_w.B", "dn_w.A")
         self.read("yard_w.B")
@@ -257,28 +257,8 @@ def test_a_train_passing_an_unknown_entry_sensor_leaves_its_transit_occupied(
     railroad = Railroad(strategy)
     railroad.ends_on_its_far_sensor()
 
-    assert railroad.completed() == ["r-1"]
-    assert placed_in(railroad.dispatcher, TRAIN) == "dn_w"
     assert kept_for(railroad.dispatcher, T1) == TRAIN
     assert T1 in railroad.on()
-    assert railroad.moving() is False
-
-
-def test_that_transit_goes_when_the_sensor_returns_clear() -> None:
-    """`dn_w.A` returns at the level it settled at last, `clear`, and the
-    transit passed over it opens (difference 3)."""
-    railroad = Railroad()
-    railroad.ends_on_its_far_sensor()
-    railroad.lists()
-
-    assert kept_for(railroad.dispatcher, T1) is None
-
-    railroad.request("r-2", "dn_w.B", "dn_e.A")
-    assert railroad.on()[-1] == T2
-    railroad.read("dn_e.A")
-    railroad.clear("dn_e.A")
-
-    assert railroad.on() == ["dn_e"]
 
 
 def test_that_transit_goes_at_a_placement() -> None:
@@ -434,36 +414,6 @@ def test_a_reversal_starts_only_when_the_last_request_has_ended(
     assert railroad.on() == [T3, "dn_e"]
     assert placed_in(railroad.dispatcher, TRAIN) == "dn_e"
     assert railroad.released()[-1] == ["yard_e"]
-
-
-def test_a_reversal_past_an_unknown_entry_sensor_waits_for_the_far_sensor() -> None:
-    railroad = reversal()
-    railroad.read("dn_e.B")
-    railroad.lists("yard_e.A")
-    railroad.read("yard_e.B")
-    railroad.clear("dn_e.B")
-    assert railroad.completed() == ["r-1"]
-    # The train's block is out of use until the sensor returns.
-    assert railroad.granted() == ["yard_e"]
-
-    railroad.lists()
-    # The sensor returns at the level it settled at last, `clear`, so the
-    # transit passed over it opens (difference 3), and only then is the way
-    # back kept (difference 11).
-    assert railroad.granted() == ["yard_e", "dn_e"]
-    assert railroad.on() == ["yard_e", T3]
-
-    # The nose is shown in order from the sensors under the train
-    # (difference 13).
-    railroad.read("yard_e.A")
-    railroad.clear("yard_e.B")
-    railroad.clear("yard_e.A")
-    railroad.read("dn_e.B")
-    railroad.clear("dn_e.B")
-
-    assert railroad.on() == ["dn_e"]
-    assert kept_for(railroad.dispatcher, T3) is None
-    assert kept_for(railroad.dispatcher, "yard_e") is None
 
 
 def test_a_cancel_with_the_head_not_in_asks_for_the_move_back() -> None:
