@@ -152,7 +152,7 @@ the order the train crosses them; `Refused` carries the reason and one
 `grant_refused`. `None` from `launch` means no candidate route exists (the
 request is rejected `unreachable`). `reach_ahead` answers, for a train told
 into a block, the transit and block to keep past it, or `[]`. A strategy asks rules 1 and 4 for each piece it asks for and
-rule 5 for the sensor a train leaves by, and tells the deadlock check what
+rule 5 for each train it would tell, and tells the deadlock check what
 rule 6 says. It writes nothing: it is handed a `ReadOnlyState` and returns
 what to ask the rules' module for, which the dispatcher hands to
 `launching`, `keeping`, `granting` or `reaching`.

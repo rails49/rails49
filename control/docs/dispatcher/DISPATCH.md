@@ -68,8 +68,8 @@ one: `stop` to Halt, `caution` to Warnung (proceed, the next signal shows
 stop), `clear` to Fahrt. The panel draws them as system N and the throttle as
 system L
 ([ADR-0094](../adr/0094-caution-is-warnung-the-panel-draws-system-n-and-the-throttle-system-l.md)).
-A signal over a move that rules 4 and 5 of [RULES.md](RULES.md) refuse shows
-`stop`, and depth counts only up to the first such block
+A signal over a move that rule 4 of [RULES.md](RULES.md) refuses shows
+`stop`, and every signal over the kept track of a train rule 5 refuses
 ([#1152](https://github.com/rails49/control/issues/1152),
 [#1164](https://github.com/rails49/control/issues/1164),
 [#1496](https://github.com/rails49/control/issues/1496)).

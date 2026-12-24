@@ -76,7 +76,7 @@ the trains a failure strands. A person repairs.
 
 | Failure | Out of use | Use resumes when |
 | --- | --- | --- |
-| A sensor silent or `unknown` | Its block. What that means is rules 4 and 5 in [control's rules](../control/docs/dispatcher/RULES.md). A train the app drives whose move reads the sensor stops at once and stands, across points if it stopped on them | The sensor reports. In `automatic` the train gets its speed back. A short train that passed wholly beyond the sensor while it was `unknown` is placed again by a person |
+| A sensor silent or `unknown` | Its block. What that means is rules 4 and 5 in [control's rules](../control/docs/dispatcher/RULES.md). A train the app drives whose move reads the sensor stops at once and stands, across points if it stopped on them | The sensor reports. In `automatic` the train gets its speed back. A short train that passed wholly beyond the sensor while it was `unknown` is placed again by a person. With the sensor silent for good, a train waiting in the block is driven out on a throttle or placed elsewhere |
 | A sensor reads occupied where no train explains it | Its block. What that means is rules 4, 5 and 20 in [control's rules](../control/docs/dispatcher/RULES.md). A train the app drives whose move was taken back stops at its own block's far sensor | The sensor reads clear, or a placement explains it |
 | A reported point lies wrong | The transit over it: the train waits (control [ADR-0097](../control/docs/adr/0097-a-reported-point-lies-where-device-point-says-and-a-train-waits-for-it.md)) | The point reports right |
 | A train that does not arrive within its allowance | That train: stopped, its route held | A person drives it to its sensor, places it or removes it |
