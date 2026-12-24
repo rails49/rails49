@@ -16,7 +16,12 @@ here=$(cd "$(dirname "$0")" && pwd)
 jar=${TLA2TOOLS:?set TLA2TOOLS to the path of tla2tools.jar}
 out=${OUT:-$(mktemp -d)}
 
-# name | expected: "no error" or the invariant that fails | what differs from the base case
+all="Property1 Property2 Property3 OpensInTime Property7 Requirement Property8 Property9 Property12 Difference12"
+# All but properties 3, 8 and 9, which GOALS.md lets a failure break.
+accident="Property1 Property2 Property7 Requirement Property12 Difference12"
+
+# name | expected: "no error" or the invariant that fails | what differs from the
+# base case | the invariants checked, where not all
 cases=(
   "one-train|no error|"
   "two-trains|no error|Trains = {a, b};Lengths = {1, 3, 5};Blocks = 4"
@@ -41,11 +46,9 @@ cases=(
   "del-14-rest|OpensInTime|RestOnly = FALSE"
   "del-15-void|Property1|MaxStray = 1;MaxPuts = 1;ReversalVoids = FALSE;CheckEight = FALSE"
   "del-16-run|OpensInTime|TransitCells = 3;Lengths = {1, 2, 3, 4, 6};Blocks = 4;ReversalMode = \"strict\""
-  "unknown|no error|MaxUnknown = 1"
+  "unknown|no error|MaxUnknown = 1|$accident"
   "del-4|Property5|BothClear = FALSE;MaxStray = 1;MaxPuts = 1"
   "del-5|Property5|LeaveKnown = FALSE;MaxUnknown = 1"
-  "del-10|Property9|DeadEntry = FALSE;MaxUnknown = 1;CheckEight = FALSE"
-  "del-14-unknown|Property9|ReverseKnown = FALSE;MaxUnknown = 1;CheckEight = FALSE"
   "cancel|no error|Cancels = TRUE"
   "del-7-not-told|Property12|Cancels = TRUE;CancelOpens = FALSE"
   "del-7-told|Property1|Cancels = TRUE;TakeBackOnly = FALSE"
@@ -88,7 +91,6 @@ ReverseKnown = TRUE
 OnlyOpen = TRUE
 BothClear = TRUE
 LeaveKnown = TRUE
-DeadEntry = TRUE
 CancelOpens = TRUE
 TakeBackOnly = TRUE
 Cancels = FALSE
@@ -117,13 +119,18 @@ for entry in "${cases[@]}"; do
   rest=${entry#*|}
   expected=${rest%%|*}
   changed=${rest#*|}
+  invariants=$all
+  if [[ $changed == *"|"* ]]; then
+    invariants=${changed#*|}
+    changed=${changed%%|*}
+  fi
   if [ $# -gt 0 ] && [[ " $* " != *" $name "* ]]; then continue; fi
   dir="$out/$name"
   mkdir -p "$dir"
   cp "$here/KeptTrack.tla" "$dir/"
   {
     echo "SPECIFICATION Spec"
-    echo "INVARIANTS Property1 Property2 Property3 OpensInTime Property7 Requirement Property8 Property9 Property12 Difference12"
+    echo "INVARIANTS $invariants"
     echo "PROPERTIES Property5"
     echo "CONSTANTS"
     while IFS= read -r line; do
