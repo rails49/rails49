@@ -717,7 +717,13 @@ class LayoutInterface:
             ),
         )
         crossing = replace(
-            crossing, out_of_order=self._out_of_order_at_move(commanded.into, crossing)
+            crossing,
+            out_of_order=frozenset(
+                end
+                for end in (crossing.entry, crossing.far)
+                if self._level.get(end) == OCCUPIED
+                and not self._in_order(crossing, end)
+            ),
         )
         # Popped first, so that this crossing is the last in order.
         self._crossing.pop(commanded.into, None)
@@ -1686,7 +1692,9 @@ class LayoutInterface:
                 )
             return
         self._going_unknown.pop(end, None)
-        in_order = level == OCCUPIED and self._in_order(end)
+        in_order = level == OCCUPIED and self._in_order(
+            self._crossing.get(block_of(end)), end
+        )
         if in_order:
             self._entered(end)
             self._far_reported(end)
@@ -1797,25 +1805,15 @@ class LayoutInterface:
             and before.far not in self._unknown
         )
 
-    def _out_of_order_at_move(self, block: str, crossing: _Crossing) -> frozenset[str]:
-        """The sensors of a new crossing whose settled `occupied` is out of order
-        for it."""
-        return frozenset(
-            end
-            for end in (crossing.entry, crossing.far)
-            if self._level.get(end) == OCCUPIED
-            and self._follow(block, crossing, end, occupied=True)[1].out_of_order
-        )
-
-    def _in_order(self, end: str) -> bool:
-        """Whether the train can have made this `occupied` report. The entry
-        sensor's first report counts as the head in, without standing."""
-        block = block_of(end)
-        crossing = self._crossing.get(block)
+    def _in_order(self, crossing: _Crossing | None, end: str) -> bool:
+        """Whether the train of `crossing`, the crossing into the block of `end`,
+        can have made an `occupied` report at `end`; with no crossing, any can.
+        The entry sensor's first report counts as the head in, without
+        standing."""
         if crossing is None:
             return True
         seen = replace(crossing, head_in=crossing.head_in or crossing.entry_said)
-        _seen, facts = self._follow(block, seen, end, occupied=True)
+        _seen, facts = self._follow(block_of(end), seen, end, occupied=True)
         return not facts.out_of_order
 
     def _reads_occupied(self, end: str) -> bool:
@@ -1826,8 +1824,7 @@ class LayoutInterface:
 
     def _blocked(self, block: str) -> None:
         """Stop the held train whose head came in while its far sensor's last
-        report was `occupied`, as that sensor will not report it. A train this
-        app drives stood for that reading before its head was in."""
+        report was `occupied`, as that sensor will not report it."""
         crossing = self._crossing.get(block)
         if (
             crossing is None
