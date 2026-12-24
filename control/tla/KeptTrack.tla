@@ -30,12 +30,11 @@ CONSTANTS
   OwnClear,         \* rule 12, FALSE deletes it
   Opens,            \* rule 13, FALSE deletes it
   RestOnly,         \* rule 14, FALSE deletes it
-  ReverseKnown,     \* rule 14, its clause on an unknown sensor, FALSE deletes it
   OnlyOpen,         \* rule 1, FALSE deletes it
   BothClear,        \* rule 4, FALSE deletes it
-  LeaveKnown,       \* rule 5 for a sensor that is unknown, FALSE deletes it
-  LeaveExplained,   \* rule 5 for a sensor with an unexplained reading, FALSE deletes it
-  ReverseExplained, \* rule 5 asked before a reversal, FALSE deletes it
+  KeptKnown,        \* rule 5 for a sensor that is unknown, FALSE deletes it
+  KeptExplained,    \* rule 5 for an unexplained reading at a move, FALSE deletes it
+  ReverseExplained, \* rule 5 for an unexplained reading at a reversal, FALSE deletes it
   CancelOpens,      \* rule 7, first sentence, FALSE deletes it
   TakeBackOnly,     \* rule 7, second sentence, FALSE deletes it
   Cancels,          \* TRUE: a request may be cancelled
@@ -57,8 +56,7 @@ CONSTANTS
   JoinRule,         \* rule 17, FALSE deletes it
   Splits,           \* TRUE: a train may leave cars in a block marked "Split"
   SplitRule,        \* rule 18, FALSE deletes it
-  Spare,            \* the trains not on the railroad at the start: the cars of a split
-  CheckEight        \* FALSE leaves property 8 out of the check of a case
+  Spare             \* the trains not on the railroad at the start: the cars of a split
 
 VARIABLES
   \* the world
@@ -387,15 +385,19 @@ Keep(t) ==
   /\ kept' = [kept EXCEPT ![t] = @ \cup {T, Y}]
   /\ UNCHANGED <<world, read, goal, reached, turned, under, req, dest, origin, void, past, strayRead, others>>
 
+\* Rule 5: no sensor on the track kept for a train reads unknown, and none
+\* has an unexplained reading.
+KeptKnownOf(t) == \A c \in ListSensors(t) : read[c] # "unknown"
+KeptExplainedOf(t) == \A c \in ListSensors(t) : ~Unexplained(c)
+
 \* A train is told it may run over the next transit into the next block Y,
-\* both kept for it. Rule 4: only while both sensors of Y read clear. Rule 5:
-\* not by a sensor that reads unknown or has an unexplained reading.
+\* both kept for it. Rule 4: only while both sensors of Y read clear. Rule 5.
 Tell(t) ==
   LET d == dir[t]  Y == goal[t] + 2 * dir[t] IN
   /\ req[t] = "running" /\ goal[t] # Ahead(t)
   /\ BothClear => read[Entry(Y, d)] = "clear" /\ read[Far(Y, d)] = "clear"
-  /\ LeaveKnown => read[Far(goal[t], d)] # "unknown"
-  /\ LeaveExplained => ~Unexplained(Far(goal[t], d))
+  /\ KeptKnown => KeptKnownOf(t)
+  /\ KeptExplained => KeptExplainedOf(t)
   /\ goal' = [goal EXCEPT ![t] = Y]
   /\ turned' = [turned EXCEPT ![t] = FALSE]
   /\ limit' = [limit EXCEPT ![t] = Far(Y, d)]
@@ -429,9 +431,7 @@ Cancel(t) ==
 
 \* Rule 14. A train is told to reverse only at rest, with its last request
 \* ended: its nose was shown at the far sensor of its last block, or its tail
-\* was shown in. And only while no sensor on the track kept for it is unknown.
-\* Rule 5, asked before the reversal: not while the sensor it is next told out
-\* by, the new way, has an unexplained reading.
+\* was shown in. Rule 5.
 \* Rules 15 and 16. What the readings showed about its nose no longer counts. The old
 \* tail is the new nose, and every piece kept for it stays kept, but one the
 \* readings now show the whole train beyond.
@@ -450,8 +450,8 @@ Reverse(t) ==
            \/ reached[t] = Entry(G, d) /\ read[Entry(G, d)] = "clear"
            \/ turned[t]
      \/ ~RestOnly
-  /\ ReverseKnown => \A c \in ListSensors(t) : read[c] # "unknown"
-  /\ ReverseExplained => ~Unexplained(Far(first, -d))
+  /\ KeptKnown => KeptKnownOf(t)
+  /\ ReverseExplained => KeptExplainedOf(t)
   /\ turned' = [turned EXCEPT ![t] = TRUE]
   /\ req' = [req EXCEPT ![t] = "none"]
   /\ goal' = [goal EXCEPT ![t] = first]
@@ -547,7 +547,8 @@ Place(t, b) ==
 \* Rule 17. A train t at rest in block X joins a train u that stands in the
 \* next block Y, kept for u. The transit T between them is kept for t, by
 \* rule 1 only while it is kept for no other train. t is told into Y, and a
-\* person drives it up to u. Y stays kept for u. Rule 5 holds.
+\* person drives it up to u. Y stays kept for u. Rule 5 holds: Y is not kept
+\* for t, so its sensors do not enter.
 \* The join's last move is no part of t's last request.
 \* With rule 17 deleted, t is not told, and the person drives it in over T
 \* kept for no train.
@@ -564,8 +565,8 @@ JoinTell(t, u) ==
   /\ PieceOf(nose[t]) = X
   /\ Y \in Pieces /\ Y \in kept[u] /\ Span(u) \subseteq CellsOf(Y)
   /\ \A w \in Trains \ {t} : T \notin kept[w]
-  /\ LeaveKnown => read[Far(X, d)] # "unknown"
-  /\ LeaveExplained => ~Unexplained(Far(X, d))
+  /\ KeptKnown => KeptKnownOf(t)
+  /\ KeptExplained => KeptExplainedOf(t)
   /\ joinWith' = [joinWith EXCEPT ![t] = {u}]
   /\ kept' = [kept EXCEPT ![t] = IF JoinRule THEN @ \cup {T} ELSE @]
   /\ limit' = [limit EXCEPT ![t] = IF JoinRule THEN near - d ELSE @]
@@ -773,17 +774,15 @@ OpensInTime ==
     => \A p \in kept[t] : ~Behind(p, s, dir[t])
 
 \* 5. No train is told into a block while one of its sensors reads occupied
-\*    or unknown, nor told a move that leaves its block by a sensor that is
-\*    unknown or has an unexplained reading. A train is told to reverse only
-\*    while the sensor it is next told out by, the new way, has no
-\*    unexplained reading.
+\*    or unknown. No train is told a move or a reversal while a sensor on
+\*    the track kept for it is unknown or has an unexplained reading.
 Property5 == [][\A t \in Trains :
   /\ (on[t] /\ req[t] = "running" /\ goal'[t] = goal[t] + 2 * dir[t] /\ dir'[t] = dir[t] /\ nose'[t] = nose[t]) =>
        LET d == dir[t]  Y == goal'[t] IN
        /\ read[Entry(Y, d)] = "clear" /\ read[Far(Y, d)] = "clear"
-       /\ read[Far(goal[t], d)] # "unknown"
-       /\ ~Unexplained(Far(goal[t], d))
-  /\ (on[t] /\ turned'[t] /\ dir'[t] = -dir[t]) => ~Unexplained(Far(goal'[t], dir'[t]))]_vars
+       /\ KeptKnownOf(t) /\ KeptExplainedOf(t)
+  /\ (on[t] /\ turned'[t] /\ dir'[t] = -dir[t]) => KeptKnownOf(t) /\ KeptExplainedOf(t)
+  /\ (joinWith[t] = {} /\ joinWith'[t] # {}) => KeptKnownOf(t) /\ KeptExplainedOf(t)]_vars
 
 \* 7, in part. A train is told it may run only onto track kept for it. A
 \*    join's last move is told into the block kept for the standing train. A
@@ -798,7 +797,7 @@ Property7 == \A t \in Trains, p \in Pieces :
 \*    block: here, one that stands on a stray on a sensor on track kept for no
 \*    train. A reading a train could make but did not is unguarded. A train
 \*    placed outside the person's word does not stand as it was told.
-Property8 == CheckEight =>
+Property8 ==
   /\ \A t \in Trains, s \in Sensors :
        (MaxStray = 0 /\ on[t] /\ ~outside[t] /\ s \in Body(t) /\ read[s] = "occupied" /\ s \notin strayRead)
          => ~Unexplained(s)
