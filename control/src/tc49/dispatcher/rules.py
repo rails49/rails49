@@ -471,15 +471,11 @@ def rule_4_clear(table: Table, block: str) -> bool:
     return all(levels(table).get(f"{block}.{end}") is False for end in "AB")
 
 
-def rule_5_may_leave(table: Table, sensor: str) -> bool:
-    """Rule 5: a train is told no move that leaves by a sensor that is
-    `unknown` or has an unexplained reading. A train standing in its block is
-    judged by the sensor it leaves by, whatever its other sensor reads."""
-    if sensor in table.unknown_sensors:
-        return False
-    return not (
-        levels(table).get(sensor) is True and not rule_20_explained(table, sensor)
-    )
+def rule_5_may_be_told(table: Table, train: str) -> bool:
+    """Rule 5: a train is told a move or a reversal only while no sensor on
+    the track kept for it is `unknown` or has an unexplained reading: no
+    block kept for it, told or not, is `stuck`."""
+    return stuck(table).isdisjoint(table.chains[train].pieces)
 
 
 def rule_7_cancel(chain: Chain) -> tuple[Chain, tuple[str, ...]]:
@@ -598,14 +594,10 @@ def rule_13_open(chain: Chain, i: int) -> tuple[Chain, tuple[str, ...]]:
 
 def rule_14_may_reverse(table: Table, train: str) -> Refused | None:
     """Rule 14: a train is told to reverse only at rest, with its last request
-    ended, and while no sensor on the track kept for it is `unknown`. Gives
-    why `train` is not, or None where it may be."""
+    ended. Gives why `train` is not, or None where it may be."""
     chain = table.chains[train]
     if not chain.ended or chain.active is not None:
         return _held(train, chain.pieces[_last_block(chain)])
-    for block in filter(is_block, chain.pieces):
-        if {f"{block}.A", f"{block}.B"} & table.unknown_sensors:
-            return _held(train, block)
     return None
 
 
@@ -946,12 +938,11 @@ def telling(table: Table, train: str, upto: str) -> tuple[Table, list[Result]]:
     2)."""
     chain = table.chains[train]
     at = chain.pieces.index(upto)
-    standing = _last_block(chain)
-    if not rule_5_may_leave(table, chain.sensors[standing + 1]):
-        return table, [_held(train, chain.pieces[standing])]
     for block in filter(is_block, chain.pieces[chain.told : at + 1]):
         if not rule_4_clear(table, block):
             return table, [_held(train, block)]
+    if not rule_5_may_be_told(table, train):
+        return table, [_held(train, chain.pieces[_last_block(chain)])]
     told = replace(chain, told=at + 1, ended=False, asked_back=False)
     if chain.placed:
         told = rule_15_void(told, levels(table))
@@ -1057,14 +1048,16 @@ def _sensed(
 
 @_returns_in_order
 def turning(table: Table, train: str) -> tuple[Table, list[Result]]:
-    """`train` told to reverse, where rule 14 allows it: its kept track is
-    turned the new way, and what was shown of its nose is void. It is next
+    """`train` told to reverse, where rules 14 and 5 allow it: its kept track
+    is turned the new way, and what was shown of its nose is void. It is next
     told from the last block it was told into, and every piece kept for it
     stays kept."""
     refused = rule_14_may_reverse(table, train)
     if refused is not None:
         return table, [refused]
     chain = table.chains[train]
+    if not rule_5_may_be_told(table, train):
+        return table, [_held(train, chain.pieces[_last_block(chain)])]
     turned = replace(chain, pieces=chain.pieces[::-1], sensors=chain.sensors[::-1])
     turned = rule_15_void(turned, levels(table))
     return _judged(table, _with(table, train, turned), [])
@@ -1088,8 +1081,7 @@ def launching(
     last block the train was placed in or told into, with `join` its join's
     last move after the route, or None. A route that leaves that block the
     other way turns the train first (`turning`), and is refused where rule
-    5 refuses a move out by the sensor the route leaves by, asked before the
-    turn, where rule 14 refuses the turn, or where the route does not run on
+    14 or rule 5 refuses the turn, or where the route does not run on
     beyond the track kept for the train (`_along`). A join with no route
     before its last move turns the train where that move leaves the other
     way. The end the train leaves by after the route, or
@@ -1106,10 +1098,6 @@ def launching(
     if not route.transits and join is not None:
         first = Route((route.blocks[0], join.held), (join.transit,))
     if first.transits and _reverses(table, chain, first):
-        ends = transit_ends(table.layout, first.blocks[0], first.transits[0])
-        assert ends is not None  # a route's transits reach its blocks
-        if not rule_5_may_leave(table, ends[0]):
-            return table, [_held(train, route.blocks[0])]
         new, results = turning(table, train)
         if _was_refused(results):
             return table, results
@@ -1234,13 +1222,10 @@ def completing(table: Table, train: str) -> tuple[Table, list[Result]]:
 
 def _depth(table: Table, chain: Chain, standing: int) -> int:
     """How many blocks of `chain` past `chain.pieces[standing]` are kept with
-    the transit into them set, counted until the first that is not, or that
-    is disputed or has a sensor `unknown`."""
-    blocked = stuck(table)
+    the transit into them set, counted until the first that is not."""
     depth = 0
     for i in range(standing + 1, len(chain.pieces) - 1, 2):
-        transit, block = chain.pieces[i], chain.pieces[i + 1]
-        if transit not in table.set_transits or block in blocked:
+        if chain.pieces[i] not in table.set_transits:
             break
         depth += 1
     return depth
@@ -1252,10 +1237,10 @@ def joining(table: Table, train: str) -> tuple[Table, list[Result]]:
     has arrived and its last move has ended: the join's transit kept where
     rule 1 allows it, and the train told over it into the held block at
     `caution` (rule 17) once `state/set` lists the transit (rule 3). Refused
-    where the held block or the block before is disputed or out of use. A
-    train not yet there, or already on the last move, comes back as the
-    table given, with no result. A request with no join raises
-    `ValueError`."""
+    where rule 5 refuses it, naming the block before, or where the held
+    block is disputed or out of use. A train not yet there, or already on
+    the last move, comes back as the table given, with no result. A request
+    with no join raises `ValueError`."""
     chain = table.chains[train]
     active = chain.active
     if active is None or active.join is None:
@@ -1267,10 +1252,10 @@ def joining(table: Table, train: str) -> tuple[Table, list[Result]]:
         or active.at + 1 != len(active.route.blocks)
     ):
         return table, []
-    blocked = stuck(table)
-    for block in (active.route.arrival_block, join.held):
-        if block in blocked:
-            return table, [_held(train, block)]
+    if not rule_5_may_be_told(table, train):
+        return table, [_held(train, active.route.arrival_block)]
+    if join.held in stuck(table):
+        return table, [_held(train, join.held)]
     new, out = table, list[Result]()
     if join.transit not in chain.pieces:
         new, results = keeping(table, train, join.transit)
@@ -1363,30 +1348,28 @@ def aspects(table: Table, power: str, refused: AbstractSet[str]) -> dict[str, st
     """Every signalled block end's aspect: whether a train that reaches the
     end may leave by it. An end nothing ever leaves does not appear. Every
     end shows `stop` unless `power` is `on`. A train with a request under
-    way, not in `refused`, the trains whose request was last refused, lights
-    the exit of the block it is recorded in and of each block kept ahead of
-    it, up to the first that is disputed or has a sensor `unknown`: `clear`
-    where two blocks or more past it are kept with the transit into them set
-    (`_depth`), `caution` where one is, and `stop` where rule 5 refuses a
-    move out by that end, and at every end beyond it (ADR-0093). A join's last move shows `caution` at the exit of
-    the block before while `state/set` lists its transit."""
+    way, not in `refused`, the trains whose request was last refused, and
+    that rule 5 lets be told, lights the exit of the block it is recorded in
+    and of each block kept ahead of it: `clear` where two blocks or more
+    past it are kept with the transit into them set (`_depth`), `caution`
+    where one is, and `stop` where none is (ADR-0093). A join's last move
+    shows `caution` at
+    the exit of the block before while `state/set` lists its transit."""
     shown: dict[str, str] = {
         end: Aspect.STOP for end in sorted(table.layout.end_connection)
     }
     if power != ON:
         return shown
-    blocked = stuck(table)
     for train, chain in table.chains.items():
-        if chain.active is None or train in refused:
+        if (
+            chain.active is None
+            or train in refused
+            or not rule_5_may_be_told(table, train)
+        ):
             continue
-        standing = _recorded(chain)
-        for i in range(standing, len(chain.pieces) - 1, 2):
-            if i > standing and chain.pieces[i] in blocked:
-                break
+        for i in range(_recorded(chain), len(chain.pieces) - 1, 2):
             ends = transit_ends(table.layout, chain.pieces[i], chain.pieces[i + 1])
             assert ends is not None  # a kept transit leaves the block before it
-            if not rule_5_may_leave(table, ends[0]):
-                break
             shown[ends[0]] = _aspect(_depth(table, chain, i))
     for chain in table.chains.values():
         active = chain.active

@@ -519,8 +519,8 @@ def in_y_with_stock_on_y_b() -> Table:
     return read(table, "Z.A clear", "Z.B clear")[0]
 
 
-def test_no_move_leaves_by_a_sensor_with_an_unexplained_reading() -> None:
-    """Rule 5."""
+def test_no_move_is_told_while_the_train_s_block_has_an_unexplained_reading() -> None:
+    """Rule 5: Y.B, ahead of the train."""
     table = in_y_with_stock_on_y_b()
 
     after, results = telling(table, "t", "Z")
@@ -544,13 +544,35 @@ def in_y() -> Table:
     return read(table, "Z.A clear", "Z.B clear")[0]
 
 
-def test_no_move_leaves_by_a_sensor_that_is_unknown() -> None:
-    """Rule 5."""
-    table, _ = not_reporting(in_y(), frozenset({"Y.B"}))
+@pytest.mark.parametrize("sensor", ["Y.A", "Y.B"])
+def test_no_move_is_told_while_a_sensor_of_the_train_s_block_is_unknown(
+    sensor: str,
+) -> None:
+    """Rule 5: Y.A behind the train, Y.B ahead of it."""
+    table, _ = not_reporting(in_y(), frozenset({sensor}))
 
     after, results = telling(table, "t", "Z")
 
     assert results == [Refused("t", "held", [{"resource": "Y", "holder": ""}])]
+    assert after == table
+
+
+@pytest.mark.parametrize(
+    "unknown, occupied",
+    [(("Z.B",), ("X.B",)), ((), ("X.B", "Z.B"))],
+)
+def test_no_move_is_told_while_a_block_kept_beyond_it_is_out_of_use_or_disputed(
+    unknown: tuple[str, ...], occupied: tuple[str, ...]
+) -> None:
+    """Rule 5: `t` in X, its nose shown at X.B, with Y and Z kept ahead.
+    Z.B is `unknown`, or reads `occupied` ahead of the nose. The move into
+    Y is refused, naming X."""
+    table, _ = not_reporting(clear(kept(kept_to_y(), YZ, "Z")), frozenset(unknown))
+    table, _ = read(table, *(f"{sensor} occupied" for sensor in occupied))
+
+    after, results = telling(table, "t", "Y")
+
+    assert results == [Refused("t", "held", [{"resource": "X", "holder": ""}])]
     assert after == table
 
 
@@ -572,10 +594,10 @@ def test_a_train_is_not_told_to_reverse_while_a_told_move_has_not_ended() -> Non
     assert after == table
 
 
-def test_a_train_is_not_told_to_reverse_while_a_sensor_on_its_track_is_unknown() -> (
+def test_a_train_is_not_told_to_reverse_while_a_sensor_of_its_block_is_unknown() -> (
     None
 ):
-    """Rule 14, its clause on an `unknown` sensor."""
+    """Rule 5, at a reversal: Y.A, behind the train."""
     table, _ = read(
         told_to_y(), "X.B occupied", "Y.A occupied", "X.B clear", "Y.B occupied"
     )
@@ -737,6 +759,31 @@ def arrived_across_x_and_y() -> Table:
     return completing(table, "t")[0]
 
 
+def test_no_move_is_told_while_a_sensor_of_the_block_kept_behind_is_unknown() -> None:
+    """Rule 5: X.A, of X kept behind `t` in Y."""
+    table, _ = not_reporting(
+        kept(arrived_across_x_and_y(), YZ, "Z"), frozenset({"X.A"})
+    )
+
+    after, results = telling(table, "t", "Z")
+
+    assert results == [Refused("t", "held", [{"resource": "Y", "holder": ""}])]
+    assert after == table
+
+
+def test_a_route_back_is_refused_while_a_sensor_of_the_block_kept_behind_is_unknown() -> (
+    None
+):
+    """Rule 5, at a reversal: X.A, of X kept behind `t` in Y, is a sensor of
+    the track the route back runs along."""
+    table, _ = not_reporting(arrived_across_x_and_y(), frozenset({"X.A"}))
+
+    after, results = launching(table, "t", "r2", Route(("Y", "X", "U"), (XY, UX)))
+
+    assert results == [Refused("t", "held", [{"resource": "Y", "holder": ""}])]
+    assert after == table
+
+
 def test_a_route_back_runs_along_the_track_kept_behind_and_is_told_beyond_it() -> None:
     """After a reversal the train is next told from the kept block furthest
     the new way. X is kept already, so the first move told is into U."""
@@ -801,8 +848,8 @@ def wholly_in_y() -> Table:
 
 
 def test_a_route_back_is_refused_with_cars_on_the_sensor_behind_the_train() -> None:
-    """Rule 5, asked before the train is turned, on the sensor the route
-    leaves by: cars on Y.A, which the whole train was shown beyond."""
+    """Rule 5, at a reversal: cars on Y.A, which the whole train was shown
+    beyond."""
     table, _ = read(wholly_in_y(), "Y.A occupied")
 
     after, results = launching(table, "t", "r2", Route(("Y", "X"), (XY,)))
@@ -811,17 +858,15 @@ def test_a_route_back_is_refused_with_cars_on_the_sensor_behind_the_train() -> N
     assert after == table
 
 
-def test_a_route_back_is_not_refused_with_cars_on_the_sensor_ahead_of_the_train() -> (
-    None
-):
-    """Difference 5: cars on Y.B dispute Y. The route back leaves by Y.A."""
-    table, _ = read(wholly_in_y(), "Y.B occupied")
+def test_no_move_is_told_with_cars_on_the_sensor_behind_the_train() -> None:
+    """Rule 5: cars on Y.A, which the whole train was shown beyond, and the
+    move on into Z."""
+    table, _ = read(kept(wholly_in_y(), YZ, "Z"), "Y.A occupied")
 
-    after, results = launching(table, "t", "r2", Route(("Y", "X"), (XY,)))
+    after, results = telling(table, "t", "Z")
 
-    assert not any(isinstance(result, Refused) for result in results)
-    assert after.chains["t"].sensors == ("Y.B", "Y.A")
-    assert after.chains["t"].active is not None
+    assert results == [Refused("t", "held", [{"resource": "Y", "holder": ""}])]
+    assert after == table
 
 
 def test_an_unexplained_reading_ahead_of_a_train_short_of_its_exit_asks_its_move_back() -> (
@@ -1137,7 +1182,8 @@ def test_the_move_into_the_block_before_a_join_s_held_block_is_not_the_last() ->
     [
         ((), ("Y.A",), "Y"),  # the held block disputed: `u` was shown beyond Y.A
         (("Y.B",), (), "Y"),  # the held block out of use
-        (("X.A",), (), "X"),  # the block before out of use
+        (("X.A",), (), "X"),  # rule 5: the block before out of use
+        ((), ("X.B", "X.A"), "X"),  # rule 5: `t` was shown beyond X.A
     ],
 )
 def test_a_join_s_last_move_is_refused_where_a_block_is_disputed_or_out_of_use(
@@ -1151,6 +1197,17 @@ def test_a_join_s_last_move_is_refused_where_a_block_is_disputed_or_out_of_use(
 
     assert results == [Refused("t", "held", [{"resource": block, "holder": ""}])]
     assert after == table
+
+
+def test_the_standing_train_s_sensors_do_not_refuse_a_join_s_last_move() -> None:
+    """Rule 5 reads the track kept for `t`. Y is kept for `u`, which stands
+    on Y.B."""
+    table = joins_u()
+    assert table.readings["Y.B"] is True
+
+    _, told = joining(table, "t")
+
+    assert told[-1] == Told("t", "r1", XY, "Y", "caution", True)
 
 
 def test_a_join_s_last_move_is_refused_where_its_transit_conflicts_with_a_kept_one() -> (
@@ -1538,35 +1595,30 @@ def test_a_signal_shows_better_than_stop_only_into_track_kept_for_its_train() ->
 
 
 def test_how_far_ahead_the_aspect_says_counts_only_blocks_over_a_set_transit() -> None:
-    """Property 7: Z is kept for `t`, but its transit is not set, or Z is
-    disputed."""
+    """Property 7: Z is kept for `t`, but its transit is not set."""
     unset, _ = set_listed(told_on_request(), frozenset({XY}))
-    stock_in_z, _ = read(told_on_request(), "X.B occupied", "Z.B occupied")
 
-    shown = {**STOP, "X.B": "caution"}
-    assert aspects(unset, "on", frozenset()) == shown
-    assert aspects(stock_in_z, "on", frozenset()) == shown
+    assert aspects(unset, "on", frozenset()) == {**STOP, "X.B": "caution"}
 
 
-def test_a_signal_shows_stop_at_an_end_no_move_may_leave_by() -> None:
-    """Rule 5, judged by the sensor the train leaves by: X.B is `unknown`, so
-    X.B shows `stop`, and so does every signal over the track kept ahead of
-    the train, which it may not reach (ADR-0093). X.A behind it `unknown`,
-    the signal at X.B still shows `clear`."""
-    blind_ahead, _ = not_reporting(told_on_request(), frozenset({"X.B"}))
-    blind_behind, _ = not_reporting(told_on_request(), frozenset({"X.A"}))
-
-    assert aspects(blind_ahead, "on", frozenset()) == STOP
-    assert aspects(blind_behind, "on", frozenset()) == {
-        **STOP,
-        "X.B": "clear",
-        "Y.B": "caution",
-    }
-
-
-def test_no_signal_past_a_block_out_of_use_ahead_of_the_train_is_lit() -> None:
-    """Y.A is `unknown`: X.B shows `stop`, and so does Y.B beyond it."""
-    table, _ = not_reporting(told_on_request(), frozenset({"Y.A"}))
+@pytest.mark.parametrize(
+    "unknown, occupied",
+    [
+        (("X.A",), ()),
+        (("X.B",), ()),
+        (("Y.A",), ()),
+        (("Z.B",), ()),
+        ((), ("X.B", "Z.B")),
+    ],
+)
+def test_every_signal_over_a_train_rule_5_refuses_shows_stop(
+    unknown: tuple[str, ...], occupied: tuple[str, ...]
+) -> None:
+    """Rule 5: a sensor of a block kept for `t` is `unknown`, or Z.B reads
+    `occupied` ahead of its nose. No move is told, and every signal over its
+    kept track shows `stop` (ADR-0093)."""
+    table, _ = not_reporting(told_on_request(), frozenset(unknown))
+    table, _ = read(table, *(f"{sensor} occupied" for sensor in occupied))
 
     assert aspects(table, "on", frozenset()) == STOP
 

@@ -186,13 +186,12 @@ def test_a_passed_signal_shows_stop_once_the_next_block_reads_occupied() -> None
     assert after[exit_of(layout, route, 2)] == "caution"
 
 
-def test_a_train_in_a_disputed_block_keeps_the_signals_ahead_of_it() -> None:
+def test_a_train_with_a_disputed_block_on_its_kept_track_shows_stop() -> None:
     """Two blocks held ahead, and the block the train stands in disputed
-    behind it: the train may be told out the other end (difference 5), so
-    its signals stand. Disputing a block ahead instead stops the depth there
-    (#1164). The train is told and its nose shown, so a reading on the
-    sensor behind it once it read clear, or ahead of its nose, is not
-    explained (difference 12)."""
+    behind it, or a block ahead disputed: rule 5 tells the train nothing, so
+    every signal over its track shows `stop`. The train is told and its nose
+    shown, so a reading on the sensor behind it once it read clear, or ahead
+    of its nose, is not explained (difference 12)."""
     layout, _roster, _ = load("crossover-yard/meet")
     route = a_route(layout)
     state = a_state(layout, route, 2)
@@ -202,14 +201,11 @@ def test_a_train_in_a_disputed_block_keeps_the_signals_ahead_of_it() -> None:
     under, _ = sensed(table, behind, False)
     under, _ = sensed(under, behind, True)
     assert disputed(under) == {route.blocks[0]}
-    assert aspects(under, state.power, frozenset()) == aspects(
-        table, state.power, frozenset()
-    )
+    assert set(aspects(under, state.power, frozenset()).values()) == {"stop"}
 
     ahead, _ = sensed(table, f"{route.blocks[2]}.A", True)
-    shown = aspects(ahead, state.power, frozenset())
-    assert shown[exit_of(layout, route, 0)] == "caution"
-    assert shown[exit_of(layout, route, 1)] == "stop"
+    assert disputed(ahead) == {route.blocks[2]}
+    assert set(aspects(ahead, state.power, frozenset()).values()) == {"stop"}
 
 
 def test_power_not_on_puts_every_signal_to_stop() -> None:
@@ -446,20 +442,19 @@ def test_a_placement_leaves_nothing_showing_from_the_old_route(
 
 
 @each_strategy
-def test_depth_stops_at_a_locked_block_that_reads_occupied(
+def test_a_locked_block_that_reads_occupied_stops_every_signal_of_the_train(
     strategy: type[Incremental | FullRoute],
 ) -> None:
-    """A locomotive put on a block the train has locked: nothing is sent into
-    it (ADR-0077), so the signal over that move shows `stop` and the one
-    before it counts only that far. The aspects return when it reads clear
-    (#1160)."""
+    """A locomotive put on a block the train has locked: rule 5 tells the
+    train nothing, so every signal over its route shows `stop`. The aspects
+    return when it reads clear (#1160)."""
     assembly = under_way(strategy)
     before = proceed(assembly)
     assert before["yard_w.B"] == "clear"
     assert kept_for(assembly.dispatcher, "dn_e") == "freight_1"
 
     reading(assembly, OCCUPIED, "dn_e")
-    assert proceed(assembly) == {"yard_w.B": "caution"}
+    assert proceed(assembly) == {}
 
     reading(assembly, VACATED, "dn_e")
     assert proceed(assembly) == before
@@ -545,31 +540,23 @@ def test_a_train_on_its_way_keeps_its_signals_until_it_is_refused(
 
 
 @each_failure_past_the_locks
-def test_a_signal_stands_over_a_train_granted_past_the_same_failure(
+def test_a_train_that_holds_the_failed_block_is_granted_nothing(
     fails: Callable[[Assembly], None], recovers: Callable[[Assembly], None]
 ) -> None:
-    """`FullRoute` holds the whole route, so it grants the move into `dn_e`
-    where `Incremental` refuses it, and the signal says so (#1160)."""
+    """`FullRoute` holds the whole route, `yard_e` among it, so rule 5
+    refuses the move into `dn_e` and no signal says it may go. The move is
+    granted, and the signals return, once the failure ends."""
     assembly = under_way(FullRoute)
     fails(assembly)
     arrives_in_dn_w(assembly)
 
+    assert granted(assembly) == ["dn_w"]
+    assert proceed(assembly) == {}
+
+    recovers(assembly)
+
     assert granted(assembly) == ["dn_w", "dn_e"]
-    assert proceed(assembly) == {"dn_w.B": "caution"}
-
-
-def test_a_grant_with_its_second_block_reading_occupied_is_at_caution() -> None:
-    """The grant reads the depth the signal shows, so the train moves slowly
-    enough to stop at the next signal (ADR-0093, decision 4; #1160). `FullRoute`
-    alone: `Incremental` never locks a block that reads occupied ahead of the
-    grant, and refuses this one as unsafe."""
-    assembly = under_way(FullRoute)
-    reading(assembly, OCCUPIED, "yard_e")
-    reading(assembly, OCCUPIED, "dn_w")
-    reading(assembly, VACATED, "yard_w")
-
-    last = events(assembly.trace, "move_granted")[-1]
-    assert (last["into"], last["aspect"]) == ("dn_e", "caution")
+    assert proceed(assembly) == {"dn_w.B": "clear", "dn_e.B": "caution"}
 
 
 @each_strategy

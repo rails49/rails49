@@ -7,8 +7,8 @@ the dispatcher hands it, with what its discipline asks to keep first;
 ``grant`` — an active train's next move; ``reach_ahead`` — its second block.
 Each returns what to ask the rules' module for and writes nothing: the state
 it is handed is ``ReadOnlyState``. It asks the module's rules on the table:
-rules 1 and 4 for each piece it asks for, and rule 5 for the sensor a train
-leaves by. It tells the deadlock check what rule 6 says. Rule numbers are
+rules 1 and 4 for each piece it asks for, and rule 5 for each train it
+tells. It tells the deadlock check what rule 6 says. Rule numbers are
 those of `docs/dispatcher/RULES.md`.
 """
 
@@ -32,7 +32,7 @@ from tc49.dispatcher.rules import (
     disputed,
     rule_1_open,
     rule_4_clear,
-    rule_5_may_leave,
+    rule_5_may_be_told,
 )
 from tc49.dispatcher.safety import finishable, safe
 from tc49.lib.layout import Layout, block_of, is_block, transit_ends
@@ -174,7 +174,7 @@ def _launchable(
     The search leaves out the blocks `_blocks_left_out` gives. None is unreachable,
     which the request is rejected for, and it is asked with those blocks left
     in: a request a sensor stands in the way of has to wait, and not be
-    rejected (#1152). So a train whose departure end rule 5 refuses, and one
+    rejected (#1152). So a train rule 5 refuses, and one
     every route of which crosses such a block, is refused `held`, naming the
     block, the first on the first route, and no holder (difference 8).
 
@@ -186,7 +186,7 @@ def _launchable(
     length = state.roster[req.train]
     busy = congested(state, req.train)
     avoided = _blocks_left_out(state)
-    stuck = not rule_5_may_leave(state.table, depart)
+    stuck = not rule_5_may_be_told(state.table, req.train)
 
     def routes_around(left_out: AbstractSet[str]) -> list[Route]:
         found = candidates(
@@ -221,11 +221,10 @@ def _launchable(
 
 def _standing_refusal(train: str, state: ReadOnlyState) -> Refused | None:
     """Why an active train may not leave the block it stands in: rule 5
-    refuses the sensor its next move leaves by. Refused `held`, naming that
-    block and no holder, whatever it keeps beyond (#1152, #1254)."""
+    refuses it. Refused `held`, naming that block and no holder (#1152,
+    #1254)."""
     active = _active(state, train)
-    sensor = _leaves_by(state.layout, active.route, active.at)
-    if rule_5_may_leave(state.table, sensor):
+    if rule_5_may_be_told(state.table, train):
         return None
     return Refused(
         train,
@@ -313,9 +312,6 @@ class FullRoute:
         return Refused(req.train, reason, obstacles)
 
     def grant(self, train: str, state: ReadOnlyState) -> Move | Refused:
-        standing = _standing_refusal(train, state)
-        if standing is not None:
-            return standing
         active = _active(state, train)
         route, i = active.route, active.at
         blocking = _increment_obstacle(state, train, route, i)
@@ -323,6 +319,9 @@ class FullRoute:
             return Refused(
                 train, blocking[0], [{"resource": blocking[1], "holder": blocking[2]}]
             )
+        standing = _standing_refusal(train, state)
+        if standing is not None:
+            return standing
         asked = _asked(state.table.chains[train], route, i)
         return Move(route.blocks[i], route.transits[i], route.blocks[i + 1], asked)
 
@@ -376,15 +375,15 @@ class Incremental:
         return Refused(req.train, reason, obstacles)
 
     def grant(self, train: str, state: ReadOnlyState) -> Move | Refused:
-        standing = _standing_refusal(train, state)
-        if standing is not None:
-            return standing
         chain = state.table.chains[train]
         active = _active(state, train)
         route, i = active.route, active.at
         transit, into = route.transits[i], route.blocks[i + 1]
         blocking = _increment_obstacle(state, train, route, i)
         if blocking is None:
+            standing = _standing_refusal(train, state)
+            if standing is not None:
+                return standing
             asked = _asked(chain, route, i)
             if _safe_with(state, train, route, i + 1, (*chain.pieces, *asked)):
                 return Move(route.blocks[i], transit, into, asked)
@@ -444,8 +443,8 @@ def rule_6_told(layout: Layout, kept: Sequence[str], at: str | None) -> list[str
 
 def _going_nowhere(state: ReadOnlyState, train: str, chain: Chain) -> bool:
     """Whether `train`, on a request, is told to the deadlock check as going
-    nowhere: a listed join names it; its next move leaves by a sensor rule 5
-    refuses; or its told move has not ended and a sensor the move reads, the
+    nowhere: a listed join names it; it has a next move and rule 5 refuses
+    it; or its told move has not ended and a sensor the move reads, the
     one it left by or one of the block it was told into, is `unknown`, which
     stops it (difference 7)."""
     if train in state.named_by_join:
@@ -454,9 +453,7 @@ def _going_nowhere(state: ReadOnlyState, train: str, chain: Chain) -> bool:
     assert active is not None
     route, i = active.route, active.at
     table = state.table
-    if i + 1 < len(route.blocks) and not rule_5_may_leave(
-        table, _leaves_by(state.layout, route, i)
-    ):
+    if i + 1 < len(route.blocks) and not rule_5_may_be_told(table, train):
         return True
     if chain.ended or i == 0:
         return False
