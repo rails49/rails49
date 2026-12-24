@@ -209,8 +209,6 @@ class Chain:
     asked_back: bool = False  # its last telling, not ended, was asked back
     active: Active | None = None  # the request under way
     departure: str | None = None  # the end it leaves by after its last route
-    # The sensors `unknown` at some time since its nose was last shown (rule 10).
-    unknown: frozenset[str] = frozenset()
     # The block kept for a standing train that it was told into on a join's
     # last move (rule 17).
     joining: str | None = None
@@ -546,13 +544,11 @@ def rule_8_join(layout: Layout, chain: Chain) -> Chain:
     )
 
 
-def rule_9_nose(
-    table: Table, chain: Chain, sensor: str, now: Mapping[str, bool]
-) -> int | None:
+def rule_9_nose(chain: Chain, sensor: str, now: Mapping[str, bool]) -> int | None:
     """Rule 9: an `occupied` reading shows the nose at a sensor when it is the
     next sensor ahead of where the nose was last shown, on the track kept for
-    the train. A sensor between that already reads `occupied`, is taken as
-    under the train (rule 16), or is left out (rule 10), is passed over.
+    the train. A sensor between that already reads `occupied`, or is taken
+    as under the train (rule 16), is passed over.
     The sensor ahead of a kept transit at the head is a sensor of a block
     not kept for the train, and is not on its kept track. `now` is what
     each sensor reads. Gives the index of the sensor in `chain.sensors`, or
@@ -562,24 +558,9 @@ def rule_9_nose(
         at = chain.sensors[i]
         if at == sensor and at not in chain.under:
             return i
-        if not (
-            now.get(at) is True
-            or at in chain.under
-            or rule_10_left_out(table, chain, i)
-        ):
+        if not (now.get(at) is True or at in chain.under):
             return None
     return None
-
-
-def rule_10_left_out(table: Table, chain: Chain, i: int) -> bool:
-    """Rule 10: a sensor on the track the train was placed on or told onto
-    that is `unknown`, or was `unknown` at some time since the nose was last
-    shown, is left out of the order of rule 9. The next sensor beyond it that
-    reads `occupied` shows the nose."""
-    sensor = chain.sensors[i]
-    return i <= _last_block(chain) + 1 and (
-        sensor in table.unknown_sensors or sensor in chain.unknown
-    )
 
 
 def rule_11_beyond(chain: Chain, i: int, readings: Mapping[str, bool]) -> bool:
@@ -682,7 +663,7 @@ def rule_18_split(table: Table, results: list[Result]) -> tuple[Table, list[Resu
         new, _ = rule_8_placement(table.layout, None, block)
         assert new is not None
         split = _unmarked(table, train)
-        chains = {**table.chains, name: replace(new, unknown=table.unknown_sensors)}
+        chains = {**table.chains, name: new}
         table = replace(table, chains=chains, split=split)
         results = [*_without(results, train, block), Placed(name, block)]
     return table, results
@@ -735,7 +716,6 @@ def rule_19_restart(table: Table, pictured: Pictured) -> Chain | None:
         pictured_at=at,
         placed=not told,
         ended=not told,
-        unknown=table.unknown_sensors,
     )
 
 
@@ -877,7 +857,7 @@ def placing(
     chain, opened = rule_8_placement(table.layout, had, block, facing)
     assert chain is not None
     departure = None if had is None else had.departure
-    chain = replace(chain, unknown=table.unknown_sensors, departure=departure)
+    chain = replace(chain, departure=departure)
     results: list[Result] = [Opened(train, opened)] if opened else []
     return _judged(table, _with(table, train, chain), [*results, Placed(train, block)])
 
@@ -1045,12 +1025,7 @@ def not_reporting(table: Table, sensors: frozenset[str]) -> tuple[Table, list[Re
     result."""
     if sensors == table.unknown_sensors:
         return table, []
-    failed = sensors - table.unknown_sensors
-    chains = {
-        train: replace(chain, unknown=chain.unknown | failed)
-        for train, chain in table.chains.items()
-    }
-    new = replace(table, chains=chains, unknown_sensors=sensors)
+    new = replace(table, unknown_sensors=sensors)
     return _sensed(table, new, sensors ^ table.unknown_sensors)
 
 
@@ -1064,15 +1039,9 @@ def _sensed(
     results: list[Result] = []
     for train, chain in new.chains.items():
         for sensor in sorted(changed):
-            at = rule_9_nose(new, chain, sensor, now) if now.get(sensor) else None
+            at = rule_9_nose(chain, sensor, now) if now.get(sensor) else None
             if at is not None:
-                chain = replace(
-                    chain,
-                    reached=at,
-                    void=False,
-                    under=frozenset(),
-                    unknown=new.unknown_sensors,
-                )
+                chain = replace(chain, reached=at, void=False, under=frozenset())
         for i in reversed(range(len(chain.sensors))):
             if rule_11_beyond(chain, i, now) or rule_12_beyond_entry(chain, i, now):
                 chain, opened = rule_13_open(chain, i)
@@ -1097,7 +1066,7 @@ def turning(table: Table, train: str) -> tuple[Table, list[Result]]:
         return table, [refused]
     chain = table.chains[train]
     turned = replace(chain, pieces=chain.pieces[::-1], sensors=chain.sensors[::-1])
-    turned = replace(rule_15_void(turned, levels(table)), unknown=table.unknown_sensors)
+    turned = rule_15_void(turned, levels(table))
     return _judged(table, _with(table, train, turned), [])
 
 
@@ -1333,7 +1302,7 @@ def joined(table: Table, train: str) -> tuple[Table, list[Result]]:
     _, gone = rule_8_placement(table.layout, table.chains[standing], None)
     placed, opened = rule_8_placement(table.layout, chain, held)
     assert placed is not None
-    placed = replace(placed, unknown=table.unknown_sensors, departure=chain.departure)
+    placed = replace(placed, departure=chain.departure)
     given_up = replace(table, chains={**table.chains, train: placed})
     given_up, results = rule_18_split(
         given_up, [Opened(train, opened)] if opened else []
@@ -1379,7 +1348,7 @@ def restarting(
         if chain is None:
             chain, _ = rule_8_placement(new.layout, None, each.block)
             assert chain is not None
-            new = _with(new, train, replace(chain, unknown=new.unknown_sensors))
+            new = _with(new, train, chain)
             results.append(Placed(train, each.block))
             continue
         new, asked = asking_back(_with(new, train, chain), train)
