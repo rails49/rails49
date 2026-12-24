@@ -642,8 +642,8 @@ def test_an_entry_reading_from_before_the_far_sensors_counts_once_it_has_stood()
 
 
 def test_a_speed_given_back_after_the_far_sensor_reads_clear_is_the_blocks() -> None:
-    """The far sensor's `occupied` stood before the head came in, so the
-    entry report stops the train at once. Once that sensor's `clear` has
+    """The far sensor's `occupied` stood before the head came in, so it
+    stops the train at once. Once that sensor's `clear` has
     stood for the clear hold the train starts from standstill in `b`, whose
     far signal shows `stop`: it is held to the 30 km/h of `b`, its stopping
     speed, not to its maximum speed. It rises at 1 km/h a step, the first a
@@ -654,10 +654,10 @@ def test_a_speed_given_back_after_the_far_sensor_reads_clear_is_the_blocks() -> 
     rig.shows(b="stop")
     rig.reads("b.B")
     rig.runs(0.4)
-    assert rig.kmh() == []
+    assert rig.kmh() == [0.0]
     rig.reads("b.B", "clear")
     rig.reads("b.A")
-    assert rig.kmh() == [0.0]
+    assert rig.kmh() == []
 
     rig.runs(5.0)
 

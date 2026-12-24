@@ -424,8 +424,8 @@ def test_the_far_signal_leaving_stop_as_it_brakes_sends_it_to_an_equal_passing_s
 
 def test_a_move_on_from_rest_runs_at_the_passing_speed_to_the_far_sensor() -> None:
     """The front stands short of `b.B`: `c.A` reading `occupied` first is
-    not the train and writes nothing, and `b.B`'s report gives it its
-    maximum speed."""
+    not the train and stops it until its `clear` has stood, and `b.B`'s
+    report gives it its maximum speed."""
     rig = Rig(passing_speed=60, stopping_speed=30)
     rig.at_maximum()
     rig.enters()
@@ -442,7 +442,10 @@ def test_a_move_on_from_rest_runs_at_the_passing_speed_to_the_far_sensor() -> No
 
     reads(rig.bus, "c.A", "occupied")
     rig.runs(0.5)
-    assert rig.written == []
+    assert [kmh for _at, kmh in rig.written] == [0.0]
+    reads(rig.bus, "c.A", "clear")
+    rig.runs(10.0)
+    assert rig.speed == 60.0
 
     reads(rig.bus, "b.B", "occupied")
     rig.runs(5.0)

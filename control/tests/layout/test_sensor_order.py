@@ -4,7 +4,9 @@ For a move out of X into Y the train reaches X's far sensor, then Y's entry
 sensor, then Y's far sensor. A report that comes out of that order is not the
 train: one from Y's entry sensor while the head is known to be short of X's far
 sensor, and one from Y's far sensor before the head is in Y, unless Y's entry
-sensor is unknown (`tc49.layout.following`).
+sensor is unknown (`tc49.layout.following`). Such a report stops a train
+this app drives once it has stood (`test_readings_out_of_order.py`), and
+does nothing else.
 
 Run on the line of `test_arrival.py`, X being `x` and Y `y` where a train is
 carried through `x`, and Y being `x` where the train comes from `w`, where it
@@ -52,14 +54,14 @@ def timed(seen: list[tuple[str, Payload]], block: str) -> list[Payload]:
 # -- Y's entry sensor while the head is short of X's far sensor ---------------
 
 
-def test_the_entry_report_with_the_head_short_writes_nothing() -> None:
+def test_the_entry_report_with_the_head_short_stops_the_train() -> None:
     """The far stop `y.B` at `stop` would start is not started."""
     rig = through_x()
 
     reads(rig.bus, "y.A", "occupied")
     rig.runs(3.0)
 
-    assert rig.wrote() == []
+    assert rig.wrote() == stopped()
 
 
 def test_the_pass_is_timed_from_the_entry_report_after_x_far_read() -> None:
@@ -172,76 +174,32 @@ def test_an_entry_report_out_of_order_leaves_the_train_at_the_stopping_speed() -
 # -- Y's far sensor before the head is in Y -----------------------------------
 
 
-def test_the_far_report_before_the_head_is_in_writes_nothing() -> None:
+def test_the_far_report_before_the_head_is_in_stops_the_train() -> None:
     rig = crossing()
     seen = heard(rig.bus, PASS_TIMED)
 
     reads(rig.bus, FAR, "occupied")
     rig.runs(2.0)
 
-    assert rig.wrote() == []
+    assert rig.wrote() == stopped()
     assert seen == []
 
 
 def test_the_move_is_still_outstanding_after_that_far_report() -> None:
-    """The train's own pass stops it at the far sensor."""
+    """The `clear` that stands gives the train its speed back, and its own
+    pass stops it at the far sensor."""
     rig = crossing()
     rig.read(FAR)
+    assert rig.takes_out() == stopped()
     rig.read(FAR, "clear")
+    assert rig.takes_out() == given(STARTED)
 
     rig.read(ENTRY)
-    assert rig.wrote() == []
+    rig.takes_out()
     reads(rig.bus, FAR, "occupied")
     assert rig.wrote() == []
     rig.arrives()
-    assert rig.wrote() == stopped()
-
-
-def test_the_head_coming_in_with_the_far_sensor_occupied_stops_the_train() -> None:
-    rig = crossing()
-    rig.read(FAR)
-
-    reads(rig.bus, ENTRY, "occupied")
-
-    assert rig.wrote() == stopped()
-
-
-def test_the_far_report_still_counting_stops_the_head_coming_in_once_it_stands() -> (
-    None
-):
-    rig = crossing()
-    reads(rig.bus, FAR, "occupied")
-
-    reads(rig.bus, ENTRY, "occupied")
-    assert rig.wrote() == []
-
-    rig.arrives()
-    assert rig.wrote() == stopped()
-
-
-def test_that_train_is_given_its_speed_back_by_the_clear_that_stands() -> None:
-    rig = crossing()
-    rig.read(FAR)
-    rig.read(ENTRY)
-    rig.takes_out()
-
-    reads(rig.bus, FAR, "clear")
-    rig.settle()
-
-    assert rig.wrote() == given(STARTED)
-    assert rig.reaches() == given()
-
-
-def test_that_train_stands_while_the_far_sensor_goes_on_reporting() -> None:
-    rig = crossing()
-    rig.read(FAR)
-    rig.read(ENTRY)
-    rig.takes_out()
-
-    rig.read(FAR)
-    rig.read(FAR)
-
-    assert rig.wrote() == []
+    assert rig.wrote()[-1:] == stopped()
 
 
 def test_a_train_a_throttle_holds_is_stopped_and_given_nothing_back() -> None:

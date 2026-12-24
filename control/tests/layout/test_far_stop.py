@@ -438,26 +438,6 @@ def test_a_far_count_that_stands_after_an_entry_report_stops_the_train_there() -
     assert rig.kmh()[-1] == 0.0
 
 
-def test_a_head_coming_in_while_the_far_level_is_occupied_is_stopped_at_once() -> None:
-    """`b.B`'s `occupied` has stood before the head came in, and it reports
-    `clear` just before: the level that has stood is what counts. The train
-    is given its speed back from 0 when that `clear` has stood for the clear
-    hold, 1 s: 0.5 km/h in that turn, half a step at its acceleration."""
-    rig = Rig(stopping_speed=30)
-    rig.at_maximum()
-    reads(rig.bus, "b.B", "occupied")
-    rig.runs(0.4)
-    reads(rig.bus, "b.B", "clear")
-
-    rig.enters()
-    assert rig.kmh() == [0.0]
-
-    rig.runs(0.9)
-    assert rig.kmh() == [0.0]
-    rig.runs(0.2)
-    assert rig.kmh()[:2] == [0.0, 0.5]
-
-
 def test_a_move_acted_on_while_the_far_count_runs_gives_the_train_its_speed() -> None:
     """Its first step, 0.5 km/h, in the turn of the move."""
     rig = Rig(stopping_speed=30)

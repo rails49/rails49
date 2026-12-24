@@ -276,9 +276,9 @@ def test_a_far_level_standing_after_an_entry_report_that_did_not_stand_stops_it(
 ) -> None:
     """The entry sensor reads `occupied` and `clear` again inside the confirm
     time, so the head is not in when the far sensor's `occupied` stands: that
-    is no arrival, and nothing is logged. The entry report puts the train in
-    order, so it is stopped in that turn and stands for the far sensor, its
-    move outstanding: the far sensor's `clear` gives it its speed back."""
+    is no arrival, and nothing is logged. It is a reading out of order, so the
+    train is stopped in that turn, its move outstanding: the far sensor's
+    `clear` gives it its speed back."""
     rig = crossing()
 
     with caplog.at_level(logging.INFO, logger="tc49.layout.interface"):
@@ -444,9 +444,9 @@ def blind() -> Rig:
 def test_the_accepted_case_of_a_train_no_sensor_ever_read() -> None:
     """The entry sensor goes unknown as the train passes it, which stops the
     train (#2218), and returns clear having never read it: the speed is given
-    back, and nothing stops the train. The far sensor does not either: with the
-    entry sensor known, its report before the head is in is not the train
-    (#1492). The overdue stop is left to stop it."""
+    back. With the entry sensor known, the far sensor's report before the head
+    is in is not the train (#1492): it stops the train as a reading out of
+    order, and its `clear` gives the speed back."""
     rig = crossing()
     rig.unknown(ENTRY)
     assert rig.takes_out() == stopped()
@@ -455,7 +455,9 @@ def test_the_accepted_case_of_a_train_no_sensor_ever_read() -> None:
     assert rig.reaches() == given()
 
     rig.read(FAR)
-    assert rig.wrote() == []
+    assert rig.takes_out() == stopped()
+    rig.read(FAR, "clear")
+    assert rig.wrote() == given(STARTED)
 
 
 def test_blind_then_the_far_sensor_occupied_is_the_arrival() -> None:
@@ -570,6 +572,7 @@ def test_a_stale_crossing_keeps_no_earlier_place() -> None:
     rig = Rig()
     rig.crosses("x")
     rig.read(ENTRY)
+    rig.read(ENTRY, "clear")
     onward(rig)
     takes(rig.bus, "single")
     turns(rig.bus, "single", 0.0)

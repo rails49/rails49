@@ -327,39 +327,13 @@ def test_the_limit_asked_at_the_entry_sensor_does_not_restart_the_clock() -> Non
 
 
 def stands_for_its_far_sensor(rig: Rig, at: float) -> None:
-    """The far sensor's `occupied` reported as the move starts and stood by
-    `at`, when the head comes in: the entry report stops the train."""
+    """The far sensor's `occupied` reported as the move starts, which stops
+    the train when it has stood, the head not in. The head comes in at `at`."""
     rig.crosses()
     rig.read(FAR)
     rig.to(at)
     rig.read(ENTRY)
     assert rig.wrote() == [("3", GRANTED), ("3", 0.0)]
-
-
-def test_the_allowance_runs_on_while_a_train_stands_for_its_far_sensor() -> None:
-    rig = Rig(allowance=2.5)
-    stands_for_its_far_sensor(rig, 2.0)
-    # The sensor says `clear` again, which has not stood by the deadline.
-    rig.to(2.2)
-    rig.read(FAR, "clear")
-    rig.to(2.4)
-    assert rig.listed() == []
-    rig.to(2.5)
-    assert rig.listed() == overdue_row(allowance=2.5)
-    # The `clear` that then stands gives a listed train nothing.
-    rig.to(5.0)
-    assert all(speed == 0.0 for _addr, speed in rig.wrote()[1:])
-
-
-def test_a_switch_while_it_stands_neither_stops_nor_restarts_the_allowance() -> None:
-    rig = Rig(allowance=2.5)
-    stands_for_its_far_sensor(rig, 2.0)
-    switches(rig.bus, MANUAL)
-    switches(rig.bus, AUTOMATIC)
-    rig.to(2.4)
-    assert rig.listed() == []
-    rig.to(2.5)
-    assert rig.listed() == overdue_row(allowance=2.5)
 
 
 def test_a_speed_given_back_starts_the_allowance_again_in_full() -> None:
