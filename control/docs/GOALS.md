@@ -533,12 +533,13 @@ near a reading is rules 4 and 5, and what opens when `layout` takes a move
 back is rule 7.
 
 A disputed block is named for a person to walk, and the others run
-([#1154](https://github.com/rails49/control/issues/1154)). Where a train is
-told into a block that becomes disputed, the move is asked back
-([BUS.md](../../bus/docs/BUS.md#layout), `withdraw_wanted`). So a hand over
-the layout stops no train at once, bar a train whose nose comes into a block
-while the hand is over that block's far sensor: `layout` stops it there, and
-gives it its speed back when the sensor reads `clear`.
+([#1154](https://github.com/rails49/control/issues/1154)). A hand over a
+sensor of a train's move gives a reading out of order: the entry sensor of the
+block ahead while the train's nose is short of the sensor it leaves its block
+by, or that block's far sensor before the nose is in. `layout` stops a train
+it drives at once, where it is, on points if it is on them, and gives it its
+speed back when the sensor reads `clear`
+([layout/README.md](layout/README.md#sensors)). No move is asked back.
 
 Most of it it cannot see, and none of this is guarded:
 
@@ -551,9 +552,11 @@ Most of it it cannot see, and none of this is guarded:
 - Cars left between sensors.
 - A train whose entry sensor goes `unknown` as the train passes it, whose far
   sensor then goes `unknown`, and whose entry sensor returns `clear` having never
-  read it. It is given its speed back, and nothing but the overdue stop stops
-  it: `layout` takes the far sensor's reading as out of order, the nose not
-  having been seen in. The dispatcher takes it as out of order too (rule 9).
+  read it. Where the far sensor returns `clear`, the train is given its speed
+  back, and nothing but the overdue stop stops it. Where it returns
+  `occupied`, `layout` takes that reading as out of order, the nose not having
+  been seen in, and the train stands until a person acts. The dispatcher takes
+  it as out of order too (rule 9).
 - A sensor that reads `clear` between two cars of a passing train for the
   clear hold, which ends the move early. From the moment a train's nose
   reaches the point a sensor watches until its tail has left it, no `clear`
@@ -578,17 +581,17 @@ Most of it it cannot see, and none of this is guarded:
 - An exit sensor report shorter than `layout`'s confirm time. `layout` counts
   it. The dispatcher, which reads only a level that has stood, does not: the train's
   reading at the next block's entry sensor is out of order and disputes that
-  block, and the move is asked back. `layout`, which counted the train out of
-  its block, does not take it back
+  block. `layout`, which counted the train out of its block, takes that
+  reading as the nose coming in
   ([#1492](https://github.com/rails49/control/issues/1492)).
-- A sensor that gives no report as a train passes it. Only the overdue stop
-  stops the train
+- A sensor that gives no report as a train passes it
   ([#1492](https://github.com/rails49/control/issues/1492)). A missed entry
-  sensor makes the far sensor's reading out of order: it stops no train and
-  is no arrival, and the train runs on into a block it was not granted. A
-  missed far sensor of the block a train leaves, at `layout`, makes the next
-  block's entry reading out of order for `layout` too, so the train is not
-  stopped at that block's far sensor.
+  sensor makes the far sensor's reading out of order, and a missed far sensor
+  of the block a train leaves, at `layout`, makes the next block's entry
+  reading out of order. Neither is an arrival. `layout` stops the train on
+  that sensor, and it stands there until a person acts, as the sensor does not
+  read `clear` under it. A missed far sensor with no move out of the block
+  leaves the overdue stop to stop the train.
 
 Asking for power off with a train in hand is a user error it does not guard
 (`GLOSSARY.md`, **Moving**).

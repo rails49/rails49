@@ -788,21 +788,19 @@ short of X's far sensor is not the train: the head is known to be short where
 this app still holds the crossing that brought the train into X, and X's far
 sensor has not reported `occupied` since and is not unknown. Y's far sensor
 reporting `occupied` before the head is in Y is not the train either, unless
-Y's entry sensor is unknown. A report out of order writes nothing, asks no
-speed limit, times no pass and is no arrival, and the move stays
-outstanding. The head counts as in from the entry sensor's first `occupied`
-report in order, as the speed limit counts it. A train placed in X, or one
-stopped at X's far sensor, has no crossing into X left, so Y's entry sensor
-counts. Where the head comes into Y while Y's far sensor already reads
-`occupied`, that sensor will not report the train, so the train is stopped at
-once with `0.0` and stands for its far sensor; the clear hold gives a train
-this app drives its speed back. For a train this app drives, the level read
-is the one that has stood, and for a held train the last level reported. The
-head coming in while the far sensor's `occupied` count runs stops nothing.
-Where that count stands with the head in, the entry sensor's level having
-stood, it is the arrival. Where it stands with only a report from the entry
-sensor, it is no arrival: the train is stopped then and stands for its far
-sensor in the same way.
+Y's entry sensor is unknown. A report out of order asks no speed limit, times
+no pass and is no arrival, and the move stays outstanding. Once its level has
+stood it stops a train this app drives (*Sensors*, below). The head counts as
+in from the entry sensor's first `occupied` report in order, as the speed
+limit counts it. A train placed in X, or one stopped at X's far sensor, has no
+crossing into X left, so Y's entry sensor counts. Where the head of a held
+train comes into Y while the last report of Y's far sensor is `occupied`, that
+sensor will not report the train, so the train is stopped at once with `0.0`
+and stands for its far sensor. A train this app drives stood for that reading
+before its head came in. Where the far sensor's `occupied` stands with the
+head in, the entry sensor's level having stood, it is the arrival. Where it
+stands with only a report from the entry sensor, the head is not in: it is no
+arrival, and it is out of order.
 
 A move the far sensor ends with no `occupied` report from the entry sensor since
 it was acted on is the arrival like any other. `layout` logs one line naming the
@@ -831,7 +829,7 @@ train nobody drives is written nothing. For a held train whose throttle asks it
 a speed this is a forced stop (*Who drives* below).
 
 A train stands for its far sensor where a throttle holds it and that sensor
-reported `occupied`, or where it was stopped as its head came in (*A move's
+reported `occupied`, at its first report or as its head came in (*A move's
 sensors count in the order the train reaches them* above). This app gives it
 no speed: not at `on`, a switch to `automatic`, a release or a sensor coming
 back. Standing for the far sensor ends in one of two ways:
@@ -858,7 +856,8 @@ For the far sensor a train stands for, a `clear` report starts the clear hold
 even though `clear` is the level held, and a further `occupied` report starts
 both counts again. `unknown` changes neither the stop nor a count. A move acted
 on, or a train taken up by a switch to `automatic`, while the far sensor's
-`occupied` count already runs is given its speed like any other. A held train
+`occupied` count already runs is given its speed like any other, until that
+count stands, out of order (*Sensors*, below). A held train
 whose move is acted on then is written `0.0` in that turn, as on a first
 report.
 A further `move` received while the train stands is acted on as after an
@@ -892,8 +891,7 @@ the crossing into X takes whether that move gives a speed, its direction,
 driving and arrival allowance. The train is then handled as one with no
 further grant: the speed limit of X, and the stop at X's far sensor. Nothing is
 written at the take-back, so a train a throttle holds keeps the person's speed,
-and `move_withdrawn` answers at once. A move granted again comes with its own
-`align` ([BUS.md](../../../bus/docs/BUS.md), `tc49/layout/align`). Every other running
+and `move_withdrawn` answers at once. Every other running
 train gives no move back, bar one held for its arrival (*A move that reverses
 the train* above).
 
@@ -950,14 +948,15 @@ allowance**, read at each check so a person's change holds from the next one
 
 **The clock starts**, with a full allowance, wherever this app writes the train
 a speed other than `0.0`: the grant, a release of a standing train, a switch to
-`automatic`, `on` and the sensors a move reads back after one was unknown. It
+`automatic`, `on` and the sensors a move reads back after one was unknown or
+read `occupied` out of order. It
 starts too at a release in `automatic` that leaves the train running, and on
 each crossing this app would drive when `state/power` reads `on`. A change of
 limit does not restart it.
 
 **The clock stops** when `state/power` reads `off`, whatever turned it off,
 since a train with no supply cannot arrive; and where a sensor the move reads is
-unknown, the train standing for that. It runs on while a train stands for
+unknown or reads `occupied` out of order, the train standing for that. It runs on while a train stands for
 its far sensor, and a speed given back starts it again in full. A take, an
 arrival and a further move
 end the timing, the crossing no longer being this app's or outstanding, and a
@@ -1497,6 +1496,20 @@ nothing, and a switch to `automatic` takes the train up. `_carry_on` runs only
 where the crossing was stopped for a listed sensor until that reading: a sensor
 returning when the train was never stopped writes nothing, so a train a person
 left running slowly does not lurch (ADR-0101, decision 6).
+
+**The train stops while a sensor its move reads reads `occupied` out of
+order** ([#2247](https://github.com/rails49/rails49/issues/2247)). Out of
+order is as *Arrival* above has it: the entry sensor of the block entered
+while the head is known to be short of the sensor the train leaves by, and
+the far sensor before the head is in. The crossing keeps each such sensor
+from the turn its `occupied` stands, or from the `move` where that level had
+stood already, until a `clear` stands there. While it keeps one, the train is
+handled as while a sensor its move reads is listed: stopped at once where the
+crossing is `driving`, given no speed, its arrival allowance stopped, and a
+train a throttle holds not stopped. Once no sensor the move reads is listed or
+out of order, `_carry_on` gives the train its speed. Nothing is published for
+it: where the dispatcher judges the reading unexplained, its block is on
+`state/disputed`, which says why the train stands.
 
 ## Power
 

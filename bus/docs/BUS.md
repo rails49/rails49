@@ -876,8 +876,7 @@ what a drop would cost:
   is there and not a boolean, is unreadable and dropped whole, as a frame
   with no `into` is. The dispatcher publishes one right after each
   `move_granted` whose `aspect` is `caution` or `clear`, with that grant's
-  `train` and `into`; a grant made again after `move_withdrawn` gets
-  another, with the same `last`, and a grant at `stop` gets none
+  `train` and `into`, and a grant at `stop` gets none
   ([#1664](https://github.com/rails49/control/issues/1664)). `layout` ends a
   move in a centered stop where `last` is true, the block's stop position is
   `centered`, the roster names the train and the train is shorter than the
@@ -910,16 +909,10 @@ what a drop would cost:
   `into`: the block that move enters, as `move` names it. A transit names the
   way and not the direction, so `into` is what tells a move back over a
   transit from the one that just crossed it. Not browser-writable. The
-  dispatcher publishes it in two cases, in either driving mode, and `layout`
-  answers it. One: a `cancel_wanted` lands on a request with a move
-  outstanding. Two: a reading on the entry sensor or the far sensor of the
-  block an outstanding move enters is unexplained (rule 20 of
-  [RULES.md](../../control/docs/dispatcher/RULES.md)), and the train's nose is
-  known to be short of the sensor it leaves its own block by. It is published
-  once for the move: a further such reading before `layout` answers publishes
-  nothing. When the nose is known to be short is in
-  [GOALS.md](../../control/docs/GOALS.md#dispatching)
-  ([#1499](https://github.com/rails49/control/issues/1499)). A train is driven if it was running when the move
+  dispatcher publishes it at a cancel and at a restart, in either driving
+  mode, by rules 7 and 19 of
+  [RULES.md](../../control/docs/dispatcher/RULES.md), and `layout` answers it.
+  A train is driven if it was running when the move
   was acted on — the last speed `layout` wrote on some addressed car not
   `0.0`, which a decoder keeps — or if `layout` has written a non-zero speed
   to any of its addressed cars since, from the move or from a throttle. A
@@ -954,17 +947,12 @@ what a drop would cost:
   Published once per withdrawal taken: the train is still in its block,
   standing or running on to that block's far sensor. Read by the dispatcher,
   which takes the train as at rest in its block and opens the track it was
-  told onto past that block. A request not cancelled, whose move the
-  dispatcher asked back for an unexplained reading, stays underway. The block
-  the move enters is disputed, so the move is told again once that block is
-  no longer disputed: its transit and block are kept again, with an `align`
-  for the transit. The dispatcher drops an answer that does not name the
-  transit and `into` of an outstanding move, and one for a move it did not
-  ask back
+  told onto past that block. The dispatcher drops an answer that does not
+  name the transit and `into` of an outstanding move, and one for a move it
+  did not ask back
   ([#1068](https://github.com/rails49/control/issues/1068),
   [#1080](https://github.com/rails49/control/issues/1080),
   [#1495](https://github.com/rails49/control/issues/1495),
-  [#1499](https://github.com/rails49/control/issues/1499),
   [#2197](https://github.com/rails49/rails49/issues/2197)).
 - `tc49/layout/pass_timed` — `train`; `block`: the block the train passed
   through; `entry`: the end it entered by, `<block>.<A|B>`; `seconds`: a number
