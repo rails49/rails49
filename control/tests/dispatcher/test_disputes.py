@@ -36,7 +36,6 @@ from tc49.dispatcher import Dispatcher, FullRoute, Incremental
 from tc49.dispatcher.dispatch import ALLOCATION
 from tc49.lib.scenario import TrainSpec
 from tests.dispatcher.test_aspects import granted, under_way
-from tests.dispatcher.test_unexplained import run_in
 from tests.harness import actives, events, load, power, retaining, settled, train
 from tests.kept_track import placed_in
 
@@ -372,12 +371,13 @@ def standing_in_dn_w(strategy: type[Incremental | FullRoute]) -> Assembly:
 
 
 @pytest.mark.parametrize("strategy", [Incremental, FullRoute])
-def test_a_train_in_a_block_disputed_behind_it_is_told_out_the_other_end(
+def test_a_train_in_a_block_disputed_behind_it_is_told_its_move_once_it_reads_clear(
     strategy: type[Incremental | FullRoute],
 ) -> None:
     """`dn_w` is disputed by its entry sensor, behind the train. The hand
-    leaves `dn_e`, and the train is told out by `dn_w.B`, the other end,
-    with its route, while `dn_w` stays disputed (difference 5)."""
+    leaves `dn_e`, and the train is told nothing while `dn_w` is disputed
+    (rule 5). Once `dn_w.A` reads clear it is told its move with its route,
+    with no press."""
     assembly = standing_in_dn_w(strategy)
     state = assembly.dispatcher.state
     route = actives(state)["freight_1"].route
@@ -385,18 +385,10 @@ def test_a_train_in_a_block_disputed_behind_it_is_told_out_the_other_end(
     press(assembly.bus, *settled("dn_e.A", False))
 
     assert disputed(assembly.bus) == {"blocks": ["dn_w"]}
+    assert granted(assembly) == ["dn_w"]
+
+    press(assembly.bus, *settled("dn_w.A", False))
+
+    assert disputed(assembly.bus) == {"blocks": []}
     assert granted(assembly) == ["dn_w", "dn_e"]
     assert actives(state)["freight_1"].route == route
-
-
-def test_a_request_for_a_train_in_a_block_disputed_behind_it_is_launched() -> None:
-    """The reading on `dn_w.A` is behind the train, so the train is told out
-    by `dn_w.B` at once (difference 5)."""
-    assembly = run_in()
-    press(assembly.bus, *settled("dn_w.A"))
-    assert disputed(assembly.bus) == {"blocks": ["dn_w"]}
-
-    press(assembly.bus, REQUEST_WANTED, {"train": "freight_1", "dest": ["yard_e.A"]})
-
-    assert "freight_1" in actives(assembly.dispatcher.state)
-    assert events(assembly.trace, "move_granted")[-1]["into"] == "dn_e"

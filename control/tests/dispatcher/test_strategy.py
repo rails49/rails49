@@ -535,8 +535,8 @@ def a_train_that_goes_nowhere_is_frozen_for_every_other_train(state: Stand) -> N
 
 
 def test_a_train_standing_in_the_block_is_frozen_for_every_other_train() -> None:
-    """Restates `test_out_of_use.py`. The sensor not reporting is the one
-    `stuck` leaves by (difference 6), and `behind` comes to `dn_e` after
+    """Restates `test_out_of_use.py`. The sensor not reporting is one of
+    `dn_w`, where `stuck` stands (rule 5), and `behind` comes to `dn_e` after
     `up_w`: the transit into `dn_e` from `up_w` conflicts with the one
     `stuck` keeps (rule 1)."""
     a_train_that_goes_nowhere_is_frozen_for_every_other_train(
@@ -546,8 +546,7 @@ def test_a_train_standing_in_the_block_is_frozen_for_every_other_train() -> None
 
 def test_a_train_in_a_disputed_block_is_frozen_for_every_other_train() -> None:
     """Restates `test_disputes.py`. `stuck` is wholly in `dn_w` short of its
-    exit, and the unexplained reading is on the sensor it leaves by
-    (difference 5)."""
+    exit, and the unexplained reading is on a sensor of `dn_w` (rule 5)."""
     state = three_in_the_yard()
     chain = replace(
         state.table.chains["stuck"],
@@ -859,14 +858,11 @@ def test_a_request_whose_every_route_crosses_a_disputed_block_waits_held() -> No
     )
 
 
-def test_a_stuck_origin_is_judged_by_the_sensor_the_train_leaves_by() -> None:
-    """Rule 5: an unexplained reading behind the train holds nothing up
-    (difference 5); one on the sensor it leaves by holds the request,
-    naming its block."""
-    assert launch_past("home.A") == Launched(
-        Route(("home", "short", "dest"), ("j1.s", "j3.s")), 1, ["j1.s", "short"]
-    )
-    assert launch_past("home.B") == Refused(
+@pytest.mark.parametrize("sensor", ["home.A", "home.B"])
+def test_an_unexplained_reading_in_the_origin_holds_the_request(sensor: str) -> None:
+    """Rule 5: behind the train or on the sensor it leaves by, the reading
+    holds the request, naming its block."""
+    assert launch_past(sensor) == Refused(
         "runner", Refusal.HELD, [{"resource": "home", "holder": ""}]
     )
 
@@ -887,9 +883,9 @@ def goes_nowhere(state: Stand, train: str) -> bool:
     return train not in cur and set(state.table.chains[train].pieces) <= set(idle)
 
 
-def test_a_train_whose_next_move_leaves_by_an_unknown_sensor_goes_nowhere() -> None:
-    """The first case: `a`, at rest in Y, leaves by Y.B. With Y.A `unknown`
-    behind it, it is told as any other train (difference 6)."""
+def test_a_train_with_a_sensor_of_its_block_unknown_goes_nowhere() -> None:
+    """The first case: `a`, at rest in Y, with Y.B ahead of it or Y.A
+    behind it `unknown`."""
     table = read(on_a_move(), "Y.B occupied")
     assert table.chains["a"].ended
 
@@ -897,15 +893,12 @@ def test_a_train_whose_next_move_leaves_by_an_unknown_sensor_goes_nowhere() -> N
     behind = Stand(replace(table, unknown_sensors=frozenset({"Y.A"})), {})
 
     assert goes_nowhere(ahead, "a")
-    assert not goes_nowhere(behind, "a")
+    assert goes_nowhere(behind, "a")
 
 
-def test_a_train_whose_next_move_leaves_by_an_unexplained_reading_goes_nowhere() -> (
-    None
-):
-    """The first case: `a`, wholly in Y short of Y.B, leaves by Y.B, which
-    reads `occupied` with no nose shown there. With an unexplained reading on
-    Y.A behind it instead, it is told as any other train (difference 5)."""
+def test_a_train_with_an_unexplained_reading_in_its_block_goes_nowhere() -> None:
+    """The first case: `a`, wholly in Y short of Y.B, with an `occupied`
+    reading that showed no nose on Y.B ahead of it, or on Y.A behind it."""
     table = read(on_a_move(), "X.B clear", "Y.A clear")
     assert table.chains["a"].pieces == ("Y",)
 
@@ -914,14 +907,18 @@ def test_a_train_whose_next_move_leaves_by_an_unexplained_reading_goes_nowhere()
 
     assert disputed(ahead.table) == disputed(behind.table) == {"Y"}
     assert goes_nowhere(ahead, "a")
-    assert not goes_nowhere(behind, "a")
+    assert goes_nowhere(behind, "a")
 
 
 def test_a_train_whose_move_reads_a_sensor_gone_unknown_goes_nowhere() -> None:
-    """The second case: `a` is on its move into Y and Y.A goes `unknown`.
-    `layout` stops it (difference 7). Once the move has ended, Y.A
-    `unknown` behind it stops nothing."""
+    """The second case: `a` is on its last move, into Y, and Y.A goes
+    `unknown`. `layout` stops it (difference 7). Once the move has ended,
+    with no move left, Y.A `unknown` stops nothing."""
     table = on_a_move()
+    chain = table.chains["a"]
+    assert chain.active is not None
+    last = replace(chain.active, route=Route(("X", "Y"), ("xy.t",)))
+    table = replace(table, chains={**table.chains, "a": replace(chain, active=last)})
     ended = read(table, "Y.B occupied")
     unknown = frozenset({"Y.A"})
 

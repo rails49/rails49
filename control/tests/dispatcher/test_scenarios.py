@@ -641,25 +641,6 @@ def wholly_in_y() -> Strip:
     return strip
 
 
-def test_a_train_in_a_disputed_block_leaves_by_the_other_end() -> None:
-    """Scenario 10, difference 5: cars are put on Y.A behind the train, which
-    the whole train was shown beyond. Y is disputed, and the train is told
-    out of Y by Y.B."""
-    strip = wholly_in_y()
-    strip.put("cars", 1350, 100)
-
-    disputes = strip.read("Y.A", True)
-    strip.launch("t", "r2", Route(("Y", "Z"), (YZ,)))
-    told = strip.grant("t")
-
-    assert disputes == [Disputed(frozenset({"Y"}))]
-    assert told == [
-        Kept("t", (YZ, "Z")),
-        Align("t", YZ),
-        Told("t", "r2", YZ, "Z", "caution", True),
-    ]
-
-
 def test_a_train_is_not_turned_onto_cars_behind_it() -> None:
     """The run of #2204: cars are put on Y.A behind the train, which the
     whole train was shown beyond, and Y is disputed. A request for a route
@@ -676,22 +657,6 @@ def test_a_train_is_not_turned_onto_cars_behind_it() -> None:
     assert strip.table == before
     assert strip.table.chains["t"].sensors == ("Y.A", "Y.B")
     assert disputed(strip.table) == {"Y"}
-
-
-def test_a_train_with_an_unknown_sensor_behind_it_is_told_out() -> None:
-    """Scenario 11, difference 6: Y.A stops reporting behind the train, and
-    the train is told out of Y by Y.B."""
-    strip = wholly_in_y()
-    strip.fail("Y.A")
-
-    strip.launch("t", "r2", Route(("Y", "Z"), (YZ,)))
-    told = strip.grant("t")
-
-    assert told == [
-        Kept("t", (YZ, "Z")),
-        Align("t", YZ),
-        Told("t", "r2", YZ, "Z", "caution", True),
-    ]
 
 
 def two_blocks() -> Layout:

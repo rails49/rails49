@@ -269,11 +269,11 @@ def test_two_readings_ahead_in_one_turn_ask_the_move_back_once() -> None:
 # -- #1441 --------------------------------------------------------------------
 
 
-def test_1441_a_reading_at_the_end_away_from_a_standing_train_lets_it_out() -> None:
+def test_1441_a_reading_at_the_end_away_from_a_standing_train_holds_it() -> None:
     """`freight` comes into `b` by a move and stops at `b.B`. Something comes
-    in over `b.A`, the end away from it, and `b` is disputed. The reading is
-    behind the train, so the train is told out by `b.B`, the other end, with
-    nothing asked back, while `b` stays disputed (difference 5)."""
+    in over `b.A`, the end away from it, and `b` is disputed. The train is
+    told nothing while `b` is disputed (rule 5), with nothing asked back.
+    Once `b.A` reads clear it is told its move with no press."""
     replay = Replay()
     replay.requests("b.A")
     replay.replay([*INTO_B, (10.0, "b.B", "occupied")])
@@ -287,9 +287,13 @@ def test_1441_a_reading_at_the_end_away_from_a_standing_train_lets_it_out() -> N
 
     replay.requests("c.A")
     replay.to(40.0)
-    assert [p["into"] for _t, p in replay.heard(MOVE_GRANTED, since=20.0)] == ["c"]
-    assert replay.heard(GRANT_REFUSED, since=20.0) == []
+    assert replay.heard(MOVE_GRANTED, since=20.0) == []
     assert replay.row(DISPUTED) == {"blocks": ["b"]}
+
+    replay.replay([(45.0, "b.A", "clear")])
+    replay.to(60.0)
+    assert [p["into"] for _t, p in replay.heard(MOVE_GRANTED, since=20.0)] == ["c"]
+    assert replay.row(DISPUTED) == {"blocks": []}
     assert replay.heard(WITHDRAW_WANTED) == []
     assert replay.heard(MOVE_WITHDRAWN) == []
 

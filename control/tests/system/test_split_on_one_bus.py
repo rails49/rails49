@@ -28,10 +28,9 @@ def one_train_a_block(trains: dict[str, str]) -> None:
 
 
 def test_the_cars_a_marked_train_leaves_become_a_train_of_their_own() -> None:
-    """`freight`, in `a` nose to `a.B`, runs out to `b`. Its cars stay on
-    `a.A`."""
+    """`freight`, in `a` nose to `a.B`, runs out to `b`. Its cars stay in
+    `a`, on no sensor."""
     railroad = Railroad()
-    railroad.read("a.A")
     said: list[tuple[str, Payload]] = heard(railroad.bus, "tc49/#")
     railroad.bus.publish(SPLIT_WANTED, {"train": TRAIN, "split": True})
     railroad.bus.drain()

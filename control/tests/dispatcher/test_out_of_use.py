@@ -199,14 +199,15 @@ def test_the_origin_is_not_one_of_the_blocks_a_route_is_left_out_for() -> None:
 # -- no grant out ------------------------------------------------------------
 
 
+@pytest.mark.parametrize("sensor", ["w_main.B", "w_main.A"])
 @pytest.mark.parametrize("strategy", STRATEGIES)
 def test_an_idle_train_standing_in_the_block_launches_nothing(
-    strategy: Strategy,
+    strategy: Strategy, sensor: str
 ) -> None:
     """And a person may still place it elsewhere. The sensor `unknown` is
-    the one it leaves by: one behind it would not stop it (difference 6)."""
+    the one it leaves by, or the one behind it (rule 5)."""
     assembly = railroad(MEET, strategy, runner=("w_main", "A-to-B"))
-    lists(assembly, "w_main.B")
+    lists(assembly, sensor)
     wants(assembly, "runner", "east_1.A")
 
     assert routes(assembly) == []
@@ -319,7 +320,9 @@ def test_a_signal_at_the_entry_to_the_block_shows_stop() -> None:
     )
 
 
-def test_depth_counts_only_up_to_the_first_block_out_of_use() -> None:
+def test_a_block_out_of_use_anywhere_on_the_kept_route_stops_every_signal() -> None:
+    """Rule 5: the train is told nothing while a block kept for it is out of
+    use."""
     layout = drawing(MEET)
     route = standing(layout, "west_1", "w_main", "loop_up", "e_main", "east_1")
 
@@ -329,18 +332,11 @@ def test_depth_counts_only_up_to_the_first_block_out_of_use() -> None:
         Aspect.CLEAR,
         Aspect.CAUTION,
     ]
-    assert shown_along(route, held_all_along(layout, route, ["e_main.A"])) == [
-        Aspect.CLEAR,
-        Aspect.CAUTION,
-        Aspect.STOP,
-        Aspect.STOP,
-    ]
-    assert shown_along(route, held_all_along(layout, route, ["loop_up.B"])) == [
-        Aspect.CAUTION,
-        Aspect.STOP,
-        Aspect.STOP,
-        Aspect.STOP,
-    ]
+    for sensor in ("e_main.A", "loop_up.B"):
+        assert (
+            shown_along(route, held_all_along(layout, route, [sensor]))
+            == [Aspect.STOP] * 4
+        )
 
 
 def test_a_signal_over_a_train_that_will_not_be_let_out_shows_stop() -> None:

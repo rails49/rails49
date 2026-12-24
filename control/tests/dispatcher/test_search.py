@@ -132,7 +132,7 @@ train that left them stops short of them.
 The properties, at every state, each one function named for its number:
 1, 2 (both halves), 8 and 12; 3 and 9, which hold with every reading
 received and nothing but trains on a sensor: without the false reading and
-with no stock on a sensor; 5 at each telling; 9 at each
+with no stock on a sensor; 5 at each telling and each reversal; 9 at each
 request that ends; 10 at each placement, that the block is kept for no other
 train; 6 and 7 at each transition of the module, on the table it returns and
 the order of its results. The requirement of GOALS.md at each telling: no
@@ -154,9 +154,10 @@ The closing check. A false reading changes nothing for good. From every
 state the search with the false reading visits with no false reading
 outstanding and no request under way, some sequence of steps with every
 sensor truthful leads to a state the search of the same case without the
-false reading visits (`lasting`). One more step is allowed on the way: a
-train with no request that stands in a disputed block is placed again. Every
-step on the way is checked as the search checks its steps.
+false reading visits, the block each train was last placed in left out of
+the comparison (`lasting`). One more step is allowed on the way: a train
+with no request that stands in a disputed block is placed again. Every step
+on the way is checked as the search checks its steps.
 
 The cases. Each starts from placements. The readings come first, then
 the placements.
@@ -185,8 +186,8 @@ that lets everything through, or shows nothing, as the rule's deletion
 means, and runs the search on the smallest case that fails, with the switch
 the rule needs. It stops at the first fault and asserts that the faults of
 that step include the property RULES.md names for the rule. That of rule
-15 leaves property 8 out, as the TLA+ case `del-15-void` does. That of rule 17 leaves out property 7 and the requirement, which fail
-at the telling, a step before property 1.
+17 leaves out property 7 and the requirement, which fail at the telling, a
+step before property 1.
 
 Each case asserts its count of states visited. Where a case visits more
 than about 160,000 states, or the file takes more than about 30 s on 6
@@ -953,6 +954,10 @@ def _launches(case: Case, state: State, i: int, train: str) -> Iterator[Step]:
         launched, results, found = _took(railroad, table, done)
         if _refused(results):
             continue
+        blind = _blind(table, train)
+        if launched.chains[train].sensors != chain.sensors and blind:
+            fault = Fault("property 5", f"{train} told to reverse with {blind}")
+            found = [*found, fault]
         label = f"{train} launched {'-'.join(route.blocks)}"
         if not _nose_in(launched.chains[train]):
             moved = replace(each, elsewhere=True)
@@ -1671,18 +1676,15 @@ def _behind(
 def property_5(railroad: Railroad, before: Table, results: list[Result]) -> list[Fault]:
     """At a telling: no train is told it may run into a block while one of
     its sensors reads `occupied` or `unknown`, or while the block is
-    disputed, and no train is told a move that leaves its block by a sensor
-    that is `unknown` or has an unexplained reading. `before` is the table
-    the telling was made on. A join's last move is told into the standing
-    train's block by design."""
+    disputed, and no train is told a move while a sensor on the track kept
+    for it is `unknown` or has an unexplained reading (`_blind`). `before`
+    is the table the telling was made on. A join's last move is told into
+    the standing train's block by design."""
     faults: list[Fault] = []
     levels = rules.levels(before)
     for told in results:
         if not isinstance(told, Told):
             continue
-        ends = transit_ends(railroad.layout, told.into, told.transit)
-        assert ends is not None
-        leaves = ends[1]
         active = before.chains[told.train].active
         join = None if active is None else active.join
         if join is not None and join.held == told.into:
@@ -1695,13 +1697,23 @@ def property_5(railroad: Railroad, before: Table, results: list[Result]) -> list
             faults.append(
                 Fault("property 5", f"{told.train} told into disputed {told.into}")
             )
-        if leaves in before.unknown_sensors or (
-            levels.get(leaves) and not rules.rule_20_explained(before, leaves)
-        ):
-            faults.append(
-                Fault("property 5", f"{told.train} told a move out by {leaves}")
-            )
+        blind = _blind(before, told.train)
+        if blind:
+            faults.append(Fault("property 5", f"{told.train} told a move with {blind}"))
     return faults
+
+
+def _blind(table: Table, train: str) -> str:
+    """The first sensor of a block kept for `train` that is `unknown` or has
+    an unexplained reading, or "" where there is none."""
+    levels = rules.levels(table)
+    for block in filter(is_block, table.chains[train].pieces):
+        for sensor in (f"{block}.A", f"{block}.B"):
+            if sensor in table.unknown_sensors or (
+                levels.get(sensor) and not rules.rule_20_explained(table, sensor)
+            ):
+                return sensor
+    return ""
 
 
 def property_6(
@@ -2141,11 +2153,13 @@ def lasting(
     """The states of `found`, a search with the false reading, that a false
     reading changed for good: the state is `settled`, and nothing that can
     follow with every sensor truthful leads from it to a state of `truthful`,
-    the search of the same case without the false reading. What can follow is
-    every step of `steps`, and a train placed again (`_placed_again`). With
-    them, the faults of every step on the way, each state checked as
-    `searched` checks it with the false reading among the steps."""
-    visited = {(state[0], state[1]) for state in truthful.parent}
+    the search of the same case without the false reading, the block each
+    train was last placed in left out of the comparison (`_unplaced`). What
+    can follow is every step of `steps`, and a train placed again
+    (`_placed_again`). With them, the faults of every step on the way, each
+    state checked as `searched` checks it with the false reading among the
+    steps."""
+    visited = {_unplaced(state) for state in truthful.parent}
     before: dict[State, list[State]] = {}
     seen = set(settled(found))
     back: list[State] = []
@@ -2153,7 +2167,7 @@ def lasting(
     queue = deque(settled(found))
     while queue:
         state = queue.popleft()
-        if (state[0], state[1]) in visited:
+        if _unplaced(state) in visited:
             back.append(state)
             continue
         for label, new, stepped in (*steps(case, state), *_placed_again(case, state)):
@@ -2172,6 +2186,12 @@ def lasting(
                 leads.add(state)
                 queue.append(state)
     return [state for state in settled(found) if state not in leads], faults
+
+
+def _unplaced(state: State) -> tuple[Table, tuple[Steel, ...]]:
+    """The table and the steel of `state`, with no block a train was last
+    placed in."""
+    return state[0], tuple(replace(each, placed_in="") for each in state[1])
 
 
 def _placed_again(case: Case, state: State) -> Iterator[Step]:
@@ -2323,11 +2343,11 @@ def test_no_reading_order_breaks_a_property(name: str, visited: int) -> None:
 @pytest.mark.parametrize(
     ("name", "switch", "visited"),
     [
-        ("one short train", UNKNOWN, 54578),
+        ("one short train", UNKNOWN, 54440),
         pytest.param(
             "one train longer than one block",
             UNKNOWN,
-            96096,
+            95331,
             marks=pytest.mark.by_hand,
         ),
         ("one short train", CANCEL, 35105),
@@ -2518,7 +2538,7 @@ def _no_sensors(*_: object) -> frozenset[str]:
             id="rule 4",
         ),
         pytest.param(
-            "rule_5_may_leave",
+            "rule_5_may_be_told",
             _true,
             "one short train",
             UNKNOWN,
@@ -2611,9 +2631,9 @@ def _no_sensors(*_: object) -> frozenset[str]:
             "rule_15_void",
             _voids_nothing,
             "one short train",
-            FALSE_READING,
-            ("property 8",),
-            {"property 1"},
+            "",
+            (),
+            {"property 8"},
             id="rule 15",
         ),
         pytest.param(
@@ -2764,7 +2784,7 @@ def test_property_7_finds_a_signal_still_showing_as_its_track_opens() -> None:
 
 @pytest.mark.parametrize(
     ("name", "visited"),
-    [("one short train", 29839), ("one long train", 12399)],
+    [("one short train", 29719), ("one long train", 12399)],
 )
 def test_no_false_reading_breaks_a_property(name: str, visited: int) -> None:
     """The false reading among the steps, once in a run, on every sensor at
@@ -2780,9 +2800,9 @@ def test_no_false_reading_breaks_a_property(name: str, visited: int) -> None:
 def test_a_false_reading_changes_nothing_for_good(name: str) -> None:
     """The closing check: from every state with no false reading outstanding
     and no request under way, running on with every sensor truthful leads to
-    a state the search without the false reading visits. A train held in a
-    disputed block may be placed again on the way, and no step on the way
-    has a fault."""
+    a state the search without the false reading visits, but for the block a
+    train was last placed in. A train held in a disputed block may be placed
+    again on the way, and no step on the way has a fault."""
     found = search(name, FALSE_READING)
 
     left, faults = lasting(CASES[name], search(name), found)
