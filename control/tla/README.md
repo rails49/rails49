@@ -12,15 +12,14 @@
 
 ## What it covers
 
-Rules 1, 4, 5 and 7 to 20. Properties 1, 2, 3, 5, 8, 9 and 12, and of
+Rules 1, 4, 5, 7 to 9 and 11 to 20. Properties 1, 2, 3, 5, 8, 9 and 12, and of
 property 7 that a train is told only onto track kept for it. Each rule it
 covers has a constant that deletes it: `OnlyOpen` (rule 1), `BothClear` (4),
 `LeaveKnown` (5 for a sensor that is `unknown`), `LeaveExplained` (5 for an
 unexplained reading), `ReverseExplained` (5 asked before a reversal),
 `CancelOpens` (7, first sentence), `TakeBackOnly` (7,
 second sentence), `GivesBack` (8), `JoinKeeps` (8, its sentence on a join),
-`InOrder` (9), `DeadEntry` (10),
-`TailRule` (11), `OwnClear` (12), `Opens` (13), `RestOnly` (14),
+`InOrder` (9), `TailRule` (11), `OwnClear` (12), `Opens` (13), `RestOnly` (14),
 `ReverseKnown` (14, its clause on an `unknown` sensor), `ReversalVoids` (15),
 `ReversalMode = "strict"` (16), `JoinRule` (17), `SplitRule` (18),
 `RestartKeeps` (19) and `Explains` (20). `FarShowsNothing = FALSE` adds a far
@@ -39,9 +38,11 @@ are separate steps.
 Property 8 is checked in its two halves, by rule 20 of
 [RULES.md](../docs/dispatcher/RULES.md): a reading a train made is explained,
 and a reading on a stray is not. Property 8's first half is checked only in a
-case that allows no stray. `del-10`, `del-14-unknown` and `del-15-void` leave
-property 8 out of their check (`CheckEight = FALSE`). Property 1, property 8
-and `Difference12` leave out a train placed with its nose beyond the sensor it
+case that allows no stray. `del-15-void` leaves property 8 out of its check
+(`CheckEight = FALSE`). `unknown` leaves out properties 3, 8 and 9:
+`Property3`, `OpensInTime`, `Property8` and `Property9`, which
+[GOALS.md](../docs/GOALS.md) lets a failure break. Property 1, property 8 and
+`Difference12` leave out a train placed with its nose beyond the sensor it
 leaves by: it stands outside the person's word.
 
 Property 5 is checked at a move told under a request: a placement is no
@@ -120,11 +121,9 @@ run are in [RULES.md](../docs/dispatcher/RULES.md#tla-cases).
 | `del-14-rest` | rule 14 deleted | `OpensInTime` |
 | `del-15-void` | rule 15 deleted, one stray put on once | `Property1` |
 | `del-16-run` | rule 16 deleted, a transit of 3 cells | `OpensInTime` |
-| `unknown` | a sensor goes `unknown` once | no error |
+| `unknown` | a sensor goes `unknown` once, properties 3, 8 and 9 left out | no error |
 | `del-4` | rule 4 deleted, one stray put on once | `Property5` |
 | `del-5` | rule 5 deleted, a sensor goes `unknown` once | `Property5` |
-| `del-10` | rule 10 deleted, a sensor goes `unknown` once | `Property9` |
-| `del-14-unknown` | rule 14's clause on an `unknown` sensor deleted, a sensor goes `unknown` once | `Property9` |
 | `cancel` | requests can be cancelled | no error |
 | `del-7-not-told` | rule 7's first sentence deleted, requests can be cancelled | `Property12` |
 | `del-7-told` | rule 7's second sentence deleted, requests can be cancelled | `Property1` |
