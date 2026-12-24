@@ -14,7 +14,7 @@
 
 Rules 1, 4, 5, 7 to 9 and 11 to 20. Properties 1, 2, 3, 5, 8, 9 and 12, and of
 property 7 that a train is told only onto track kept for it. Each rule it
-covers has a constant that deletes it: `OnlyOpen` (rule 1), `BothClear` (4),
+covers but rule 4 has a constant that deletes it: `OnlyOpen` (rule 1),
 `KeptKnown` (5 for a sensor that is `unknown`), `KeptExplained` (5 for an
 unexplained reading at a move), `ReverseExplained` (5 for an unexplained
 reading at a reversal),
@@ -24,7 +24,9 @@ second sentence), `GivesBack` (8), `JoinKeeps` (8, its sentence on a join),
 `ReversalVoids` (15),
 `ReversalMode = "strict"` (16), `JoinRule` (17), `SplitRule` (18),
 `RestartKeeps` (19) and `Explains` (20). `FarShowsNothing = FALSE` adds a far
-sensor's own clear, which rule 12 rules out.
+sensor's own clear, which rule 12 rules out. `OnTold = FALSE` has rule 9 read
+the track kept for the train, told or not. Rule 4 has no deletion case:
+[RULES.md](../docs/dispatcher/RULES.md#search-cases) says why.
 
 A sensor can go `unknown` and report again (`MaxUnknown`), a sensor can read
 `clear` under a train (`MaxHoles`), a request can be cancelled (`Cancels`),
@@ -34,7 +36,8 @@ stands in the next block (`Joins`), and either train can be removed on the
 join's last move (`JoinRemovals`), and leave cars in a block marked "Split"
 (`Splits`): the cars are a train of `Spare`, off the railroad at the start.
 The dispatcher can restart (`MaxRestarts`). Keeping track and telling a train
-are separate steps.
+are separate steps. A telling waits until the reading of every stray has
+reached the dispatcher.
 
 Property 8 is checked in its two halves, by rule 20 of
 [RULES.md](../docs/dispatcher/RULES.md): a reading a train made is explained,
@@ -98,7 +101,7 @@ run are in [RULES.md](../docs/dispatcher/RULES.md#tla-cases).
 | `long-transit` | a transit of 3 cells, lengths 1 to 6 | no error |
 | `block-4` | a block of 4 cells, lengths 1 to 11 | no error |
 | `block-4-long` | a block of 4 cells, a transit of 3, lengths 1 to 12 | no error |
-| `one-false` | one stray put on once, never on the sensor a nose is due at next | no error |
+| `one-false` | one stray put on once, never on the sensor a nose is due at next on told track | no error |
 | `one-false-long` | the same, a transit of 3 cells | no error |
 | `one-false-block-5` | the same, a block of 5 cells, a transit of 2 | no error |
 | `one-false-far` | one stray put on once, also on the far sensor a nose is due at next | no error |
@@ -108,6 +111,7 @@ run are in [RULES.md](../docs/dispatcher/RULES.md#tla-cases).
 | `reversal-unchecked` | `ReversalMode = "all"`, one stray put on once | `Property1` |
 | `del-1-only-open` | rule 1 deleted, two trains | `Property2` |
 | `del-9-nose` | rule 9 deleted, one stray put on once | `Property1` |
+| `del-9-told` | rule 9 reads the track kept for the train, told or not, one stray put on once | `Property1` |
 | `del-11-tail` | rule 11 deleted | `OpensInTime` |
 | `del-11-as-long-as-block` | rule 11 deleted, a train as long as its block, no reversal | `OpensInTime` |
 | `del-12-own-clear` | rule 12 deleted | `OpensInTime` |
@@ -117,7 +121,6 @@ run are in [RULES.md](../docs/dispatcher/RULES.md#tla-cases).
 | `del-15-void` | rule 15 deleted | `Property8` |
 | `del-16-run` | rule 16 deleted, a transit of 3 cells | `OpensInTime` |
 | `unknown` | a sensor goes `unknown` once, properties 3, 8 and 9 left out | no error |
-| `del-4` | rule 4 deleted, one stray put on once | `Property5` |
 | `del-5` | rule 5 for a sensor that is `unknown` deleted, a sensor goes `unknown` once | `Property5` |
 | `cancel` | requests can be cancelled | no error |
 | `del-7-not-told` | rule 7's first sentence deleted, requests can be cancelled | `Property12` |
