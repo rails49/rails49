@@ -221,6 +221,9 @@ def test_the_next_move_over_the_transit_is_checked_against_its_own_align() -> No
     settle(bus, app, clock)
     reads(bus, "dn_e.B", "occupied")
     settle(bus, app, clock)
+    reads(bus, "dn_e.A", "clear")
+    reads(bus, "dn_e.B", "clear")
+    settle(bus, app, clock)
     stand(bus, "single", "up_w")
     bus.publish(
         "tc49/layout/align",

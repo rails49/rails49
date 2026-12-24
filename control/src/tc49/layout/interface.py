@@ -228,6 +228,9 @@ class _Crossing(Seen):
     # The move ends in a centered stop, until a further move or another arrival
     # ends it.
     centered: bool = False
+    # The entry or far sensor whose `occupied` stood out of order, until a
+    # `clear` has stood there.
+    out_of_order: frozenset[str] = frozenset()
 
     @property
     def entry(self) -> str:
@@ -468,12 +471,12 @@ class LayoutInterface:
                 self._settled(end, level)
             if level != OCCUPIED:
                 self._stood_clear(end)
-        blind = {block for block, held in self._crossing.items() if self._blind(held)}
+        halted = {block for block, held in self._crossing.items() if self._halted(held)}
         self._list_unknown()
         if self._unknown != listed:
             # The row that says why goes out before the `0.0`.
             self._publish_unknown()
-            self._stop_blind(blind)
+            self._stop_halted(halted)
         owed, self._to_put_back = self._to_put_back, []
         for train in owed:
             self._put_back(train)
@@ -713,6 +716,9 @@ class LayoutInterface:
                 length,
             ),
         )
+        crossing = replace(
+            crossing, out_of_order=self._out_of_order_at_move(commanded.into, crossing)
+        )
         # Popped first, so that this crossing is the last in order.
         self._crossing.pop(commanded.into, None)
         self._crossing[commanded.into] = crossing
@@ -865,8 +871,8 @@ class LayoutInterface:
 
     def _give(self, block: str, crossing: _Crossing) -> None:
         """Take up the driving of this crossing, and ask the train its speed limit.
-        A train is asked none while it stands for its far sensor, while a sensor
-        its move reads is unknown, or once overdue: nothing retries (ADR-0040)."""
+        A train is asked none while it stands for its far sensor, while its move
+        is halted, or once overdue: nothing retries (ADR-0040)."""
         crossing = replace(crossing, driving=True)
         if crossing.standing:
             self._crossing[block] = crossing
@@ -880,7 +886,7 @@ class LayoutInterface:
         self._passed(crossing.train, block)
         if crossing.train in self._overdue:
             return
-        if self._blind(crossing):
+        if self._halted(crossing):
             if self._momentum.running(crossing.train):
                 self._stop(crossing.train)
             return
@@ -906,18 +912,21 @@ class LayoutInterface:
         """Whether `_give` would ask a speed, `standing` aside."""
         return (
             crossing.gives_speed
-            and not self._blind(crossing)
+            and not self._halted(crossing)
             and crossing.train not in self._overdue
         )
 
-    def _blind(self, crossing: _Crossing) -> bool:
+    def _halted(self, crossing: _Crossing) -> bool:
         """Whether this app may not run the train: a sensor its move reads is
-        unknown. Those are the sensor it leaves its block by and the two of the
-        block it enters."""
+        unknown, or reads `occupied` out of order. Those are the sensor it leaves
+        its block by and the two of the block it enters."""
         return (
-            any(
-                end in self._unknown
-                for end in (crossing.exit, crossing.entry, crossing.far)
+            (
+                any(
+                    end in self._unknown
+                    for end in (crossing.exit, crossing.entry, crossing.far)
+                )
+                or bool(crossing.out_of_order)
             )
             and crossing.outstanding
             and crossing.train not in self._taken
@@ -1181,7 +1190,7 @@ class LayoutInterface:
             flight is not None
             and self._power != OFF
             and self._momentum.asked(train) != 0.0
-            and not self._blind(flight[1])
+            and not self._halted(flight[1])
         ):
             block, crossing = flight
             self._crossing[block] = replace(
@@ -1788,6 +1797,16 @@ class LayoutInterface:
             and before.far not in self._unknown
         )
 
+    def _out_of_order_at_move(self, block: str, crossing: _Crossing) -> frozenset[str]:
+        """The sensors of a new crossing whose settled `occupied` is out of order
+        for it."""
+        return frozenset(
+            end
+            for end in (crossing.entry, crossing.far)
+            if self._level.get(end) == OCCUPIED
+            and self._follow(block, crossing, end, occupied=True)[1].out_of_order
+        )
+
     def _in_order(self, end: str) -> bool:
         """Whether the train can have made this `occupied` report. The entry
         sensor's first report counts as the head in, without standing."""
@@ -1806,23 +1825,17 @@ class LayoutInterface:
         return level == OCCUPIED
 
     def _blocked(self, block: str) -> None:
-        """Stop the train whose head came in while its far sensor already read
-        `occupied`, as that sensor will not report it. The level that has stood is
-        read for a train this app drives, and the last report for a held one."""
+        """Stop the held train whose head came in while its far sensor's last
+        report was `occupied`, as that sensor will not report it. A train this
+        app drives stood for that reading before its head was in."""
         crossing = self._crossing.get(block)
-        if crossing is None:
-            return
-        held = crossing.train in self._taken
-        if held:
-            occupied = self._reads_occupied(crossing.far)
-        else:
-            occupied = self._level.get(crossing.far) == OCCUPIED
         if (
-            crossing.standing
+            crossing is None
+            or crossing.standing
             or not crossing.outstanding
-            or not (crossing.driving or held)
+            or crossing.train not in self._taken
             or crossing.train in self._joining
-            or not occupied
+            or not self._reads_occupied(crossing.far)
         ):
             return
         self._force_stop(crossing.train, "occupied", block)
@@ -1928,12 +1941,12 @@ class LayoutInterface:
             if end not in self._unknown and now - self._last_report[end] >= silence:
                 self._unknown[end] = f"no report for {silence:g} s"
 
-    def _stop_blind(self, blind: set[str]) -> None:
-        """Stop at once each train this app drives whose move reads a sensor
-        listed since `blind`, the blocks entered by moves that read one then.
-        One already stopped for another such sensor is written nothing."""
+    def _stop_halted(self, halted: set[str]) -> None:
+        """Stop at once each train this app drives whose move is halted since
+        `halted`, the blocks entered by moves halted then. One already stopped
+        for another sensor is written nothing."""
         for block, crossing in list(self._crossing.items()):
-            if block not in blind and crossing.driving and self._blind(crossing):
+            if block not in halted and crossing.driving and self._halted(crossing):
                 self._stop(crossing.train)
                 self._crossing[block] = replace(crossing, timed=None)
 
@@ -2031,19 +2044,20 @@ class LayoutInterface:
             )
 
     def _settled(self, end: str, level: str) -> None:
-        """A level that stood. A train that stood for a sensor its move reads
-        being unknown is given its speed again once none is."""
+        """A level that stood. It halts a train this app drives, or gives one
+        that stood halted its speed again once nothing halts it."""
         self._level[end] = level
         self._publish_settled(end, level)
         # Before the sensor leaves the list.
-        blind = [block for block, held in self._crossing.items() if self._blind(held)]
+        halted = {block for block, held in self._crossing.items() if self._halted(held)}
         self._unknown.pop(end, None)
         crossing = self._crossing.get(block_of(end))
         if crossing is not None:
             self._read_crossing(block_of(end), crossing, end, level)
-        for block in blind:
+        self._stop_halted(halted)
+        for block in halted:
             crossing = self._crossing.get(block)
-            if crossing is not None and not self._blind(crossing):
+            if crossing is not None and not self._halted(crossing):
                 self._carry_on(block, crossing)
 
     def _read_crossing(
@@ -2052,10 +2066,15 @@ class LayoutInterface:
         """What a settled level comes to for the crossing into `block`.
         `docs/layout/README.md`, *Arrival* and *Sensors*.
 
-        One case is left to the overdue stop. The entry sensor goes unknown as the
+        One case leaves the train standing. The entry sensor goes unknown as the
         train passes it, and comes back clear: the train is given its speed again,
-        and the far sensor does not stop it, as the head is not known to be in."""
+        and the far sensor's `occupied` is out of order, as the head is not known
+        to be in. It stops the train until it reads `clear`."""
         crossing, facts = self._follow(block, crossing, end, level == OCCUPIED)
+        if facts.out_of_order:
+            crossing = replace(crossing, out_of_order=crossing.out_of_order | {end})
+        elif level != OCCUPIED:
+            crossing = replace(crossing, out_of_order=crossing.out_of_order - {end})
         if facts.at_far:
             if crossing.outstanding:
                 if not crossing.entry_said:

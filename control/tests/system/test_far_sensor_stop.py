@@ -10,9 +10,9 @@ and its move never ended.
 
 The far sensor's first `occupied` report writes nothing to a train `layout`
 drives. The arrival is when that reading has stood for the confirm time, and
-writes the train `0.0`. A train whose head comes in with its far sensor
-reading `occupied` is stopped at once, and a `clear` that stands for the
-clear hold gives it its speed back (rails49/.github#88, #1687). A train a
+writes the train `0.0`. A far sensor's `occupied` that stands before the head
+is in stops the train at once, and a `clear` that stands for the clear hold
+gives it its speed back (rails49/.github#88, #1687, #2247). A train a
 throttle holds is stopped at the far sensor's first report.
 
 A speed is reached under momentum, in steps (`test_momentum.py`,
@@ -289,8 +289,8 @@ def running_into_b() -> Railroad:
 
 def standing_in_b(fields: Fields | None = None) -> Railroad:
     """The train granted into `b` and running at its speed limit, and `b.B`
-    reading `occupied` before its head comes in. That reading stands, and the
-    entry report stops the train: it stands until `b.B` reads `clear` and
+    reading `occupied` before its head comes in. That reading stands and stops
+    the train, and the head comes in: it stands until `b.B` reads `clear` and
     that has stood (#1492). The steps up to the speed limit are taken out of
     `written`."""
     railroad = Railroad(fields=fields)
@@ -409,8 +409,8 @@ def test_a_clear_that_stands_for_the_clear_hold_gives_the_speed_back() -> None:
 
 
 def test_unknown_inside_the_clear_hold_does_not_start_it_again() -> None:
-    """The `unknown` that stands lists `b.B`, which writes the standing train
-    `0.0` again (difference 7 of #2197). The clear hold still ends on time and
+    """The `unknown` that stands lists `b.B`, which writes the train, already
+    stopped for `b.B`, nothing more. The clear hold still ends on time and
     takes `b.B` off the list."""
     railroad = standing_in_b()
     reads(railroad.bus, "b.B", "clear")
@@ -418,8 +418,7 @@ def test_unknown_inside_the_clear_hold_does_not_start_it_again() -> None:
 
     reads(railroad.bus, "b.B", "unknown", "a test")
     passes(railroad, 0.35)
-    assert speeds(railroad.written) == [STOPPED]
-    del railroad.written[:]
+    assert speeds(railroad.written) == []
 
     passes(railroad, 0.1)
     assert speeds(railroad.written) == [("3", FIRST_STEP)]
@@ -719,9 +718,8 @@ def test_a_released_train_sent_on_towards_a_far_sensor_already_reporting_runs_on
     """A person drove the train into `b` at its limit, 30 km/h, and let it
     go running, so it keeps that speed. Its next move is acted on while
     `c.B`, the far sensor of that move, has an `occupied` count running: the
-    train runs on, and that count standing ends nothing, its head not being
-    in `c`. The entry report starts its slowing toward creep speed, `b.B`
-    showing `stop` (#1885)."""
+    train runs on, and that count standing, its head not being in `c`, is a
+    reading out of order, which stops it (#1885)."""
     railroad = Railroad()
     railroad.requests("c.A")
     takes(railroad.bus, TRAIN)
@@ -740,10 +738,8 @@ def test_a_released_train_sent_on_towards_a_far_sensor_already_reporting_runs_on
     assert [payload["into"] for _topic, payload in railroad.granted] == ["b", "c"]
     steps(railroad, 1.1)
 
-    assert all(
-        CREEP < speed < GRANTED for _addr, speed in speeds(railroad.written)[ran:]
-    )
-    assert railroad.stops() == 0
+    assert speeds(railroad.written)[ran:] == [STOPPED]
+    assert railroad.stops() == 1
 
 
 def test_a_move_back_out_held_before_the_train_stood_waits_for_the_arrival() -> None:
