@@ -95,7 +95,7 @@ for no train, property 7.
 #### What the readings show
 
 Rule 9. An `occupied` reading shows the nose at a sensor when it is the next sensor
-ahead of where the nose was last shown, on the track kept for the train.
+ahead of where the nose was last shown, on the track the train was told onto.
 
 Without it: a loco short of its far sensor, something on the next block's
 entry sensor is taken for its nose, and its block opens under it,
@@ -189,7 +189,8 @@ is kept for it stays kept until then.
 
 Rule 4. A train is told into a block only while both its sensors read `clear`.
 
-Without it: a train runs into stock no train accounts for, property 5.
+Without it: rule 5 still refuses the telling, and a grant keeps track into a
+block with a sensor that is not `clear`.
 
 It prevents an accident: a train is told into stock a sensor shows.
 
@@ -209,7 +210,7 @@ Rule 20. An `occupied` reading is explained when it shows a nose (rule 9),
 or when its sensor is one the train may be at: on track kept for that
 train, not ahead of where its nose was last shown, and not a sensor the
 whole train has been shown beyond. While what was shown of a train's nose
-is void, every `occupied` sensor on the track kept for it is explained.
+is void, every `occupied` sensor on the track it was told onto is explained.
 Any other reading is unexplained, and
 its block is disputed until the sensor reads `clear` or a train is placed
 in the block. A reading is judged for as long as it stands.
@@ -222,8 +223,8 @@ shows, or told to back into it.
 Because a reading is judged while it stands, cars left on a sensor after a
 removal dispute their block at the removal. A reversal voids what was shown of
 the nose, so until a reading shows the nose again rule 20 explains every
-`occupied` sensor on the train's kept track. Nothing records what explained a
-reading.
+`occupied` sensor on the track the train was told onto. Nothing records what
+explained a reading.
 
 ### Notes
 
@@ -289,7 +290,7 @@ c4446c91c, paths under `control/`.
 
 ### TLA+ cases
 
-All 46 cases run by hand, never in the gate. The base case is one train on 5 blocks of
+All 45 cases run by hand, never in the gate. The base case is one train on 5 blocks of
 3 cells with transits of 1 cell, lengths 1, 2, 3, 5 and 9, with reversals.
 Case names are those of [`tla/README.md`](../../tla/README.md). A case run
 has its last result and date in its row.
@@ -302,7 +303,8 @@ has its last result and date in its row.
 | `one-false`, `one-false-long`, `one-false-block-5` | one reading no train made | no error | no error | 2026-12-24 |
 | `one-false-far` | a past fault: the stray on a far sensor of [#2168](https://github.com/rails49/rails49/issues/2168) | no error | no error | 2026-12-24 |
 | `del-1`, `del-9`, `del-11`, `del-12`, `del-13`, `del-14`, `del-15`, `del-16` | one for each rule's deletion | the property the rule names | `del-1` property 2; `del-9` property 1; `del-11`, `del-12`, `del-13`, `del-14`, `del-16` property 3; `del-15` property 8 | 2026-12-24 |
-| `del-4`, `del-5`, `del-7` first sentence, `del-7` second sentence, `del-8` | one for each rule's deletion | the property the rule names | `del-4`, `del-5` property 5; `del-7` first sentence, `del-8` property 12; `del-7` second sentence property 1 | 2026-12-24 |
+| `del-9-told`: rule 9 reads the track kept for the train, told or not | rule 9's "told onto" | property 1 | property 1 | 2026-12-24 |
+| `del-5`, `del-7` first sentence, `del-7` second sentence, `del-8` | one for each rule's deletion | the property the rule names | `del-5` property 5; `del-7` first sentence, `del-8` property 12; `del-7` second sentence property 1 | 2026-12-24 |
 | `del-11` on a train as long as its block | a past fault: the run of [#2155](https://github.com/rails49/rails49/issues/2155) | property 3 | property 3 | 2026-12-24 |
 | `del-16` on a transit of 3 cells | a past fault: the long transit | property 3 | property 3 | 2026-12-24 |
 | `add-far-own-clear`, `reversal-unchecked` | a variant decided against | property 1 | property 1 | 2026-12-24 |
@@ -344,7 +346,7 @@ by hand has its last result and date in its row.
 | The closing check on the two false-reading cases | as the case | a false reading changes nothing for good, but for the block a train is placed in again | yes | | |
 | Deletion tests, two short trains: rule 1 for another train's piece | loop | one for each rule's deletion | yes | | |
 | Deletion tests, one short train: rules 3, 12, 13 and 15 | loop | the same | yes | | |
-| Deletion tests, one short train with the false reading: rules 4, 9 and 20 | loop | the same | yes | | |
+| Deletion tests, one short train with the false reading: rule 9; rule 9 reading the track kept for the train, told or not; rule 20 | loop | the same | yes | | |
 | Deletion tests, one short train with an unknown sensor: rule 5 | loop | the same | yes | | |
 | Deletion tests, one short train with a cancel: rule 1 for the train's own piece and a conflict, rule 7 for each sentence, rule 14 | loop | the same | yes | | |
 | Deletion tests, one train longer than one block: rule 11; rule 16, which crosses the long transit | line | the same, and past faults put back: #2155, the long transit | yes | | |
@@ -352,7 +354,7 @@ by hand has its last result and date in its row.
 | Deletion tests, one train longer than one block with a restart: rule 19 | line | the same | yes | | |
 | Deletion tests, a long train with a split: rule 18 | loop | the same | yes | | |
 | Deletion tests, a join, two short trains: rule 17, property 7 and the requirement left out; rule 8's last sentence | loop | the same | yes | | |
-| Rule 2 | | no deletion test ([#2210](https://github.com/rails49/rails49/issues/2210)). Its first half cannot fail as the module is built; its second half is the order the dispatcher publishes in: `tests/dispatcher/test_rule_list_on_a_bus.py::test_with_the_aspects_row_after_the_track_opened_the_invariants_fail` turns the order round and the invariants fail, and the bus tests of `tests/dispatcher/test_stop_before_release.py` check the order | | | |
+| Rules 2 and 4 | | no deletion test. Rule 2 ([#2210](https://github.com/rails49/rails49/issues/2210)): its first half cannot fail as the module is built; its second half is the order the dispatcher publishes in: `tests/dispatcher/test_rule_list_on_a_bus.py::test_with_the_aspects_row_after_the_track_opened_the_invariants_fail` turns the order round and the invariants fail, and the bus tests of `tests/dispatcher/test_stop_before_release.py` check the order. Rule 4: rule 5 refuses every telling rule 4 refuses, since a reading on a block kept and not yet told is unexplained | | | |
 | Two trains with one switch on | loop | a step against a second train's kept track. Two short trains with the false reading are 2.7 million states, 250 s and 7 GB today | by hand | not run | |
 
 A case with an `unknown` sensor leaves out properties 3, 8 and 9, which
@@ -428,8 +430,8 @@ No property is without a check.
 
 ### What the list leaves out
 
-- Something on the sensor a nose is due at next, and two readings no train
-  made one after the other. TLC shows both.
+- Something on the sensor a nose is due at next on track the train was told
+  onto, and two readings no train made one after the other. TLC shows both.
 - Stock and an `unknown` sensor together. A telling can rest on a `clear`
   whose `occupied` is still on its way. No TLC case has both.
 - A `clear` reading under a train. TLC shows it.
