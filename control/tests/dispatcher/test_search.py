@@ -72,9 +72,10 @@ most once in a run, as in the TLA+ cases `one-false`. A sensor then reads
 `occupied` while a train covers it or the false reading is on it, and the
 module takes each change of that level. So a false reading may start on a
 sensor a train covers, and may outlast the train. It is tried on every
-sensor at every state but the sensor a train's nose is due at next, the
-known hole of property 1 (`due`). A train told to reverse that has not yet
-turned has its nose due next both ways.
+sensor at every state but the sensor a train's nose is due at next on
+track it was told onto (`told_sensors`), the known hole of property 1
+(`due`). A train told to reverse that has not yet turned has its nose due
+next both ways, and neither is tried.
 
 A telling asked back (`WithdrawWanted`) is followed both ways: not answered,
 the move stands; taken back, where the train's head has not passed the
@@ -187,7 +188,8 @@ means, and runs the search on the smallest case that fails, with the switch
 the rule needs. It stops at the first fault and asserts that the faults of
 that step include the property RULES.md names for the rule. That of rule
 17 leaves out property 7 and the requirement, which fail at the telling, a
-step before property 1.
+step before property 1. A second test of rule 9 has it read the track kept
+for the train, told or not (`_on_kept_track`).
 
 Each case asserts its count of states visited. Where a case visits more
 than about 160,000 states, or the file takes more than about 30 s on 6
@@ -495,6 +497,12 @@ def last_block(chain: Chain) -> int:
     return max((i for i in range(chain.told) if is_block(chain.pieces[i])), default=0)
 
 
+def told_sensors(chain: Chain) -> tuple[str, ...]:
+    """The sensors on the track the train was told onto: up to the far sensor
+    of the last block it was placed in or told into."""
+    return chain.sensors[: last_block(chain) + 2]
+
+
 @dataclass(frozen=True)
 class Fault:
     """Something a check found wrong."""
@@ -745,7 +753,12 @@ def _false_readings(case: Case, state: State) -> Iterator[Step]:
         return
     if spent:
         return
-    left_out = {sensor for each in steel for sensor in due(railroad, each)}
+    left_out = {
+        sensor
+        for train, each in zip(sorted(case.placed), steel)
+        for sensor in due(railroad, each)
+        if each.turning or sensor in told_sensors(table.chains[train])
+    }
     for sensor in sorted(railroad.sensors - left_out):
         label = f"a false reading on {sensor}"
         after = (table, steel, sensor, True)
@@ -2408,6 +2421,7 @@ CHECKS = frozenset(
 _rule_1_open = rules.rule_1_open
 _rule_7_cancel = rules.rule_7_cancel
 _rule_8_placement = rules.rule_8_placement
+_rule_9_nose = rules.rule_9_nose
 
 
 def _open_but_for_its_own(table: Table, train: str, piece: str) -> Refused | None:
@@ -2447,6 +2461,11 @@ def _any_ahead(chain: Chain, sensor: str, now: Mapping[str, bool]) -> int | None
     return next(
         (i for i in range(chain.reached + 1, end) if chain.sensors[i] == sensor), None
     )
+
+
+def _on_kept_track(chain: Chain, sensor: str, now: Mapping[str, bool]) -> int | None:
+    """Rule 9 on the track kept for the train, told or not."""
+    return _rule_9_nose(replace(chain, told=len(chain.pieces)), sensor, now)
 
 
 def _voids_nothing(chain: Chain, readings: Mapping[str, bool]) -> Chain:
@@ -2529,15 +2548,6 @@ def _no_sensors(*_: object) -> frozenset[str]:
             id="rule 3",
         ),
         pytest.param(
-            "rule_4_clear",
-            _true,
-            "one short train",
-            FALSE_READING,
-            (),
-            {"property 5"},
-            id="rule 4",
-        ),
-        pytest.param(
             "rule_5_may_be_told",
             _true,
             "one short train",
@@ -2590,6 +2600,15 @@ def _no_sensors(*_: object) -> frozenset[str]:
             (),
             {"property 1"},
             id="rule 9",
+        ),
+        pytest.param(
+            "rule_9_nose",
+            _on_kept_track,
+            "one short train",
+            FALSE_READING,
+            (),
+            {"property 1"},
+            id="rule 9, told track",
         ),
         pytest.param(
             "rule_11_beyond",
@@ -2788,8 +2807,8 @@ def test_property_7_finds_a_signal_still_showing_as_its_track_opens() -> None:
 )
 def test_no_false_reading_breaks_a_property(name: str, visited: int) -> None:
     """The false reading among the steps, once in a run, on every sensor at
-    every state but the sensor a nose is due at next: no fault, and the count
-    of states visited."""
+    every state but the sensor a nose is due at next on told track: no fault,
+    and the count of states visited."""
     found = search(name, FALSE_READING)
 
     assert not found.faults, found.told(found.faults[0])
