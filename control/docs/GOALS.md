@@ -555,8 +555,9 @@ Most of it it cannot see, and none of this is guarded:
   read it. Where the far sensor returns `clear`, the train is given its speed
   back, and nothing but the overdue stop stops it. Where it returns
   `occupied`, `layout` takes that reading as out of order, the nose not having
-  been seen in, and the train stands until a person acts. The dispatcher takes
-  it as out of order too (rule 9).
+  been seen in, and the train stands on that sensor. The dispatcher takes
+  it as out of order too (rule 9). A person places the train again
+  ([OPERATING.md](../../docs/OPERATING.md)).
 - A sensor that reads `clear` between two cars of a passing train for the
   clear hold, which ends the move early. From the moment a train's nose
   reaches the point a sensor watches until its tail has left it, no `clear`
@@ -589,9 +590,10 @@ Most of it it cannot see, and none of this is guarded:
   sensor makes the far sensor's reading out of order, and a missed far sensor
   of the block a train leaves, at `layout`, makes the next block's entry
   reading out of order. Neither is an arrival. `layout` stops the train on
-  that sensor, and it stands there until a person acts, as the sensor does not
-  read `clear` under it. A missed far sensor with no move out of the block
-  leaves the overdue stop to stop the train.
+  that sensor, and it stands there, as the sensor does not read `clear` under
+  it. A person places it again ([OPERATING.md](../../docs/OPERATING.md)). A
+  missed far sensor with no move out of the block leaves the overdue stop to
+  stop the train.
 
 Asking for power off with a train in hand is a user error it does not guard
 (`GLOSSARY.md`, **Moving**).
