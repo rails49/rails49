@@ -692,8 +692,7 @@ and breaks later drains again.
 readings no train explains. Each block with a sensor whose reading no train
 explained goes out on `tc49/dispatch/state/disputed` for a person
 to walk ([#1164](https://github.com/rails49/control/issues/1164)). Judging commits nothing. They place what they find. What
-a dispute stops, a train's move out of its own block and a move taken back
-included, is in rules 5 and 7
+a dispute stops, a train's move out of its own block included, is in rule 5
 ([#1492](https://github.com/rails49/control/issues/1492)). Blocks nothing has reported on take no
 part, so a layout binding that publishes no occupancy disputes nothing
 ([#153](https://github.com/rails49/control/issues/153)).

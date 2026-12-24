@@ -215,7 +215,7 @@ Any other reading is unexplained, and
 its block is disputed until the sensor reads `clear` or a train is placed
 in the block. A reading is judged for as long as it stands.
 
-Without it: rule 5 and the taking back have nothing to read, property 8.
+Without it: rule 5 has nothing to read, property 8.
 
 It prevents an accident, through rule 5: a train is told into stock a sensor
 shows, or told to back into it.
@@ -341,7 +341,7 @@ by hand has its last result and date in its row.
 | A train longer than one block and a short train | line | property 2 at a long train's tail | by hand | no fault, 732,005 states, 76 s | 2026-12-20 |
 | One switch on, a train that fits between two sensors: the false reading, an `unknown` sensor, a cancel and a move taken back, a removal and a placement, a restart | loop | each step against every position and move of one train | yes | | |
 | A cancel and a move taken back, a removal and a placement, a restart, a train longer than its block | line | the same, with track kept behind the train | yes | | |
-| An unknown sensor, a train longer than its block | line | the same, with track kept behind the train | by hand | no fault, 95,331 states, 9 s | 2026-12-24 |
+| An unknown sensor, a train longer than its block | line | the same, with track kept behind the train | by hand | no fault, 95,329 states, 9 s | 2026-12-24 |
 | A join: two short trains, either train removed on the last move; a split: a long train and the cars it leaves | loop | rules 17 and 18, and rule 8 on a join | yes | | |
 | The closing check on the two false-reading cases | as the case | a false reading changes nothing for good, but for the block a train is placed in again | yes | | |
 | Deletion tests, two short trains: rule 1 for another train's piece | loop | one for each rule's deletion | yes | | |
@@ -450,8 +450,7 @@ No property is without a check.
   by that sensor. TLC's `two-false` shows the second reversal.
 - A train moved other than as it was told.
 - A reading that reaches the dispatcher later than the track gave it.
-- Two switches of the search at once, bar the one exception: a move taken
-  back runs with the false reading, since the false reading causes it.
+- Two switches of the search at once.
 - Train lengths between the two ends, with a switch on.
 - More than two trains, and any railroad but the two. No claim is made that
   these are enough.

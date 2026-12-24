@@ -74,7 +74,7 @@ given and one `Refused`.
 | `reaching` | the second block kept while a move runs |
 | `withdrawing` | `layout` took back the move (rule 7) |
 | `cancelling` | a person's cancel (rule 7) |
-| `asking_back` | a move asked back for a reading (#1499) |
+| `asking_back` | a move asked back at a cancel or a restart (rules 7 and 19) |
 | `turning` | a train turned in its block (rule 12) |
 | `completing` | a request ended at its route's last block |
 | `joining`, `joined` | a join's last move told, and the join's end |
