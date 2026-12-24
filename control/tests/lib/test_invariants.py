@@ -1798,21 +1798,6 @@ TAKEN_BACK: tuple[str, Payload] = ("tc49/layout/move_withdrawn", INTO_W_MAIN)
 """The dispatcher's ask for the move `GRANT` grants, and `layout`'s answer."""
 
 
-def test_a_move_the_dispatcher_asked_back_ends_at_its_move_withdrawn() -> None:
-    """The request is not cancelled: the move was asked back for an
-    unexplained reading ahead of the train (#1499). Its train is no longer
-    crossing, so the move is granted again."""
-    assert (
-        breaches_over(
-            adr_0047_no_grant_while_crossing,
-            MEET,
-            PLACED,
-            [GRANT, ASKED_BACK, TAKEN_BACK, GRANT],
-        )
-        == []
-    )
-
-
 def test_a_move_withdrawn_that_nobody_asked_for_leaves_the_move_standing() -> None:
     """The dispatcher drops such an answer, and so does the record: with no
     ask, and with an ask that names another block."""

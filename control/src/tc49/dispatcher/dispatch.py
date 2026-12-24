@@ -166,8 +166,7 @@ FACING = "tc49/schedule/state/facing"
 """Read at "joined" alone, for the ends of the two trains that met."""
 WITHDRAW_WANTED = "tc49/layout/withdraw_wanted"
 """Where the dispatcher asks `layout` to take a move back: at a cancel and a
-restart, and for an unexplained reading ahead of a train whose head is short
-of its exit sensor (`rules.WithdrawWanted`)."""
+restart (`rules.WithdrawWanted`)."""
 POWER_WANTED = "tc49/layout/power_wanted"
 """Where a fault asks `layout` for a drain, as a person's press would
 (ADR-0078)."""
@@ -1697,8 +1696,7 @@ class Dispatcher:
         stops it there (#1495). The table takes it (`rules.withdrawing`, rule
         7): it is taken only for the train's last telling, asked back, whether
         or not the train has a request, and the pieces the train was told onto
-        open. A request still under way is told the move again at a later
-        grant, which keeps them again and sends `align` as any telling does.
+        open.
 
         Anything else is dropped (#1080): the answer is about a move this
         dispatcher no longer holds."""

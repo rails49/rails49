@@ -127,10 +127,8 @@ class MoveEnded:
 @dataclass(frozen=True)
 class WithdrawWanted:
     """`layout` is to be asked to take back the move `train` was told, over
-    `transit` into `into`, for `withdraw_wanted`: at a cancel, or where a
-    reading on the entry or far sensor of `into` is unexplained and the
-    train's head is known to be short of the sensor it leaves its block by
-    (#1499)."""
+    `transit` into `into`, for `withdraw_wanted`: at a cancel or a restart
+    (rules 7 and 19)."""
 
     train: str
     transit: str

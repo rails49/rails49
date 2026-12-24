@@ -444,8 +444,8 @@ def test_after_the_withdrawal_nothing_is_moving_or_crossing() -> None:
 
 
 def test_a_move_withdrawn_for_a_request_not_cancelled_changes_nothing() -> None:
-    """The dispatcher did not ask this move back: not for a cancel, and not
-    for an unexplained reading ahead of the train (#1499)."""
+    """The dispatcher did not ask this move back: the request was not
+    cancelled."""
     assembly = whole_route()
     drag(assembly, "freight_1", "yard_e.A")
     before = len(assembly.trace.splitlines())
