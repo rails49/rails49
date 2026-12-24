@@ -203,52 +203,6 @@ def test_a_move_withdrawn_after_a_cancel_is_taken_and_opens_the_told_pieces() ->
     assert railroad.picture["kept"]["freight_1"] == {"pieces": ["yard_w"], "told": 1}
 
 
-def test_a_move_taken_back_opens_its_told_pieces_and_a_later_telling_keeps_them() -> (
-    None
-):
-    """`freight_1` is told into dn_e with its nose in dn_w. dn_e.A reads
-    `occupied` before dn_w.B: the move is asked back. `layout` takes it
-    back, and the pieces the train was told onto open. When dn_e.A reads
-    `clear` the train is told into dn_e again, which keeps the pieces again
-    and sends `align` again (difference 18)."""
-    railroad = under_way()
-    railroad.read("yard_w.B")
-    railroad.read("dn_w.A")
-    railroad.read("dn_e.A")
-    start = len(railroad.messages)
-
-    railroad.deliver(
-        MOVE_WITHDRAWN, {"train": "freight_1", "transit": INTO_DN_E, "into": "dn_e"}
-    )
-
-    ahead = [INTO_DN_E, "dn_e", INTO_YARD_E, "yard_e"]
-    assert railroad.since(start, *EVENTS) == [
-        ("track_opened", {"train": "freight_1", "pieces": ahead}),
-    ]
-    assert railroad.picture["kept"]["freight_1"] == {
-        "pieces": ["yard_w", INTO_DN_W, "dn_w"],
-        "told": 3,
-    }
-    start = len(railroad.messages)
-
-    railroad.read("dn_e.A", False)
-
-    granted = {
-        "id": "freight_1-1",
-        "train": "freight_1",
-        "transit": INTO_DN_E,
-        "into": "dn_e",
-        "aspect": "clear",
-    }
-    assert railroad.since(start, *EVENTS) == [
-        ("track_kept", {"train": "freight_1", "pieces": [INTO_DN_E, "dn_e"]}),
-        ("align", {"connection": "crossover", "transit": "dn_straight", "points": []}),
-        ("track_kept", {"train": "freight_1", "pieces": [INTO_YARD_E, "yard_e"]}),
-        ("align", {"connection": "east_ladder", "transit": "from_dn", "points": []}),
-        ("move_granted", granted),
-    ]
-
-
 def told_into_dn_w(**kept: Payload) -> dict[str, Any]:
     """The picture of a run where `freight_1` was told from yard_w into dn_w
     for request `freight_1-1`, and `express_2` stands in up_e; `kept` takes

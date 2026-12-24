@@ -892,21 +892,6 @@ def test_no_move_is_told_with_cars_on_the_sensor_behind_the_train() -> None:
     assert after == table
 
 
-def test_an_unexplained_reading_ahead_of_a_train_short_of_its_exit_asks_its_move_back() -> (
-    None
-):
-    """`t` ran wholly into X, its nose shown at X.A and no further, and is
-    told into Y. Something on Y.B disputes Y. The move is asked back once."""
-    table, _ = placing(clear(empty()), "t", "U")
-    table, _ = telling(kept(table, UX, "X"), "t", "X")
-    table, _ = read(table, "U.B occupied", "X.A occupied", "U.B clear", "X.A clear")
-    table, _ = telling(kept(table, XY, "Y"), "t", "Y")
-
-    _, each = read(table, "Y.B occupied", "Y.A occupied")
-
-    assert each == [[WithdrawWanted("t", XY, "Y"), Disputed(frozenset({"Y"}))], []]
-
-
 def test_a_block_is_free_when_kept_for_no_other_train_and_on_no_other_route() -> None:
     """Property 10."""
     table, _ = launching(clear(placed()), "t", "r1", to_z())

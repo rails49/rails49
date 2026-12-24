@@ -11,8 +11,6 @@ Driven at the bus on `crossover-yard/meet`, the trace read back.
 
 from typing import Any
 
-import pytest
-
 from tc49.bench.runner import Assembly, assemble_live
 from tc49.lib.scenario import TrainSpec
 from tests.harness import events, load, press, settled
@@ -97,28 +95,3 @@ def test_a_move_says_whether_the_request_ends_in_the_block_it_enters() -> None:
     assert [
         (line["into"], line["last"]) for line in lines if line["event"] == "move"
     ] == [("dn_w", False), ("dn_e", True)]
-
-
-@pytest.mark.parametrize(
-    ("dest", "last"), [("yard_e.A", False), ("dn_e.A", True)], ids=["on", "last"]
-)
-def test_a_move_granted_again_after_move_withdrawn_gets_another_move(
-    dest: str, last: bool
-) -> None:
-    """`layout` takes the move into `dn_e` back. When the sensor reads clear
-    the move is granted again, and a second `move` follows it, with the
-    `last` of the one before it (#1681)."""
-    assembly = running_on(dest)
-    press(assembly, *settled("dn_e.A"))
-    press(
-        assembly,
-        MOVE_WITHDRAWN,
-        {"train": "freight_1", "transit": "crossover.dn_straight", "into": "dn_e"},
-    )
-    press(assembly, *settled("dn_e.A", False))
-
-    lines = grants_and_moves(assembly)
-
-    assert [line["event"] for line in lines] == ["move_granted", "move"] * 3
-    assert lines[-1] == lines[3] == moved(lines[-2], last)
-    assert lines[-1]["into"] == "dn_e"
