@@ -1156,9 +1156,7 @@ class Record:
             self._ended(rid)
         elif topic == WITHDRAW_WANTED:
             # The dispatcher asks `layout` to take back the train's last
-            # telling: at a cancel, at a restart, or for an unexplained
-            # reading ahead of a train whose head is short of its exit sensor
-            # (#1499, rules 7 and 19).
+            # telling at a cancel or a restart (rules 7 and 19).
             withdrawn = withdrawal(payload)
             if withdrawn is not None:
                 self.asked[withdrawn.train] = (withdrawn.transit, withdrawn.into)
