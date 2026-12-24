@@ -956,7 +956,10 @@ limit does not restart it.
 
 **The clock stops** when `state/power` reads `off`, whatever turned it off,
 since a train with no supply cannot arrive; and where a sensor the move reads is
-unknown or reads `occupied` out of order, the train standing for that. It runs on while a train stands for
+unknown or reads `occupied` out of order, the train standing for that. A
+train that stands on that sensor itself, as where its entry sensor missed it,
+keeps the reading out of order and is never overdue; the root
+[OPERATING.md](../../../docs/OPERATING.md) says what a person does. It runs on while a train stands for
 its far sensor, and a speed given back starts it again in full. A take, an
 arrival and a further move
 end the timing, the crossing no longer being this app's or outstanding, and a
