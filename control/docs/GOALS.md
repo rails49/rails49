@@ -222,9 +222,9 @@ checked against these twelve properties
    person's word that a placed train stands wholly in the block named: a
    placed train longer than its block is outside it. The train on a join's
    last move covers a block kept for the standing train, by design. Its known
-   hole: something on the sensor a nose is due at next, and two readings no
-   train made one after the other. A `clear` reading under a train opens
-   the block behind by rule 11
+   hole: something on the sensor a nose is due at next on track the train was
+   told onto, and two readings no train made one after the other. A `clear`
+   reading under a train opens the block behind by rule 11
    ([#1956](https://github.com/rails49/rails49/issues/1956)).
 2. No piece is kept for two trains. No two transits that conflict are kept at
    once, for one train or for two. The one-train case is a nose meeting its
@@ -559,10 +559,10 @@ Most of it it cannot see, and none of this is guarded:
   reaches the point a sensor watches until its tail has left it, no `clear`
   lasts as long as the clear hold.
 - A train driven from a throttle the app does not know about.
-- Something on the sensor a train's nose is due at next. It reads as
-  that train's nose, and can open track the train covers (rule 9). While the
-  nose is due at the sensor the train leaves by, a reading on the next entry
-  sensor is out of order and disputes its block.
+- Something on the sensor a train's nose is due at next, on track the train
+  was told onto. It reads as that train's nose, and can open track the train
+  covers (rule 9). While the nose is due at the sensor the train leaves by, a
+  reading on the next entry sensor is out of order and disputes its block.
 - Something on the far sensor of the block a train's nose is in. It reads as
   the train reaching that sensor. A train with no move out of that block is
   stopped where it is by `layout`. Where the whole train is not yet in, the
