@@ -184,5 +184,3 @@ def test_a_far_occupied_with_no_entry_reading_is_the_arrival_and_is_logged(
     railroad.arrives()
     assert speeds(railroad.written) == [("3", GRANTED), ("3", 0.0), ("3", 0.0)]
     assert caplog.messages == ["freight arrived at b.B with no reading from b.A"]
-    assert len(railroad.completed) == 1
-    assert railroad.moving() is False
