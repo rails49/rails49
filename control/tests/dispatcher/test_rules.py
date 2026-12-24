@@ -285,7 +285,7 @@ def test_a_reading_ahead_of_the_nose_out_of_order_disputes_its_block() -> None:
     assert table.chains["t"].sensors[table.chains["t"].reached] == "X.B"
 
 
-def test_nothing_shown_of_the_nose_every_reading_on_the_kept_track_is_explained() -> (
+def test_nothing_shown_of_the_nose_every_reading_on_the_told_track_is_explained() -> (
     None
 ):
     """Rules 9 and 20: just told, something on Y.A shows no nose."""
@@ -388,7 +388,7 @@ def test_a_reversing_train_s_block_opens_at_the_clear_of_the_sensor_it_leaves_by
     assert each == [[], [], [Opened("t", ("Y",))], [Opened("t", (XY,)), MoveEnded("t")]]
 
 
-def test_while_the_nose_is_void_every_occupied_sensor_on_the_kept_track_is_explained() -> (
+def test_while_the_nose_is_void_every_occupied_sensor_on_the_told_track_is_explained() -> (
     None
 ):
     """Rule 20: `t` ran wholly into Y and was told to reverse. A reading in
@@ -542,6 +542,29 @@ def in_y() -> Table:
     )
     table = kept(table, YZ, "Z")
     return read(table, "Z.A clear", "Z.B clear")[0]
+
+
+def test_a_reading_on_a_block_kept_and_not_told_shows_no_nose_and_opens_nothing() -> (
+    None
+):
+    """Rules 9 and 20: `t` stands at Y.B, Z kept and not told. Something on
+    Z.A shows no nose and disputes Z. Y.B's `clear` under the nose opens
+    nothing, and the dispute ends when Z.A reads `clear`."""
+    table, each = read(in_y(), "Z.A occupied", "Y.B clear", "Z.A clear")
+
+    assert each == [[Disputed(frozenset({"Z"}))], [], [Disputed(frozenset())]]
+    assert table.chains["t"].pieces == ("Y", YZ, "Z")
+    assert table.chains["t"].sensors[table.chains["t"].reached] == "Y.B"
+
+
+def test_a_void_nose_explains_no_reading_on_a_block_kept_and_not_told() -> None:
+    """Rule 20: just told into Y, nothing shown of the nose, Z kept and not
+    told. Something on Z.A disputes Z."""
+    table = read(kept(told_to_y(), YZ, "Z"), "Z.A clear", "Z.B clear")[0]
+
+    _, each = read(table, "Z.A occupied")
+
+    assert each == [[Disputed(frozenset({"Z"}))]]
 
 
 @pytest.mark.parametrize("sensor", ["Y.A", "Y.B"])
@@ -948,8 +971,8 @@ def test_a_train_left_on_a_cancelled_join_s_last_move_is_moving() -> None:
 
 def test_a_void_nose_explains_no_reading_beyond_a_kept_transit_at_the_head() -> None:
     """Rule 20: while what was shown of `t`'s nose is void, every `occupied`
-    sensor on the track kept for it is explained. Y.A, ahead of the transit
-    kept at the head, is a sensor of Y, which is not kept for `t`."""
+    sensor on the track it was told onto is explained. Y.A, ahead of the
+    transit told at the head, is beyond X.B, the far sensor of X."""
     chain = Chain(("X", XY), ("X.A", "X.B", "Y.A"), told=2, void=True)
     table = Table(line(), chains={"t": chain})
 

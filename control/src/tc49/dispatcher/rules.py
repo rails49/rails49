@@ -542,15 +542,13 @@ def rule_8_join(layout: Layout, chain: Chain) -> Chain:
 
 def rule_9_nose(chain: Chain, sensor: str, now: Mapping[str, bool]) -> int | None:
     """Rule 9: an `occupied` reading shows the nose at a sensor when it is the
-    next sensor ahead of where the nose was last shown, on the track kept for
-    the train. A sensor between that already reads `occupied`, or is taken
-    as under the train (rule 16), is passed over.
-    The sensor ahead of a kept transit at the head is a sensor of a block
-    not kept for the train, and is not on its kept track. `now` is what
+    next sensor ahead of where the nose was last shown, on the track the
+    train was told onto: up to the far sensor of the last block it was
+    placed in or told into. A sensor between that already reads `occupied`,
+    or is taken as under the train (rule 16), is passed over. `now` is what
     each sensor reads. Gives the index of the sensor in `chain.sensors`, or
     None where the reading shows no nose."""
-    end = len(chain.sensors) - (not is_block(chain.pieces[-1]))
-    for i in range(chain.reached + 1, end):
+    for i in range(chain.reached + 1, _last_block(chain) + 2):
         at = chain.sensors[i]
         if at == sensor and at not in chain.under:
             return i
@@ -739,17 +737,14 @@ def rule_20_explained(table: Table, sensor: str) -> bool:
     its nose was last shown, and not a sensor the whole train has been shown
     beyond. A reading that shows a nose is at the sensor the nose was last
     shown at. While what was shown of a train's nose is void, every sensor
-    on the track kept for it is explained; the sensor ahead of a transit
-    kept at the head is of a block not kept for it. A sensor of a block a
-    train was told into on a join's last move is explained (rule 17)."""
+    on the track it was told onto, up to the far sensor of the last block it
+    was placed in or told into, is explained. A sensor of a block a train
+    was told into on a join's last move is explained (rule 17)."""
     if any(chain.joining == block_of(sensor) for chain in table.chains.values()):
         return True
     return any(
         at == sensor
-        and (
-            (chain.void and (is_block(chain.pieces[-1]) or i < len(chain.sensors) - 1))
-            or i <= chain.reached
-        )
+        and ((chain.void and i <= _last_block(chain) + 1) or i <= chain.reached)
         and not (i == 0 and chain.beyond and not chain.void)
         for chain in table.chains.values()
         for i, at in enumerate(chain.sensors)
