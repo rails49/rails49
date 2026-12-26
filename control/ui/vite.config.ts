@@ -96,6 +96,8 @@ export default defineConfig({
       },
       {
         extends: true,
+        // Another run on the machine may hold the port. Vite then takes the next.
+        server: { strictPort: false },
         test: {
           name: "browser",
           include: ["test/**/*.browser.test.ts"],
