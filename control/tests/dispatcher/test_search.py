@@ -191,11 +191,11 @@ that step include the property RULES.md names for the rule. That of rule
 step before property 1. A second test of rule 9 has it read the track kept
 for the train, told or not (`_on_kept_track`).
 
-Each case asserts its count of states visited. Where a case visits more
-than about 160,000 states, or the file takes more than about 30 s on 6
-workers, cases are marked `by_hand` as RULES.md says, and
-`scripts/check.sh` leaves them out; the last result and date of each are
-in RULES.md's table of search cases.
+Each case asserts its count of states visited. The slow cases are marked
+`daily`. Where a case visits more than about 160,000 states, or the file
+takes more than about 30 s on 6 workers, cases are marked `by_hand` instead,
+as RULES.md says; the last result and date of each are in RULES.md's table
+of search cases.
 
 Left out: what RULES.md lists as left out; the deadlock check; and
 readings reaching the dispatcher later than the steel gave them.
@@ -2330,9 +2330,9 @@ CASES = {
 @pytest.mark.parametrize(
     ("name", "visited"),
     [
-        ("a short and a long train", 48694),
-        ("two short trains", 87050),
-        ("two long trains", 25571),
+        pytest.param("a short and a long train", 48694, marks=pytest.mark.daily),
+        pytest.param("two short trains", 87050, marks=pytest.mark.daily),
+        pytest.param("two long trains", 25571, marks=pytest.mark.daily),
         ("a train placed beyond the sensor it leaves by", 1883),
         ("a train placed with its head on the next block's sensor", 1182),
         ("one train longer than one block", 4658),
@@ -2359,20 +2359,24 @@ def test_no_reading_order_breaks_a_property(name: str, visited: int) -> None:
 @pytest.mark.parametrize(
     ("name", "switch", "visited"),
     [
-        ("one short train", UNKNOWN, 54440),
+        pytest.param("one short train", UNKNOWN, 54440, marks=pytest.mark.daily),
         pytest.param(
             "one train longer than one block",
             UNKNOWN,
             95329,
             marks=pytest.mark.by_hand,
         ),
-        ("one short train", CANCEL, 35105),
-        ("one train longer than one block", CANCEL, 29171),
-        ("one short train", REMOVAL, 84280),
+        pytest.param("one short train", CANCEL, 35105, marks=pytest.mark.daily),
+        pytest.param(
+            "one train longer than one block", CANCEL, 29171, marks=pytest.mark.daily
+        ),
+        pytest.param("one short train", REMOVAL, 84280, marks=pytest.mark.daily),
         ("one train longer than one block", REMOVAL, 34251),
-        ("one short train", RESTART, 34272),
-        ("one train longer than one block", RESTART, 65313),
-        ("a join, two short trains", JOIN, 107873),
+        pytest.param("one short train", RESTART, 34272, marks=pytest.mark.daily),
+        pytest.param(
+            "one train longer than one block", RESTART, 65313, marks=pytest.mark.daily
+        ),
+        pytest.param("a join, two short trains", JOIN, 107873, marks=pytest.mark.daily),
         ("a split, a long train", SPLIT, 4680),
         *(
             pytest.param("two short trains", switch, None, marks=pytest.mark.by_hand)
@@ -2735,6 +2739,7 @@ def _launched(name: str, label: str) -> State:
     return next(new for step, new, _ in steps(case, start) if step == label)
 
 
+@pytest.mark.daily
 def test_stock_left_after_a_removal_disputes_its_block() -> None:
     """With the switch for a removal on, a state is reached where stock
     stands on a sensor after the removal, and its block is disputed."""
@@ -2747,6 +2752,7 @@ def test_stock_left_after_a_removal_disputes_its_block() -> None:
     )
 
 
+@pytest.mark.daily
 def test_a_train_runs_into_a_block_it_was_told_into_before_a_restart() -> None:
     """With the switch for a restart on: the train is told into `up`, the
     dispatcher restarts, the move is not taken back, and the train runs
@@ -2804,6 +2810,7 @@ def test_property_7_finds_a_signal_still_showing_as_its_track_opens() -> None:
     assert [fault.check for fault in faults] == ["property 7"]
 
 
+@pytest.mark.daily
 @pytest.mark.parametrize(
     ("name", "visited"),
     [("one short train", 29009), ("one long train", 12087)],
