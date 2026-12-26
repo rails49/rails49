@@ -237,7 +237,7 @@ def test_it_comes_up_against_a_broker_that_is_not_there_yet(
     """
     broker.stop()
     client.start()
-    assert not client.up.wait(1), "it said it was up with no broker to be up on"
+    assert not client.up.wait(0.3), "it said it was up with no broker to be up on"
     assert client.running, "it gave up on a broker that was not up yet"
 
     broker.start()

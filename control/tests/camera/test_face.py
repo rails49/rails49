@@ -4,24 +4,23 @@ cameras on loopback (ADR-0082; #851).
 What is asserted is what a page and a camera each see: the answer's status,
 its headers and the bytes in its parts on one side, and on the other how
 many connections the camera was given, with which login, and when they went.
-The app's 5 s and 10 s are shortened to `SILENCE_S` and `LINGER_S`.
+`SILENCE_S` and `LINGER_S` stand in for the app's 5 s and 10 s.
 """
 
 import http.client
 import threading
 import time
 from collections.abc import Callable
-from itertools import pairwise
 from urllib.parse import quote
 
 import pytest
 from rails49_testing.broker import until
 
+from tc49.camera.stream import Cameras
 from tests.camera.cameras import AUTHORIZATION, PATH, Camera
 from tests.camera.conftest import (
     LINGER_S,
     RAILROAD,
-    SILENCE_S,
     Railroad,
     asked,
     away,
@@ -86,45 +85,65 @@ def test_two_trains_with_two_cameras_get_a_connection_each(
     assert (ore.connections, coal.connections) == (1, 1)
 
 
-@pytest.mark.daily
 def test_a_reader_that_stops_reading_holds_up_no_other(
     railroad: Railroad, fake: Fake, face: int
 ) -> None:
-    """Frames big and fast enough that a reader taking none fills every
-    buffer between it and the app within the test."""
-    camera = fake(size=256 * 1024, period_s=0.01)
+    """The camera sends enough that a reader taking none fills every buffer
+    between it and the app."""
+    camera = fake(size=256 * 1024, period_s=0.002)
     railroad.roster({"ore": camera.url})
     stalled = asked(face, picture("ore"))
     next(parts(stalled))
     reading = asked(face, picture("ore"))
-    seen: list[float] = []
-    for _, _frame in parts(reading):
-        seen.append(time.monotonic())
-        if seen[-1] - seen[0] > 2 * SILENCE_S:
+    for _ in parts(reading):  # Held up, it raises `TimeoutError`.
+        if len(camera.sent) >= 100:
             break
-    gaps = [later - earlier for earlier, later in pairwise(seen)]
-    assert max(gaps) < SILENCE_S / 2, "the other reader was held up"
+    assert len(camera.sent) >= 100, "the other reader's answer ended"
     assert camera.connections == 1
 
 
-@pytest.mark.daily
+class Wait:
+    """A `threading.Timer` whose time is over when the test says."""
+
+    begun: list["Wait"]
+    daemon = False
+
+    def __init__(
+        self, seconds: float, over: Callable[..., None], args: tuple[object, ...]
+    ) -> None:
+        self.seconds = seconds
+        self.over = lambda: over(*args)
+
+    def start(self) -> None:
+        self.begun.append(self)
+
+
+@pytest.fixture
+def waits(monkeypatch: pytest.MonkeyPatch) -> list[Wait]:
+    """Every wait the app begins, in place of its timers."""
+    begun: list[Wait] = []
+    monkeypatch.setattr(Wait, "begun", begun, raising=False)
+    monkeypatch.setattr(threading, "Timer", Wait)
+    return begun
+
+
 def test_the_connection_outlives_its_last_reader_by_the_wait(
-    railroad: Railroad, fake: Fake, face: int
+    railroad: Railroad, fake: Fake, face: int, waits: list[Wait]
 ) -> None:
     camera = fake()
     railroad.roster({"ore": camera.url})
-    first = asked(face, picture("ore"))
-    next(parts(first))
-    first.close()
-    time.sleep(LINGER_S / 2)
-    assert camera.gone == 0, "closed before the wait was over"
-    again = asked(face, picture("ore"))
-    next(parts(again))
-    again.close()
+    for left in (1, 2):
+        answer = asked(face, picture("ore"))
+        next(parts(answer))
+        answer.close()
+        assert until(lambda left=left: len(waits) == left), "no wait was begun"
+    assert [wait.seconds for wait in waits] == [LINGER_S, LINGER_S]
     assert camera.connections == 1, "a request during the wait opened another"
-    time.sleep(LINGER_S / 2)
+    waits[0].over()
+    time.sleep(0.2)
     assert camera.gone == 0, "the second reader's wait was cut short by the first's"
-    assert until(lambda: camera.gone == 1, LINGER_S * 3)
+    waits[1].over()
+    assert until(lambda: camera.gone == 1)
     assert camera.connections == 1
 
 
@@ -177,26 +196,27 @@ def test_any_other_method_is_404(
     [
         "away",
         "refuse",
-        pytest.param("silent", marks=pytest.mark.daily),
+        "silent",
         "elsewhere",
     ],
 )
 def test_a_camera_that_sends_no_first_frame_is_502_in_time(
-    railroad: Railroad, fake: Fake, face: int, answer: str
+    railroad: Railroad, fake: Fake, face: int, cameras: Cameras, answer: str
 ) -> None:
-    """`elsewhere` is a camera asked at a path it does not serve."""
+    """`elsewhere` is a camera asked at a path it does not serve. `silent` is
+    given up on after `silence_s`, and the others at once."""
     if answer == "away":
         url = away()
     elif answer == "elsewhere":
         url = f"http://127.0.0.1:{fake().port}/other"
     else:
         url = fake(answer).url
+    if answer == "silent":
+        cameras.silence_s = 0.3
     railroad.roster({"ore": url})
-    began = time.monotonic()
     said = asked(face, picture("ore"))
     assert said.status == 502
     assert said.read() == b""
-    assert time.monotonic() - began < SILENCE_S + 1.0
 
 
 @pytest.mark.daily
@@ -214,7 +234,7 @@ def test_a_stream_that_ends_ends_every_reader(
     for thread in threads:
         thread.start()
     for thread in threads:
-        thread.join(timeout=SILENCE_S + 3)
+        thread.join(timeout=10)
     assert not any(thread.is_alive() for thread in threads), "a response never ended"
     assert len(read) == 2 and all(read)
 

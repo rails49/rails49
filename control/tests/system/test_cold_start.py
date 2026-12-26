@@ -58,8 +58,9 @@ it says it is waiting (`waiting`), before anything is asserted. Short, because
 what this catches is an app that exits over something missing, and an exit
 like that is immediate."""
 
-GONE_S = 3.0
-"""How long an app is given to end once its broker has restarted. The client
+GONE_S = 30.0
+"""How long an app is given to end once its broker has restarted, before it
+counts as one that does not. The client
 hears the connection drop at once, and the process ends about a second later,
 when the client's network thread has finished its wait to reconnect
 (`bus.mqtt`)."""

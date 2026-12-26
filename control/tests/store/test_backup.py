@@ -506,11 +506,13 @@ class SlowGit(FakeGit):
         super().__init__(porcelain=porcelain)
         self.pushing = threading.Event()
         self.release = threading.Event()
+        self.back = threading.Event()
 
     def __call__(self, root: Path, *args: str, timeout: float | None = None) -> Said:
         if said_with(args)[1][0] == "push":
             self.pushing.set()
-            self.release.wait(timeout=5.0)
+            self.release.wait(timeout=10.0)
+            self.back.set()
         return super().__call__(root, *args, timeout=timeout)
 
 
@@ -532,13 +534,12 @@ def test_a_save_does_not_wait_for_a_copy_that_is_going_nowhere(
     copying.start()
     assert run.pushing.wait(timeout=5.0), "the copy never started"
 
-    began = time.monotonic()
     backup.saved()  # the save the editor is waiting on
-    waited = time.monotonic() - began
+    waited = run.back.is_set()
 
     run.release.set()
     copying.join(timeout=5.0)
-    assert waited < 0.5, f"a save waited {waited:.2f}s on a copy off the machine"
+    assert not waited, "a save waited on a copy off the machine"
 
 
 def test_the_button_answers_with_the_commit_and_leaves_the_copy_to_the_timer(
