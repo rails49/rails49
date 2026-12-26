@@ -141,12 +141,10 @@ jobs:
         with:
           ref: ${{ inputs.commit }}
       - uses: astral-sh/setup-uv@v10.4.2
-      - uses: pnpm/action-setup@v6
-        with:
-          package_json_file: control/ui/package.json
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+      - run: corepack enable
       - run: scripts/check.sh --fast
         working-directory: control
 
@@ -167,14 +165,12 @@ jobs:
         with:
           ref: ${{ inputs.commit }}
       - uses: astral-sh/setup-uv@v10.4.2
-      - uses: pnpm/action-setup@v6
-        with:
-          package_json_file: control/ui/package.json
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - run: pnpm install --frozen-lockfile --dir ui
-        working-directory: control
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+        working-directory: control/ui
       # The check script installs chromium; the runner also needs its system packages.
       - name: chromium's system packages
         run: ui/node_modules/.bin/playwright install-deps chromium
@@ -352,14 +348,10 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.commit }}
-      - uses: pnpm/action-setup@v6
-        with:
-          package_json_file: occupancy/package.json
       - uses: actions/setup-node@v7
         with:
           node-version-file: occupancy/.nvmrc
-          cache: pnpm
-          cache-dependency-path: occupancy/pnpm-lock.yaml
+      - run: corepack enable
       # For the `bin/*.py` checks, whose tool versions `bin/test.sh` pins.
       - uses: astral-sh/setup-uv@v10.3.0
         with:
