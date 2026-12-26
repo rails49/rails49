@@ -1,6 +1,7 @@
 """A real mosquitto: started, stalled, killed and started again, and a
 subscriber that hears it."""
 
+import sys
 import threading
 from pathlib import Path
 
@@ -34,6 +35,26 @@ def test_a_broker_that_cannot_start_says_why_at_once(tmp_path: Path) -> None:
     assert until(lambda: said != [], timeout=30)
     broker.stop()
     assert "exit code 3:\nthe reason" in said[0]
+
+
+def test_a_broker_that_misses_the_first_sigterm_is_told_again(tmp_path: Path) -> None:
+    binary = tmp_path / "mosquitto"
+    binary.write_text(
+        f"#!{sys.executable}\n"
+        "import signal, socket, sys\n"
+        "told = []\n"
+        "def end(*_):\n"
+        "    told.append(1)\n"
+        "    if len(told) > 1: sys.exit()\n"
+        "signal.signal(signal.SIGTERM, end)\n"
+        "listening = socket.create_server(('127.0.0.1', int(sys.argv[2])))\n"
+        "while True: listening.accept()\n"
+    )
+    binary.chmod(0o755)
+    broker = Broker(tmp_path, str(binary))
+    broker.start()
+    broker.stop()
+    assert broker.process is None
 
 
 def test_a_subscriber_hears_what_is_published(broker: Broker) -> None:
