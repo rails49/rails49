@@ -28,6 +28,7 @@ two files.
 """
 
 import re
+from functools import cache
 from typing import Any, cast
 
 import pytest
@@ -69,10 +70,12 @@ WRITTEN_OUT = "rails49.org"
 box was forking this repository. No rule here may spell it."""
 
 
+@cache
 def document() -> dict[str, Any]:
     return cast(dict[str, Any], yaml.safe_load(COMPOSE.read_text()))
 
 
+@cache
 def https() -> dict[str, dict[str, Any]]:
     """The services `compose.https.yaml` adds labels to, by name."""
     said = cast(dict[str, Any], yaml.safe_load(HTTPS.read_text()))
