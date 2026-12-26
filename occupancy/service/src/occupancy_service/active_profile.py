@@ -78,7 +78,7 @@ class ActiveProfile:
             self._send(sensor, _STOPPED, newest.archive_id)
 
     def next_due(self) -> float:
-        """The ``time.monotonic()`` of the next repeat: infinity with none yet set."""
+        """When the next repeat is due, on ``now``'s clock: infinity with none yet set."""
         return math.inf if self._due is None else self._due
 
     def last_messages(self) -> dict[str, LastMessage]:

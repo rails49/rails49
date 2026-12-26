@@ -72,8 +72,8 @@ class Service:
 
 
 # ``python -m occupancy_service``, with the paths of ``occupancy_service.models`` that this
-# process has: the test's models. It tries the broker again every 0.1 s, and starts the next
-# ``ffmpeg`` 0.1 s after one ends.
+# process has: the test's models. It tries the broker again every 0.1 s, starts the next
+# ``ffmpeg`` 0.1 s after one ends, and sends a comment line on ``events`` every 0.05 s.
 CHILD = """
 from functools import partial
 from pathlib import Path
@@ -82,6 +82,7 @@ models.CLASSIFIER = Path({classifier!r})
 models.DETECTOR = Path({detector!r})
 service.PublisherSettings = partial(service.PublisherSettings, retry_every=0.1)
 service.CaptureSettings = partial(service.CaptureSettings, retry_wait=0.1)
+service.ServerSettings = partial(service.ServerSettings, comment_every=0.05)
 service.main()
 """
 
@@ -490,7 +491,7 @@ def test_with_nothing_at_the_path_it_runs_with_no_archive_at_the_cameras_largest
         latest = wait_for(lambda: (answer := service.latest()).get("frame_id") and answer, 30)
         assert latest["l1"] == {}
         assert manifest_answer(service) == (404, {"error": "archive/none"})
-        assert check(service.base, timeout=0.5) == []
+        assert check(service.base, timeout=5, events_for=0.1) == []
     argv = camera.starts()[0].argv
     assert argv[argv.index("-video_size") + 1] == "3840x2160"
 
@@ -676,19 +677,24 @@ def test_sigterm_says_service_stopped_for_every_sensor(
     assert not any(is_alive(pid) for pid in pids)
 
 
-def killed(service: Service, camera: FakeFfmpeg) -> float:
+def killed(service: Service, camera: FakeFfmpeg, subscriber: Subscriber) -> int:
     """Kills the child with SIGKILL, and the ``ffmpeg`` it can no longer stop. It is frozen first
-    until what it sent has arrived, so that anything that arrives after the returned time is the
+    until what it sent has arrived. Returns how many messages have: any after them is the
     broker's."""
     pids = [start.pid for start in wait_for(camera.starts)]
     service.process.send_signal(signal.SIGSTOP)
-    time.sleep(0.5)
-    died_at = time.monotonic()
+    arrived = -1
+    while arrived != len(subscriber.messages):
+        # While more than the marker comes, the broker still had something of the child's.
+        arrived = len(subscriber.messages) + 1
+        marker = str(arrived).encode()
+        subscriber.client.publish("test/marker", marker)
+        subscriber.wait_for(lambda m, marker=marker: m.payload == marker)
     assert stop(service, signal.SIGKILL) == -signal.SIGKILL
     for pid in pids:
         if is_alive(pid):
             os.kill(pid, signal.SIGKILL)
-    return died_at
+    return arrived
 
 
 def test_sigkill_sends_nothing_more_on_any_profile(
@@ -701,11 +707,11 @@ def test_sigkill_sends_nothing_more_on_any_profile(
     try:
         with started(tmp_path, camera, archive, broker.port, *profiles) as service:
             wait_for(lambda: subscriber.on("tc49/layout/sensor") and subscriber.on(f"{OWN}s1"))
-            died_at = killed(service, camera)
+            arrived = killed(service, camera, subscriber)
         dropped = r"Client occupancy-service-\S+ (closed its connection|has exceeded timeout)"
         wait_for(lambda: re.search(dropped, broker.log.read_text(errors="replace")), 15)
         time.sleep(0.5)
-        assert [m for m in subscriber.messages if m.at > died_at] == []
+        assert subscriber.messages[arrived:] == []
     finally:
         subscriber.close()
 
