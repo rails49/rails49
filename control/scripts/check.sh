@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 #
-# The gate: everything that has to be green before work lands. One exit code,
-# so a verdict never rests on remembering which six commands to run.
+# The gate: every check a change passes before it lands.
 #
 #   ruff, black    style, over src and tests
 #   pyright        strict, over src and tests
@@ -12,10 +11,8 @@
 #   vite           the ui's production build
 #   look-check     the ui styles none of look's chrome
 #
-# Every check runs even after one has failed, and the failures are named again
-# at the end. Stopping at the first red would report one broken thing per
-# invocation — the wrong shape for anyone, agent or human, handed the output
-# and asked to fix what they broke.
+# The installs run first, then the checks side by side
+# (../../scripts/side_by_side.py).
 #
 #   scripts/check.sh --fast    every check but pytest
 #   scripts/check.sh --pytest  pytest alone
@@ -25,51 +22,36 @@
 # needs. With PYTEST_PART=k/n set, pytest runs part k of n of the tests left
 # (tests/part.py).
 
-set -uo pipefail
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-FAST=0
-[ "${1:-}" = --fast ] && FAST=1
-
-PYTEST=(uv run --locked pytest -q -n auto --dist worksteal)
-
-ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-cd "$ROOT"
-
-[ "${1:-}" = --pytest ] && exec "${PYTEST[@]}"
-
-# Accumulated as a string rather than an array: macOS ships bash 3.2, where an
-# empty array under `set -u` is itself an error.
-failed=""
-
-run() {
-  local what=$1
-  shift
-  printf '\n=== %s ===\n' "$what"
-  "$@" || failed="$failed $what"
-}
+PYTEST="uv run --locked pytest -q -n auto --dist worksteal"
 
 # Every run installs, so tsc and look-check see look as it is (the root
 # docs/PINS.md, A sibling folder).
-run "ui install" pnpm --dir ui install --frozen-lockfile
-run chromium ui/node_modules/.bin/playwright install chromium
-run ruff uv run --locked ruff check .
-run black uv run --locked black --check .
-run pyright uv run --locked pyright
-[ "$FAST" = 1 ] || run pytest "${PYTEST[@]}"
+installs=(
+  "ui install: pnpm --dir ui install --frozen-lockfile"
+  "chromium: ui/node_modules/.bin/playwright install chromium"
+  "venv: uv sync --locked"
+)
 # pnpm verifies node_modules against the lockfile before running a script and,
 # without a TTY, aborts rather than replace it. That happens whenever this tree
 # is mounted into a container while node_modules holds the host's binaries.
-# Both scripts are one binary each, so call them and leave node_modules to the
-# install above.
-run tsc ui/node_modules/.bin/tsc -p ui/tsconfig.json --noEmit
-run vitest ui/node_modules/.bin/vitest run --root ui
-run vite ui/node_modules/.bin/vite build ui --logLevel warn
-run look-check ui/node_modules/.bin/look-check ui/src ui/index.html
+# So the ui's checks call its binaries and leave node_modules to the install.
+checks=(
+  "ruff: uv run --locked ruff check ."
+  "black: uv run --locked black --check ."
+  "pyright: uv run --locked pyright"
+  "tsc: ui/node_modules/.bin/tsc -p ui/tsconfig.json --noEmit"
+  "vitest: ui/node_modules/.bin/vitest run --root ui"
+  "vite: ui/node_modules/.bin/vite build ui --logLevel warn"
+  "look-check: ui/node_modules/.bin/look-check ui/src ui/index.html"
+)
 
-if [ -z "$failed" ]; then
-  printf '\ngreen\n'
-  exit 0
-fi
+case "${1:-}" in
+  --pytest) exec $PYTEST ;;
+  --fast) ;;
+  *) checks+=("pytest: $PYTEST") ;;
+esac
 
-printf '\nred:%s\n' "$failed"
-exit 1
+exec ../scripts/side_by_side.py --first "${installs[@]}" --then "${checks[@]}"
