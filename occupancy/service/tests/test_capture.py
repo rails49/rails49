@@ -25,6 +25,7 @@ from fake_ffmpeg import (
     send,
     stream,
 )
+from fake_l1 import Clock
 from mjpeg_server import MjpegServer, serving
 from PIL import Image
 
@@ -35,14 +36,17 @@ DHT, SOS = 0xC4, 0xDA
 
 
 @contextmanager
-def capturing(fake: FakeFfmpeg, **settings: Any) -> Iterator[Capture]:
+def capturing(
+    fake: FakeFfmpeg, clock: Callable[[], float] = time.monotonic, **settings: Any
+) -> Iterator[Capture]:
     """Capture from ``fake``, starting it again 0.1 s after it ends unless ``settings`` say."""
     capture = Capture(
         CaptureSettings(
             resolution=r49.Resolution(width=WIDTH, height=HEIGHT),
             ffmpeg=fake.path,
             **{"retry_wait": 0.1, **settings},
-        )
+        ),
+        clock,
     )
     capture.start()
     try:
@@ -230,7 +234,7 @@ def test_status_reports_state_rate_and_frame_age_while_frames_arrive(
     monkeypatch.setattr(capture_module, "_RATE_WINDOW", 3600.0)
     fake = install(tmp_path, [stream(noise_jpeg(), fps=20)])
     started = time.monotonic()
-    with capturing(fake) as capture:
+    with capturing(fake, lost_after=60) as capture:
         wait_for(capture.latest)
         first_seen = time.monotonic()
         newest = wait_for(lambda: (frame := capture.latest()) and frame.id >= 11 and frame.id)
@@ -252,47 +256,47 @@ def test_status_reports_state_rate_and_frame_age_while_frames_arrive(
 
 def test_status_is_lost_once_frames_stop_while_the_fake_is_hung(tmp_path: Path) -> None:
     fake = install(tmp_path, [send(noise_jpeg()), HANG])
-    with capturing(fake, hang_limit=60, lost_after=0.5) as capture:
+    clock = Clock()
+    with capturing(fake, clock) as capture:
         wait_for(capture.latest)
         assert capture.status().state == "ok"
-        wait_for(lambda: capture.status().state == "lost")
+        clock.now += 1.5
         status = capture.status()
     assert len(fake.starts()) == 1
-    assert status.frame_age_ms is not None and status.frame_age_ms > 500
+    assert status.state == "lost"
+    assert status.frame_age_ms == 1500
     assert status.rate_fps == 0
 
 
 def test_the_time_until_lost_is_a_setting_of_1_s_by_default(tmp_path: Path) -> None:
     assert CaptureSettings(resolution=None).lost_after == 1.0
     fake = install(tmp_path, [send(noise_jpeg()), HANG])
-    with capturing(fake, hang_limit=60, lost_after=0.5) as capture:
+    clock = Clock()
+    with capturing(fake, clock, lost_after=0.5) as capture:
         wait_for(capture.latest)
-        readings = [capture.status()]
-
-        def lost() -> bool:
-            readings.append(capture.status())
-            return readings[-1].state == "lost"
-
-        wait_for(lost)
-    # The last reading that is ok and the first that is lost fall either side of the setting.
-    ok, gone = readings[-2], readings[-1]
-    assert ok.state == "ok" and ok.frame_age_ms is not None and ok.frame_age_ms <= 500
-    assert gone.frame_age_ms is not None and gone.frame_age_ms > 500
+        clock.now += 0.5
+        after_half_a_second = capture.status()
+        clock.now += 0.25
+        status = capture.status()
+    assert after_half_a_second.state == "ok"
+    assert status.state == "lost"
 
 
 def test_a_hung_fake_is_killed_at_the_hang_limit_and_frames_resume(tmp_path: Path) -> None:
     before, after = noise_jpeg(), noise_jpeg()
-    fake = install(tmp_path, [send(before), HANG], [stream(after)])
-    with capturing(fake, hang_limit=0.5, lost_after=0.1) as capture:
+    fake = install(tmp_path, [send(before), HANG], [send(after), HANG])
+    clock = Clock()
+    with capturing(fake, clock, hang_limit=3, lost_after=1) as capture:
         first = wait_for(capture.latest)
-        wait_for(lambda: capture.status().state == "lost")
+        (hung,) = fake.starts()
+        clock.now += 2.9
+        time.sleep(0.2)
+        assert capture.status().state == "lost"
+        assert is_alive(hung.pid)
+        clock.now += 3.1
         frame = frame_of(capture, after)
         status = capture.status()
-    hung, restarted = fake.starts()[:2]
     assert not is_alive(hung.pid)
-    # The hung fake is killed no sooner than the hang limit after its frame, and the next one
-    # starts before the frame that resumes.
-    assert first.arrived_at.timestamp() + 0.5 <= restarted.time <= frame.arrived_at.timestamp()
     assert frame.id > first.id
     assert status.state == "ok"
 
@@ -306,7 +310,7 @@ def test_a_fake_that_hangs_with_no_frame_at_all_is_killed_at_the_hang_limit(tmp_
 def test_a_fake_that_exits_at_once_is_retried_until_the_camera_returns(tmp_path: Path) -> None:
     jpeg = noise_jpeg()
     fake = install(tmp_path, [exits()], [exits()], [stream(jpeg)])
-    with capturing(fake) as capture:
+    with capturing(fake, lost_after=60) as capture:
         wait_for(lambda: len(fake.starts()) == 2)
         assert capture.status().state == "lost"
         frame = wait_for(capture.latest)

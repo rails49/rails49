@@ -94,8 +94,8 @@ def each_new_frame(
 
 
 class Rate:
-    """Events per second over the last ``window`` seconds of ``time.monotonic()``. Its owner holds
-    the lock."""
+    """Events per second over the last ``window`` seconds of its owner's clock. Its owner holds the
+    lock."""
 
     def __init__(self, window: float) -> None:
         self._window = window
@@ -254,8 +254,11 @@ class Capture:
     when it is called, so a blocked read of the camera cannot hold up ``lost``.
     """
 
-    def __init__(self, settings: CaptureSettings) -> None:
+    def __init__(
+        self, settings: CaptureSettings, clock: Callable[[], float] = time.monotonic
+    ) -> None:
         self._settings = settings
+        self._clock = clock
         self._lock = threading.Lock()
         self._latest: Frame | None = None
         self._queues: list[queue.SimpleQueue[Frame]] = []
@@ -320,7 +323,7 @@ class Capture:
                 self._queues.remove(frames)
 
     def status(self) -> CaptureStatus:
-        now = time.monotonic()
+        now = self._clock()
         with self._lock:
             last = self._last_arrival
             age = None if last is None else now - last
@@ -383,7 +386,7 @@ class Capture:
         """Until the pipe ends, no frame arrives within the hang limit, a new size is set, or
         stop() is called."""
         splitter = _JpegSplitter()
-        deadline = time.monotonic() + self._settings.hang_limit
+        deadline = self._clock() + self._settings.hang_limit
         while not self._stopping.is_set() and not self._new_size.is_set():
             if select.select([pipe], [], [], _POLL)[0]:
                 data = os.read(pipe, _READ_SIZE)
@@ -391,13 +394,13 @@ class Capture:
                     return
                 for jpeg in splitter.feed(data):
                     self._publish(jpeg)
-                    deadline = time.monotonic() + self._settings.hang_limit
-            if time.monotonic() >= deadline:
+                    deadline = self._clock() + self._settings.hang_limit
+            if self._clock() >= deadline:
                 _log.warning("no frame within %s s: killing ffmpeg", self._settings.hang_limit)
                 return
 
     def _publish(self, jpeg: bytes) -> None:
-        now, arrived_at = time.monotonic(), datetime.now(UTC)
+        now, arrived_at = self._clock(), datetime.now(UTC)
         size = jpeg_size(jpeg)
         with self._lock:
             if size is not None:
