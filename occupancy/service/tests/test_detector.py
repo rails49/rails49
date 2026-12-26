@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 from fake_l1 import (
+    Clock,
     FakeDetector,
     FakeScorer,
     FakeSource,
@@ -178,44 +179,56 @@ def test_l0_has_its_own_frame_when_the_detector_is_slower(tmp_path: Path) -> Non
     assert detector.runs == 1
 
 
-def runs_while_frames_arrive(source: FakeSource, detector: FakeDetector, seconds: float) -> int:
-    """The detector's runs while a new frame arrives every 10 ms for ``seconds``."""
+class DetectorClock(Clock):
+    """``looks`` counts the readings of the detector's thread alone."""
+
+    def __call__(self) -> float:
+        now = self.now
+        if threading.current_thread().name == "l0":
+            self.looks += 1
+        return now
+
+
+def starts_a_run(detector: FakeDetector, clock: DetectorClock) -> bool:
+    """Whether the detector's thread, looking at ``clock`` as it stands, starts a run on a frame
+    that waits for it. Of three more looks the first may have begun before this call, and the third
+    shows what came of the second."""
+    runs, looks = detector.runs, clock.looks
+    wait_for(lambda: detector.runs > runs or clock.looks >= looks + 3)
+    return detector.runs > runs
+
+
+def runs_while_paused(loop: L1Loop, source: FakeSource, detector: FakeDetector) -> int:
+    """The detector's runs while the classifier scores ten new frames."""
     runs = detector.runs
-    end = time.monotonic() + seconds
-    while time.monotonic() < end:
+    for _ in range(10):
         source.show()
-        time.sleep(0.01)
+        newest(loop, lambda r: r.frame == source.frame)
     return detector.runs - runs
 
 
-def test_a_shorter_interval_applies_to_the_detector_waiting_at_once(tmp_path: Path) -> None:
+@pytest.mark.parametrize("before", [60, 0.02], ids=["shorter", "longer"])
+def test_a_new_interval_applies_to_the_detector_waiting_at_once(
+    tmp_path: Path, before: float
+) -> None:
     archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
     source = FakeSource()
     source.show()
     detector = FakeDetector()
-    settings = L1Settings(archive, detect_every=60)
+    clock = DetectorClock()
+    settings = L1Settings(archive, detect_every=before)
 
-    with running(L1Loop(settings, source, FakeScorer({"s1": 0.1}), detector=detector)) as loop:
-        assert detector.started.acquire(timeout=5)
+    with running(
+        L1Loop(settings, source, FakeScorer({"s1": 0.1}), detector=detector, clock=clock)
+    ) as loop:
+        wait_for(lambda: clock.looks >= 3)  # As the run ends, as the wait starts, and in it.
+        source.show()
         assert loop.detect_every(0.1)
-        runs = runs_while_frames_arrive(source, detector, 1.0)
-
-    assert 2 <= runs <= 11
-
-
-def test_a_longer_interval_applies_to_the_detector_waiting_at_once(tmp_path: Path) -> None:
-    archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
-    source = FakeSource()
-    source.show()
-    detector = FakeDetector()
-    settings = L1Settings(archive, detect_every=0.5)
-
-    with running(L1Loop(settings, source, FakeScorer({"s1": 0.1}), detector=detector)) as loop:
-        assert detector.started.acquire(timeout=5)
-        assert loop.detect_every(60)
-        runs = runs_while_frames_arrive(source, detector, 1.0)
-
-    assert runs == 0
+        assert not starts_a_run(detector, clock)
+        clock.now += 0.09
+        assert not starts_a_run(detector, clock)
+        clock.now += 0.02
+        assert starts_a_run(detector, clock)
 
 
 def test_a_very_large_interval_gives_one_run(tmp_path: Path) -> None:
@@ -223,16 +236,24 @@ def test_a_very_large_interval_gives_one_run(tmp_path: Path) -> None:
     source = FakeSource()
     source.show()
     detector = FakeDetector()
-    settings = L1Settings(archive, detect_every=0.5)
+    clock = DetectorClock()
+    settings = L1Settings(archive, detect_every=1e300)
 
-    with running(L1Loop(settings, source, FakeScorer({"s1": 0.1}), detector=detector)) as loop:
-        assert loop.detect_every(1e300)
+    with running(
+        L1Loop(settings, source, FakeScorer({"s1": 0.1}), detector=detector, clock=clock)
+    ) as loop:
         assert detector.started.acquire(timeout=5)
-        runs = runs_while_frames_arrive(source, detector, 1.0)
+        source.show()
+        clock.now += 1e9
+        looks = clock.looks
+        # Each call has the detector's thread look at the clock again.
+        wait_for(lambda: loop.detect_every(1e300) and clock.looks >= looks + 5)
+        runs = detector.runs
         assert loop.detect_every(0.01)
+        clock.now += 1
         assert detector.started.acquire(timeout=5)
 
-    assert runs == 0
+    assert runs == 1
 
 
 def test_the_interval_in_use_is_in_the_detectors_state(tmp_path: Path) -> None:
@@ -265,13 +286,13 @@ def test_a_paused_detector_makes_no_runs_and_its_l0_and_detections_go_at_once(
     source = FakeSource()
     source.show()
     detector = FakeDetector([detection(160, 120)])
-    settings = L1Settings(archive, detect_every=0.01, combine_l0=True)
+    settings = L1Settings(archive, detect_every=0, combine_l0=True)
 
     with running(L1Loop(settings, source, FakeScorer({"s1": 0.1}), detector=detector)) as loop:
         newest(loop, lambda r: r.l0 is not None and r.l1["s1"].state == "occupied")
         assert loop.set_detector_paused(True)
         result = loop.latest()
-        runs = runs_while_frames_arrive(source, detector, 0.5)
+        runs = runs_while_paused(loop, source, detector)
         stats = loop.stats()
 
     assert result.l0 is None
@@ -409,20 +430,29 @@ def test_an_interval_set_while_paused_is_used_once_the_detector_runs_again(
     source = FakeSource()
     source.show()
     detector = FakeDetector()
+    clock = DetectorClock()
     settings = L1Settings(archive, detect_every=60)
 
-    with running(L1Loop(settings, source, FakeScorer({"s1": 0.1}), detector=detector)) as loop:
+    with running(
+        L1Loop(settings, source, FakeScorer({"s1": 0.1}), detector=detector, clock=clock)
+    ) as loop:
         assert detector.started.acquire(timeout=5)
         assert loop.set_detector_paused(True)
         assert loop.detect_every(0.1)
-        paused_runs = runs_while_frames_arrive(source, detector, 0.3)
         state = loop.stats().detector
+        clock.now += 100
+        paused_runs = runs_while_paused(loop, source, detector)
         assert loop.set_detector_paused(False)
-        runs = runs_while_frames_arrive(source, detector, 1.0)
+        assert detector.started.acquire(timeout=5)
+        source.show()
+        assert not starts_a_run(detector, clock)
+        clock.now += 0.09
+        assert not starts_a_run(detector, clock)
+        clock.now += 0.02
+        assert starts_a_run(detector, clock)
 
     assert paused_runs == 0
     assert state is not None and state.paused and state.every_s == 0.1
-    assert 2 <= runs <= 12
 
 
 def test_with_no_detector_it_cannot_be_paused(tmp_path: Path) -> None:
