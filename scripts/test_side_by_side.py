@@ -1,5 +1,5 @@
-"""Tests of scripts/side_by_side.py, and of control's check script,
-which runs its checks with it.
+"""Tests of scripts/side_by_side.py, and of the check scripts of control and
+occupancy, which run their checks with it.
 
 Run from the repository root:
     uv run --no-project --with pytest pytest -p no:cacheprovider scripts/test_side_by_side.py
@@ -140,9 +140,9 @@ def test_a_signal_leaves_no_check_running(
     assert eventually(lambda: all(gone(tmp_path / name) for name in names))
 
 
-# A tool the check script calls. It prints its command twice. An install ends at
+# A tool the check scripts call. It prints its command twice. An install ends at
 # once; a check waits in between until a second one has begun, 20 s at most, and
-# fails where its command matches $FAILS.
+# fails where its command matches $FAILS or is a pnpm that may install.
 TOOL = f"""#!/bin/bash
 [ "$1 $2" = "run --script" ] && exec {sys.executable} "${{@:3}}"
 command="${{0##*/}} $*"
@@ -151,6 +151,7 @@ if [[ ! "$command" =~ install|sync ]]; then
   touch "$BEGUN/$$"
   for i in {{1..400}}; do [ "$(ls "$BEGUN" | wc -l)" -gt 1 ] && break; sleep 0.05; done
   [ "$i" -lt 400 ] || exit 9
+  [ "${{0##*/}}" != pnpm ] || [ "$pnpm_config_verify_deps_before_run" = false ] || exit 8
 fi
 echo "$command ends"
 [[ ! "$command" =~ $FAILS ]]
@@ -161,6 +162,7 @@ echo "$command ends"
     ("script", "fails", "red"),
     [
         ("control/scripts/check.sh", "black|vitest", ["black", "vitest"]),
+        ("occupancy/bin/test.sh", "pnpm lint|bin/$", ["ui lint", "bin pytest"]),
     ],
 )
 def test_a_check_script_runs_every_check_and_names_the_failed_ones_at_the_end(

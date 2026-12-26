@@ -9,7 +9,7 @@ that run both on a box are in `deploy/`.
 The detector sometimes misses rolling stock or reports phantom trains. Present
 nothing here as a safety interlock.
 
-gate: pnpm install --frozen-lockfile && bin/test.sh
+gate: bin/test.sh
 
 ## Where things are
 

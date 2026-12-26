@@ -560,7 +560,7 @@ With its default settings, mediamtx serves the stream to anyone on the LAN. Its 
 ## Test
 
 ```sh
-../bin/test.sh          # occupancy's gate: the UI's checks, then Ruff, Black, Pyright and pytest
+../bin/test.sh          # occupancy's gate: the UI's checks, and Ruff, Black, Pyright and pytest
 ```
 
 `tests/test_compose.py` runs `docker compose config` and reads the project it resolves, which needs the docker CLI and no daemon. `tests/test_deploy.py` runs `scripts/deploy.sh` with a fake `ssh` that runs the box's half on this machine, and is skipped where `/etc/rails49/occupancy.env` exists. `tests/test_images.py` runs against built images, and only when `OCCUPANCY_SERVICE_IMAGE` and `OCCUPANCY_PAGE_IMAGE` name them, with `OCCUPANCY_SERVICE_COMMIT` for the revision. Its check with no camera waits 60 seconds. Its check that a detector model pin with no detector fails the build runs a `docker build` that takes the built service image as its base and stops at its first step.

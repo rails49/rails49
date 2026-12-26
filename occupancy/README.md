@@ -21,7 +21,7 @@ Requires [pnpm](https://pnpm.io/) and Node at the version in `.nvmrc`, and [uv](
 | Task | Command |
 | :--- | :--- |
 | Install dependencies | `pnpm install` |
-| Full check (typecheck, UI lint, TS tests, look-check, Python checks, UI build, then the service's Ruff, Black, Pyright and pytest) | `bin/test.sh` |
+| Full check (typecheck, UI lint, TS tests, look-check, Python checks, UI build, and the service's Ruff, Black, Pyright and pytest) | `bin/test.sh` |
 | Install the hooks: pre-commit refuses commits on `main`, pre-push runs the root gate | `../scripts/install-hooks.sh` |
 | Typecheck all packages | `pnpm typecheck` |
 | Lint `ui/src` (`eslint.config.mjs`) | `pnpm lint` |
