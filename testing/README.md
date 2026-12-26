@@ -4,8 +4,8 @@ Test helpers shared by the rails49 repositories that run a real `mosquitto` in
 their tests.
 
 - `rails49_testing.ports`: `free_port()`, a port below the kernel's ephemeral
-  range that no other caller in the run has been given. Under pytest-xdist each
-  worker takes its own slice.
+  range. No other process on the machine is given it while this one runs,
+  whichever run or folder it belongs to.
 - `rails49_testing.broker`: `Broker`, a `mosquitto` on a port of its own that
   can be stopped, stalled, killed and started again on the same port; the
   `broker` fixture, a started `Broker`; `listening`, `until` and `no_broker`.
