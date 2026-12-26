@@ -60,11 +60,18 @@ class Broker:
 
     Started with only `-p`: it listens on loopback, allows anonymous clients
     and keeps no persistence, so it keeps nothing across a restart. It writes
-    to `mosquitto.log` in `folder`. `binary` defaults to `mosquitto()`.
+    to `mosquitto.log` in `folder`. `binary` defaults to `mosquitto()`. The
+    limit of `start` is counted on `clock`.
     """
 
-    def __init__(self, folder: Path, binary: str | None = None) -> None:
+    def __init__(
+        self,
+        folder: Path,
+        binary: str | None = None,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
         self.binary = binary or mosquitto() or "mosquitto"
+        self._clock = clock
         self.port = free_port()
         self.log = folder / "mosquitto.log"
         self.process: subprocess.Popen[bytes] | None = None
@@ -79,10 +86,10 @@ class Broker:
             stdout=self._log_file,
             stderr=self._log_file,
         )
-        deadline = time.monotonic() + 10
+        deadline = self._clock() + 10
         while not listening(self.port):
             code = process.poll()
-            if code is not None or time.monotonic() > deadline:
+            if code is not None or self._clock() > deadline:
                 raise RuntimeError(
                     f"{self.binary} is not listening on {self.port}, "
                     f"exit code {code}:\n{self.log.read_text()}"

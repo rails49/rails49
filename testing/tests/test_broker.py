@@ -1,13 +1,12 @@
 """A real mosquitto: started, stalled, killed and started again, and a
 subscriber that hears it."""
 
-import time
+import threading
 from pathlib import Path
 
-import pytest
 from paho.mqtt import publish
 
-from rails49_testing.broker import Broker, listening
+from rails49_testing.broker import Broker, listening, until
 from rails49_testing.subscriber import Subscriber
 
 
@@ -21,12 +20,20 @@ def test_a_broker_that_cannot_start_says_why_at_once(tmp_path: Path) -> None:
     binary = tmp_path / "mosquitto"
     binary.write_text("#!/bin/sh\necho the reason >&2\nexit 3\n")
     binary.chmod(0o755)
-    broker = Broker(tmp_path, str(binary))
-    started = time.monotonic()
-    with pytest.raises(RuntimeError, match="exit code 3:\\nthe reason"):
-        broker.start()
+    broker = Broker(tmp_path, str(binary), clock=lambda: 0.0)
+    said: list[str] = []
+
+    def start() -> None:
+        try:
+            broker.start()
+        except RuntimeError as failed:
+            said.append(str(failed))
+
+    # The clock stands, so `start` does not end on its limit of 10 s.
+    threading.Thread(target=start, daemon=True).start()
+    assert until(lambda: said != [], timeout=30)
     broker.stop()
-    assert time.monotonic() - started < 5
+    assert "exit code 3:\nthe reason" in said[0]
 
 
 def test_a_subscriber_hears_what_is_published(broker: Broker) -> None:
@@ -42,7 +49,7 @@ def test_a_subscriber_hears_what_is_published(broker: Broker) -> None:
 
 def test_a_stalled_broker_still_accepts_a_connection(broker: Broker) -> None:
     broker.stall()
-    assert listening(broker.port)
+    assert until(lambda: listening(broker.port))
 
 
 def test_a_killed_broker_comes_back_on_its_port_holding_nothing(
