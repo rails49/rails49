@@ -86,6 +86,7 @@ def test_two_trains_with_two_cameras_get_a_connection_each(
     assert (ore.connections, coal.connections) == (1, 1)
 
 
+@pytest.mark.daily
 def test_a_reader_that_stops_reading_holds_up_no_other(
     railroad: Railroad, fake: Fake, face: int
 ) -> None:
@@ -106,6 +107,7 @@ def test_a_reader_that_stops_reading_holds_up_no_other(
     assert camera.connections == 1
 
 
+@pytest.mark.daily
 def test_the_connection_outlives_its_last_reader_by_the_wait(
     railroad: Railroad, fake: Fake, face: int
 ) -> None:
@@ -170,7 +172,15 @@ def test_any_other_method_is_404(
     assert not [name for name in answer.headers if name.startswith("Access-Control")]
 
 
-@pytest.mark.parametrize("answer", ["away", "refuse", "silent", "elsewhere"])
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "away",
+        "refuse",
+        pytest.param("silent", marks=pytest.mark.daily),
+        "elsewhere",
+    ],
+)
 def test_a_camera_that_sends_no_first_frame_is_502_in_time(
     railroad: Railroad, fake: Fake, face: int, answer: str
 ) -> None:
@@ -189,6 +199,7 @@ def test_a_camera_that_sends_no_first_frame_is_502_in_time(
     assert time.monotonic() - began < SILENCE_S + 1.0
 
 
+@pytest.mark.daily
 def test_a_stream_that_ends_ends_every_reader(
     railroad: Railroad, fake: Fake, face: int
 ) -> None:

@@ -201,6 +201,7 @@ def test_a_cold_start_publishes_the_apps_own_rows(
     witness.close()
 
 
+@pytest.mark.daily
 def test_it_comes_up_against_a_store_that_is_not_there_yet(
     broker: Broker, store: Store, app: App
 ) -> None:
@@ -282,6 +283,7 @@ def test_it_answers_a_gesture_it_finds_on_the_broker(
     witness.close()
 
 
+@pytest.mark.daily
 def test_it_takes_a_gesture_as_it_arrives_not_at_the_end_of_the_period(
     broker: Broker, store: Store
 ) -> None:
@@ -306,6 +308,7 @@ def test_it_takes_a_gesture_as_it_arrives_not_at_the_end_of_the_period(
         witness.close()
 
 
+@pytest.mark.daily
 def test_a_stop_set_mid_period_ends_the_app_within_one_period(
     broker: Broker, store: Store
 ) -> None:
@@ -372,6 +375,7 @@ def windowed(broker: Broker, store: Store) -> App:
     return App(broker, store, retained_s=WINDOW_S)
 
 
+@pytest.mark.daily
 def test_a_stop_inside_the_retained_window_is_acted_on_there(
     broker: Broker, store: Store, waiting: App
 ) -> None:
@@ -382,6 +386,7 @@ def test_a_stop_inside_the_retained_window_is_acted_on_there(
     a_stop_in_the_window_is_acted_on_there(waiting, witness)
 
 
+@pytest.mark.daily
 def test_built_on_a_railroad_it_says_once_a_second_that_it_is_up(
     broker: Broker, store: Store, app: App, alive_beat: None
 ) -> None:
@@ -403,6 +408,7 @@ def test_built_on_a_railroad_it_says_once_a_second_that_it_is_up(
     witness.close()
 
 
+@pytest.mark.daily
 def test_standing_with_no_railroad_it_says_nothing(
     broker: Broker, store: Store, alive_beat: None
 ) -> None:

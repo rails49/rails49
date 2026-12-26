@@ -126,6 +126,7 @@ def up(app: App, times: int = 1) -> None:
     assert until(lambda: app.said.count(f"up on '{NAME}'") == times, UP_S), app.said
 
 
+@pytest.mark.daily
 def test_standing_it_publishes_nothing_and_named_it_publishes_the_row(
     broker: Broker, store: Store, app: App
 ) -> None:
@@ -153,6 +154,7 @@ def test_standing_it_publishes_nothing_and_named_it_publishes_the_row(
     assert app.running, "the app stopped on its own"
 
 
+@pytest.mark.daily
 def test_the_first_row_is_at_the_scale_the_broker_holds(
     broker: Broker, store: Store, app: App
 ) -> None:
@@ -175,6 +177,7 @@ def test_the_first_row_is_at_the_scale_the_broker_holds(
     assert tops == [pytest.approx(798.2, abs=0.1)]
 
 
+@pytest.mark.daily
 def test_a_pass_reaches_the_store_and_a_new_row_is_retained(
     broker: Broker, store: Store, app: App
 ) -> None:
@@ -208,6 +211,7 @@ def test_a_pass_reaches_the_store_and_a_new_row_is_retained(
     witness.close()
 
 
+@pytest.mark.daily
 def test_the_railroad_built_again_clears_the_rows_and_publishes_them_again(
     broker: Broker, store: Store, app: App
 ) -> None:
@@ -228,6 +232,7 @@ def test_the_railroad_built_again_clears_the_rows_and_publishes_them_again(
     assert app.running, "the app stopped on its own"
 
 
+@pytest.mark.daily
 def test_a_setup_row_left_on_the_broker_is_gone_once_the_app_is_up(
     broker: Broker, store: Store, app: App
 ) -> None:
@@ -260,6 +265,7 @@ def failed_row(broker: Broker, detail: str) -> None:
     late.close()
 
 
+@pytest.mark.daily
 def test_an_action_runs_over_the_broker(broker: Broker, store: Store, app: App) -> None:
     store.start()
     app.start()
@@ -275,6 +281,7 @@ def test_an_action_runs_over_the_broker(broker: Broker, store: Store, app: App) 
     failed_row(broker, "the decoder on the programming track has address 3, not 11")
 
 
+@pytest.mark.daily
 def test_the_loop_ends_an_action_with_no_answer(
     broker: Broker, store: Store, app: App, monkeypatch: pytest.MonkeyPatch
 ) -> None:

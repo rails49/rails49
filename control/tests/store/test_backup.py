@@ -1055,6 +1055,7 @@ def test_a_restore_puts_the_store_back_as_that_backup_held_it(
     assert yard.exists()
 
 
+@pytest.mark.daily
 def test_a_restore_is_backed_up_and_keeps_the_switch(repository: Path) -> None:
     """A restore is a complete act: committed at once under a message naming
     the backup it came from, so a power cut does not lose it and a second
@@ -2045,6 +2046,7 @@ def backed_up_three_times(repository: Path, tmp_path: Path) -> tuple[Backup, str
     return backup, old
 
 
+@pytest.mark.daily
 def test_a_store_backed_up_moves_to_an_empty_repository_from_the_dialog(
     repository: Path, tmp_path: Path
 ) -> None:

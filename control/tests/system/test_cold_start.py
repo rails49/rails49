@@ -159,6 +159,7 @@ def store(root: Path, tmp_path: Path) -> Iterator[Store]:
         serving.stop()
 
 
+@pytest.mark.daily
 @pytest.mark.parametrize("app", APPS, ids=[app.name for app in APPS])
 def test_an_app_comes_up_alone_and_leaves_its_rows_retained(
     app: App, broker: Broker, store: Store, tmp_path: Path
@@ -203,6 +204,7 @@ def test_an_app_comes_up_alone_and_leaves_its_rows_retained(
         running.stop()
 
 
+@pytest.mark.daily
 @pytest.mark.parametrize("app", APPS, ids=[app.name for app in APPS])
 def test_an_app_ends_when_its_broker_restarts(
     app: App, broker: Broker, store: Store, tmp_path: Path
@@ -247,6 +249,7 @@ def test_the_stores_face_comes_up_on_an_empty_root(tmp_path: Path) -> None:
         serving.stop()
 
 
+@pytest.mark.daily
 @pytest.mark.parametrize("app", READING, ids=[app.name for app in READING])
 def test_an_app_stands_on_a_box_whose_store_is_empty(
     app: App, broker: Broker, fresh: Path, tmp_path: Path

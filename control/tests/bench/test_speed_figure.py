@@ -51,6 +51,7 @@ def band_names(figure: Figure, scenario: int, panel: int = 0) -> list[str]:
     return [text.get_text() for text in in_bands(panels(figure, scenario)[panel])]
 
 
+@pytest.mark.daily
 def test_the_distance_panels_of_1_to_8_share_one_x_axis(drawn: Figure) -> None:
     limits = {panels(drawn, scenario)[0].get_xlim() for scenario in range(1, 9)}
     ((left, right),) = limits
@@ -178,6 +179,7 @@ def test_a_steady_rate_is_named_where_one_number_gives_it(drawn: Figure) -> None
     assert {"+30 shunting", "\u221245 shunting"} <= set(names(drawn, 12))
 
 
+@pytest.mark.daily
 def test_the_rate_of_a_far_stop_has_no_name(drawn: Figure) -> None:
     """Scenario 10 slows once, for its far stop."""
     slowing = [name for name in names(drawn, 10) if name.startswith("\u2212")]

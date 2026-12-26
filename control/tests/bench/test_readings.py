@@ -198,6 +198,7 @@ def test_a_typed_line_reaches_the_broker_as_a_sensor_report(
     witness.close()
 
 
+@pytest.mark.daily
 def test_a_typed_level_goes_on_reaching_the_broker(
     broker: Broker, layout: Layout, keyboard: Keyboard, client: Client
 ) -> None:
@@ -222,6 +223,7 @@ def test_a_typed_level_goes_on_reaching_the_broker(
     witness.close()
 
 
+@pytest.mark.daily
 def test_it_comes_up_against_a_broker_that_is_not_there_yet(
     broker: Broker, layout: Layout, keyboard: Keyboard, client: Client
 ) -> None:

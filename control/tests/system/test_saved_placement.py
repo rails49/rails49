@@ -120,6 +120,7 @@ def started(broker: Broker, store: Store, tmp_path: Path) -> Iterator[StartedApp
         apps.stop()
 
 
+@pytest.mark.daily
 def test_a_placed_train_comes_back_after_the_broker_restarts(
     started: StartedApps, broker: Broker
 ) -> None:

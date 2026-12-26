@@ -13,6 +13,8 @@ import stat
 import subprocess
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 DEPLOY = ROOT / "scripts/deploy.sh"
 
@@ -33,6 +35,7 @@ def git(where: Path, *args: str) -> str:
     return done.stdout.strip()
 
 
+@pytest.mark.daily
 def test_the_box_builds_control_from_one_checkout_at_the_commit_it_pulled(
     tmp_path: Path,
 ) -> None:

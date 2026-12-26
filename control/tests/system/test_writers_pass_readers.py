@@ -594,6 +594,7 @@ def runs() -> dict[str, Recorded]:
     return recorded
 
 
+@pytest.mark.daily
 def test_the_curves_run_writes_on_the_main_and_ends_its_adjust_done(
     runs: dict[str, Recorded],
 ) -> None:

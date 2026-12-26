@@ -58,6 +58,7 @@ def obstructed_blocks(
     ]
 
 
+@pytest.mark.daily
 @given(scenarios())
 @EXAMPLES
 def test_safety_invariant_holds_after_every_grant(
@@ -82,6 +83,7 @@ def test_safety_invariant_holds_after_every_grant(
     assert safe(*state_view(assembly.dispatcher.state))
 
 
+@pytest.mark.daily
 @pytest.mark.parametrize("strategy", [Incremental, FullRoute])
 @given(scenarios())
 @EXAMPLES
@@ -145,6 +147,7 @@ def assert_quiescence_is_a_permanent_obstacle(assembly: Assembly) -> None:
             ), f"{req.id} is pending though {route.blocks} was clear"
 
 
+@pytest.mark.daily
 @given(scenarios())
 @EXAMPLES
 def test_quiescence_is_always_a_permanent_obstacle(
@@ -159,6 +162,7 @@ def test_quiescence_is_always_a_permanent_obstacle(
     assert_quiescence_is_a_permanent_obstacle(assembly)
 
 
+@pytest.mark.daily
 @given(scenarios())
 @EXAMPLES
 def test_differential_against_the_baseline(
@@ -191,6 +195,7 @@ def test_differential_against_the_baseline(
         assert_quiescence_is_a_permanent_obstacle(assembly)
 
 
+@pytest.mark.daily
 @given(scenarios())
 @EXAMPLES
 def test_traces_are_byte_identical_across_runs(
@@ -211,6 +216,7 @@ def test_traces_are_byte_identical_across_runs(
         assert first == checked.trace
 
 
+@pytest.mark.daily
 @given(scenarios(), st.data())
 @EXAMPLES
 def test_the_rules_hold_in_any_order_mqtt_delivers(

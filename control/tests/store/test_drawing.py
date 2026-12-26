@@ -1290,7 +1290,17 @@ def test_an_unpaired_label_is_reported_beside_the_rest_of_the_review() -> None:
     assert review["layout"] is None and review["refused"] is not None
 
 
-@pytest.mark.parametrize("name", RAILROADS)
+@pytest.mark.parametrize(
+    "name",
+    [
+        (
+            pytest.param(name, marks=pytest.mark.daily)
+            if name in ("reversing-loops", "reversing-loops-v0")
+            else name
+        )
+        for name in RAILROADS
+    ],
+)
 def test_review_answers_however_damaged_the_drawing_is(name: str) -> None:
     """The editor reviews on every edit, so a half-finished drawing has to come
     back with an answer rather than an exception. Symbols and wires are removed

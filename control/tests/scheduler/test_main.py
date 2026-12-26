@@ -196,6 +196,7 @@ def test_an_app_is_stoppable_having_never_been_started(
     App(Broker(tmp_path), store).stop()
 
 
+@pytest.mark.daily
 def test_a_cold_start_publishes_the_apps_own_rows(
     broker: Broker, store: Store, app: App
 ) -> None:
@@ -215,6 +216,7 @@ def test_a_cold_start_publishes_the_apps_own_rows(
     witness.close()
 
 
+@pytest.mark.daily
 def test_it_comes_up_against_a_store_that_is_not_there_yet(
     broker: Broker, store: Store, app: App
 ) -> None:
@@ -260,6 +262,7 @@ def test_the_facing_a_previous_process_left_is_adopted(
     witness.close()
 
 
+@pytest.mark.daily
 def test_it_answers_a_gesture_it_finds_on_the_broker(
     broker: Broker, store: Store, app: App
 ) -> None:
@@ -289,6 +292,7 @@ def test_it_answers_a_gesture_it_finds_on_the_broker(
     witness.close()
 
 
+@pytest.mark.daily
 def test_a_gesture_is_answered_well_inside_a_long_period(
     broker: Broker, store: Store
 ) -> None:
@@ -316,6 +320,7 @@ def test_a_gesture_is_answered_well_inside_a_long_period(
         slow.stop()
 
 
+@pytest.mark.daily
 def test_a_stop_set_mid_period_ends_the_app_within_a_period(
     broker: Broker, store: Store
 ) -> None:
@@ -334,6 +339,7 @@ def test_a_stop_set_mid_period_ends_the_app_within_a_period(
 RAILROAD_ROW = "tc49/layout/state/railroad"
 
 
+@pytest.mark.daily
 def test_it_rebuilds_on_the_railroad_the_row_names(
     broker: Broker, store: Store, app: App
 ) -> None:
@@ -379,6 +385,7 @@ def test_a_drag_departs_by_the_drawing_of_the_railroad_loaded_while_it_runs() ->
     assert [one["depart"] for one in rows(heard, SUBMITTED)] == ["loop_up.A"]
 
 
+@pytest.mark.daily
 def test_a_railroad_the_store_does_not_have_is_said_and_not_taken(
     broker: Broker, store: Store, app: App
 ) -> None:
@@ -456,6 +463,7 @@ def recorded(
     hand.close()
 
 
+@pytest.mark.daily
 def test_it_records_a_drag_and_writes_the_timetable_to_the_store(
     broker: Broker, store: Store, app: App
 ) -> None:
@@ -491,6 +499,7 @@ def test_it_records_a_drag_and_writes_the_timetable_to_the_store(
     witness.close()
 
 
+@pytest.mark.daily
 def test_a_restart_adopts_the_timetable_the_broker_and_the_store_kept(
     broker: Broker, store: Store, app: App
 ) -> None:
@@ -517,6 +526,7 @@ def test_a_restart_adopts_the_timetable_the_broker_and_the_store_kept(
     witness.close()
 
 
+@pytest.mark.daily
 def test_a_reload_under_the_same_name_keeps_the_timetable(
     broker: Broker, store: Store, app: App
 ) -> None:
@@ -546,6 +556,7 @@ def test_a_reload_under_the_same_name_keeps_the_timetable(
     witness.close()
 
 
+@pytest.mark.daily
 def test_a_reload_under_another_name_leaves_no_timetable_loaded(
     broker: Broker, store: Store, app: App
 ) -> None:
@@ -580,6 +591,7 @@ def windowed(broker: Broker, store: Store) -> App:
     return App(broker, store, retained_s=WINDOW_S)
 
 
+@pytest.mark.daily
 def test_a_stop_inside_the_retained_window_is_acted_on_there(
     broker: Broker, store: Store, waiting: App
 ) -> None:
@@ -590,6 +602,7 @@ def test_a_stop_inside_the_retained_window_is_acted_on_there(
     a_stop_in_the_window_is_acted_on_there(waiting, witness)
 
 
+@pytest.mark.daily
 def test_built_on_a_railroad_it_says_once_a_second_that_it_is_up(
     broker: Broker, store: Store, app: App, alive_beat: None
 ) -> None:
@@ -611,6 +624,7 @@ def test_built_on_a_railroad_it_says_once_a_second_that_it_is_up(
     witness.close()
 
 
+@pytest.mark.daily
 def test_standing_with_no_railroad_it_says_nothing(
     broker: Broker, store: Store, alive_beat: None
 ) -> None:

@@ -252,6 +252,7 @@ def test_a_cold_start_publishes_the_apps_own_rows(
     witness.close()
 
 
+@pytest.mark.daily
 def test_it_comes_up_against_a_store_that_is_not_there_yet(
     broker: Broker, store: Store, app: App
 ) -> None:
@@ -294,6 +295,7 @@ def test_a_traction_row_a_previous_process_left_is_zeroed(
     witness.close()
 
 
+@pytest.mark.daily
 def test_the_allocation_a_dispatcher_left_is_held_before_the_build(
     broker: Broker,
 ) -> None:
@@ -332,6 +334,7 @@ def with_a_railcar(root: Path) -> None:
     )
 
 
+@pytest.mark.daily
 def test_it_acts_on_a_command_it_finds_on_the_broker(
     broker: Broker, store: Store, app: App
 ) -> None:
@@ -356,6 +359,7 @@ def test_it_acts_on_a_command_it_finds_on_the_broker(
     witness.close()
 
 
+@pytest.mark.daily
 def test_a_train_made_after_it_came_up_is_driven(
     broker: Broker, store: Store, app: App, root: Path
 ) -> None:
@@ -383,6 +387,7 @@ def test_a_train_made_after_it_came_up_is_driven(
     witness.close()
 
 
+@pytest.mark.daily
 def test_a_build_says_the_speeds_again_and_no_throttle_holds_a_train(
     broker: Broker, store: Store, app: App
 ) -> None:
@@ -414,6 +419,7 @@ def test_a_build_says_the_speeds_again_and_no_throttle_holds_a_train(
     witness.close()
 
 
+@pytest.mark.daily
 def test_a_level_settles_on_seconds_passing(
     broker: Broker, store: Store, app: App
 ) -> None:
@@ -496,6 +502,7 @@ def crossing_into_up_e(
     return hand
 
 
+@pytest.mark.daily
 def test_a_far_sensor_report_mid_period_stops_the_train_and_stands_on_time(
     broker: Broker, store: Store, root: Path
 ) -> None:
@@ -539,6 +546,7 @@ def test_a_far_sensor_report_mid_period_stops_the_train_and_stands_on_time(
         witness.close()
 
 
+@pytest.mark.daily
 def test_a_stop_set_mid_period_ends_the_app_within_one_period(
     broker: Broker, store: Store
 ) -> None:
@@ -556,6 +564,7 @@ def test_a_stop_set_mid_period_ends_the_app_within_one_period(
     assert took < 1.0, f"stopped after {took:.2f} s"
 
 
+@pytest.mark.daily
 def test_a_layout_built_on_a_railroad_says_once_a_second_that_it_is_up(
     broker: Broker, store: Store, app: App, layout_beat: None
 ) -> None:
@@ -576,6 +585,7 @@ def test_a_layout_built_on_a_railroad_says_once_a_second_that_it_is_up(
     witness.close()
 
 
+@pytest.mark.daily
 def test_a_layout_built_on_a_railroad_says_the_fast_clock_once_a_second(
     broker: Broker, store: Store, app: App, layout_beat: None
 ) -> None:
@@ -616,6 +626,7 @@ def test_a_railroad_is_loaded_at_the_start_time_it_keeps(
     witness.close()
 
 
+@pytest.mark.daily
 def test_the_fast_clock_stands_while_power_is_off_and_runs_while_it_is_on(
     broker: Broker,
     store: Store,
@@ -666,6 +677,7 @@ def test_the_fast_clock_stands_while_power_is_off_and_runs_while_it_is_on(
     witness.close()
 
 
+@pytest.mark.daily
 def test_a_railroad_that_keeps_no_clock_has_none_written(
     broker: Broker,
     store: Store,
@@ -682,6 +694,7 @@ def test_a_railroad_that_keeps_no_clock_has_none_written(
     witness.close()
 
 
+@pytest.mark.daily
 def test_the_clock_a_person_sets_is_kept_with_the_railroad(
     broker: Broker, store: Store, app: App, root: Path
 ) -> None:
@@ -698,6 +711,7 @@ def test_the_clock_a_person_sets_is_kept_with_the_railroad(
     witness.close()
 
 
+@pytest.mark.daily
 def test_a_layout_built_on_a_railroad_takes_the_clock_a_person_sets(
     broker: Broker, store: Store, app: App
 ) -> None:
@@ -721,6 +735,7 @@ DAY_3_10 = 3 * 86400 + 10 * 3600
 """3d10:00: ten in the morning of day 3, in seconds since midnight of day 0."""
 
 
+@pytest.mark.daily
 def test_a_rebuild_keeps_the_fast_clock_and_another_railroad_starts_on_day_0(
     broker: Broker,
     store: Store,
@@ -824,6 +839,7 @@ def test_the_settings_a_person_sets_are_said_and_kept_with_the_railroad(
     witness.close()
 
 
+@pytest.mark.daily
 def test_short_blocks_a_person_sets_is_kept_and_a_layout_started_after_says_it(
     broker: Broker, store: Store, root: Path
 ) -> None:
@@ -922,6 +938,7 @@ def test_a_throttle_silence_the_store_cannot_read_is_the_default(
         witness.close()
 
 
+@pytest.mark.daily
 def test_a_sensor_silence_a_person_sets_is_kept_and_a_layout_started_after_says_it(
     broker: Broker, store: Store, root: Path
 ) -> None:
@@ -970,6 +987,7 @@ def test_a_sensor_silence_a_person_sets_is_kept_and_a_layout_started_after_says_
         witness.close()
 
 
+@pytest.mark.daily
 def test_an_arrival_allowance_a_person_sets_is_kept_and_a_layout_started_after_says_it(
     broker: Broker, store: Store, root: Path
 ) -> None:
@@ -1020,6 +1038,7 @@ def test_an_arrival_allowance_a_person_sets_is_kept_and_a_layout_started_after_s
         witness.close()
 
 
+@pytest.mark.daily
 def test_a_confirm_time_and_clear_hold_a_person_sets_are_kept_and_a_layout_started_after_says_them(
     broker: Broker, store: Store, root: Path
 ) -> None:
@@ -1069,6 +1088,7 @@ def test_a_confirm_time_and_clear_hold_a_person_sets_are_kept_and_a_layout_start
         witness.close()
 
 
+@pytest.mark.daily
 def test_a_scale_a_person_sets_is_kept_and_a_layout_started_after_says_it(
     broker: Broker, store: Store, root: Path
 ) -> None:
@@ -1115,6 +1135,7 @@ def test_a_scale_a_person_sets_is_kept_and_a_layout_started_after_says_it(
         witness.close()
 
 
+@pytest.mark.daily
 def test_a_throttle_silence_a_person_sets_is_kept_and_outlives_a_load(
     broker: Broker, store: Store, app: App, root: Path
 ) -> None:
@@ -1167,6 +1188,7 @@ def test_the_settings_are_cleared_with_the_other_layout_rows() -> None:
     assert SETTINGS in OWNED
 
 
+@pytest.mark.daily
 def test_a_load_clears_the_overdue_trains_and_the_next_build_says_none(
     broker: Broker, store: Store, app: App, root: Path
 ) -> None:
@@ -1193,6 +1215,7 @@ def test_a_load_clears_the_overdue_trains_and_the_next_build_says_none(
     witness.close()
 
 
+@pytest.mark.daily
 def test_a_load_clears_the_forced_stops_and_the_next_build_says_none(
     broker: Broker, store: Store, app: App, root: Path
 ) -> None:
@@ -1216,6 +1239,7 @@ def test_a_load_clears_the_forced_stops_and_the_next_build_says_none(
     witness.close()
 
 
+@pytest.mark.daily
 def test_a_load_clears_the_set_transits_and_the_next_build_says_none(
     broker: Broker, store: Store, app: App, root: Path
 ) -> None:
@@ -1248,6 +1272,7 @@ def test_a_load_clears_the_set_transits_and_the_next_build_says_none(
     witness.close()
 
 
+@pytest.mark.daily
 def test_a_settled_reading_the_last_process_left_is_gone_coming_up(
     broker: Broker, store: Store, app: App
 ) -> None:
@@ -1272,6 +1297,7 @@ def test_a_settled_reading_the_last_process_left_is_gone_coming_up(
     witness.close()
 
 
+@pytest.mark.daily
 @pytest.mark.parametrize("railroad", ["facing-pair", NAME])
 def test_a_load_clears_the_settled_readings(
     broker: Broker, store: Store, app: App, root: Path, railroad: str
@@ -1312,6 +1338,7 @@ def test_a_load_clears_the_settled_readings(
     witness.close()
 
 
+@pytest.mark.daily
 def test_a_report_naming_a_wildcard_does_not_take_the_app_down(
     broker: Broker, store: Store, app: App
 ) -> None:
@@ -1334,6 +1361,7 @@ def test_a_report_naming_a_wildcard_does_not_take_the_app_down(
     witness.close()
 
 
+@pytest.mark.daily
 def test_a_layout_standing_with_no_railroad_says_nothing(
     broker: Broker, store: Store, layout_beat: None
 ) -> None:
@@ -1366,6 +1394,7 @@ def broken(root: Path, railroad: str) -> None:
     drawing.write_text(yaml.safe_dump(document, sort_keys=False))
 
 
+@pytest.mark.daily
 def test_a_saved_drawing_that_does_not_derive_names_the_railroad_not_built(
     broker: Broker, store: Store, root: Path, app: App
 ) -> None:

@@ -754,6 +754,7 @@ def test_delete_removes_the_document(scratch_store: AssetStore) -> None:
         scratch_store.get("crossover-yard/meet")
 
 
+@pytest.mark.daily
 def test_a_reader_never_sees_a_document_half_written(tmp_path: Path) -> None:
     """A document is replaced in one step, so a reader on another thread gets
     the old one or the new one. Written in place, a read between the

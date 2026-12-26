@@ -121,6 +121,7 @@ def test_an_answer_that_is_not_json_raises(service: tuple[Service, str]) -> None
     assert "200" in str(failed.value)
 
 
+@pytest.mark.daily
 def test_a_service_that_does_not_answer_in_3_s_raises(
     service: tuple[Service, str],
 ) -> None:

@@ -127,6 +127,7 @@ SPEED_PROFILES = (
 )
 
 
+@pytest.mark.daily
 def test_speed_profiles_writes_the_recorded_runs_and_the_figure_as_svg_and_pdf(
     tmp_path: Path,
 ) -> None:
@@ -147,6 +148,7 @@ def test_speed_profiles_takes_no_pdf_option(
     assert "unrecognized arguments: --pdf" in capsys.readouterr().err
 
 
+@pytest.mark.daily
 def test_speed_profiles_writes_the_same_bytes_each_time(tmp_path: Path) -> None:
     for folder in ("first", "second"):
         run_cli("speed-profiles", "--out", str(tmp_path / folder))

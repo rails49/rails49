@@ -19,6 +19,8 @@ import os
 import subprocess
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 LAND = ROOT / "scripts/land.sh"
 
@@ -112,6 +114,7 @@ def land(
     )
 
 
+@pytest.mark.daily
 def test_it_waits_while_no_check_is_reported(tmp_path: Path) -> None:
     """The case #930 hit: `ci` not yet reported on the first read nor at once
     after, then pending, then passed."""
@@ -126,6 +129,7 @@ def test_a_failing_ci_is_named_and_leaves_the_pr_open(tmp_path: Path) -> None:
     assert "gate failed" in done.stderr
 
 
+@pytest.mark.daily
 def test_it_waits_past_thirty_reads_for_the_merge(tmp_path: Path) -> None:
     """GitHub starts an auto-merge when it gets round to it, which on #930 was
     over two and a half minutes after `ci` passed."""
@@ -141,6 +145,7 @@ def test_a_closed_pr_ends_the_wait_at_once(tmp_path: Path) -> None:
     assert (tmp_path / "stub/state").read_text().strip() == "2"
 
 
+@pytest.mark.daily
 def test_an_open_pr_is_given_up_on_after_five_minutes(tmp_path: Path) -> None:
     """Sixty reads five seconds apart; the test shortens the five seconds."""
     done = land(tmp_path, open_reads=1000)

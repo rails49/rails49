@@ -3,6 +3,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from tc49.bench.metrics import metrics
 from tc49.bench.runner import STRATEGIES, run_scenario
 from tc49.bench.sweep import (
@@ -110,6 +112,7 @@ def test_arrival_sets_are_the_swept_dest_size_at_the_other_station() -> None:
                 }
 
 
+@pytest.mark.daily
 def test_no_drawn_workload_is_dead_at_boundary_zero() -> None:
     # #36: a draw where every train's arrival blocks are held by trains that
     # are themselves stuck (a head-on swap at its smallest) is unsatisfiable
@@ -165,6 +168,7 @@ def test_the_grid_matches_benchmarks_md_with_dead_cells_skipped() -> None:
     assert {w.workings for w, _, _ in grid} == {WORKINGS}
 
 
+@pytest.mark.daily
 def test_sweep_writes_one_jsonl_row_per_run(tmp_path: Path) -> None:
     # A slice of the grid, so the test stays fast; `tc49 sweep` runs all of it.
     written = _sweep_subset(tmp_path)

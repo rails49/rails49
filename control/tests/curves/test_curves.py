@@ -573,6 +573,7 @@ def a_new_locomotive(trial: int) -> list[tuple[float, float]]:
     return ran
 
 
+@pytest.mark.daily
 def test_a_new_locomotive_never_runs_more_than_10_percent_over() -> None:
     """Over 200 trials no pass runs more than 10 % over the speed asked, and
     passes 30 to 40 run within 10 % of it either way."""

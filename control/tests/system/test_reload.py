@@ -350,6 +350,7 @@ class Watching:
         return names
 
 
+@pytest.mark.daily
 def test_the_scheduler_clears_the_facing_it_held_and_rebuilds(
     broker: Broker, store: Store, tmp_path: Path
 ) -> None:
@@ -388,6 +389,7 @@ def test_the_scheduler_clears_the_facing_it_held_and_rebuilds(
         running.stop()
 
 
+@pytest.mark.daily
 def test_the_dispatcher_clears_the_picture_it_held_and_rebuilds(
     broker: Broker, store: Store, tmp_path: Path
 ) -> None:
@@ -434,6 +436,7 @@ def test_the_dispatcher_clears_the_picture_it_held_and_rebuilds(
         running.stop()
 
 
+@pytest.mark.daily
 def test_the_layout_interface_answers_the_gesture_and_rebuilds(
     broker: Broker, store: Store, tmp_path: Path
 ) -> None:
@@ -473,6 +476,7 @@ def test_the_layout_interface_answers_the_gesture_and_rebuilds(
         running.stop()
 
 
+@pytest.mark.daily
 def test_a_gesture_while_the_rails_have_power_changes_nothing(
     broker: Broker, store: Store, tmp_path: Path
 ) -> None:
@@ -506,6 +510,7 @@ def test_a_gesture_while_the_rails_have_power_changes_nothing(
         running.stop()
 
 
+@pytest.mark.daily
 def test_a_railroad_the_store_does_not_have_is_refused(
     broker: Broker, store: Store, tmp_path: Path
 ) -> None:
@@ -538,6 +543,7 @@ def test_a_railroad_the_store_does_not_have_is_refused(
         running.stop()
 
 
+@pytest.mark.daily
 def test_the_simulator_stands_in_for_the_new_railroads_steel(
     broker: Broker, store: Store, tmp_path: Path
 ) -> None:
@@ -566,6 +572,7 @@ def test_the_simulator_stands_in_for_the_new_railroads_steel(
         running.stop()
 
 
+@pytest.mark.daily
 def test_the_simulator_drops_the_gesture_while_its_rails_have_power(
     broker: Broker, store: Store, tmp_path: Path
 ) -> None:
@@ -629,6 +636,7 @@ def test_a_publisher_that_reads_the_store_builds_its_sensor_names_again(
 # --- the railroad already loaded, built again (#688) ------------------------
 
 
+@pytest.mark.daily
 @pytest.mark.parametrize("app", ["scheduler", "dispatcher", "curves"])
 def test_a_follower_rebuilds_the_railroad_built_again(
     app: str, broker: Broker, store: Store, tmp_path: Path
@@ -664,6 +672,7 @@ def test_a_follower_rebuilds_the_railroad_built_again(
         running.stop()
 
 
+@pytest.mark.daily
 @pytest.mark.parametrize("app", ["layout", "simulator"])
 def test_the_railroad_already_loaded_is_built_again_when_named(
     app: str, broker: Broker, store: Store, tmp_path: Path
@@ -688,6 +697,7 @@ def test_the_railroad_already_loaded_is_built_again_when_named(
         running.stop()
 
 
+@pytest.mark.daily
 @pytest.mark.parametrize("app", ["layout", "simulator"])
 def test_a_binding_started_again_with_no_railroad_named_comes_up_on_the_one_loaded(
     app: str, root: Path, broker: Broker, store: Store, tmp_path: Path
@@ -750,6 +760,7 @@ def asked(log: Path, railroad: str) -> int:
     return log.read_text(errors="replace").count(f"GET /layouts/{railroad} ")
 
 
+@pytest.mark.daily
 @pytest.mark.parametrize("app", ["scheduler", "dispatcher", "layout", "simulator"])
 def test_the_railroad_built_again_is_the_one_the_store_now_holds(
     app: str, root: Path, broker: Broker, store: Store, tmp_path: Path
@@ -890,6 +901,7 @@ def placed(broker: Broker, store: Store, tmp_path: Path) -> Iterator[Placed]:
         railroad.stop()
 
 
+@pytest.mark.daily
 def test_a_rebuild_under_the_same_name_keeps_the_placement(placed: Placed) -> None:
     """With track power off a restore or a saved edit changes the drawing
     and not the track, so every train stands where it stood (ADR-0071): the
@@ -903,6 +915,7 @@ def test_a_rebuild_under_the_same_name_keeps_the_placement(placed: Placed) -> No
     assert placed.facing() == placed.facing_before
 
 
+@pytest.mark.daily
 def test_loading_another_railroad_places_nothing(placed: Placed) -> None:
     """A block's name in one railroad says nothing about the steel of
     another (ADR-0071, decision 2)."""
@@ -920,6 +933,7 @@ def unfit(broker: Broker) -> list[Any]:
     return list(picture(broker)[UNFIT]["trains"])
 
 
+@pytest.mark.daily
 def test_a_rebuild_whose_drawing_lost_the_block_lists_the_train_it_took_off(
     placed: Placed, root: Path
 ) -> None:
@@ -937,6 +951,7 @@ def test_a_rebuild_whose_drawing_lost_the_block_lists_the_train_it_took_off(
     ]
 
 
+@pytest.mark.daily
 def test_loading_another_railroad_lists_no_train(placed: Placed, root: Path) -> None:
     """The list is the dispatcher's, under `OWNED`, so loading another
     railroad drops it, and the new build says nothing came off (#709)."""
@@ -980,6 +995,7 @@ def unbuilt(bus: MqttBus, railroad: str) -> Payload:
     return bus.last_values[RAILROAD]
 
 
+@pytest.mark.daily
 @pytest.mark.parametrize("app", ["layout", "simulator"])
 def test_a_binding_names_a_railroad_whose_drawing_does_not_derive(
     app: str, broker: Broker, store: Store, root: Path, tmp_path: Path
@@ -1008,6 +1024,7 @@ def test_a_binding_names_a_railroad_whose_drawing_does_not_derive(
         running.stop()
 
 
+@pytest.mark.daily
 def test_a_save_that_does_not_derive_builds_nothing_and_keeps_the_placement(
     placed: Placed, root: Path
 ) -> None:
@@ -1037,6 +1054,7 @@ def test_a_save_that_does_not_derive_builds_nothing_and_keeps_the_placement(
     assert placed.facing() == placed.facing_before
 
 
+@pytest.mark.daily
 def test_a_pick_that_does_not_derive_builds_nothing_and_keeps_the_placement(
     placed: Placed, root: Path
 ) -> None:
