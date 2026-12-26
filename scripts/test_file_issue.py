@@ -8,6 +8,7 @@ Run from the repository root:
 import json
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -77,6 +78,8 @@ match args[:2]:
         issue = {{"title": option("--title"), "body": sys.stdin.read(), "labels": labels}}
         issue |= {{"number": len(github["issues"]) + 1, "open": True, "comments": []}}
         github["issues"].append(issue)
+    case ["issue", "edit"]:
+        github["issues"][int(args[2]) - 1]["body"] = sys.stdin.read()
     case ["issue", "comment"]:
         github["issues"][int(args[2]) - 1]["comments"].append(sys.stdin.read())
     case _:
@@ -284,3 +287,105 @@ def test_a_long_message_is_cut_and_every_failing_test_is_named(github: GitHub) -
     # GitHub refuses a longer one.
     assert len(issue["body"]) <= 65_536
     assert "tests/save.test.ts > leave > saves (#1946)" in issue["body"]
+
+
+# Every phase of every test takes 1.5 s by its report, and no time.
+CONFTEST = """
+import pytest
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport():
+    report = yield
+    report.duration = 1.5
+    return report
+"""
+
+
+@pytest.fixture(scope="module")
+def slow_log(tmp_path_factory: pytest.TempPathFactory) -> str:
+    """The log of a job in which `test_a.py::test_slow` took 4.5 s, as control's
+    plugin and GitHub write it."""
+    suite = tmp_path_factory.mktemp("suite")
+    (suite / "conftest.py").write_text(CONFTEST)
+    (suite / "test_a.py").write_text("def test_slow() -> None: ...\n")
+    control = Path(__file__).resolve().parents[1] / "control"
+    printed = subprocess.run(
+        [sys.executable, "-m", "pytest", "-q", "-p", "tests.slow", "-p", "no:cacheprovider"],
+        cwd=suite,
+        env=os.environ | {"PYTEST_DAILY": "all", "PYTHONPATH": str(control)},
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    return re.sub("^", "2026-12-26T04:20:11.1000000Z ", printed, flags=re.MULTILINE)
+
+
+def test_a_slow_test_opens_an_issue_when_none_is_open(github: GitHub, slow_log: str) -> None:
+    github.red(job(1, "control", "success"), logs={"1": slow_log})
+    main(["--slow-tests"])
+
+    [issue] = github.issues
+    assert issue["labels"] == ["control", "ready-for-agent"]
+    assert blocks(issue["body"]) == ["   4.5 s  test_a.py::test_slow\n"]
+    assert f"[This run](https://example.org/run) on {RED}" in issue["body"]
+
+
+def test_a_later_list_takes_the_place_of_the_one_in_the_open_issue(
+    github: GitHub, slow_log: str
+) -> None:
+    github.red(job(1, "control", "success"), logs={"1": slow_log})
+    main(["--slow-tests"])
+    github.red(job(1, "control", "success"), logs={"1": slow_log.replace("test_a", "test_b")})
+    main(["--slow-tests"])
+
+    [issue] = github.issues
+    assert blocks(issue["body"]) == ["   4.5 s  test_b.py::test_slow\n"]
+    assert issue["comments"] == []
+
+
+def test_an_empty_list_opens_no_issue_and_empties_the_open_one(
+    github: GitHub, slow_log: str
+) -> None:
+    empty = re.sub(r"   4\.5 s .*", "none", slow_log)
+    github.red(job(1, "control", "success"), logs={"1": empty})
+    main(["--slow-tests"])
+    assert github.issues == []
+
+    github.set(logs={"1": slow_log})
+    main(["--slow-tests"])
+    github.set(logs={"1": empty})
+    main(["--slow-tests"])
+    [issue] = github.issues
+    assert blocks(issue["body"]) == ["none\n"]
+
+
+def test_the_lists_of_a_run_s_jobs_are_one_with_the_slowest_test_first(
+    github: GitHub, slow_log: str
+) -> None:
+    other = slow_log.replace("   4.5 s  test_a", "  12.0 s  test_b")
+    github.red(
+        job(1, "part-1", "failure"),
+        job(2, "part-2", "success"),
+        job(3, "look", "success"),
+        logs={"1": slow_log, "2": other, "3": VITEST},
+    )
+    main(["--slow-tests"])
+
+    [issue] = github.issues
+    assert blocks(issue["body"]) == [
+        "  12.0 s  test_b.py::test_slow\n   4.5 s  test_a.py::test_slow\n"
+    ]
+    jobs = "[part-1](https://example.org/job/1), [part-2](https://example.org/job/2):"
+    assert jobs in issue["body"]
+
+
+def test_a_run_in_which_no_job_printed_a_list_leaves_the_issue(
+    github: GitHub, slow_log: str
+) -> None:
+    github.red(job(1, "control", "success"), logs={"1": slow_log})
+    main(["--slow-tests"])
+    before = github.issues
+    github.red(job(1, "control", "cancelled"), logs={"1": VITEST})
+    main(["--slow-tests"])
+
+    assert github.issues == before
