@@ -474,7 +474,7 @@ def test_the_root_gate_prints_the_seconds_each_gate_took(
 
 def test_every_folder_with_a_gate_has_a_ci_job_that_runs_it() -> None:
     workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
-    assert "uv run scripts/gate.py --select" in workflow
+    assert "scripts/gate.py --select" in workflow
     for folder in folders(ROOT):
         if gate_command(ROOT / folder) is None:
             continue
@@ -500,7 +500,10 @@ def test_the_gate_job_needs_every_job_before_it() -> None:
     assert sorted(needs) == sorted(set(names) - {"gate", "file-slow-tests", "file-red-run"})
 
 
-def test_ci_runs_the_root_checks_through_the_gate() -> None:
+def test_ci_runs_the_root_checks_in_every_run_and_no_other_job_waits_for_them() -> None:
     workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
-    assert "uv run scripts/gate.py --root" in workflow
-    assert "pytest" not in workflow.split("\n  classifier:")[0]
+    jobs = re.split(r"^  ([a-z0-9-]+):\n", workflow.split("\njobs:\n")[1], flags=re.MULTILINE)
+    bodies = dict(zip(jobs[1::2], jobs[2::2]))
+    assert "uv run scripts/gate.py --root" in bodies["root-checks"]
+    assert not re.search(r"^    (?:needs|if):", bodies["root-checks"], re.MULTILINE)
+    assert [name for name, body in bodies.items() if "root-checks" in body] == ["gate"]

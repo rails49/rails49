@@ -85,7 +85,7 @@ KEPT = 8
 # What scripts/comments_only.py depends on, as its header names it.
 PARSERS = "--with tree-sitter==0.27.0 --with tree-sitter-typescript==0.23.2"
 # The root checks, which run side by side. The root gate runs them before the
-# folders' gates; CI runs them with --root in its `select` job.
+# folders' gates; CI runs them with --root in a job of their own.
 ROOT_CHECKS = {
     "pytest": (
         f"uv run --no-project --with pytest --with pytest-xdist {PARSERS}"

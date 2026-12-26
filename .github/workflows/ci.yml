@@ -1,7 +1,7 @@
-# The gate on every pull request, and on `main` once a day. `select` runs the
-# root checks and picks the folders to gate with `scripts/gate.py`, as the root
-# gate does. One job per folder with a gate runs that folder's gate after the
-# setup its CI had before the move. control's Python tests run in two halves:
+# The gate on every pull request, and on `main` once a day. `root-checks` runs
+# the root checks. `select` picks the folders to gate with `scripts/gate.py`, as
+# the root gate does. One job per folder with a gate runs that folder's gate
+# after the setup its CI had before the move. control's Python tests run in two halves:
 # `control` runs the gate with the first, `control-part-2` the second. Both take
 # the `daily` tests to run from `select`: those the change needs, and every one
 # on a full run. `occupancy-service-images` builds and tests occupancy's images,
@@ -42,6 +42,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Every folder's job waits for this one, so it installs nothing.
   select:
     runs-on: ubuntu-latest
     timeout-minutes: 8
@@ -57,9 +58,6 @@ jobs:
         with:
           ref: ${{ inputs.commit }}
           fetch-depth: 2
-      - uses: astral-sh/setup-uv@v10.4.2
-      - name: the root checks
-        run: uv run scripts/gate.py --root
       # On a pull request HEAD is its merge into the base, the first parent.
       # Any other run takes every file as changed, or none.
       - name: the changed files
@@ -79,8 +77,18 @@ jobs:
           fi > "$RUNNER_TEMP/changed"
       - id: select
         run: |
-          selection=$(uv run scripts/gate.py --select < "$RUNNER_TEMP/changed")
+          selection=$(python3 scripts/gate.py --select < "$RUNNER_TEMP/changed")
           echo "$selection" | tee -a "$GITHUB_OUTPUT"
+
+  root-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv run scripts/gate.py --root
 
   bus:
     needs: select
@@ -416,6 +424,7 @@ jobs:
   gate:
     needs:
       - select
+      - root-checks
       - bus
       - classifier
       - control
