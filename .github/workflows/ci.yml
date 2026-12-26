@@ -3,16 +3,16 @@
 # gate does. One job per folder with a gate runs that folder's gate after the
 # setup its CI had before the move. control's Python tests run in two halves:
 # `control` runs the gate with the first, `control-part-2` the second.
-# `occupancy-service-images` builds occupancy's images beside them. The job
-# `gate` always runs, fails if any job before it failed, and is the one
-# required check. Each job stops after 8 min, `occupancy-service-images` after
-# 16 min.
+# `occupancy-service-images` builds and tests occupancy's images, and a step of
+# `dccex` builds and tests dccex's. The job `gate` always runs, fails if any
+# job before it failed, and is the one required check. Each job stops after
+# 8 min, `occupancy-service-images` after 16 min.
 #
 # On the schedule, when started by hand and in a release, every job runs: a
-# full run, for which `select` sets its output `full` to 'true'. A scheduled
-# run on a commit that an earlier one passed runs the root checks alone and is
-# not full. A red scheduled run opens an issue or comments on the open one; a
-# run started by hand and a release file nothing.
+# full run, for which `select` sets its output `full` to 'true'. No other run
+# builds an image. A scheduled run on a commit that an earlier one passed runs
+# the root checks alone and is not full. A red scheduled run opens an issue or
+# comments on the open one; a run started by hand and a release file nothing.
 #
 # `release.yml` calls this workflow with the release's commit. The `github`
 # context is then the release's: `github.event_name` is `workflow_dispatch`,
@@ -48,7 +48,6 @@ jobs:
     outputs:
       full: ${{ steps.changed.outputs.full }}
       folders: ${{ steps.select.outputs.folders }}
-      images: ${{ steps.images.outputs.images }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -79,14 +78,6 @@ jobs:
           folders=$(uv run scripts/gate.py --select < "$RUNNER_TEMP/changed")
           echo "$folders"
           echo "folders=$folders" >> "$GITHUB_OUTPUT"
-      # A file an image is built from, this workflow, or the image tests and
-      # the modules they use.
-      - id: images
-        run: |
-          if grep -qE '^(\.github/workflows/ci\.yml$|(classifier|detector|look)/|occupancy/(\.dockerignore$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|tsconfig(\.base)?\.json$|ui/|deploy/(.*Dockerfile$|nginx\.conf$|fetch-model\.sh$|check\.r49/|compose\.yaml$)|service/(src/|pyproject\.toml$|uv\.lock$|\.python-version$|README\.md$|tests/(test_images|fake_l1|mjpeg_server|pins|conftest)\.py$)))' "$RUNNER_TEMP/changed"
-          then
-            echo "images=true" >> "$GITHUB_OUTPUT"
-          fi
 
   bus:
     needs: select
@@ -256,8 +247,9 @@ jobs:
         working-directory: control
 
   # The gate, then the checks dccex's gate does not collect: those that need
-  # a Docker daemon (#54, #56), a node (#101, #126) and a broker (#180). `CI`
-  # being set makes a missing daemon, node or broker a failure, not a skip.
+  # a Docker daemon (#54, #56; on a full run alone), a node (#101, #126) and a
+  # broker (#180). `CI` being set makes a missing daemon, node or broker a
+  # failure, not a skip.
   dccex:
     needs: select
     if: contains(fromJSON(needs.select.outputs.folders), 'dccex')
@@ -310,7 +302,7 @@ jobs:
       - run: uv run scripts/gate.py --folder dccex
         working-directory: .
       - name: the image, built and served
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && needs.select.outputs.full == 'true' }}
         run: uv run --frozen pytest -q -m docker
       - name: the page's own functions, run
         if: ${{ !cancelled() }}
@@ -451,13 +443,11 @@ jobs:
           key: ${{ steps.image.outputs.key }}
       - run: uv run scripts/gate.py --folder occupancy
 
-  # On a run that takes a file an image is built from as changed, both images
-  # built on amd64 as the `images` workflow builds them, and tested. It runs
-  # whether or not occupancy's gate runs. It reads GHCR's build cache
-  # and writes nothing there.
+  # On a full run, both images built on amd64 as the `images` workflow builds
+  # them, and tested. It reads GHCR's build cache and writes nothing there.
   occupancy-service-images:
     needs: select
-    if: needs.select.outputs.images == 'true'
+    if: needs.select.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 16
     permissions:

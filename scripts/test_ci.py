@@ -95,6 +95,16 @@ def test_the_files_a_run_takes_as_changed_and_whether_it_is_a_full_run(
     assert "      full: ${{ steps.changed.outputs.full }}\n" in CI.read_text()
 
 
+def test_images_are_built_and_tested_on_a_full_run_alone() -> None:
+    text = CI.read_text()
+    full = "needs.select.outputs.full == 'true'"
+    assert f"  occupancy-service-images:\n    needs: select\n    if: {full}\n" in text
+    docker = re.findall(
+        r"^        if: (.*)\n        run: .* pytest .*-m docker$", text, re.MULTILINE
+    )
+    assert docker == [f"${{{{ !cancelled() && {full} }}}}"]
+
+
 def test_ci_runs_on_the_schedule_by_hand_and_in_a_release() -> None:
     triggers = CI.read_text().split("\non:\n")[1].split("\npermissions:")[0]
     assert re.findall(r"^  (\w+):", triggers, re.MULTILINE) == [

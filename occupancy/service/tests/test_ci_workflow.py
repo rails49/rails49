@@ -20,90 +20,12 @@ def job(name: str) -> str:
     return found.group(1)
 
 
-def builds_images(paths: list[str]) -> bool:
-    """Whether `select`'s pattern of image paths matches one of these changed paths."""
-    pattern = re.search(r"grep -qE '([^']+)'", job("select"))
-    assert pattern is not None
-    return any(re.search(pattern.group(1), path) for path in paths)
-
-
-@pytest.mark.parametrize(
-    "path",
-    [
-        "occupancy/deploy/service.Dockerfile",
-        "occupancy/deploy/page.Dockerfile",
-        "occupancy/deploy/nginx.conf",
-        "occupancy/deploy/fetch-model.sh",
-        "occupancy/deploy/check.r49/manifest.json",
-        "occupancy/deploy/compose.yaml",
-        "occupancy/.dockerignore",
-        "occupancy/service/src/occupancy_service/l1.py",
-        "occupancy/service/pyproject.toml",
-        "occupancy/service/uv.lock",
-        "occupancy/service/.python-version",
-        "occupancy/service/README.md",
-        "occupancy/ui/src/main.ts",
-        "occupancy/package.json",
-        "occupancy/pnpm-lock.yaml",
-        "occupancy/pnpm-workspace.yaml",
-        "occupancy/tsconfig.json",
-        "occupancy/tsconfig.base.json",
-        ".github/workflows/ci.yml",
-        "classifier/src/classifier/model.py",
-        "detector/lib/detector-py/pyproject.toml",
-        "look/src/chrome.ts",
-        "look/package.json",
-        "occupancy/service/tests/test_images.py",
-        "occupancy/service/tests/fake_l1.py",
-        "occupancy/service/tests/mjpeg_server.py",
-        "occupancy/service/tests/pins.py",
-        "occupancy/service/tests/conftest.py",
-    ],
-)
-def test_a_change_to_what_an_image_is_built_from_builds_the_images(path: str) -> None:
-    assert builds_images([path])
-
-
-@pytest.mark.parametrize(
-    "path",
-    [
-        "occupancy/GLOSSARY.md",
-        "occupancy/SPEC.md",
-        "occupancy/docs/SYSTEM.md",
-        "occupancy/bin/propose-cars.py",
-        "occupancy/service/LIVE.md",
-        "occupancy/service/tests/test_l1.py",
-        "occupancy/deploy/compose.https.yaml",
-        "README.md",
-        "control/src/look.py",
-        "testing/README.md",
-    ],
-)
-def test_any_other_change_builds_nothing(path: str) -> None:
-    assert not builds_images([path])
-
-
-def test_the_image_paths_name_the_folders_of_the_import_table_an_image_is_built_from() -> None:
-    table = tomllib.loads(ALLOWED.read_text())
-    entry = table["occupancy"]
-    declared = {*entry.get("takes", []), *entry.get("image_from", [])}
+def test_the_import_table_names_each_folder_an_image_is_built_from() -> None:
+    entry = tomllib.loads(ALLOWED.read_text())["occupancy"]
+    image_from = set(entry.get("image_from", []))
     contexts = set(re.findall(r"^ {12}([\w.-]+)=\1$", job("occupancy-service-images"), re.M))
-    in_paths = {
-        folder for folder in table if folder != "occupancy" and builds_images([f"{folder}/x"])
-    }
-    assert set(entry.get("image_from", [])) <= contexts <= declared
-    assert in_paths == contexts
-
-
-def test_the_images_are_built_only_when_a_change_could_change_one() -> None:
-    assert "images: ${{ steps.images.outputs.images }}" in job("select")
-    assert "    if: needs.select.outputs.images == 'true'\n" in job("occupancy-service-images")
-
-
-def test_the_images_job_runs_whichever_folders_are_gated() -> None:
-    images = job("occupancy-service-images")
-    assert "folders" not in images
-    assert "    needs: select\n" in images
+    assert contexts
+    assert image_from <= contexts <= {*entry.get("takes", []), *image_from}
 
 
 def test_the_gate_waits_for_the_images_job() -> None:
