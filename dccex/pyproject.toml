@@ -27,12 +27,11 @@ packages = ["src/dccex_usb", "src/dccex"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# Two prerequisites the gate does not assume, one marker each.
-# `scripts/check.sh` collects neither. The root `ci` workflow runs `node` on
-# every pull request that gates dccex, and `docker` in its daily run, when
-# started by hand and in a release. A missing prerequisite there is a failure
-# and not a skip (#54, #56, #101). A bare `pytest` still runs everything, which
-# is what a development machine that has both wants.
+# Three prerequisites the gate does not assume, one marker each.
+# `scripts/check.sh` collects none of them and says what of the root `ci`
+# workflow does. A missing prerequisite there is a failure and not a skip (#54,
+# #56, #101). A bare `pytest` still runs everything, which is what a development
+# machine that has them all wants.
 #
 # `docker` is a daemon. `node` is a node on `PATH` and no more than that — no
 # packages are installed, nothing is bundled and nothing is fetched — and what

@@ -870,8 +870,8 @@ def test_the_rollback_never_builds() -> None:
 
 
 def test_the_gate_is_still_one_command_with_one_exit_code() -> None:
-    """The check that starts the built image needs a daemon and the page's
-    JavaScript modules need a node, so each carries a marker and the gate
-    collects neither (#54, #56, #101). Nothing in this ticket moved that
-    line."""
-    assert '-m "not docker and not node"' in GATE.read_text()
+    """The check that starts the built image needs a daemon, the page's
+    JavaScript modules need a node and the translator's suites need a broker, so
+    each carries a marker and the gate collects none of them (#54, #56, #101,
+    #180)."""
+    assert '-m "not docker and not node and not broker"' in GATE.read_text()

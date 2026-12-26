@@ -12,24 +12,17 @@
 # skip itself when CI is set; that is the whole contract between this script
 # and the workflow.
 #
-# Nothing here needs a Docker daemon either, and that is a rule with a
-# mechanism rather than a habit: a test that needs one carries the `docker`
-# marker and this script does not collect it (`-m "not docker"` below). The
-# root `ci` workflow runs those in its daily run, when started by hand and in a
-# release, not on a pull request, and a missing daemon there is a failure and
-# not a skip (#54, #56). Two reasons for the split. This gate is seconds and a
-# daemonless machine — the agent sandbox is one — must still be able to run all
-# of it. And a check that may skip itself is a check that can leave a required
-# gate green while proving nothing, which is what `tests/ui/test_page_serves.py`
-# did in every run recorded before this.
+# Nothing here needs a Docker daemon either, so that a machine without one, the
+# agent sandbox for one, can run all of this gate. A test that needs one carries
+# the `docker` marker and this script does not collect it. The root `AGENTS.md`,
+# The gate, says when the root `ci` workflow runs those. A missing daemon there
+# is a failure and not a skip (#54, #56).
 #
-# A `node` marker is the same mechanism for the same reason, and this script
-# does not collect it either (`-m "not docker and not node"`). Some modules of
-# the page are written as JavaScript so a bare node can run them, and what
-# they assert is put through the real function rather than read off the source
-# that would produce it — worth a node somewhere, and not worth a node on
-# every machine this gate runs on (#101). The workflow runs those too, in a
-# job of its own required on the pull request.
+# Nor does it collect the tests marked `node`, which put modules of the page
+# through a bare node (#101), or `broker`, the translator's suites against a real
+# `mosquitto` (#180). The root `ci` workflow runs both for every change that
+# gates dccex: `node` in a step of its job `dccex`, `broker` in the job
+# `dccex-broker`.
 #
 # Two checks do need a node: `look-check` and the page's `vitest` suite.
 # The chrome is `@rails49/look`'s (ADR-0023), and its gate fails on app code
@@ -40,19 +33,13 @@
 # mounts the page's components in `happy-dom`, from the same install. A tree
 # where that install fails is red on both checks rather than skipping them.
 #
-# A `broker` marker is the same again, for the translator's suites that run
-# against a real `mosquitto` (#180), and this script does not collect it
-# either. The workflow installs one and runs those in a job of its own.
-#
 # One thing it does fetch, once per environment. `pyright` is distributed as
 # a wrapper: the first time it runs in an environment it downloads a node and
 # its own npm package into it, which is the `Install prebuilt node` line in the
 # output. It is cached there, so a second run is silent and a machine with no
 # network runs the whole gate as long as its environment already exists — but a
 # cold `uv sync` and a cold gate do reach the network, and CI does it on every
-# run because it builds the environment from scratch. The type checker stays in
-# the gate regardless: a gate that dropped it to avoid a download would be
-# green while proving less, which is the thing this script says twice above.
+# run because it builds the environment from scratch.
 
 set -uo pipefail
 cd "$(dirname "$0")/.."
