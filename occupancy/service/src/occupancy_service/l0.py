@@ -93,7 +93,9 @@ class L0Loop:
         source: FrameSource,
         view: Callable[[], L0View],
         every: float,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
+        self._clock = clock
         self._detector = detector
         self._source = source
         self._view = view
@@ -153,7 +155,7 @@ class L0Loop:
         """The newest L0, however old, and the stats at this moment: None while paused and until
         the first run after it."""
         with self._lock:
-            rate = self._runs.per_second(time.monotonic())
+            rate = self._runs.per_second(self._clock())
             l0 = self._l0
             age_ms = None if l0 is None else l0.frame.age_ms()
             return l0, L0Stats(self._detect_ms, rate, age_ms) if self._stats_shown else None
@@ -169,11 +171,11 @@ class L0Loop:
                 return
             switches = self._switches
         self._detect(frame, switches)
-        ran = time.monotonic()
+        ran = self._clock()
         while not self._stopping.is_set():
             with self._lock:
                 switched = self._switches != switches
-                left = ran + self._every - time.monotonic()
+                left = ran + self._every - self._clock()
                 self._every_set.clear()
             if switched:
                 self._wait_while_paused()
@@ -224,7 +226,7 @@ class L0Loop:
             if self._clears == clears:
                 self._l0 = L0(frame, detections)
             self._detect_ms, self._stats_shown = detect_ms, True
-            self._runs.add(time.monotonic())
+            self._runs.add(self._clock())
 
 
 def _in_reference(detection: Detection, back: Sequence[float]) -> Detection:
