@@ -208,9 +208,9 @@ jobs:
         working-directory: control
 
   # The gate, then the checks dccex's gate does not collect: those that need
-  # a Docker daemon (#54, #56; on a full run alone), a node (#101, #126) and a
-  # broker (#180). `CI` being set makes a missing daemon, node or broker a
-  # failure, not a skip.
+  # a Docker daemon (#54, #56; on a full run alone) and a node (#101, #126).
+  # `dccex-broker` runs those that need a broker (#180). `CI` being set makes a
+  # missing daemon, node or broker a failure, not a skip.
   dccex:
     needs: select
     if: contains(fromJSON(needs.select.outputs.folders), 'dccex')
@@ -233,9 +233,6 @@ jobs:
       - name: the page's packages, for look-check and the component tests
         working-directory: dccex/ui
         run: pnpm install --frozen-lockfile
-      - uses: ./.github/actions/apt-packages
-        with:
-          packages: mosquitto
       - run: uv run scripts/gate.py --folder dccex
         working-directory: .
       - name: the image, built and served
@@ -243,10 +240,29 @@ jobs:
         run: uv run --frozen pytest -q -m docker
       - name: the page's own functions, run
         if: ${{ !cancelled() }}
-        run: uv run --frozen pytest -q -m node
+        run: uv run --frozen pytest -q -n auto -m node
+
+  dccex-broker:
+    needs: select
+    if: contains(fromJSON(needs.select.outputs.folders), 'dccex')
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      CI: "true"
+    defaults:
+      run:
+        working-directory: dccex
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv sync --locked
+      - uses: ./.github/actions/apt-packages
+        with:
+          packages: mosquitto
       - name: the translator against a broker
-        if: ${{ !cancelled() }}
-        run: uv run --frozen pytest -q -m broker
+        run: uv run --frozen pytest -q -n auto -m broker
 
   detector:
     needs: select
@@ -456,6 +472,7 @@ jobs:
       - control-pytest
       - control-vitest
       - dccex
+      - dccex-broker
       - detector
       - installation
       - look
