@@ -1,10 +1,11 @@
 # The gate on every pull request, and on `main` once a day. `root-checks` runs
 # the root checks. `select` picks the folders to gate with `scripts/gate.py`, as
 # the root gate does. One job per folder with a gate runs that folder's gate
-# after the setup its CI had before the move. control's gate is in three jobs:
-# `control-pytest` runs half of the Python tests in each of its two, and
-# `control` every other check. `control-pytest` takes the `daily` tests to run
-# from `select`: those the change needs, and every one on a full run. `occupancy-service-images` builds and tests occupancy's images,
+# after the setup its CI had before the move. control's gate is in five jobs:
+# `control-pytest` and `control-vitest` run half of their tests in each of two,
+# and `control` every other check. `control-pytest` takes the `daily` tests to
+# run from `select`: those the change needs, and every one on a full run.
+# `occupancy-service-images` builds and tests occupancy's images,
 # and a step of `dccex` builds and tests dccex's. The job `gate` always runs,
 # fails if any job before it failed, and is the one required check. Each job
 # stops after 8 min, `occupancy-service-images` after 16 min.
@@ -125,7 +126,7 @@ jobs:
           enable-cache: true
       - run: uv run scripts/gate.py --folder classifier
 
-  # Every check but pytest.
+  # Every check but pytest and vitest.
   control:
     needs: select
     if: contains(fromJSON(needs.select.outputs.folders), 'control')
@@ -144,13 +145,39 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+      - run: scripts/check.sh --fast
+        working-directory: control
+
+  control-vitest:
+    needs: select
+    if: contains(fromJSON(needs.select.outputs.folders), 'control')
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      CI: "true"
+      VITEST_PART: ${{ matrix.part }}/2
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: control/ui/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
       - run: pnpm install --frozen-lockfile --dir ui
         working-directory: control
-      # The gate installs chromium; the runner also needs its system packages.
+      # The check script installs chromium; the runner also needs its system packages.
       - name: chromium's system packages
         run: ui/node_modules/.bin/playwright install-deps chromium
         working-directory: control
-      - run: scripts/check.sh --fast
+      - run: scripts/check.sh --vitest
         working-directory: control
 
   control-pytest:
@@ -427,6 +454,7 @@ jobs:
       - classifier
       - control
       - control-pytest
+      - control-vitest
       - dccex
       - detector
       - installation

@@ -1,9 +1,12 @@
+import { statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { playwright } from "@vitest/browser-playwright";
 import { viteStaticCopy } from "vite-plugin-static-copy";
 import { defineConfig } from "vitest/config";
-import type { BrowserCommand } from "vitest/node";
+import { BaseSequencer, type BrowserCommand, type TestSpecification } from "vitest/node";
+
+import { part } from "./test/support/part.js";
 
 // A pointer or a key held down and let go of in two steps, so that a browser
 // test can change the page between them (`test/*.browser.test.ts`).
@@ -11,6 +14,17 @@ const mouseDown: BrowserCommand<[]> = ({ page }) => page.mouse.down();
 const mouseUp: BrowserCommand<[]> = ({ page }) => page.mouse.up();
 const keyDown: BrowserCommand<[string]> = ({ page }, key) => page.keyboard.down(key);
 const keyUp: BrowserCommand<[string]> = ({ page }, key) => page.keyboard.up(key);
+
+// `--shard=k/n` runs part k of n of the test files, the parts of about the same
+// size. Vitest's own split can put most of the slow files in one part.
+class BySize extends BaseSequencer {
+  override async shard(files: TestSpecification[]): Promise<TestSpecification[]> {
+    const { index, count } = this.ctx.config.shard!;
+    // By name first: every runner has to see files of one size in one order.
+    const byName = [...files].sort((a, b) => (a.moduleId < b.moduleId ? -1 : 1));
+    return part(byName, (file) => statSync(file.moduleId).size, index, count);
+  }
+}
 
 // The store's HTTP face runs separately (`uv run tc49 serve`), so the dev
 // server proxies to it and the app talks to its own origin.
@@ -111,6 +125,7 @@ export default defineConfig({
         },
       },
     ],
+    sequence: { sequencer: BySize },
     setupFiles: ["test/setup.ts"],
     // The broker stands where MQTT.js does. The run view is a client of a
     // broker (ADR-0059, decision 4), so what a DOM suite has to drive is the
