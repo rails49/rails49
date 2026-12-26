@@ -82,7 +82,8 @@ PARSERS = "--with tree-sitter==0.27.0 --with tree-sitter-typescript==0.23.2"
 # folders' gates; CI runs them with --root in its `select` job.
 ROOT_CHECKS = {
     "pytest": (
-        f"uv run --no-project --with pytest {PARSERS} pytest -p no:cacheprovider -q scripts"
+        f"uv run --no-project --with pytest --with pytest-xdist {PARSERS}"
+        " pytest -p no:cacheprovider -q -n auto --dist worksteal scripts"
     ),
     "ruff": (
         "uv run --no-project --with ruff ruff check -q --line-length 100"
