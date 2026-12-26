@@ -38,7 +38,8 @@ from bus.mqtt import MqttBus
 from rails49_testing.broker import Broker, until
 from rails49_testing.ports import free_port
 
-from dccex.__main__ import serve
+from dccex import __main__ as dccex_main
+from dccex.__main__ import retained, serve
 from dccex.journal import Journal
 from dccex.store import Scripts
 from tests.brokers import drained, settle
@@ -88,9 +89,9 @@ PERIOD_S = 0.01
 """The longest the suite's app waits with nothing arriving, where the
 deployment waits a tenth of a second."""
 
-LONG_PERIOD_S = 2.0
-"""A period long enough that a row taken only at its end would be seen to wait:
-a row is taken when it arrives, and the period does not delay it."""
+LONG_PERIOD_S = 0.3
+"""A period long enough for the app to be in its wait when a test's next line
+runs."""
 
 SCRIPT = """\
 @on("power")
@@ -153,11 +154,11 @@ class Station:
         with self._lock:
             return bytes(self._heard)
 
-    def waits_for(self, message: bytes, limit_s: float = TIMEOUT_S) -> bool:
-        """Whether that message has arrived, waiting up to `limit_s` for it:
+    def waits_for(self, message: bytes) -> bool:
+        """Whether that message has arrived, waiting up to `TIMEOUT_S` for it:
         the wire between the app writing and this end reading is a thread
         boundary, so arrival is a wait and never a given."""
-        deadline = time.monotonic() + limit_s
+        deadline = time.monotonic() + TIMEOUT_S
         while message not in self.heard():
             if time.monotonic() > deadline:
                 return False
@@ -232,16 +233,25 @@ class App:
         return self._thread is not None and self._thread.is_alive()
 
     def stop(self) -> None:
-        self.ends()
-        if self._bus is not None:
-            self._bus.close()
-
-    def ends(self) -> None:
-        """Set the stop and wait for the app's thread. The bus stays open, so
-        a test that times this times the app alone."""
         self._stop.set()
         if self._thread is not None:
             self._thread.join(timeout=10)
+        if self._bus is not None:
+            self._bus.close()
+
+    def stops_in_its_next_wait(self, monkeypatch: pytest.MonkeyPatch) -> list[float]:
+        """Set the stop in the next wait the loop begins, and end that wait.
+        The timeout of every wait begun from here on: one, where the stop is
+        seen within a period."""
+        waits: list[float] = []
+
+        def wait(timeout_s: float) -> bool:
+            waits.append(timeout_s)
+            self._stop.set()
+            return False
+
+        monkeypatch.setattr(self._bus, "wait", wait)
+        return waits
 
     def _log(self, line: str) -> None:
         """The app's log, dropped except for the two lines a test reads: the
@@ -265,6 +275,19 @@ def app(
         yield running
     finally:
         running.stop()
+
+
+@pytest.fixture
+def railroad_first(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The app comes up once the row that names its railroad has landed,
+    however late that is: for a test that has published one."""
+
+    def waited(
+        bus: MqttBus, topic: str, stop: threading.Event, timeout_s: float
+    ) -> None:
+        retained(bus, topic, stop, timeout_s=30.0)
+
+    monkeypatch.setattr(dccex_main, "retained", waited)
 
 
 def watching(broker: Broker) -> tuple[MqttBus, list[tuple[str, Payload]]]:
@@ -365,12 +388,12 @@ def test_it_applies_the_desired_state_it_finds_on_the_broker(
 
 
 def test_a_row_reaches_the_station_as_it_arrives(
-    broker: Broker, station: Station
+    broker: Broker, station: Station, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A row waits for no period: the loop takes a row when it arrives, and
-    the period is only the longest it waits with nothing arriving
-    (rails49/.github#88)."""
-    running = App(broker, station, period_s=LONG_PERIOD_S)
+    the period, here a minute, is only the longest it waits with nothing
+    arriving (rails49/.github#88)."""
+    running = App(broker, station, period_s=60.0)
     hand = wanting(broker)
     try:
         station.opens()
@@ -380,9 +403,10 @@ def test_a_row_reaches_the_station_as_it_arrives(
 
         hand.publish(WANTED_TRACTION, {"addr": "10", "speed": 0.5})
 
-        assert station.waits_for(
-            HALF_SPEED_10, limit_s=LONG_PERIOD_S / 4
-        ), "the row waited out the period"
+        assert station.waits_for(HALF_SPEED_10), "the row waited out the period"
+        running.stops_in_its_next_wait(monkeypatch)
+        hand.publish(WANTED_TRACTION, {})  # It ends the wait of a minute.
+        assert until(lambda: not running.running), "it never ended"
     finally:
         running.stop()
         hand.close()
@@ -430,7 +454,7 @@ def test_it_comes_up_against_a_broker_that_is_not_there_yet(
     broker.stop()
     station.opens()
     app.start()
-    assert not app.up.wait(1), "it said it was up with no broker to be up on"
+    assert not app.up.wait(0.3), "it said it was up with no broker to be up on"
     assert app.running, "the app gave up on a broker that was not up yet"
     assert station.heard() == b"", "it drove the station with nowhere to report it"
 
@@ -473,34 +497,31 @@ def test_it_stands_the_railroad_down_on_its_way_out(
 
 
 def test_a_stop_mid_period_ends_it_within_the_period(
-    broker: Broker, station: Station, store: Store
+    broker: Broker,
+    station: Station,
+    store: Store,
+    app: App,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Nothing wakes the wait on a stop, so the stop is seen when the period
     runs out: within one period, and the railroad is stood down on the way
     out as on every exit."""
     store.opens()
-    running = App(broker, station, store, period_s=LONG_PERIOD_S)
     hand = wanting(broker)
     hand.publish(RAILROAD, {"name": "bench"})
     hand.publish(WANTED_TRACTION, {"addr": "10", "speed": 0.5})
-    try:
-        station.opens()
-        running.start()
-        assert station.waits_for(HALF_SPEED_10), "the locomotive was never commanded"
-        time.sleep(LONG_PERIOD_S / 2)
+    station.opens()
+    app.start()
+    assert station.waits_for(HALF_SPEED_10), "the locomotive was never commanded"
 
-        stopped = time.monotonic()
-        running.ends()
-        took = time.monotonic() - stopped
+    waits = app.stops_in_its_next_wait(monkeypatch)
 
-        assert not running.running, "it went on past the stop"
-        assert took < LONG_PERIOD_S, "the stop waited too long"
-        assert station.waits_for(TRACK_OFF), "the rails were left live"
-        heard = station.heard()
-        assert heard.index(HALTED_10) < heard.index(TRACK_OFF), "cut over a held speed"
-    finally:
-        running.stop()
-        hand.close()
+    assert until(lambda: not app.running), "it went on past the stop"
+    assert waits == [app.period_s], "the stop waited too long"
+    assert station.waits_for(TRACK_OFF), "the rails were left live"
+    heard = station.heard()
+    assert heard.index(HALTED_10) < heard.index(TRACK_OFF), "cut over a held speed"
+    hand.close()
 
 
 def test_a_desired_value_it_cannot_read_leaves_it_running(
@@ -542,6 +563,7 @@ def test_a_desired_value_it_cannot_read_leaves_it_running(
     witness.close()
 
 
+@pytest.mark.usefixtures("railroad_first")
 @pytest.mark.parametrize("app", [PERIOD_S, LONG_PERIOD_S], indirect=True)
 def test_it_runs_the_script_the_store_has_for_the_running_railroad(
     broker: Broker, station: Station, store: Store, app: App
@@ -569,6 +591,7 @@ def test_it_runs_the_script_the_store_has_for_the_running_railroad(
     hand.close()
 
 
+@pytest.mark.usefixtures("railroad_first")
 @pytest.mark.parametrize("app", [PERIOD_S, LONG_PERIOD_S], indirect=True)
 def test_a_new_script_text_stands_the_railroad_down_and_ends_the_process(
     broker: Broker, station: Station, store: Store, app: App
@@ -599,6 +622,7 @@ def test_a_new_script_text_stands_the_railroad_down_and_ends_the_process(
     hand.close()
 
 
+@pytest.mark.usefixtures("railroad_first")
 @pytest.mark.parametrize("app", [PERIOD_S, LONG_PERIOD_S], indirect=True)
 def test_a_railroad_that_gives_the_same_text_leaves_it_running(
     broker: Broker, station: Station, store: Store, app: App
@@ -676,9 +700,10 @@ POINT_104 = "tc49/layout/state/device/point/104"
 
 REPORTS_104 = '@on("start")\ndef s(t):\n    t.point("104", "closed")\n'
 
-LOST_S = 5.0
-"""How long the process is given to end once the broker is gone. The loss is
-seen at the next drain, within the deployed period of a tenth of a second."""
+LOST_S = 30.0
+"""How long the process is given to end once the broker is gone, before it
+counts as one that does not. The loss is seen at the next drain, within the
+deployed period of a tenth of a second."""
 
 
 class Process:

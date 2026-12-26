@@ -1099,7 +1099,7 @@ async def _first_script_after_the_connect_runs_start_and_the_replay(
     bus, _ = bus_and_tap()
     wanted(bus, POINT, "12", {"addr": "12", "position": "thrown"})
     port = Port()
-    scripts = Scripts(store.url, timeout_s=1.0)
+    scripts = Scripts(store.url, timeout_s=TIMEOUT_S)
     async with running(bus, port, no_script=True, scripts=scripts) as app:
         station = await port.opened()
         assert await station.heard(1) == [b"<a 3 3 1>"]
@@ -1355,7 +1355,7 @@ def asking(bus: InProcessBus, store: Store) -> DccEx:
     """The app with a store to ask and no link open: what `asks()` is under
     test on. The station is another suite's, and a script is asked for
     before a link is opened anyway."""
-    app = DccEx(bus, scripts=Scripts(store.url, timeout_s=1.0))
+    app = DccEx(bus, scripts=Scripts(store.url, timeout_s=TIMEOUT_S))
     bus.drain()
     return app
 

@@ -20,7 +20,13 @@ from pathlib import Path
 
 import pytest
 
-from dccex_usb.station import READ_SIZE, Device, DeviceGone, Station
+from dccex_usb.station import (
+    GRACE_REOPENS,
+    READ_SIZE,
+    Device,
+    DeviceGone,
+    Station,
+)
 
 SETTLE_S = 0.2
 TIMEOUT_S = 5.0
@@ -115,19 +121,14 @@ then stop; everything after that is the app's own buffer, which is what a
 polite close waits to drain and never does. Several times the kernels' share,
 because how much that is belongs to the machine the gate runs on."""
 
-SHUTDOWN_S = 2.0
-"""What bounded means for a shutdown here: long enough not to call a loaded
-machine a hang, short enough not to call a hang slow."""
+SHUTDOWN_S = 10.0
+"""How long a shutdown is given before it counts as hung."""
 
 QUICK_BACKOFF_S = 0.005
 PATIENT_BACKOFF_S = 0.2
 """A backoff a test can act inside: the grace is two of it, so a test that
 has to speak to an away device before its clients are dropped asks for this
 one and still finishes in under a second."""
-
-PATIENT_GRACE_S = 2 * PATIENT_BACKOFF_S
-"""The grace at that backoff: two reopens of it, which is what GRACE_REOPENS
-counts."""
 
 
 def station(
@@ -829,37 +830,43 @@ def test_a_client_that_takes_nothing_leaves_when_the_grace_ends_too(
 
 
 def test_a_client_arriving_into_a_running_grace_leaves_with_it(
-    tmp_path: Path,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The grace is the outage's, not each client's (control ADR-0066).
 
-    The late client here arrives half a grace into one already being waited
-    out, and is disconnected on that deadline rather than on one of its own:
-    it lives the remainder. A grace per client would keep it a full one past
-    its arrival, which is what the margin below separates.
+    The late client here arrives into one already being waited out, and is
+    disconnected when that one is over: no second grace begins. The backoff is
+    a minute, and the grace is over when the test says.
     """
+    sleep = asyncio.sleep
+    graces: list[asyncio.Event] = []
+
+    async def waits(seconds: float) -> None:
+        if seconds == GRACE_REOPENS * 60:
+            graces.append(asyncio.Event())
+            await graces[-1].wait()
+        else:
+            await sleep(seconds)
+
+    monkeypatch.setattr(asyncio, "sleep", waits)
 
     async def scenario() -> None:
         log = Log()
-        absent = tmp_path / "dccex"
-        app = station(str(absent), log, backoff_s=PATIENT_BACKOFF_S)
+        app = station(str(tmp_path / "dccex"), log, backoff_s=60)
         await app.start()
         try:
             early, first = await connect(app)
-            # The grace starts where this line is said, so the sleep under it
-            # is measured from the grace and not from the connect.
             await log.wait_for("client connected")
-            await asyncio.sleep(PATIENT_GRACE_S / 2)
-
             late, second = await connect(app)
-            joined = time.monotonic()
+            await log.wait_for_count("client connected", 2)
+            await sleep(SETTLE_S)
+            assert len(graces) == 1, "the second client began a grace of its own"
+
+            graces[0].set()
 
             assert await asyncio.wait_for(late.read(READ_SIZE), TIMEOUT_S) == b""
             assert await asyncio.wait_for(early.read(READ_SIZE), TIMEOUT_S) == b""
             await log.wait_for_count("client disconnected", 2)
-
-            lived = max(log.said("client disconnected")) - joined
-            assert lived < 0.75 * PATIENT_GRACE_S, lived
             first.close()
             second.close()
         finally:
