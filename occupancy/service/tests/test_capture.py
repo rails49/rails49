@@ -76,6 +76,13 @@ def frame_of(capture: Capture, jpeg: bytes) -> Frame:
     return wait_for(found)
 
 
+def looked_again(clock: Clock) -> None:
+    """Wait until capture has looked at ``clock`` three more times. The first of them may have
+    begun before this call, and the third shows what came of the second."""
+    looks = clock.looks
+    wait_for(lambda: clock.looks >= looks + 3)
+
+
 def is_alive(pid: int) -> bool:
     try:
         os.kill(pid, 0)
@@ -289,11 +296,12 @@ def test_a_hung_fake_is_killed_at_the_hang_limit_and_frames_resume(tmp_path: Pat
     with capturing(fake, clock, hang_limit=3, lost_after=1) as capture:
         first = wait_for(capture.latest)
         (hung,) = fake.starts()
+        looked_again(clock)  # The first of these looks may be the one that sets the limit's end.
         clock.now += 2.9
-        time.sleep(0.2)
+        looked_again(clock)
         assert capture.status().state == "lost"
         assert is_alive(hung.pid)
-        clock.now += 3.1
+        clock.now += 0.2
         frame = frame_of(capture, after)
         status = capture.status()
     assert not is_alive(hung.pid)

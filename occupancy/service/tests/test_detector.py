@@ -481,9 +481,11 @@ def test_a_hung_detector_leaves_the_classifier_running_and_its_l0_uncombined_pas
         with running(L1Loop(settings, source, scorer, detector=detector)) as loop:
             # A new frame at each look, so that there is an L0 within the limit on a busy machine.
             newest(loop, lambda r: (source.show(), r.l1["s1"].state == "occupied")[1])
+            newest(loop, lambda r: r.l0 is not None and r.l0.frame == source.frame)
+            runs = detector.runs  # None is under way: the last frame has its L0.
             detector.gate = release
-            runs = detector.runs
-            wait_for(lambda: (source.show(), detector.runs > runs)[1])  # It now hangs.
+            source.show()
+            wait_for(lambda: detector.runs > runs)  # It now hangs.
 
             newest(loop, lambda r: r.frame == source.frame)
             calls, shown = scorer.calls, 0

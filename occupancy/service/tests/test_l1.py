@@ -253,6 +253,7 @@ def test_scoring_stalled_with_a_scorer_that_raises(tmp_path: Path) -> None:
         L1Loop(UnstalledSettings(archive, stalled_after=5), source, scorer, clock=clock)
     ) as loop:
         assert scorer.started.acquire(timeout=5)
+        loop.latest()  # The camera is ok from here on, by the clock.
         clock.now += 5.01
         assert reasons(loop.latest()) == {"s1": "scoring stalled"}
 

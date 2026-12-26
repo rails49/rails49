@@ -127,9 +127,13 @@ def test_a_scorer_that_hangs_after_a_pause_reads_scoring_stalled(tmp_path: Path)
 
         loop.pause(False)
         source.show(picture())
-        clock.now += 60.01
+
+        def stalled(result: L1Result) -> bool:
+            clock.now += 60.01  # At each look: a call under way at the pause may end late.
+            return result.l1["s1"].reason == "scoring stalled"
+
         try:
-            _where(loop, lambda r: r.l1["s1"].reason == "scoring stalled")
+            _where(loop, stalled)
         finally:
             gate.set()
 
