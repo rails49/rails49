@@ -9,4 +9,4 @@ uv sync --locked --quiet
 uv run --locked ruff check .
 uv run --locked black --check .
 uv run --locked pyright
-uv run --locked pytest -q
+uv run --locked pytest -q -n auto --dist worksteal

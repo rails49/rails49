@@ -608,6 +608,7 @@ dev = [
     { name = "black" },
     { name = "pyright" },
     { name = "pytest", specifier = ">=8" },
+    { name = "pytest-xdist", specifier = ">=3.8.0" },
     { name = "rails49-testing", editable = "../testing" },
     { name = "ruff" },
 ]
