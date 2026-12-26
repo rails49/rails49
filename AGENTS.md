@@ -37,6 +37,14 @@ Before reading a sibling, run `git -C ../<repo> pull -q`. Read its
   [`scripts/gate.py`](scripts/gate.py)'s docstring.
 - CI runs the same command and keeps no record. Its one required check is
   `gate`.
+- Once a day `ci` runs every job on `main`: the root checks, each folder's gate
+  and the image tests. On a commit that an earlier scheduled run passed it runs
+  the root checks alone. Started by hand it runs every job. `daily` runs the
+  checks no gate runs, once a day.
+- A red scheduled run of `ci` or `daily` opens an issue labelled `bug` and
+  `ready-for-agent`, with the failing tests, the commit it failed on and the
+  last one a scheduled run passed on. While that issue is open, a later red run
+  comments on it.
 - `scripts/install-hooks.sh` installs the hooks: no commit on `main`, the root
   gate before a push.
 - A change passes its gate and a code review before its pull request.

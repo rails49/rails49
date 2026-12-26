@@ -1,27 +1,39 @@
-# The gate on every pull request. `select` runs the root checks and picks the
-# folders to gate with `scripts/gate.py`, as the root gate does. One job per
-# folder with a gate runs that folder's gate after the setup its CI had before
-# the move. control's Python tests run in two halves: `control` runs the gate
-# with the first, `control-part-2` the second. `occupancy-service-images`
-# builds occupancy's images beside them. The last job, `gate`, always
-# runs, fails if any job before it failed, and is the one required check. Each
-# job stops after 8 min, `occupancy-service-images` after 16 min.
+# The gate on every pull request, and on `main` once a day. `select` runs the
+# root checks and picks the folders to gate with `scripts/gate.py`, as the root
+# gate does. One job per folder with a gate runs that folder's gate after the
+# setup its CI had before the move. control's Python tests run in two halves:
+# `control` runs the gate with the first, `control-part-2` the second.
+# `occupancy-service-images` builds occupancy's images beside them. The job
+# `gate` always runs, fails if any job before it failed, and is the one
+# required check. Each job stops after 8 min, `occupancy-service-images` after
+# 16 min.
+#
+# On the schedule and when started by hand, every job runs. A scheduled run on
+# a commit that an earlier one passed runs the root checks alone. A red
+# scheduled run opens an issue or comments on the open one; a run started by
+# hand files nothing.
 name: ci
 
 on:
   pull_request:
+  schedule:
+    - cron: "37 4 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   select:
     runs-on: ubuntu-latest
     timeout-minutes: 8
+    permissions:
+      actions: read
+      contents: read
     outputs:
       folders: ${{ steps.select.outputs.folders }}
       images: ${{ steps.images.outputs.images }}
@@ -32,18 +44,31 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
       - name: the root checks
         run: uv run scripts/gate.py --root
-      # The checkout is the pull request merged into its base, the first parent.
+      # On a pull request HEAD is its merge into the base, the first parent.
+      # Any other run takes every file as changed, or none.
+      - name: the changed files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          passed() {
+            gh run list --workflow "$GITHUB_WORKFLOW" --event schedule --status success \
+              --commit "$GITHUB_SHA" --json databaseId --jq '.[].databaseId'
+          }
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            git diff --name-only HEAD^ HEAD
+          elif [ "$GITHUB_EVENT_NAME" != schedule ] || [ -z "$(passed)" ]; then
+            git ls-files
+          fi > "$RUNNER_TEMP/changed"
       - id: select
         run: |
-          folders=$(git diff --name-only HEAD^ HEAD | uv run scripts/gate.py --select)
+          folders=$(uv run scripts/gate.py --select < "$RUNNER_TEMP/changed")
           echo "$folders"
           echo "folders=$folders" >> "$GITHUB_OUTPUT"
       # A file an image is built from, this workflow, or the image tests and
       # the modules they use.
       - id: images
         run: |
-          if git diff --name-only HEAD^ HEAD \
-            | grep -qE '^(\.github/workflows/ci\.yml$|(classifier|detector|look)/|occupancy/(\.dockerignore$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|tsconfig(\.base)?\.json$|ui/|deploy/(.*Dockerfile$|nginx\.conf$|fetch-model\.sh$|check\.r49/|compose\.yaml$)|service/(src/|pyproject\.toml$|uv\.lock$|\.python-version$|README\.md$|tests/(test_images|fake_l1|mjpeg_server|pins|conftest)\.py$)))'
+          if grep -qE '^(\.github/workflows/ci\.yml$|(classifier|detector|look)/|occupancy/(\.dockerignore$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|tsconfig(\.base)?\.json$|ui/|deploy/(.*Dockerfile$|nginx\.conf$|fetch-model\.sh$|check\.r49/|compose\.yaml$)|service/(src/|pyproject\.toml$|uv\.lock$|\.python-version$|README\.md$|tests/(test_images|fake_l1|mjpeg_server|pins|conftest)\.py$)))' "$RUNNER_TEMP/changed"
           then
             echo "images=true" >> "$GITHUB_OUTPUT"
           fi
@@ -394,7 +419,7 @@ jobs:
           key: ${{ steps.image.outputs.key }}
       - run: uv run scripts/gate.py --folder occupancy
 
-  # On a pull request that changes a file an image is built from, both images
+  # On a run that takes a file an image is built from as changed, both images
   # built on amd64 as the `images` workflow builds them, and tested. It runs
   # whether or not occupancy's gate runs. It reads GHCR's build cache
   # and writes nothing there.
@@ -533,3 +558,19 @@ jobs:
           for result in $RESULTS; do
             case "$result" in success | skipped) ;; *) exit 1 ;; esac
           done
+
+  file-red-run:
+    needs: gate
+    if: ${{ !cancelled() && github.event_name == 'schedule' && needs.gate.result != 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: uv run scripts/file_issue.py

@@ -1,5 +1,5 @@
 # The checks no gate runs, once a day and on request. It is not a required
-# check. A red run files no issue; GitHub mails the owner.
+# check. A red scheduled run opens an issue or comments on the open one.
 name: daily
 
 on:
@@ -30,3 +30,19 @@ jobs:
       - name: the gestures' stateful test on its full count
         if: ${{ !cancelled() }}
         run: uv run pytest -q --hypothesis-profile daily-gestures tests/system/test_gestures_and_readings.py
+
+  file-red-run:
+    needs: control
+    if: ${{ !cancelled() && github.event_name == 'schedule' && needs.control.result != 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: uv run scripts/file_issue.py
