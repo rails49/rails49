@@ -5,7 +5,7 @@
 # release", says how.
 #
 # Each stack's `images-<folder>.yml` beside this file builds its images from
-# the commit, or finds them already pushed.
+# the commit, or finds them already pushed. `ci.yml` runs every test on it.
 name: release
 
 on:
@@ -94,6 +94,20 @@ jobs:
       contents: read
       packages: write
     uses: ./.github/workflows/images-occupancy-service.yml
+    with:
+      commit: ${{ needs.plan.outputs.commit }}
+
+  # Every test, on the commit. GitHub refuses a run that does not grant what
+  # each job of `ci.yml` asks for, also a job that is skipped: `issues: write`
+  # is for the one that files a red scheduled run, and no job here holds it.
+  tests:
+    needs: plan
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+      packages: read
+    uses: ./.github/workflows/ci.yml
     with:
       commit: ${{ needs.plan.outputs.commit }}
 
@@ -302,7 +316,7 @@ jobs:
   # no longer needs are deleted with their tags, as the same app, which holds
   # Contents write (#120).
   release:
-    needs: [plan, files, check]
+    needs: [plan, files, check, tests]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7

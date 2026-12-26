@@ -326,6 +326,29 @@ describe("the release workflow", () => {
     }
   });
 
+  it("runs every test on that commit, as a full run of ci does, and makes the pre-release only after they passed", () => {
+    expect(workflow.jobs.tests.uses).toBe("./.github/workflows/ci.yml");
+    expect(workflow.jobs.tests.with).toEqual({ commit: "${{ needs.plan.outputs.commit }}" });
+    expect(workflow.jobs.tests.needs).toBe("plan");
+    expect(workflow.jobs.release.needs).toContain("tests");
+    // `ci.yml` sees the release's event. It takes `workflow_dispatch` as a full
+    // run, and files an issue only for `schedule`.
+    expect(Object.keys(workflow.on)).toEqual(["workflow_dispatch"]);
+  });
+
+  it("grants ci.yml what its jobs ask for, and a write only for a job that no release runs", () => {
+    // GitHub refuses a run whose called workflow has a job that asks for more
+    // than the caller grants, also where the job's `if` is false.
+    const ci = parse(readFileSync(new URL("../.github/workflows/ci.yml", root), "utf8"));
+    const jobs = Object.values<Node>(ci.jobs).map((job) => ({ if: job.if, asks: job.permissions ?? ci.permissions }));
+    const asked = jobs.flatMap(({ asks }) => Object.entries<string>(asks));
+    // Sorted, so that "write" comes after "read" and is the one kept.
+    expect(workflow.jobs.tests.permissions).toEqual(Object.fromEntries(asked.sort()));
+    for (const job of jobs.filter(({ asks }) => Object.values(asks).includes("write"))) {
+      expect(job.if).toContain("&& github.event_name == 'schedule' &&");
+    }
+  });
+
   it("makes the pre-release only after the check passed on both runners", () => {
     expect(workflow.jobs.check.strategy.matrix.runner).toEqual(["ubuntu-24.04", "ubuntu-24.04-arm"]);
     expect(workflow.jobs.release.needs).toContain("check");
