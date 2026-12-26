@@ -89,10 +89,10 @@ Rules:
 - No gate reads GitHub or any other network service. One exception: the fetch
   of a pinned, sha256-checked model is an install step, like a package install
   from a lock file.
-- A period, timeout or grace that a passing test waits out is 0.5 s or less. A
-  limit on waiting for a condition, which a passing test does not reach, may be
-  longer.
-- No test asserts how much happened in a stretch of real time.
+- A period, timeout or grace that a passing test waits out is 0.5 s or less.
+- No test fails because something took longer than expected. Where the time is
+  our code's, the test sets the clock. Otherwise it waits for the condition,
+  with a limit that only ends a hang.
 - Every folder's gate fails on a stale lock file.
 - Run one gate at a time on one machine. Implementers under `/implement-spec`,
   each in its own worktree, are the exception.
