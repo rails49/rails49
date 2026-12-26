@@ -16,7 +16,7 @@ from urllib.parse import quote
 import pytest
 from rails49_testing.broker import until
 
-from tc49.camera.stream import Cameras
+from tc49.camera.stream import Cameras, Stream
 from tests.camera.cameras import AUTHORIZATION, PATH, Camera
 from tests.camera.conftest import (
     LINGER_S,
@@ -201,10 +201,21 @@ def test_any_other_method_is_404(
     ],
 )
 def test_a_camera_that_sends_no_first_frame_is_502_in_time(
-    railroad: Railroad, fake: Fake, face: int, cameras: Cameras, answer: str
+    railroad: Railroad,
+    fake: Fake,
+    face: int,
+    cameras: Cameras,
+    answer: str,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """`elsewhere` is a camera asked at a path it does not serve. `silent` is
     given up on after `silence_s`, and the others at once."""
+    join = cameras.join
+
+    def impatient(camera: str) -> Stream:
+        cameras.silence_s = 0.3  # From here on: the request has been read.
+        return join(camera)
+
     if answer == "away":
         url = away()
     elif answer == "elsewhere":
@@ -212,7 +223,7 @@ def test_a_camera_that_sends_no_first_frame_is_502_in_time(
     else:
         url = fake(answer).url
     if answer == "silent":
-        cameras.silence_s = 0.3
+        monkeypatch.setattr(cameras, "join", impatient)
     railroad.roster({"ore": url})
     said = asked(face, picture("ore"))
     assert said.status == 502
