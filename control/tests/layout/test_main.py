@@ -72,7 +72,13 @@ from tc49.lib.settings import (
 from tc49.store import AssetStore
 from tc49.store.server import make_server
 from tests.apps import WINDOW_S
-from tests.brokers import BEAT_S, a_beat_apart, beats, drained, settle
+from tests.brokers import (
+    BEAT_S,
+    drained,
+    follows_the_beat,
+    settle,
+    stopped_in_a_wait,
+)
 from tests.harness import ASSETS, catalogued
 
 NAME = "crossover-yard"
@@ -158,10 +164,11 @@ class App:
         self._documents = Documents(
             store.url, log=quiet, first_backoff_s=0.01, max_backoff_s=0.05
         )
-        self._stop = threading.Event()
+        self.period_s = period_s
+        self.stopping = threading.Event()
         self._thread = threading.Thread(
             target=serve,
-            args=(self.bus, self._documents, railroad, self._stop, period_s),
+            args=(self.bus, self._documents, railroad, self.stopping, period_s),
             kwargs={"retained_s": retained_s, "log": log or quiet},
             daemon=True,
         )
@@ -174,7 +181,7 @@ class App:
         return self._thread.is_alive()
 
     def stop(self) -> None:
-        self._stop.set()
+        self.stopping.set()
         if self._thread.ident is not None:  # started, and so joinable (#560)
             self._thread.join(timeout=10)
         self.bus.close()
@@ -504,17 +511,17 @@ def crossing_into_up_e(
 
 @pytest.mark.daily
 def test_a_far_sensor_report_mid_period_stops_the_train_and_stands_on_time(
-    broker: Broker, store: Store, root: Path
+    broker: Broker, store: Store, root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The loop waits on the bus and on the next count: with a period of 2 s
-    the far sensor's first `occupied` report writes the `0.0` well inside the
-    period, and the level is on `state/settled/sensor` at about the confirm
-    time, 0.3 s, where a loop that waited out its period would say both up to
-    2 s late (rails49/control#1461)."""
+    """The loop waits on the bus and on the next count: with a period of a
+    minute the far sensor's first `occupied` report writes the `0.0` well
+    inside the period, and the level is on `state/settled/sensor` once the
+    confirm time, 0.3 s, is over, where a loop that waited out its period would
+    say both up to a minute late (rails49/control#1461)."""
     with_a_railcar(root)
     (root / "installation.yaml").write_text("sensor_silence: 60\n")
     store.start()
-    slow = App(broker, store, period_s=2.0)
+    slow = App(broker, store, period_s=60.0)
     witness, heard = watching(broker)
     try:
         slow.start()
@@ -524,49 +531,50 @@ def test_a_far_sensor_report_mid_period_stops_the_train_and_stands_on_time(
         # The head in first: a far sensor's report before it is not the train
         # (#1492).
         hand.publish(SENSOR, {"addr": "up_e.A", "occupancy": "occupied"})
-        # Mid-period: nothing has been said for a quarter of one.
-        settle(witness, 0.5)
+        settle(witness, 0.5)  # Mid-period: nothing is still being said.
 
         began = time.monotonic()
         hand.publish(SENSOR, {"addr": FAR, "occupancy": "occupied"})
 
         assert drained(
-            witness, lambda: rows(heard, RAILCAR)[-1]["speed"] == 0.0, timeout=0.5
+            witness, lambda: rows(heard, RAILCAR)[-1]["speed"] == 0.0
         ), "the stop waited for the period"
         assert drained(
-            witness,
-            lambda: rows(heard, settled)[-1]["occupancy"] == "occupied",
-            timeout=1.0,
+            witness, lambda: rows(heard, settled)[-1]["occupancy"] == "occupied"
         ), "the level that stood waited for the period"
         stood = time.monotonic() - began
         assert stood >= CONFIRM_TIME_S, f"said after {stood:.2f} s, before it stood"
+        stopped_in_a_wait(slow.bus, slow.stopping, monkeypatch)
+        hand.publish(SENSOR, {})  # It ends the wait of a minute.
+        assert until(lambda: not slow.running), "it never ended"
         hand.close()
     finally:
         slow.stop()
         witness.close()
 
 
-@pytest.mark.daily
 def test_a_stop_set_mid_period_ends_the_app_within_one_period(
-    broker: Broker, store: Store
+    broker: Broker, store: Store, app: App, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     store.start()
-    slow = App(broker, store, period_s=0.5)
     witness, heard = watching(broker)
-    slow.start()
-    assert drained(witness, lambda: rows(heard, TAKEN) != []), "it never came up"
-    settle(witness, 0.3)
-    began = time.monotonic()
-    slow.stop()
-    took = time.monotonic() - began
+    app.start()
+    assert drained(witness, lambda: rows(heard, TAKEN) != []), "no start"
+
+    waits = stopped_in_a_wait(app.bus, app.stopping, monkeypatch)
+
+    assert until(lambda: not app.running), "it never ended"
+    assert len(waits) == 1 and waits[0] <= app.period_s, f"it waited {waits}"
     witness.close()
-    assert not slow.running
-    assert took < 1.0, f"stopped after {took:.2f} s"
 
 
 @pytest.mark.daily
 def test_a_layout_built_on_a_railroad_says_once_a_second_that_it_is_up(
-    broker: Broker, store: Store, app: App, layout_beat: None
+    broker: Broker,
+    store: Store,
+    app: App,
+    layout_beat: None,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """What something off the box watches to cut track power when the box goes
     silent (#716): said over and over while it is built, at the beat of the
@@ -578,16 +586,22 @@ def test_a_layout_built_on_a_railroad_says_once_a_second_that_it_is_up(
     app.start()
     assert drained(witness, lambda: rows(heard, TAKEN) != []), "it never came up"
 
-    said = beats(broker.port, ALIVE_CONFIRMED)
-
-    assert a_beat_apart(said, BEAT_S), f"heard at {[at for at, _ in said]}"
-    assert all(payload == {} for _, payload in said)
+    assert follows_the_beat(
+        witness,
+        lambda: rows(heard, ALIVE_CONFIRMED),
+        lambda: monkeypatch.setattr(layout_main, "ALIVE_S", 3600.0),
+    ), f"heard {rows(heard, ALIVE_CONFIRMED)}"
+    assert all(payload == {} for payload in rows(heard, ALIVE_CONFIRMED))
     witness.close()
 
 
 @pytest.mark.daily
 def test_a_layout_built_on_a_railroad_says_the_fast_clock_once_a_second(
-    broker: Broker, store: Store, app: App, layout_beat: None
+    broker: Broker,
+    store: Store,
+    app: App,
+    layout_beat: None,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Every page draws the time it is sent and reads no wall clock of its own
     (ADR-0090): a time of day in whole seconds, and the speed-up, which is 1
@@ -598,10 +612,12 @@ def test_a_layout_built_on_a_railroad_says_the_fast_clock_once_a_second(
     app.start()
     assert drained(witness, lambda: rows(heard, CLOCK) != []), "no clock came"
 
-    heard_at = beats(broker.port, CLOCK)
-    said = [payload for _, payload in heard_at]
-
-    assert a_beat_apart(heard_at, BEAT_S), f"heard at {[at for at, _ in heard_at]}"
+    assert follows_the_beat(
+        witness,
+        lambda: rows(heard, CLOCK),
+        lambda: monkeypatch.setattr(layout_main, "ALIVE_S", 3600.0),
+    ), f"heard {rows(heard, CLOCK)}"
+    said = rows(heard, CLOCK)
     assert all(set(payload) == {"at", "time", "speed_up"} for payload in said)
     assert all(payload["speed_up"] == 1 for payload in said)
     assert all(isinstance(payload["time"], int) for payload in said)

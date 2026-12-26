@@ -21,13 +21,19 @@ from bus.mqtt import MqttBus
 from rails49_testing.broker import Broker, until
 from rails49_testing.ports import free_port
 
+from tc49.lib import startup
 from tc49.lib.documents import Documents
 from tc49.lib.loading import NO_RAILROAD
 from tc49.scheduler.__main__ import ALIVE_CONFIRMED, serve
 from tc49.scheduler.scheduler import ALLOCATION, CLOCK, FACING, POWER, TIMETABLE
 from tc49.store.server import make_server
 from tests import apps
-from tests.brokers import BEAT_S, a_beat_apart, beats, drained, settle
+from tests.brokers import (
+    drained,
+    follows_the_beat,
+    settle,
+    stopped_in_a_wait,
+)
 from tests.harness import ASSETS, catalogued
 from tests.served import served
 from tests.startup import WINDOW_S, a_stop_in_the_window_is_acted_on_there
@@ -110,7 +116,8 @@ class App:
         self._documents = Documents(
             store.url, log=quiet, first_backoff_s=0.01, max_backoff_s=0.05
         )
-        self._stop = threading.Event()
+        self.period_s = period_s
+        self.stopping = threading.Event()
         self.said: list[str] = []
         """What the app has printed. The suite asserts on the bus, except
         where what happened is not on it: a railroad refused is a sentence
@@ -121,7 +128,7 @@ class App:
                 self.bus,
                 self._documents,
                 railroad,
-                self._stop,
+                self.stopping,
                 period_s,
                 retained_s,
             ),
@@ -136,17 +143,11 @@ class App:
     def running(self) -> bool:
         return self._thread.is_alive()
 
-    def ended_within(self, seconds: float) -> bool:
-        """Whether the app ends inside `seconds` of being told to stop."""
-        self._stop.set()
-        self._thread.join(timeout=seconds)
-        return not self.running
-
     def stop(self) -> None:
         """Stoppable having never been started. A test whose body raised
         before `start()` is torn down all the same, and joining a thread that
         never ran raises on the way out and buries the cause (#560)."""
-        self._stop.set()
+        self.stopping.set()
         if self._thread.ident is not None:  # started, running or finished
             self._thread.join(timeout=10)
         self.bus.close()
@@ -292,15 +293,14 @@ def test_it_answers_a_gesture_it_finds_on_the_broker(
     witness.close()
 
 
-@pytest.mark.daily
 def test_a_gesture_is_answered_well_inside_a_long_period(
-    broker: Broker, store: Store
+    broker: Broker, store: Store, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The loop waits on the bus, not on the clock: with a period of 2 s the
-    answer to a gesture still comes as the gesture does."""
+    """The loop waits on the bus, not on the clock: with a period of a minute
+    the answer to a gesture still comes as the gesture does."""
     store.start()
     witness, heard = watching(broker)
-    slow = App(broker, store, period_s=2.0)
+    slow = App(broker, store, period_s=60.0)
     hand = MqttBus(port=broker.port)
     try:
         slow.start()
@@ -308,32 +308,34 @@ def test_a_gesture_is_answered_well_inside_a_long_period(
         assert hand.wait_connected()
         hand.publish(PLACED, {"train": "freight_1", "block": "yard_w"})
         assert drained(
-            witness, lambda: rows(heard, FACING)[-1]["facing"] != {}, 0.5
+            witness, lambda: rows(heard, FACING)[-1]["facing"] != {}
         ), "the placement waited for the period"
         hand.publish(WANTED, {"train": "freight_1", "dest": ["yard_e.A"]})
         assert drained(
-            witness, lambda: rows(heard, SUBMITTED) != [], 0.5
+            witness, lambda: rows(heard, SUBMITTED) != []
         ), "the answer waited for the period"
+        stopped_in_a_wait(slow.bus, slow.stopping, monkeypatch)
+        hand.publish(WANTED, {})  # It ends the wait of a minute.
+        assert until(lambda: not slow.running), "it never ended"
     finally:
         hand.close()
         witness.close()
         slow.stop()
 
 
-@pytest.mark.daily
 def test_a_stop_set_mid_period_ends_the_app_within_a_period(
-    broker: Broker, store: Store
+    broker: Broker, store: Store, app: App, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     store.start()
     witness, heard = watching(broker)
-    slow = App(broker, store, period_s=0.5)
-    try:
-        slow.start()
-        assert drained(witness, lambda: rows(heard, EXHAUSTED) != []), "no start"
-        assert slow.ended_within(1.0), "still running after a period"
-    finally:
-        witness.close()
-        slow.stop()
+    app.start()
+    assert drained(witness, lambda: rows(heard, EXHAUSTED) != []), "no start"
+
+    waits = stopped_in_a_wait(app.bus, app.stopping, monkeypatch)
+
+    assert until(lambda: not app.running), "it never ended"
+    assert len(waits) == 1 and waits[0] <= app.period_s, f"it waited {waits}"
+    witness.close()
 
 
 RAILROAD_ROW = "tc49/layout/state/railroad"
@@ -604,7 +606,11 @@ def test_a_stop_inside_the_retained_window_is_acted_on_there(
 
 @pytest.mark.daily
 def test_built_on_a_railroad_it_says_once_a_second_that_it_is_up(
-    broker: Broker, store: Store, app: App, alive_beat: None
+    broker: Broker,
+    store: Store,
+    app: App,
+    alive_beat: None,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """What a page names the scheduler on when it goes quiet (#1113): said
     over and over while it is built, at the beat of the monotonic clock rather
@@ -617,10 +623,12 @@ def test_built_on_a_railroad_it_says_once_a_second_that_it_is_up(
     app.start()
     assert drained(witness, lambda: rows(heard, EXHAUSTED) != []), "it never came up"
 
-    said = beats(broker.port, ALIVE_CONFIRMED)
-
-    assert a_beat_apart(said, BEAT_S), f"heard at {[at for at, _ in said]}"
-    assert all(payload == {} for _, payload in said)
+    assert follows_the_beat(
+        witness,
+        lambda: rows(heard, ALIVE_CONFIRMED),
+        lambda: monkeypatch.setattr(startup, "ALIVE_S", 3600.0),
+    ), f"heard {rows(heard, ALIVE_CONFIRMED)}"
+    assert all(payload == {} for payload in rows(heard, ALIVE_CONFIRMED))
     witness.close()
 
 

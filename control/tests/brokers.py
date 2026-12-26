@@ -8,6 +8,7 @@ nothing else: the apps that come up alone against a broker (ADR-0059,
 decision 5) each want the same helpers.
 """
 
+import threading
 import time
 from collections.abc import Callable, Iterator
 
@@ -39,6 +40,23 @@ def settle(bus: MqttBus, seconds: float = 0.5) -> None:
         time.sleep(0.01)
 
 
+def stopped_in_a_wait(
+    bus: MqttBus, stopping: threading.Event, monkeypatch: pytest.MonkeyPatch
+) -> list[float]:
+    """Set an app's stop in the next wait its loop begins on `bus`, and end
+    that wait. The timeout of every wait begun from here on: one, where the
+    app sees the stop within a period."""
+    waits: list[float] = []
+
+    def wait(timeout_s: float) -> bool:
+        waits.append(timeout_s)
+        stopping.set()
+        return False
+
+    monkeypatch.setattr(bus, "wait", wait)
+    return waits
+
+
 BEAT_S = 0.1
 """The beat a test gives an app in place of the deployed second: `ALIVE_S`
 in `lib/startup.py` and `layout/__main__.py`, `CLOCK_S` in
@@ -51,30 +69,21 @@ def alive_beat(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(startup, "ALIVE_S", BEAT_S)
 
 
-def beats(port: int, topic: str, count: int = 5) -> list[tuple[float, Payload]]:
-    """The first `count` frames on `topic`, and when each arrived by the
-    monotonic clock, heard by a client of its own: an app that says it is up,
-    or what its fast clock reads, goes on saying it (#1113). The first may be
-    a retained row, arriving as the client subscribes."""
-    witness = MqttBus(port=port)
-    assert witness.wait_connected(), "the witness never reached the broker"
-    heard: list[tuple[float, Payload]] = []
-    witness.subscribe(
-        topic, lambda _topic, payload: heard.append((time.monotonic(), payload))
-    )
-    assert drained(
-        witness, lambda: len(heard) >= count
-    ), f"{len(heard)} of {count} on {topic}"
-    witness.close()
-    return heard[:count]
-
-
-def a_beat_apart(heard: list[tuple[float, Payload]], beat_s: float) -> bool:
-    """Whether frames at `heard` came at the beat and not once a turn: the
-    first to the last at least half the beats between them. Half, because a
-    frame delivered late brings the next one closer, and a retained first
-    frame arrives at once."""
-    return heard[-1][0] - heard[0][0] >= (len(heard) - 1) * beat_s / 2
+def follows_the_beat(
+    witness: MqttBus, said: Callable[[], list[Payload]], slow: Callable[[], None]
+) -> bool:
+    """Whether an app goes on saying something, and no more of it comes once
+    `slow` has made its beat an hour, with its loop still turning. `said` is
+    what `witness` has heard of it."""
+    if not drained(witness, lambda: len(said()) >= 5):
+        return False
+    slow()
+    for _ in range(10):
+        before = len(said())
+        settle(witness, 0.3)
+        if len(said()) == before:
+            return True
+    return False
 
 
 @pytest.fixture

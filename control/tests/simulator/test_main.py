@@ -29,6 +29,7 @@ from bus.mqtt import MqttBus
 from rails49_testing.broker import Broker, until
 from rails49_testing.ports import free_port
 
+from tc49.lib import startup
 from tc49.lib.clock_row import CLOCK, CLOCK_WANTED
 from tc49.lib.documents import Documents
 from tc49.lib.settings import (
@@ -46,7 +47,7 @@ from tc49.simulator.__main__ import OWNED, serve
 from tc49.store import AssetStore
 from tc49.store.server import make_server
 from tests.apps import WINDOW_S
-from tests.brokers import BEAT_S, a_beat_apart, beats, drained, settle
+from tests.brokers import BEAT_S, drained, follows_the_beat, settle
 from tests.harness import ASSETS
 
 RAILROAD_NAME = "crossover-yard"
@@ -233,7 +234,11 @@ def test_a_cold_start_publishes_the_apps_own_rows(
 
 @pytest.mark.daily
 def test_built_it_says_once_a_second_that_the_layout_is_up(
-    broker: Broker, store: Store, app: App, alive_beat: None
+    broker: Broker,
+    store: Store,
+    app: App,
+    alive_beat: None,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """`alive_confirmed` in `layout`'s place: a page names the layout
     interface when it goes quiet, on a simulated railroad as on steel
@@ -245,10 +250,12 @@ def test_built_it_says_once_a_second_that_the_layout_is_up(
     app.start()
     assert drained(witness, lambda: rows(heard, POWER) != []), "it never came up"
 
-    said = beats(broker.port, ALIVE)
-
-    assert a_beat_apart(said, BEAT_S), f"heard at {[at for at, _ in said]}"
-    assert all(payload == {} for _, payload in said)
+    assert follows_the_beat(
+        witness,
+        lambda: rows(heard, ALIVE),
+        lambda: monkeypatch.setattr(startup, "ALIVE_S", 3600.0),
+    ), f"heard {rows(heard, ALIVE)}"
+    assert all(payload == {} for payload in rows(heard, ALIVE))
     assert app.running, "the app stopped on its own"
     witness.close()
 
@@ -329,7 +336,11 @@ def test_it_carries_a_train_across_a_transit_it_finds_on_the_broker(
 
 @pytest.mark.daily
 def test_it_says_the_fast_clock_once_a_second(
-    broker: Broker, store: Store, app: App, clock_beat: None
+    broker: Broker,
+    store: Store,
+    app: App,
+    clock_beat: None,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """As `layout` says it (ADR-0090, decision 1), timed off the run clock,
     which live is a real second, `BEAT_S` here: a railroad that keeps no
@@ -339,10 +350,12 @@ def test_it_says_the_fast_clock_once_a_second(
     app.start()
     assert drained(witness, lambda: rows(heard, CLOCK) != []), "no clock came"
 
-    heard_at = beats(broker.port, CLOCK)
-    said = [payload for _, payload in heard_at]
-
-    assert a_beat_apart(heard_at, BEAT_S), f"heard at {[at for at, _ in heard_at]}"
+    assert follows_the_beat(
+        witness,
+        lambda: rows(heard, CLOCK),
+        lambda: monkeypatch.setattr(sim, "CLOCK_S", 3600.0),
+    ), f"heard {rows(heard, CLOCK)}"
+    said = rows(heard, CLOCK)
     assert all(set(payload) == {"at", "time", "speed_up"} for payload in said)
     assert all(payload["speed_up"] == 1 for payload in said)
     assert all(0 <= payload["time"] < 24 * 60 * 60 for payload in said)

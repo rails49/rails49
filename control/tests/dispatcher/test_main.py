@@ -11,7 +11,6 @@ A test that calls `served` runs on the in-process bus instead.
 
 import shutil
 import threading
-import time
 from collections.abc import Iterator
 from http.server import HTTPServer
 from pathlib import Path
@@ -24,11 +23,17 @@ from rails49_testing.ports import free_port
 
 from tc49.dispatcher.__main__ import ALIVE_CONFIRMED, serve
 from tc49.dispatcher.dispatch import ALLOCATION, ASPECTS
+from tc49.lib import startup
 from tc49.lib.documents import Documents
 from tc49.lib.loading import NO_RAILROAD
 from tc49.store.server import make_server
 from tests import apps
-from tests.brokers import BEAT_S, a_beat_apart, beats, drained, settle
+from tests.brokers import (
+    drained,
+    follows_the_beat,
+    settle,
+    stopped_in_a_wait,
+)
 from tests.harness import ASSETS, catalogued, kept_pieces
 from tests.served import served
 from tests.startup import WINDOW_S, a_stop_in_the_window_is_acted_on_there
@@ -110,7 +115,8 @@ class App:
         self._documents = Documents(
             store.url, log=quiet, first_backoff_s=0.01, max_backoff_s=0.05
         )
-        self._stop = threading.Event()
+        self.period_s = period_s
+        self.stopping = threading.Event()
         self.said: list[str] = []
         """What the app has printed. The suite asserts on the bus, except
         where it is on its way to the bus and not there yet: what an app says
@@ -121,7 +127,7 @@ class App:
                 self.bus,
                 self._documents,
                 railroad,
-                self._stop,
+                self.stopping,
                 period_s,
                 retained_s,
             ),
@@ -137,7 +143,7 @@ class App:
         return self._thread.is_alive()
 
     def stop(self) -> None:
-        self._stop.set()
+        self.stopping.set()
         if self._thread.ident is not None:  # started, and so joinable (#560)
             self._thread.join(timeout=10)
         self.bus.close()
@@ -283,15 +289,13 @@ def test_it_answers_a_gesture_it_finds_on_the_broker(
     witness.close()
 
 
-@pytest.mark.daily
 def test_it_takes_a_gesture_as_it_arrives_not_at_the_end_of_the_period(
-    broker: Broker, store: Store
+    broker: Broker, store: Store, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The loop waits on the bus, so a message is taken when it arrives and
-    not up to a period later: with a period of 2 s the answer is on the bus
-    well inside it."""
+    not up to a period later: a minute, where the answer is waited for 5 s."""
     store.start()
-    slow = App(broker, store, period_s=2.0)
+    slow = App(broker, store, period_s=60.0)
     witness, heard = watching(broker)
     try:
         slow.start()
@@ -300,29 +304,30 @@ def test_it_takes_a_gesture_as_it_arrives_not_at_the_end_of_the_period(
         assert hand.wait_connected()
         hand.publish(PLACEMENT_WANTED, {"train": "freight_1", "block": "yard_e"})
         assert drained(
-            witness, lambda: rows(heard, PLACED) != [], timeout=0.5
+            witness, lambda: rows(heard, PLACED) != []
         ), "the drag waited for the period"
+        stopped_in_a_wait(slow.bus, slow.stopping, monkeypatch)
+        hand.publish(PLACEMENT_WANTED, {})  # It ends the wait of a minute.
+        assert until(lambda: not slow.running), "it never ended"
         hand.close()
     finally:
         slow.stop()
         witness.close()
 
 
-@pytest.mark.daily
 def test_a_stop_set_mid_period_ends_the_app_within_one_period(
-    broker: Broker, store: Store
+    broker: Broker, store: Store, app: App, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     store.start()
-    slow = App(broker, store, period_s=0.5)
     witness, heard = watching(broker)
-    slow.start()
+    app.start()
     assert drained(witness, lambda: rows(heard, DISPUTED) != []), "no start"
-    began = time.monotonic()
-    slow.stop()
-    took = time.monotonic() - began
+
+    waits = stopped_in_a_wait(app.bus, app.stopping, monkeypatch)
+
+    assert until(lambda: not app.running), "it never ended"
+    assert len(waits) == 1 and waits[0] <= app.period_s, f"it waited {waits}"
     witness.close()
-    assert not slow.running
-    assert took < 1.0, f"stopped after {took:.2f} s"
 
 
 def test_a_train_made_after_it_came_up_is_placed(
@@ -388,7 +393,11 @@ def test_a_stop_inside_the_retained_window_is_acted_on_there(
 
 @pytest.mark.daily
 def test_built_on_a_railroad_it_says_once_a_second_that_it_is_up(
-    broker: Broker, store: Store, app: App, alive_beat: None
+    broker: Broker,
+    store: Store,
+    app: App,
+    alive_beat: None,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """What a page names the dispatcher on when it goes quiet (#1113): said
     over and over while it is built, at the beat of the monotonic clock rather
@@ -401,10 +410,12 @@ def test_built_on_a_railroad_it_says_once_a_second_that_it_is_up(
     app.start()
     assert drained(witness, lambda: rows(heard, DISPUTED) != []), "it never came up"
 
-    said = beats(broker.port, ALIVE_CONFIRMED)
-
-    assert a_beat_apart(said, BEAT_S), f"heard at {[at for at, _ in said]}"
-    assert all(payload == {} for _, payload in said)
+    assert follows_the_beat(
+        witness,
+        lambda: rows(heard, ALIVE_CONFIRMED),
+        lambda: monkeypatch.setattr(startup, "ALIVE_S", 3600.0),
+    ), f"heard {rows(heard, ALIVE_CONFIRMED)}"
+    assert all(payload == {} for payload in rows(heard, ALIVE_CONFIRMED))
     witness.close()
 
 

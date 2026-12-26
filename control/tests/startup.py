@@ -16,7 +16,6 @@ A suite says only which app is under test, through `windowed`; what the app
 then has to do is the same for both.
 """
 
-import time
 from collections.abc import Iterator
 from typing import Protocol
 
@@ -24,11 +23,11 @@ import pytest
 from bus.mqtt import MqttBus
 from rails49_testing.broker import until
 
-from tc49.lib.startup import RETAINED_S
 from tests.brokers import settle
 
 WINDOW_S = 30.0
-"""A retained window long enough for a test to be sure the app is inside one.
+"""A retained window long enough for a test to be sure the app is inside one,
+and longer than the suites' `stop` waits for an app to end.
 The deployed number is `RETAINED_S` (`lib/startup.py`); what is under test is
 that a stop is acted on wherever inside a window it lands, which no length
 may change."""
@@ -80,10 +79,7 @@ def a_stop_in_the_window_is_acted_on_there(waiting: Waiting, witness: MqttBus) -
         line.startswith("up on") for line in waiting.said
     ), f"it came up, so the stop below would not land in the window: {waiting.said}"
 
-    began = time.monotonic()
     waiting.stop()
-    took = time.monotonic() - began
 
     assert not waiting.running, f"a stop in the window did not end it: {waiting.said}"
-    assert took < RETAINED_S, f"the stop was sat on for {took}s of a {WINDOW_S}s window"
     witness.close()
