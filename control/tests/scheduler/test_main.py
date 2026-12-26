@@ -5,6 +5,8 @@ is under test — an app started against nothing, in whatever order the machine
 brings the two up (ADR-0059, decision 5). The loop itself runs on a thread
 here and is ended with the event `serve` takes; in the deployment it is the
 main thread and a signal ends it.
+
+A test that calls `served` runs on the in-process bus instead.
 """
 
 import shutil
@@ -27,6 +29,7 @@ from tc49.store.server import make_server
 from tests import apps
 from tests.brokers import BEAT_S, a_beat_apart, beats, drained, settle
 from tests.harness import ASSETS, catalogued
+from tests.served import served
 from tests.startup import WINDOW_S, a_stop_in_the_window_is_acted_on_there
 
 RAILROAD = "crossover-yard"
@@ -359,6 +362,21 @@ def test_it_rebuilds_on_the_railroad_the_row_names(
     assert app.running, "the app stopped on the way over"
     hand.close()
     witness.close()
+
+
+def test_a_drag_departs_by_the_drawing_of_the_railroad_loaded_while_it_runs() -> None:
+    """A train placed in `loop_up` faces `B-to-A` and leaves by `loop_up.A`.
+    A scheduler still on the railroad it started on, which has no `loop_up`,
+    gives the same facing and `loop_up.B`."""
+    heard = served(
+        serve,
+        RAILROAD,
+        (RAILROAD_ROW, {"name": OTHER, "built": True}),
+        (PLACED, {"train": "runner", "block": "loop_up"}),
+        (WANTED, {"train": "runner", "dest": ["w_main.B"]}),
+    )
+
+    assert [one["depart"] for one in rows(heard, SUBMITTED)] == ["loop_up.A"]
 
 
 def test_a_railroad_the_store_does_not_have_is_said_and_not_taken(
