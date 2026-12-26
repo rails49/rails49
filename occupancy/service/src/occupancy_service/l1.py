@@ -512,6 +512,7 @@ class L1Loop:
         make_drift_check: Callable[[Gray, Sequence[Point]], Check] | None = None,
         detector: Detector | None = None,
         camera: Callable[[r49.Resolution | None], None] | None = None,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         """Reads the manifest, and raises what ``r49.load`` raises when it cannot be read, but for
         a path with nothing at it, which is no archive. The model the settings name loads in
@@ -522,6 +523,7 @@ class L1Loop:
         drift check the settings describe. ``detector`` stands in for the detector model the
         settings name, and is reported as running where the settings would run that model.
         """
+        self._clock = clock
         self._settings = settings
         self._source = source
         self._scorer = scorer
@@ -642,7 +644,7 @@ class L1Loop:
             if paused:
                 self._scored, self._power_off_shown, self._taken = None, True, None
             else:
-                self._scored_at = time.monotonic()
+                self._scored_at = self._clock()
                 # A reason that no result will clear while the other pause holds.
                 self._power_off_shown &= not self._classifier_paused
             self._advance()
@@ -660,7 +662,7 @@ class L1Loop:
             if paused:
                 self._scored, self._classifier_shown, self._taken = None, True, None
             else:
-                self._scored_at = time.monotonic()
+                self._scored_at = self._clock()
                 self._classifier_shown &= not self._paused
             self._advance()
         self.reset_delays()
@@ -816,7 +818,7 @@ class L1Loop:
         """``latest()`` and ``stats()`` at one moment."""
         with self._lock:
             result = self._advance()
-            now = time.monotonic()
+            now = self._clock()
             rate = self._results.per_second(now)
             self._forget(now)
             window = [timed for _, timed in self._window]
@@ -880,7 +882,11 @@ class L1Loop:
         )
         if self._l0_loop is None:
             self._l0_loop = L0Loop(
-                self._detector, self._frames, self._l0_view, self._settings.detect_every
+                self._detector,
+                self._frames,
+                self._l0_view,
+                self._settings.detect_every,
+                self._clock,
             )
         self._l0_loop.start()
 
@@ -946,7 +952,7 @@ class L1Loop:
                 if self._taken == frame.id:  # Not cleared while the frame was in hand.
                     self._taken = previous
         if scored is not None:
-            now = time.monotonic()
+            now = self._clock()
             with self._lock:
                 if self._paused or self._classifier_paused:
                     return  # Scored as the pause came.
@@ -1058,7 +1064,7 @@ class L1Loop:
 
     def _view(self) -> L1Result:
         """The newest result as it stands now. The caller holds the lock."""
-        now = time.monotonic()
+        now = self._clock()
         if self._source.status().state == "lost":
             # Nothing from before the loss is served once the camera is back.
             self._camera_ok_since, self._scored, self._taken = None, None, None
