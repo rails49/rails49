@@ -140,7 +140,8 @@ def test_the_jobs_of_a_gate_that_ci_splits_together_run_each_of_its_checks_once(
             continue
         variables = dict(re.findall(r"^      ([A-Z]+_PART): (.+)$", body, re.MULTILINE))
         matrix = re.search(r"^        part: \[(.+)\]$", body, re.MULTILINE)
-        for option in re.findall(rf"run: {re.escape(path)} (--\w+)$", body, re.MULTILINE):
+        runs = rf"run: (?:exec )?{re.escape(path)} (--\w+)$"
+        for option in re.findall(runs, body, re.MULTILINE):
             for part in matrix[1].split(", ") if matrix else [""]:
                 given = {k: v.replace("${{ matrix.part }}", part) for k, v in variables.items()}
                 at = tmp_path / f"{name}{option}{part}"

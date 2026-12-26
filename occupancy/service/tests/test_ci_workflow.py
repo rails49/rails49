@@ -36,7 +36,7 @@ def test_the_gate_waits_for_the_images_job() -> None:
 @pytest.mark.parametrize("name", ["occupancy", "occupancy-service"])
 def test_a_gate_job_of_occupancy_builds_no_image(name: str) -> None:
     gate = job(name)
-    assert "run: bin/test.sh" in gate
+    assert "bin/test.sh --" in gate
     assert "docker" not in gate
     assert "test_images" not in gate
 
