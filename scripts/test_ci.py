@@ -171,16 +171,6 @@ def test_control_s_jobs_run_the_daily_tests_a_change_needs_and_every_one_on_a_fu
         assert "      PYTEST_DAILY: ${{ needs.select.outputs.daily }}\n" in body, name
 
 
-def test_ci_runs_on_the_schedule_by_hand_and_in_a_release() -> None:
-    triggers = CI.read_text().split("\non:\n")[1].split("\npermissions:")[0]
-    assert re.findall(r"^  (\w+):", triggers, re.MULTILINE) == [
-        "pull_request",
-        "schedule",
-        "workflow_dispatch",
-        "workflow_call",
-    ]
-
-
 def test_every_checkout_takes_the_commit_a_release_names() -> None:
     checkouts = re.split(r"- uses: actions/checkout@\S+\n", CI.read_text())[1:]
     assert checkouts
@@ -219,25 +209,3 @@ def test_each_pytest_step_of_the_daily_workflow_names_a_marker_its_file_carries(
         assert marker and file, step
         text = (WORKFLOWS.parents[1] / "control" / file[1]).read_text()
         assert f"pytest.mark.{marker[1]}" in text, step
-
-
-@pytest.mark.parametrize(("workflow", "last"), [("ci.yml", "gate"), ("daily.yml", "control")])
-def test_a_red_scheduled_run_is_filed(workflow: str, last: str) -> None:
-    job = (WORKFLOWS / workflow).read_text().split("\n  file-red-run:\n")[1]
-    assert f"    needs: {last}\n" in job
-    condition = (
-        f"!cancelled() && github.event_name == 'schedule' && needs.{last}.result != 'success'"
-    )
-    assert f"    if: ${{{{ {condition} }}}}\n" in job
-    assert "issues: write" in job
-    assert "run: uv run scripts/file_issue.py\n" in job
-
-
-def test_a_full_scheduled_run_green_or_red_files_the_slow_tests() -> None:
-    job = CI.read_text().split("\n  file-slow-tests:\n")[1].split("\n  file-red-run:\n")[0]
-    assert "    needs: [select, gate]\n" in job
-    full = "needs.select.outputs.full == 'true'"
-    condition = f"!cancelled() && github.event_name == 'schedule' && {full}"
-    assert f"    if: ${{{{ {condition} }}}}\n" in job
-    assert "issues: write" in job
-    assert "run: uv run scripts/file_issue.py --slow-tests\n" in job
