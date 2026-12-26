@@ -21,7 +21,8 @@ ROOT = Path(__file__).resolve().parent.parent
 SIDE_BY_SIDE = ROOT / "scripts" / "side_by_side.py"
 
 # The header a check's output starts with.
-HEADER = re.compile(r"^=== (.+?)(?:: (?:passed|failed) in \d+ s)? ===\n", re.MULTILINE)
+VERDICT = r"passed in|failed in|ended by SIG[A-Z]+ after"
+HEADER = re.compile(rf"^=== (.+?)(?:: (?:{VERDICT}) \d+ s)? ===\n", re.MULTILINE)
 # A function for a check's command: wait until the file $1 is there, 20 s at most.
 UNTIL = 'until_there() { for _ in {1..400}; do [ -e "$1" ] && return; sleep 0.05; done; exit 9; }; '
 
@@ -138,6 +139,33 @@ def test_a_signal_leaves_no_check_running(
 
     assert process.wait(20) == 128 + number
     assert eventually(lambda: all(gone(tmp_path / name) for name in names))
+
+
+def test_a_signal_prints_what_the_checks_it_ends_had_written(tmp_path: Path) -> None:
+    # On stderr bash would name the process it started that SIGTERM ended.
+    says_so = "exec 2> /dev/null; trap 'echo ending; exit' TERM"
+    checks = [
+        "quick: echo quick ran",
+        f"a: echo a begins; {WAITS.format('a')}",
+        f"b: {says_so}; echo b begins; {WAITS.format('b')}",
+    ]
+    with (tmp_path / "output").open("w") as output:
+        process = subprocess.Popen(
+            [sys.executable, str(SIDE_BY_SIDE), "--then", *checks], cwd=tmp_path, stdout=output
+        )
+    printed = (tmp_path / "output").read_text
+    assert eventually(lambda: started(tmp_path, "ab") and "quick ran" in printed())
+
+    process.terminate()
+
+    assert process.wait(20) == 128 + signal.SIGTERM
+    assert sections(printed()) == {
+        "quick": "quick ran",
+        "a": "a begins",
+        "b": "b begins\nending",
+    }
+    ended = re.findall(r"^=== (.+) by SIGTERM after \d+ s ===$", printed(), re.MULTILINE)
+    assert ended == ["a: ended", "b: ended"]
 
 
 # A tool the check scripts call. It prints its command twice, with the part of
