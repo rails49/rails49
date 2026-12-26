@@ -76,7 +76,6 @@ from tests.apps import WINDOW_S
 from tests.brokers import (
     BEAT_S,
     drained,
-    follows_the_beat,
     settle,
 )
 from tests.harness import ASSETS, catalogued
@@ -200,6 +199,44 @@ def app(broker: Broker, store: Store) -> Iterator[App]:
 def layout_beat(monkeypatch: pytest.MonkeyPatch) -> None:
     """This app's `ALIVE_S` at `BEAT_S` for the test."""
     monkeypatch.setattr(layout_main, "ALIVE_S", BEAT_S)
+
+
+class Held:
+    """`time` as the app reads it, with `monotonic` standing until a test moves
+    it."""
+
+    localtime = staticmethod(time.localtime)
+
+    def __init__(self) -> None:
+        self.now = 100.0
+
+    def monotonic(self) -> float:
+        return self.now
+
+
+@pytest.fixture
+def held(monkeypatch: pytest.MonkeyPatch) -> Held:
+    """The app's own clock."""
+    clock = Held()
+    monkeypatch.setattr(layout_main, "time", clock)
+    return clock
+
+
+def says_it_each_second(
+    witness: MqttBus, said: Callable[[], list[Payload]], held: Held
+) -> None:
+    """The app, which has said something once, says it again when a second of
+    its clock has passed and not before, with its loop turning."""
+    for count in (1, 2, 3):
+        settle(witness, 0.2)
+        assert len(said()) == count, "said again while the clock stood"
+        held.now += 0.9
+        settle(witness, 0.2)
+        assert len(said()) == count, "said again within the second"
+        held.now += 0.2
+        assert drained(
+            witness, lambda count=count: len(said()) > count
+        ), "not said once the second was over"
 
 
 def quiet(line: str) -> None:
@@ -570,38 +607,25 @@ def test_a_stop_set_mid_period_ends_the_app_within_one_period(
 
 @pytest.mark.daily
 def test_a_layout_built_on_a_railroad_says_once_a_second_that_it_is_up(
-    broker: Broker,
-    store: Store,
-    app: App,
-    layout_beat: None,
-    monkeypatch: pytest.MonkeyPatch,
+    broker: Broker, store: Store, app: App, held: Held
 ) -> None:
     """What something off the box watches to cut track power when the box goes
     silent (#716): said over and over while it is built, at the beat of the
     monotonic clock rather than once a turn — the loop here turns every
-    10 ms, and a frame a turn would be the period leaking onto the wire. The
-    beat is `BEAT_S` here and a second deployed."""
+    10 ms, and a frame a turn would be the period leaking onto the wire."""
     store.start()
     witness, heard = watching(broker)
     app.start()
-    assert drained(witness, lambda: rows(heard, TAKEN) != []), "it never came up"
+    assert drained(witness, lambda: rows(heard, ALIVE_CONFIRMED) != []), "not said"
 
-    assert follows_the_beat(
-        witness,
-        lambda: rows(heard, ALIVE_CONFIRMED),
-        lambda: monkeypatch.setattr(layout_main, "ALIVE_S", 3600.0),
-    ), f"heard {rows(heard, ALIVE_CONFIRMED)}"
+    says_it_each_second(witness, lambda: rows(heard, ALIVE_CONFIRMED), held)
     assert all(payload == {} for payload in rows(heard, ALIVE_CONFIRMED))
     witness.close()
 
 
 @pytest.mark.daily
 def test_a_layout_built_on_a_railroad_says_the_fast_clock_once_a_second(
-    broker: Broker,
-    store: Store,
-    app: App,
-    layout_beat: None,
-    monkeypatch: pytest.MonkeyPatch,
+    broker: Broker, store: Store, app: App, held: Held
 ) -> None:
     """Every page draws the time it is sent and reads no wall clock of its own
     (ADR-0090): a time of day in whole seconds, and the speed-up, which is 1
@@ -612,11 +636,7 @@ def test_a_layout_built_on_a_railroad_says_the_fast_clock_once_a_second(
     app.start()
     assert drained(witness, lambda: rows(heard, CLOCK) != []), "no clock came"
 
-    assert follows_the_beat(
-        witness,
-        lambda: rows(heard, CLOCK),
-        lambda: monkeypatch.setattr(layout_main, "ALIVE_S", 3600.0),
-    ), f"heard {rows(heard, CLOCK)}"
+    says_it_each_second(witness, lambda: rows(heard, CLOCK), held)
     said = rows(heard, CLOCK)
     assert all(set(payload) == {"at", "time", "speed_up"} for payload in said)
     assert all(payload["speed_up"] == 1 for payload in said)
