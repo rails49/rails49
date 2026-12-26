@@ -6,8 +6,7 @@
 #   ruff, black    style, over src and tests
 #   pyright        strict, over src and tests
 #   pytest         the Python suite, one worker per CPU, but for the tests
-#                  that read GitHub, which the `daily` workflow runs, and
-#                  the search cases run by hand
+#                  pyproject.toml leaves out
 #   tsc, vitest    the ui, which carries its own toolchain; vitest runs
 #                  `*.browser.test.ts` in headless chromium
 #   vite           the ui's production build
@@ -29,7 +28,7 @@ set -uo pipefail
 FAST=0
 [ "${1:-}" = --fast ] && FAST=1
 
-PYTEST=(uv run --locked pytest -q -n auto --dist worksteal -m "not github and not by_hand")
+PYTEST=(uv run --locked pytest -q -n auto --dist worksteal)
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$ROOT"
