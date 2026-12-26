@@ -13,7 +13,7 @@ The sources are the projects' own docs and source code, engineering posts by the
 
 Pages were read through a fetch tool that returns a summary of the page, so a quote is as that tool returned it. 120 of the quoted phrases and figures, on 59 of the pages, were then looked up in the text of the page itself, and all are there. Two sources could not be looked up that way: Datadog's page, whose text a script loads, and the paper of Inozemtseva and Holmes, whose PDF could not be read. The script that looks them up is in a comment of #2250.
 
-The findings come first, one section a question. [What applies here](#what-applies-here) reads them against the objective of #2250. [Not confirmed](#not-confirmed) lists what was looked for and not found.
+The findings come first, one section a question. [Not confirmed](#not-confirmed) lists what was looked for and not found. [What applies here](#what-applies-here), at the end, reads the findings against the objective of #2250.
 
 ## Tools that choose the tests from what a change touches
 
@@ -27,7 +27,7 @@ The findings come first, one section a question. [What applies here](#what-appli
 - `forceRerunTriggers` is a list of globs. A match in the changed files runs the whole suite. The default is `['**/package.json', '**/vitest.config.*', '**/vite.config.*']`. The docs say it helps when tests call CLI commands, because Vite cannot build a module graph for those files. [3]
 - `--since-last-run` (added in 5.1.0) runs "only the tests whose dependencies were modified since the last run of the test". It turns on `changed`, `recordDependencies` and the `mtime` provider, and needs `cache`. The docs warn that modification times may miss a change, such as a `git checkout` that sets old timestamps. [1]
 - `--shard=<index>/<count>` splits all tests into `count` equal parts and runs one part. It cannot be used with `--watch`. [1]
-- The fetched pages do not describe how the module graph is built beyond the list above. The docs do not say to run the full suite elsewhere as a backstop. [2]
+- The fetched pages do not describe how the module graph is built beyond the list above. The docs do not say to run the full suite elsewhere as well. [2]
 
 ### Jest: the model for vitest's options
 
@@ -106,7 +106,7 @@ The findings come first, one section a question. [What applies here](#what-appli
 - Of 5.5 million affected tests analysed in one period, "only 63K ever failed"; 1.23% of test executions found a breakage. The paper reports 99:1 passed to failed targets per change and 43% of targets left in the AFFECTED state on average per change. [24]
 - Meta trains a gradient-boosted classifier on test outcomes of the past three months and retrains weekly. Inputs include file change history, historical failure rates of the target, file extensions, project name, number of tests, and minimal build-graph distance between a touched file and the target. [25]
 - Stated results: the strategy "selects fewer than a third of the tests that would be selected on the basis of build dependencies", halves infrastructure cost, and targets test recall above 0.95 and change recall above 0.999 (abstract: over 95% of individual test failures and over 99.9% of faulty changes). The figures come from a held-out week of data. [25][26]
-- Backstop in the paper: "Once every few hours, all tests are exercised on the most recent version of master branch," and any faulty change that reaches master "will be detected in the stabilization stage". [25]
+- The full run, in the paper: "Once every few hours, all tests are exercised on the most recent version of master branch," and any faulty change that reaches master "will be detected in the stabilization stage". [25]
 - Stated limit: "It may fail to select tests that would detect regressions." [25]
 - Meta's post says it catches "more than 99.9 percent of all regressions before they are visible to other engineers" in trunk and runs "just a third of all tests that transitively depend on modified code". [27]
 
@@ -114,7 +114,7 @@ The findings come first, one section a question. [What applies here](#what-appli
 
 - The doc describes a map from each test method to its dependencies at file level, generated for managed code. [28] The Fowler article says the map is kept in TFS/SQL Server. [29]
 - Fallback: for changes TIA cannot reason about, such as an HTML or CSS file, or an unknown file type, "it falls back to running all tests". [28]
-- Backstop: "TIA can be conditioned to run all tests at a configured periodicity. Setting this option is recommended". The doc also suggests a check: run impacted tests, then all tests, and compare failures. [28]
+- The full run: "TIA can be conditioned to run all tests at a configured periodicity. Setting this option is recommended". The doc also suggests a check: run impacted tests, then all tests, and compare failures. [28]
 - Not supported: .NET Core, data-driven tests, multi-machine topology. Other languages need a user-written dependency map. [28]
 
 ### Datadog Test Impact Analysis (pytest and vitest supported)
@@ -140,7 +140,7 @@ The findings come first, one section a question. [What applies here](#what-appli
 
 - Method: run each test while logging method calls and map each file to the tests that touch it. A change selects tests by lookup. The map is built asynchronously, so tests added or changed on the branch also run. [36]
 - Misses: "For changes to files that haven't been traced, we run every single test." Metaprogramming hides call paths. "sometimes failing tests won't get selected and get merged to main." [36]
-- Backstop: the full suite runs on every deploy, asynchronously. "Pull requests can get merged before the full test suite completes." Failing tests found there are disabled automatically and the code owners are told. Developers ask for the full suite on under 2% of pull requests. [36]
+- The full run: the full suite runs on every deploy, asynchronously. "Pull requests can get merged before the full test suite completes." Failing tests found there are disabled automatically and the code owners are told. Developers ask for the full suite on under 2% of pull requests. [36]
 - Numbers: over 150,000 tests; failure recall 99.94% (five failing tests reached main across 8,360 merged commits in two months); about 60% of tests selected overall; about 25% compute saved. [36]
 - In 2021, builds that did not select the full suite rose from 45% to over 60%. [37]
 
@@ -161,9 +161,8 @@ The findings come first, one section a question. [What applies here](#what-appli
 - The book gives the average wait to submit as about 11 minutes, often run in the background. TAP handles more than 50,000 unique changes and more than four billion test cases a day. (book published 2020) [40]
 - TAP cannot test every change. It bundles related changes, which "reduces the total number of unique tests to be run" and "can obscure which change in the batch caused a test to break." [40]
 - A 2017 paper gives the same constraint: "we are unable to regression test each code change individually, resulting in increased lag time between code check-ins and test result feedback to developers." [24]
-- The 2017 paper: TAP cuts a milestone about every 45 minutes at peak. Milestones were as large as 4.2 million tests. The authors saw delays of up to 9 hours. On an average day TAP ran more than 13,000 projects, 800,000 builds and 150 million test runs, with about one commit a second. [24]
+- The 2017 paper gives the size of this: on an average day TAP ran more than 13,000 projects, 800,000 builds and 150 million test runs, with about one commit a second. Its figures on milestones are in the section on tools above. [24]
 - The same paper reports that TAP once tried to test each change and found compute grew quadratically with commit rate times test pool size. [24]
-- The 2017 paper's own measurements: of 5.5 million affected tests it analysed, only 63,000 ever failed. [24]
 - The paper names four quality stages at Google: code review, presubmit, global presubmit and post-submit. [24]
 - When post-submit goes red, the book says the change must be fixed quickly "to prevent blocking other engineers." Each team has a Build Cop whose job is "keeping all the tests passing in their particular project, regardless of who breaks them." The Build Cop drops other work to fix the build. [40]
 - Rollback: "TAP has recently been upgraded to automatically roll back changes when it has high confidence that they are the culprit." The book calls rollback "the fastest and safest route to fix a build." [40]
@@ -491,7 +490,6 @@ No source was found where a company or project deletes tests because a mutation 
 - `--test_verbose_timeout_warnings` lists tests whose size is larger than their runtime needs. The page gives recommended minimums per label: short 0, moderate 30, long 300, eternal 900 seconds. [137]
 - "Software Engineering at Google" defines the sizes by resources: small tests run in a single process and may not sleep, do I/O or make blocking calls; medium tests may use several processes and threads and only localhost network; large tests may span machines. [103]
 - Enforcement in the book is per language. For Java, Google uses "a custom security manager that will cause all tests tagged as small to fail if they attempt to do something prohibited". The book's text gives no time limits. [103]
-- The same chapter gives flake figures: a flake rate around 0.15%, and "as you approach 1% flakiness, the tests begin to lose value". [103]
 
 ### pytest-timeout (2.4.0)
 
@@ -545,58 +543,6 @@ No source was found where a company or project deletes tests because a mutation 
 - GitHub (2020) set no budget in numbers. It moved long jobs after the merge; see the section on what runs before and after. [66]
 - GitLab: a merge train requires a full pipeline created within the last 16 hours (72 for stable branches). The page gives no pipeline time target. [38]
 
-## What applies here
-
-The findings, read against the objective of #2250: a change waits 60 s or less before it lands, on the development machine and in CI, and the two need not run the same tests. A change that could cause a hard error does not land. Any other fault may be found within a day. A red run says that something broke, and what broke is found afterwards. No required test is removed without proof. This section decides nothing.
-
-### Choosing the tests from the change
-
-- Two kinds of tool exist for pytest. pytest-testmon chooses by the lines each test ran, recorded with coverage. [6][7] pytest-impacted chooses by imports. [14] [what-the-tests-do.md](what-the-tests-do.md) measures a rule of the second kind on control's tests.
-- What each kind does not see matters for control's tests. testmon tracks no data files, and coverage sees no process a test starts unless it is started there too. [8][12] Control has tests that start apps as processes, and test files that read docs and other files. pytest-impacted follows source reached through a conftest fixture only with `--impacted-conftest-imports`, and runs every test for a change that reaches a plugin module. [14] Control's `tests/conftest.py` names its harness as a plugin.
-- testmon's record has to travel from run to run. In CI it comes from the CI cache, jobs that run side by side cannot merge their records, and a cache that is gone means a full run. [10]
-- Every tool runs everything for some changes: a lock file, `pyproject.toml`, a config file, a conftest. [14][3][30][21]
-- Every account of selection in production names a full run somewhere else. Meta runs every test every few hours, Shopify on each deploy, GitLab in a full pipeline at most 16 hours before a merge. Microsoft's docs recommend a full run at a set period, and Datadog skips nothing on the default branch. [25][36][38][28][30] The daily run of every test in #2250's plan is that run.
-- What selection let through, with such a run behind it: at Shopify five failing tests reached `main` in 8,360 merged commits, and Meta reports over 99.9 % of faulty changes caught. [36][26]
-- For vitest, `vitest related` and `--changed` choose by static imports and run everything on a match of `forceRerunTriggers`. [1][2][3] #2250 has no measurement of control's vitest under selection.
-
-### Before a change lands and after
-
-- Google's rule for what runs before a change is submitted is the objective's split: "only fast, reliable ones", with what slips by caught afterwards and rolled back. [40]
-- Three answers to a red later run were found. A person on duty finds the change and reverts it: Chromium's gardeners, Mozilla's sheriffs, Google's Build Cop. [42][47][40] A tool finds the change by running the failing tests on each change of the batch, and Google's reverts it where it is sure. [40][43] An issue is opened for the owner, with a time limit: Kubernetes, Go's `watchflakes`, and GitHub, where deployments stop after 72 hours. [60][56][66] The first needs someone on duty, and this project has one maintainer.
-- A daily run tests a day's commits as one batch, as a milestone does at Google. [24] Which commit broke it is found by running the failing tests on single commits. [40] `main` took about 90 commits a day in the ten days to 2026-12-24, so a binary search over one day takes seven runs of the failing tests.
-- A release only from a commit the later run has passed is common: Google's green head, PyTorch's `viable/strict`, "jobs red, do not release" at Kubernetes, CPython's stable builders. [40][64][59][62] It is the condition #2250's plan puts on a release.
-- Rust runs its full suite before the merge, on the merge commit, one pull request at a time, and lands about ten a day. [51] That order does not fit a wait of 60 s.
-
-### Retiring tests
-
-- No project was found that deletes tests on proof, from faults put in on purpose or from lines run. Google and Meta put faults into the changed lines at review, to get tests written. [68][70] The rules found for deleting a test are judgements with no step of proof. [90][91][92] Step 4 of #2250's plan, to retire a test with proof, has no example among the sources read.
-- Research has measured what a smaller suite loses. Chosen by lines run, it lost up to 20.5 % of the faults the whole suite noticed. Chosen to keep every fault noticed, it lost none of those. [73] On real failed builds of later commits, reduced suites missed all the faults of up to 52.2 % of the builds, and nothing measured when the suite was reduced predicted that. [75] A test that is run later loses nothing in that comparison, and a test that is removed does. [74] This supports #2250 where it does not take lines run as proof and where it counts a set's misses on faults the set was not chosen from. It also says that proof at one commit does not hold for the code that follows.
-- Faults put in on purpose stand for most real faults and not for all. 73 % of 357 real faults were coupled to one, and 70 % of 1,502 high-priority bugs at Google. [79][69] A test that notices no fault of a sample may guard against one of the rest.
-- Many faults put in are not worth a test. Google's developers judged 85 % of the reported ones unproductive before the tool left out logging and the like. [68] No program can decide whether a change alters what the code does. [81] #2250 reads forty of the faults that nothing noticed for that reason.
-- mutmut does for pytest what #2250's `fault_run.py` does. With `record_all_killers` it records every test that fails on a fault, and it can leave out a fault that a type checker reports. [88] Stryker does the same for vitest and names the tests that failed in `killedBy`. [86][85] These are the tools found for a fault run that is repeated, and for control's vitest, which #2250 does not measure.
-
-### Runs that fail with no cause in the change
-
-- The causes here are the causes elsewhere. #2250 counts 27 of 192 branches that were red from load, the sandbox or the network. Waiting on time is the largest cause in Luo's sample, 45 %, and 46.5 % of the flaky tests in Silva's fail when CPU or memory is short. [96][98] Google's book describes tests with sleeps and timeouts that fail together when the machines are loaded. [102]
-- Running the test again is the common measure, and it is disputed. Google, GitHub, Dropbox and PyTorch rerun a failing test, and a test that then passes does not fail the run. [100][105][101][63] Kubernetes forbids it. [92] Google writes that it "encourages developers to ignore flakiness in their own tests". [100] `fault_run.py` runs a fault's failing tests a second time on one worker for the same purpose.
-- Some measures remove the cause. A test waits on a condition and not for a time, or runs on a clock it sets. [92][95][115] Tests that need a quiet machine run on one worker, with `xdist_group` in pytest-xdist or `fileParallelism` in vitest. [116][114] The root `AGENTS.md` already rules out a test that asserts how much happened in a stretch of real time.
-- 78 % of the flaky tests in Luo's sample were flaky when they were first written. [96] Spotify runs a pull request's tests through a tool that says before the merge whether they are flaky. [95]
-- Quarantine takes a test out of the run that blocks and opens an issue for it. [100][92][106] Dropbox keeps such a test in its later run. [101] With a daily run of every test, that run is the place for it.
-
-### Merge queues
-
-- A queue runs the required checks a second time, on the change together with those ahead of it. [119] To a wait of 60 s it adds a run.
-- What it buys is the change that passes alone and fails with the others. Uber measured a 5 % chance of that for two changes at the same time that may conflict, and 40 % for 16. [45] #2250 has no count of how often `main` was red after two changes that had each passed.
-- GitHub's docs describe no way to require other checks in the queue than on the pull request. [119] Rust and bors-ng have two sets. [51][127]
-- Testing several changes as one saves runs and costs a search when the batch fails. [40][45] The daily run makes that trade once a day.
-
-### Limits on time
-
-- A limit on one test is kept by a tool: pytest-timeout, vitest's `testTimeout`, Bazel's test sizes. [118][139][137] These end a test that hangs. pytest-timeout's docs say it is not for precise timings. [118] `fault_run.py` uses it at 150 s.
-- Slow tests leave the run before landing in two ways. A person marks them: `slow` in NumPy, SciPy and pandas, `-short` in Go. [145][146][147][141] Or their time is measured: PyTorch lists a test that averages over 60 s in recent CI runs, a script opens the pull request that updates the list, and a workflow on a schedule runs the listed tests. [149][151] Step 5 of #2250's plan asks for a limit on the seconds of a test that runs before landing. PyTorch's is the one found that is kept by measurement.
-- A budget for a whole suite was found twice. thoughtbot's Test Budget checks each test against a budget for its kind and lets a slow test through with a reason and an end date. [154] Shopify runs the tests in an order taken from their history, up to a fixed time. [153]
-- CPython runs one test runner in two settings: `--fast-ci` on pull requests and `--slow-ci` on the machines that build after a merge. [143] That is one project where the two do not run the same tests.
-
 ## Not confirmed
 
 - Memon et al.: the phrase on Google test sizes and per-size time limits is not in the paper text read. The book chapter's size table is an image and the fetched text has no time limits. The only time limits for sizes found are Bazel's (1, 5, 15 and 60 minutes). Google Testing Blog's 2010 "Test Sizes" post: the fetched page held only reader comments, so its table was not read.
@@ -609,7 +555,7 @@ The findings, read against the objective of #2250: a change waits 60 s or less b
 - Nx: the fetched page does not say how the project graph is built from imports. The Nx page on project graph was not found.
 - Turborepo and Nx do not select by Python or by Vitest module imports. They select by package or task input, so they are background only.
 - PyTorch: whether the main pull request job skips tests on `test/slow_tests.json` was not read. The "Test tracking and disabling flaky and slow tests" wiki page had no detail, and the source of `common_utils.py` was not fetched. The 60-second threshold is from the current script; the search summary showed older versions of the same script.
-- Meta's `engineering.fb.com` post: the fetch gave no date. The post does not say whether full tests still run on every change before trunk; the paper's stabilization stage (every few hours) is the stated backstop.
+- Meta's `engineering.fb.com` post: the fetch gave no date. The post does not say whether full tests still run on every change before trunk; the full run it states is the paper's stabilization stage, every few hours.
 - GitLab Test Intelligence handbook page: only navigation text came back, so how often mappings are built and their limits are not sourced. No GitLab pipeline time target was found.
 - Stripe: nothing found on a suite time budget. GitHub: no explicit budget, only the 72-hour deferred rule. Shopify's 10-minute enforcement mechanism: not stated in the posts read.
 - Datadog TIA for vitest: the page gives grain (file) and unsupported modes. Whether it follows dynamic imports was not stated.
@@ -647,6 +593,58 @@ The findings, read against the objective of #2250: a change waits 60 s or less b
 - Stryker's own statement of the cost of a mutation run (time per mutant): not found in the pages read.
 - Year of the GitHub, Uber (both posts) and ChromiumOS pages: not shown in the fetched text.
 - The 2016 and 2017 Google Testing Blog posts were read from the blog's HTML; the fetch tool returned only comments for them, so the text of the post body was taken from the downloaded page.
+
+## What applies here
+
+The findings, read against the objective of #2250: a change waits 60 s or less before it lands, on the development machine and in CI, and the two need not run the same tests. A change that could cause a hard error does not land. Any other fault may be found within a day. A red run says that something broke, and what broke is found afterwards. No required test is removed without proof. This section decides nothing.
+
+### Choosing the tests from the change
+
+- Two kinds of tool exist for pytest. pytest-testmon chooses by the lines each test ran, recorded with coverage. [6][7] pytest-impacted chooses by imports. [14] [what-the-tests-do.md](what-the-tests-do.md) measures a rule of the second kind on control's tests.
+- What each kind does not see matters for control's tests. testmon tracks no data files, and coverage sees no process a test starts unless it is started there too. [8][12] Control has tests that start apps as processes, and test files that read docs and other files. pytest-impacted follows source reached through a conftest fixture only with `--impacted-conftest-imports`, and runs every test for a change that reaches a plugin module. [14] Control's `tests/conftest.py` names its harness as a plugin.
+- testmon's record has to travel from run to run. In CI it comes from the CI cache, jobs that run side by side cannot merge their records, and a cache that is gone means a full run. [10]
+- Each tool read here runs every test for some changes: a lock file, `pyproject.toml`, a config file, a conftest. [14][3][30][21]
+- Each account of selection in production that was read names a full run somewhere else. Meta runs every test every few hours, Shopify on each deploy, GitLab in a full pipeline at most 16 hours before a merge. Microsoft's docs recommend a full run at a set period, and Datadog skips nothing on the default branch. [25][36][38][28][30] The daily run of every test in #2250's plan is that run.
+- What selection let through, with such a run behind it: at Shopify five failing tests reached `main` in 8,360 merged commits, and Meta reports over 99.9 % of faulty changes caught. [36][26]
+- For vitest, `vitest related` and `--changed` choose by static imports and run everything on a match of `forceRerunTriggers`. [1][2][3] #2250 has no measurement of control's vitest under selection.
+
+### Before a change lands and after
+
+- Google's rule for what runs before a change is submitted is the objective's split: "only fast, reliable ones", with what slips by caught afterwards and rolled back. [40]
+- Three answers to a red later run were found. A person on duty finds the change and reverts it: Chromium's gardeners, Mozilla's sheriffs, Google's Build Cop. [42][47][40] A tool finds the change by running the failing tests on each change of the batch, and Google's reverts it where it is sure. [40][43] An issue is opened for the owner, with a time limit: Kubernetes, Go's `watchflakes`, and GitHub, where deployments stop after 72 hours. [60][56][66] The first needs a person on duty each day.
+- A daily run tests a day's commits as one batch, as a milestone does at Google. [24] Which commit broke it is found by running the failing tests on single commits. [40] `main` took about 90 commits a day in the ten days to 2026-12-24, so a binary search over one day takes seven runs of the failing tests.
+- A release only from a commit the later run has passed is common: Google's green head, PyTorch's `viable/strict`, "jobs red, do not release" at Kubernetes, CPython's stable builders. [40][64][59][62] It is the condition #2250's plan puts on a release.
+- Rust runs its full suite before the merge, on the merge commit, one pull request at a time, and lands about ten a day. [51] That order does not fit a wait of 60 s.
+
+### Retiring tests
+
+- No project was found that deletes tests on proof, from faults put in on purpose or from lines run. Google and Meta put faults into the changed lines at review, to get tests written. [68][70] The rules found for deleting a test are judgements with no step of proof. [90][91][92] Step 4 of #2250's plan, to retire a test with proof, has no example among the sources read.
+- Research has measured what a smaller suite loses. Chosen by lines run, it lost up to 20.5 % of the faults the whole suite noticed. Chosen to keep every fault noticed, it lost none of those. [73] On real failed builds of later commits, reduced suites missed all the faults of up to 52.2 % of the builds, and nothing measured when the suite was reduced predicted that. [75] A test that is run later loses nothing in that comparison, and a test that is removed does. [74] This supports #2250 where it does not take lines run as proof and where it counts a set's misses on faults the set was not chosen from. It also says that proof at one commit does not hold for the code that follows.
+- Faults put in on purpose stand for most real faults and not for all. 73 % of 357 real faults were coupled to one, and 70 % of 1,502 high-priority bugs at Google. [79][69] A test that notices no fault of a sample may guard against one of the rest.
+- Many faults put in are not worth a test. Google's developers judged 85 % of the reported ones unproductive before the tool left out logging and the like. [68] No program can decide whether a change alters what the code does. [81] #2250 reads forty of the faults that nothing noticed for that reason.
+- mutmut does for pytest what #2250's `fault_run.py` does. With `record_all_killers` it records every test that fails on a fault, and it can leave out a fault that a type checker reports. [88] Stryker does the same for vitest and names the tests that failed in `killedBy`. [86][85] These are the tools found for a fault run that is repeated, and for control's vitest, which #2250 does not measure.
+
+### Runs that fail with no cause in the change
+
+- The causes here are the causes elsewhere. #2250 counts 192 branches with a failing test, and 27 of them were red from load, the sandbox or the network. Waiting on time is the largest cause in Luo's sample, 45 %, and 46.5 % of the flaky tests in Silva's fail when CPU or memory is short. [96][98] Google's book describes tests with sleeps and timeouts that fail together when the machines are loaded. [102]
+- Running the test again is the common measure, and it is disputed. Google, GitHub, Dropbox and PyTorch rerun a failing test, and a test that then passes does not fail the run. [100][105][101][63] Kubernetes forbids it. [92] Google writes that it "encourages developers to ignore flakiness in their own tests". [100] `fault_run.py` runs a fault's failing tests a second time on one worker for the same purpose.
+- Some measures remove the cause. A test waits on a condition and not for a time, or runs on a clock it sets. [92][95][115] Tests that need a quiet machine run on one worker, with `xdist_group` in pytest-xdist or `fileParallelism` in vitest. [116][114] The root `AGENTS.md` already rules out a test that asserts how much happened in a stretch of real time.
+- 78 % of the flaky tests in Luo's sample were flaky when they were first written. [96] Spotify runs a pull request's tests through a tool that says before the merge whether they are flaky. [95]
+- Quarantine takes a test out of the run that blocks and opens an issue for it. [100][92][106] Dropbox keeps such a test in its later run. [101] With a daily run of every test, that run is the place for it.
+
+### Merge queues
+
+- A queue runs the required checks a second time, on the change together with those ahead of it. [119] To a wait of 60 s it adds a run.
+- What it buys is the change that passes alone and fails with the others. Uber measured a 5 % chance of that for two changes at the same time that may conflict, and 40 % for 16. [45] #2250 has no count of how often `main` was red after two changes that had each passed.
+- GitHub's docs describe no way to require other checks in the queue than on the pull request. [119] Rust and bors-ng have two sets. [51][127]
+- Testing several changes as one saves runs and costs a search when the batch fails. [40][45] The daily run makes that trade once a day.
+
+### Limits on time
+
+- A limit on one test is kept by a tool: pytest-timeout, vitest's `testTimeout`, Bazel's test sizes. [118][139][137] These end a test that hangs. pytest-timeout's docs say it is not for precise timings. [118] `fault_run.py` uses it at 150 s.
+- Slow tests leave the run before landing in two ways. A person marks them: `slow` in NumPy, SciPy and pandas, `-short` in Go. [145][146][147][141] Or their time is measured: PyTorch lists a test that averages over 60 s in recent CI runs, a script opens the pull request that updates the list, and a workflow on a schedule runs the listed tests. [149][151] Step 5 of #2250's plan asks for a limit on the seconds of a test that runs before landing. PyTorch's is the one found that is kept by measurement.
+- A budget for a whole suite was found twice. thoughtbot's Test Budget checks each test against a budget for its kind and lets a slow test through with a reason and an end date. [154] Shopify runs the tests in an order taken from their history, up to a fixed time. [153]
+- CPython runs one test runner in two settings: `--fast-ci` on pull requests and `--slow-ci` on the machines that build after a merge. [143] That is one project where the two do not run the same tests.
 
 ## Sources
 
