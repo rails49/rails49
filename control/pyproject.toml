@@ -37,13 +37,14 @@ packages = ["src/tc49"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# A `-m` on the command line replaces this one. The `daily` workflow runs
-# `github`; `by_hand` marks a search case over the gate's limit
-# (`docs/dispatcher/RULES.md`, Search cases).
-addopts = ["-m", "not github and not by_hand"]
+# `tests/choice.py` leaves out the tests with one of these markers. `-m <marker>`
+# runs them, and a test named by its id needs it too. The `daily` workflow runs
+# `github`; `by_hand` marks a search case over the limit in
+# `docs/dispatcher/RULES.md`, Search cases.
 markers = [
   "github: reads GitHub",
-  "by_hand: a search case run by hand; it needs `-m by_hand` even when it is named by its id",
+  "by_hand: a search case run by hand",
+  "daily: runs once a day, and in the gate of a change that needs it (the root `scripts/gate.py`)",
 ]
 
 [tool.ruff]

@@ -6,7 +6,7 @@
 #   ruff, black    style, over src and tests
 #   pyright        strict, over src and tests
 #   pytest         the Python suite, one worker per CPU, but for the tests
-#                  pyproject.toml leaves out
+#                  tests/choice.py leaves out
 #   tsc, vitest    the ui, which carries its own toolchain; vitest runs
 #                  `*.browser.test.ts` in headless chromium
 #   vite           the ui's production build
@@ -20,7 +20,9 @@
 #   scripts/check.sh --fast    every check but pytest: seconds, not minutes
 #   scripts/check.sh --pytest  pytest alone
 #
-# With PYTEST_PART=k/n set, pytest runs part k of n of the suite
+# pytest runs the `daily` tests of the files in PYTEST_DAILY, or every one for
+# `all` (tests/choice.py). The root scripts/gate.py sets it to those the change
+# needs. With PYTEST_PART=k/n set, pytest runs part k of n of the tests left
 # (tests/part.py).
 
 set -uo pipefail

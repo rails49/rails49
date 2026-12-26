@@ -1,7 +1,7 @@
 """One part of the suite.
 
-With `PYTEST_PART=k/n` set, pytest runs part k of n and reports the rest as
-deselected. Unset, it runs the whole suite.
+With `PYTEST_PART=k/n` set, pytest runs part k of n of the tests `choice.py`
+leaves, and reports the rest as deselected. Unset, it runs all of them.
 """
 
 import os
