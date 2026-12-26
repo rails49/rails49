@@ -32,7 +32,7 @@ PYTEST="uv run --locked pytest -q -n auto --dist worksteal"
 # Every run installs, so tsc and look-check see look as it is (the root
 # docs/PINS.md, A sibling folder).
 ui="ui install: pnpm --dir ui install --frozen-lockfile"
-chromium="chromium: ui/node_modules/.bin/playwright install chromium"
+chromium="chromium: ui/node_modules/.bin/playwright install --only-shell chromium"
 venv="venv: uv sync --locked"
 
 # pnpm verifies node_modules against the lockfile before running a script and,
