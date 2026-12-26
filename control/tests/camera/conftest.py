@@ -1,6 +1,6 @@
 """What every camera test stands on: a store served on a thread, holding a
-roster the test writes, and the camera app's face in front of it with its
-waits shortened."""
+roster the test writes, and the camera app's face in front of it with
+waits of the tests' own."""
 
 import http.client
 import threading
@@ -22,8 +22,9 @@ from tests.harness import catalogued
 
 RAILROAD = "oval"
 
-SILENCE_S = 1.0
-"""The app's 5 s, shortened."""
+SILENCE_S = 60.0
+"""In place of the app's 5 s: longer than a request here waits for a byte
+(`asked`), so none is answered because it passed."""
 
 LINGER_S = 1.0
 """The app's 10 s, shortened."""
