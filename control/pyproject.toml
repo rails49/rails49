@@ -37,12 +37,13 @@ packages = ["src/tc49"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# `scripts/check.sh` does not collect `github`; the `daily` workflow runs it.
-# Nor `by_hand`: a search case over the gate's limit, run by hand
+# A `-m` on the command line replaces this one. The `daily` workflow runs
+# `github`; `by_hand` marks a search case over the gate's limit
 # (`docs/dispatcher/RULES.md`, Search cases).
+addopts = ["-m", "not github and not by_hand"]
 markers = [
   "github: reads GitHub",
-  "by_hand: a search case run by hand, not in the gate",
+  "by_hand: a search case run by hand; it needs `-m by_hand` even when it is named by its id",
 ]
 
 [tool.ruff]
