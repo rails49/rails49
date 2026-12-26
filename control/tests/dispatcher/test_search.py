@@ -2371,7 +2371,9 @@ def test_no_reading_order_breaks_a_property(name: str, visited: int) -> None:
             "one train longer than one block", CANCEL, 29171, marks=pytest.mark.daily
         ),
         pytest.param("one short train", REMOVAL, 84280, marks=pytest.mark.daily),
-        ("one train longer than one block", REMOVAL, 34251),
+        pytest.param(
+            "one train longer than one block", REMOVAL, 34251, marks=pytest.mark.daily
+        ),
         pytest.param("one short train", RESTART, 34272, marks=pytest.mark.daily),
         pytest.param(
             "one train longer than one block", RESTART, 65313, marks=pytest.mark.daily
@@ -2825,6 +2827,7 @@ def test_no_false_reading_breaks_a_property(name: str, visited: int) -> None:
     assert found.visited == visited
 
 
+@pytest.mark.daily
 @pytest.mark.parametrize("name", ["one short train", "one long train"])
 def test_a_false_reading_changes_nothing_for_good(name: str) -> None:
     """The closing check: from every state with no false reading outstanding
