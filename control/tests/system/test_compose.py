@@ -24,6 +24,7 @@ as `--saved`, and nothing else mounts it (#1586).
 """
 
 import re
+from functools import cache
 from itertools import pairwise
 from pathlib import Path
 from typing import Any, cast
@@ -63,6 +64,7 @@ it. A binding of the layout interface in this profile is a binding on both
 boxes, which is what the rule below refuses."""
 
 
+@cache
 def services() -> dict[str, dict[str, Any]]:
     """The file's services, by name."""
     document = cast(dict[str, Any], yaml.safe_load(COMPOSE.read_text()))
