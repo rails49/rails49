@@ -3,6 +3,9 @@
 import io
 import json
 import re
+import urllib.request
+from collections.abc import Iterator
+from email.message import Message
 from pathlib import Path
 from typing import Any
 
@@ -40,8 +43,8 @@ def failures(stub: Stub) -> list[str]:
     return rules
 
 
-def rules_at(base: str, timeout: float) -> list[str]:
-    return [failure.rule for failure in check(base, timeout=timeout)]
+def rules_at(base: str, timeout: float, events_for: float | None = None) -> list[str]:
+    return [failure.rule for failure in check(base, timeout=timeout, events_for=events_for)]
 
 
 def latest_with(**changes: Any) -> dict[str, Any]:
@@ -242,16 +245,51 @@ def test_refuses_events_missing_a_sensor_when_the_stream_closes() -> None:
     assert failures(Stub(events=events()[:1])) == ["events/missing-sensor"]
 
 
-def test_refuses_events_missing_a_sensor_when_the_stream_stays_open() -> None:
-    stub = Stub(events=events()[:1], hold_events=5)
-    with serving(stub) as base:
-        assert rules_at(base, timeout=0.2) == ["events/missing-sensor"]
+class Silent:
+    """An ``events`` stream that stays open and says one sensor's state: the read of its next line
+    runs into the timeout it was opened with."""
+
+    headers = Message()
+    headers["Content-Type"] = "text/event-stream"
+
+    def __init__(self, timeout: float) -> None:
+        self.timeout = timeout
+
+    def __enter__(self) -> "Silent":
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        pass
+
+    def __iter__(self) -> Iterator[bytes]:
+        yield f"data: {json.dumps(events()[0])}\n".encode()
+        yield b"\n"
+        raise TimeoutError(self.timeout)
+
+
+def test_refuses_events_missing_a_sensor_when_the_stream_stays_open(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    streams: list[Silent] = []
+    urlopen = urllib.request.urlopen
+
+    def opened(url: Any, timeout: float) -> Any:
+        if not str(url).endswith("/events"):
+            return urlopen(url, timeout=timeout)
+        streams.append(Silent(timeout))
+        return streams[-1]
+
+    monkeypatch.setattr(urllib.request, "urlopen", opened)
+    with serving(Stub()) as base:
+        assert rules_at(base, timeout=5) == ["events/missing-sensor"]
+    assert [stream.timeout for stream in streams] == [5]
 
 
 def test_refuses_a_stream_of_only_keep_alives_by_the_deadline() -> None:
     stub = Stub(raw_events=b": keep-alive\n\n", repeat_events=True)
     with serving(stub) as base:
-        assert rules_at(base, timeout=0.2) == ["events/missing-sensor"] * len(SENSORS)
+        found = rules_at(base, timeout=5, events_for=0.2)
+        assert found == ["events/missing-sensor"] * len(SENSORS)
 
 
 def test_refuses_named_events_which_onmessage_does_not_see() -> None:
