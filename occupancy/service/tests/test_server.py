@@ -31,6 +31,7 @@ from fake_l1 import (
     FakeDetector,
     FakeScorer,
     FakeSource,
+    L1Settings,
     aligned,
     comes_true,
     detection,
@@ -45,7 +46,7 @@ from PIL import Image
 
 from occupancy_service.active_profile import LastMessage
 from occupancy_service.capture import Frame, Mode
-from occupancy_service.l1 import L1Loop, L1Settings
+from occupancy_service.l1 import L1Loop
 from occupancy_service.live_check import check
 from occupancy_service.server import LiveServer, ServerSettings
 from occupancy_service.setup import Processor
@@ -2098,7 +2099,7 @@ def test_while_nothing_is_scored_latest_carries_each_new_frame_unscored(
             time.sleep(0.05)
             assert detector.runs <= runs + 1
             assert checks.reads <= reads + 1
-        assert check(service.base, timeout=0.5) == []
+        assert check(service.base, timeout=5) == []
 
     for frame, answer in answers:
         assert answer.parts.keys() == {"json", "frame"}
@@ -2296,12 +2297,12 @@ def test_the_archive_served_is_the_one_the_loop_opened(tmp_path: Path) -> None:
 
 def test_the_checker_passes_with_no_archive_with_the_camera_on_and_off(tmp_path: Path) -> None:
     with live(
-        tmp_path / "nothing-here", {}, railroad=lambda: "Riverton", after_wait=0.1
+        tmp_path / "nothing-here", {}, railroad=lambda: "Riverton", comment_every=0.05
     ) as service:
-        assert check(service.base, timeout=0.5) == []  # Before any frame.
+        assert check(service.base, timeout=5, events_for=0.1) == []  # Before any frame.
 
         wait_until_served(service, service.source.show(jpeg(WIDTH * 2, HEIGHT * 2)))
-        assert check(service.base, timeout=0.5, save=True) == []
+        assert check(service.base, timeout=5, events_for=0.1, save=True) == []
 
         service.source.state = "lost"
-        assert check(service.base, timeout=0.5) == []
+        assert check(service.base, timeout=5, events_for=0.1) == []

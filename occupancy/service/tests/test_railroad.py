@@ -6,13 +6,20 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fake_l1 import FakeScorer, FakeSource, running, wait_for, write_archive
+from fake_l1 import (
+    FakeScorer,
+    FakeSource,
+    L1Settings,
+    running,
+    wait_for,
+    write_archive,
+)
 from paho.mqtt import client as paho
 from paho.mqtt.enums import CallbackAPIVersion
 from rails49_testing.broker import Broker, mosquitto, no_broker
 
 from occupancy_service.capture import Frame
-from occupancy_service.l1 import L1Loop, L1Result, L1Settings
+from occupancy_service.l1 import L1Loop, L1Result
 from occupancy_service.profile import ProfileError, RailroadTopic, load_profile
 from occupancy_service.railroad import (
     RailroadFollower,

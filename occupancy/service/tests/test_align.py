@@ -19,6 +19,7 @@ from fake_l1 import (
     FakeChecks,
     FakeScorer,
     FakeSource,
+    L1Settings,
     aligned,
     jpeg,
     picture,
@@ -28,7 +29,7 @@ from fake_l1 import (
 from PIL import Image
 
 from occupancy_service.drift import Alignment, Check, Gray, Point
-from occupancy_service.l1 import L1Loop, L1Settings
+from occupancy_service.l1 import L1Loop
 from occupancy_service.server import LiveServer, ServerSettings
 
 ONE_SENSOR = {"s1": (160.0, 120.0)}

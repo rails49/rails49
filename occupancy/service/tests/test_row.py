@@ -26,6 +26,7 @@ from fake_l1 import (
     FakeChecks,
     FakeScorer,
     FakeSource,
+    L1Settings,
     PaintedScorer,
     aligned,
     jpeg,
@@ -37,7 +38,7 @@ from fake_l1 import (
 )
 
 from occupancy_service.capture import Frame
-from occupancy_service.l1 import L1Loop, L1Settings, patch_inside
+from occupancy_service.l1 import L1Loop, patch_inside
 from occupancy_service.row import RowRefused, place
 from occupancy_service.server import LiveServer, ServerSettings
 

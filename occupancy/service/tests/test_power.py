@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 from fake_l1 import (
+    Clock,
     FakeChecks,
     FakeDetector,
     FakeScorer,
@@ -44,6 +45,7 @@ def _loop(
     scorer: FakeScorer | None = None,
     checks: FakeChecks | None = None,
     detector: FakeDetector | None = None,
+    clock: Callable[[], float] = time.monotonic,
     **settings: Any,
 ) -> L1Loop:
     settings = {"drift_every": 0.01, "detect_every": 0.01, "stalled_after": 60.0, **settings}
@@ -53,6 +55,7 @@ def _loop(
         scorer or FakeScorer({"s1": 0.9}),
         make_drift_check=checks or FakeChecks(),
         detector=detector or FakeDetector(),
+        clock=clock,
     )
 
 
@@ -114,7 +117,8 @@ def test_a_scorer_that_hangs_after_a_pause_reads_scoring_stalled(tmp_path: Path)
     gate = threading.Event()
     gate.set()
     scorer = FakeScorer({"s1": 0.9}, gate)
-    with running(_loop(tmp_path, source, scorer, stalled_after=0.2)) as loop:
+    clock = Clock()
+    with running(_loop(tmp_path, source, scorer, clock=clock)) as loop:
         _where(loop, lambda r: r.l1 == OCCUPIED)
         loop.pause(True)
         time.sleep(SETTLE)
@@ -122,6 +126,7 @@ def test_a_scorer_that_hangs_after_a_pause_reads_scoring_stalled(tmp_path: Path)
 
         loop.pause(False)
         source.show(picture())
+        clock.now += 60.01
         try:
             _where(loop, lambda r: r.l1["s1"].reason == "scoring stalled")
         finally:
