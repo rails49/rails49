@@ -89,7 +89,7 @@ class MqttBus:
         self._rejoin = rejoin
         self._lost = False
         # Held for whatever the network thread shares with the caller's: the
-        # subscriptions, the queue and `last_values`.
+        # subscriptions, the queue and `last_values`. (measured)
         self._lock = threading.Lock()
         self._subscriptions: list[_Subscription] = []
         self._queue: deque[tuple[str, Payload]] = deque()
