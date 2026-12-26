@@ -16,6 +16,7 @@ import pytest
 
 import gate
 from gate import ALLOWED, KEPT, folders, gate_command, main, run_gates, select
+from test_ci import jobs
 from test_side_by_side import UNTIL, eventually, gone, sections, started
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -485,27 +486,19 @@ def test_every_folder_with_a_gate_has_a_ci_job_that_runs_it() -> None:
 
 
 def test_every_ci_job_has_a_timeout() -> None:
-    workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
-    jobs = re.split(r"^  ([a-z0-9-]+):\n", workflow.split("\njobs:\n")[1], flags=re.MULTILINE)
-    names = jobs[1::2]
-    assert "gate" in names
-    for name, body in zip(names, jobs[2::2]):
+    assert "gate" in jobs()
+    for name, body in jobs().items():
         assert re.search(r"^    timeout-minutes: \d+$", body, re.MULTILINE), name
 
 
 def test_the_gate_job_needs_every_job_before_it() -> None:
-    workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
-    jobs = re.split(r"^  ([a-z0-9-]+):\n", workflow.split("\njobs:\n")[1], flags=re.MULTILINE)
-    names = jobs[1::2]
-    gate = jobs[2::2][names.index("gate")]
-    needs = re.findall(r"^      - ([a-z0-9-]+)$", gate.split("    needs:\n")[1], re.MULTILINE)
-    assert sorted(needs) == sorted(set(names) - {"gate", "file-slow-tests", "file-red-run"})
+    needs = re.findall(
+        r"^      - ([a-z0-9-]+)$", jobs()["gate"].split("    needs:\n")[1], re.MULTILINE
+    )
+    assert sorted(needs) == sorted({*jobs()} - {"gate", "file-slow-tests", "file-red-run"})
 
 
 def test_ci_runs_the_root_checks_in_every_run_and_no_other_job_waits_for_them() -> None:
-    workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
-    jobs = re.split(r"^  ([a-z0-9-]+):\n", workflow.split("\njobs:\n")[1], flags=re.MULTILINE)
-    bodies = dict(zip(jobs[1::2], jobs[2::2]))
-    assert "uv run scripts/gate.py --root" in bodies["root-checks"]
-    assert not re.search(r"^    (?:needs|if):", bodies["root-checks"], re.MULTILINE)
-    assert [name for name, body in bodies.items() if "root-checks" in body] == ["gate"]
+    assert "uv run scripts/gate.py --root" in jobs()["root-checks"]
+    assert not re.search(r"^    (?:needs|if):", jobs()["root-checks"], re.MULTILINE)
+    assert [name for name, body in jobs().items() if "root-checks" in body] == ["gate"]
