@@ -7,7 +7,7 @@ import io
 import json
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -97,7 +97,6 @@ class Stub:
     events: list[Any] = field(default_factory=events)
     events_type: str = "text/event-stream"
     raw_events: bytes | None = None
-    hold_events: float = 0
     repeat_events: bool = False
     not_found: set[str] = field(default_factory=set)
     requests: list[str] = field(default_factory=list)
@@ -123,7 +122,7 @@ class Stub:
     camera_delays: list[Any] = field(default_factory=list)
     camera_delay_status: int = 204
     setup: dict[str, Any] = field(default_factory=dict)
-    hold_setup: float = 0  # Seconds before ``setup`` answers.
+    before_setup: Callable[[], object] = lambda: None  # Called before ``setup`` answers.
 
     @property
     def etag(self) -> str:
@@ -180,7 +179,7 @@ def serving(stub: Stub) -> Iterator[str]:
             elif path == "/base/archive/sensors.json":
                 self.reply(stub.sensors, "application/json")
             elif path == "/base/setup":
-                time.sleep(stub.hold_setup)
+                stub.before_setup()
                 self.reply(json.dumps(stub.setup).encode(), "application/json")
             else:
                 self.send_error(404)
@@ -297,16 +296,15 @@ def serving(stub: Stub) -> Iterator[str]:
         def reply_events(self) -> None:
             lines = [f"data: {json.dumps(event)}\n\n" for event in stub.events]
             body = stub.raw_events or "".join(lines).encode()
-            if not stub.hold_events and not stub.repeat_events:
+            if not stub.repeat_events:
                 self.reply(body, stub.events_type)
                 return
             self.send_response(200)
             self.send_header("Content-Type", stub.events_type)
             self.end_headers()
             self.wfile.write(body)
-            time.sleep(stub.hold_events)
             try:
-                while stub.repeat_events and not stopping.is_set():
+                while not stopping.is_set():
                     self.wfile.write(body)
                     time.sleep(0.02)
             except OSError:

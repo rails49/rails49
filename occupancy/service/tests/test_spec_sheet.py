@@ -5,21 +5,33 @@ import json
 import re
 import sys
 import threading
+import time
 import types
 import urllib.error
+from collections.abc import Callable
 from datetime import date
 from email.message import Message
 from pathlib import Path
 from typing import Any
 
 import pytest
-from fake_l1 import HEIGHT, WIDTH, FakeScorer, FakeSource, wait_for, write_archive
+from fake_l1 import (
+    HEIGHT,
+    WAIT_MS,
+    WIDTH,
+    Clock,
+    FakeScorer,
+    FakeSource,
+    L1Settings,
+    wait_for,
+    write_archive,
+)
 from stub import Stub, answer, serving
 
 from occupancy_service import spec_sheet
 from occupancy_service.capture import Mode
 from occupancy_service.flip import Area
-from occupancy_service.l1 import L1Loop, L1Settings
+from occupancy_service.l1 import L1Loop
 from occupancy_service.server import LiveServer, ServerSettings
 from occupancy_service.setup import Processor
 from occupancy_service.spec_sheet import finish_sheet, write_sheet
@@ -112,7 +124,11 @@ def stub(first: float | None = 500.0, delays: list[float | None] | None = None) 
 
 
 def sheet(
-    stub: Stub, tmp_path: Path, firmware: str | None = None, screen: FakeScreen | None = None
+    stub: Stub,
+    tmp_path: Path,
+    firmware: str | None = None,
+    screen: FakeScreen | None = None,
+    clock: Callable[[], float] = time.monotonic,
 ) -> tuple[Path, str]:
     with serving(stub) as base:
         path = write_sheet(
@@ -123,6 +139,7 @@ def sheet(
             screen or FakeScreen(),
             wait=lambda _: None,
             flips=len(DELAYS) + 1,
+            clock=clock,
         )
     return path, path.read_text()
 
@@ -171,32 +188,41 @@ def test_the_sheet_holds_the_camera_delay_and_the_round_trip(tmp_path: Path) -> 
 
 
 def test_the_round_trip_is_the_time_of_a_setup_request_in_ms(tmp_path: Path) -> None:
+    clock = Clock()
+    takes = iter([0.01] * 9 + [0.11, 5])  # Ten timed, and one more for the bench result.
+
+    def answering() -> None:
+        clock.now += next(takes)
+
     served = stub()
-    served.hold_setup = 0.02
+    served.before_setup = answering
 
-    _, text = sheet(served, tmp_path)
+    _, text = sheet(served, tmp_path, clock=clock)
 
-    found = re.search(
-        r"round trip to the service: mean ([\d.]+) ms, longest ([\d.]+) ms, over 10 requests",
-        section(text, "Camera delay"),
-    )
-    assert found is not None
-    mean, longest = float(found[1]), float(found[2])
-    assert 20 <= mean <= longest < 500
-    # Ten timed, and one more for the bench result.
+    said = "round trip to the service: mean 20.0 ms, longest 110.0 ms, over 10 requests"
+    assert said in section(text, "Camera delay")
     assert served.requests.count("/base/setup") == 11
 
 
 def test_flips_are_0_5_to_1_5_s_apart_and_readings_1_s(tmp_path: Path) -> None:
     waits: list[float] = []
+    clock = Clock()
+
+    class Slow(FakeScreen):
+        def show(self, white: bool) -> bool:
+            clock.now += 0.4
+            return super().show(white)
+
     with serving(stub()) as base:
-        write_sheet(base, "Studio Display", None, tmp_path, FakeScreen(), waits.append, flips=101)
+        write_sheet(
+            base, "Studio Display", None, tmp_path, Slow(), waits.append, flips=101, clock=clock
+        )
 
     # One wait before the first flip, one after each of the 101 flips, one after each reading.
     flips, readings = waits[1:102], waits[102:]
-    # A wait is the interval less the time the flip's request took, a few ms here.
-    assert all(0.3 < wait <= 1.5 for wait in flips)
-    assert min(flips) < 0.7 and max(flips) > 1.3
+    # A wait is the interval less the 0.4 s the flip took.
+    assert all(0.09 < wait < 1.11 for wait in flips)
+    assert min(flips) < 0.3 and max(flips) > 0.9
     assert readings == [1] * 60
 
 
@@ -257,7 +283,7 @@ def test_the_sheet_reads_a_skipped_frames_wait_from_the_running_service(tmp_path
     service = section(path.read_text(), "Running service")
     found = re.search(r"\| Service delay \| .+ \| 2 \| ([0-9.]+) ms \|", service)
     assert found is not None
-    assert 1000 <= float(found[1]) < 1500
+    assert 1000 <= float(found[1]) < 1000 + WAIT_MS
 
 
 def test_a_service_that_gives_no_times_has_no_delay_on_the_sheet(tmp_path: Path) -> None:
