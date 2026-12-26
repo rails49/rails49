@@ -14,10 +14,13 @@ from rails49_testing.ports import EPHEMERAL_FIRST, FIRST, Ports, free_port
 
 @pytest.fixture
 def port() -> Iterator[int]:
-    """The first number of a block this process claimed, so the ones after it
-    are its own too."""
+    """A number of a block this process claimed. The two after it were handed
+    out as well: a number in TIME_WAIT refuses a bind."""
     ports = Ports(FIRST, EPHEMERAL_FIRST - 1)
-    yield ports.take()
+    taken = [ports.take() for _ in range(3)]
+    while taken != [taken[0], taken[0] + 1, taken[0] + 2]:
+        taken = [*taken[1:], ports.take()]
+    yield taken[0]
 
 
 @contextmanager
