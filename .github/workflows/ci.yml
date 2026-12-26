@@ -169,12 +169,7 @@ jobs:
         with:
           node-version: 24
       - run: corepack enable
-      - run: pnpm install --frozen-lockfile
-        working-directory: control/ui
-      # The check script installs chromium; the runner also needs its system packages.
-      - name: chromium's system packages
-        run: ui/node_modules/.bin/playwright install-deps chromium
-        working-directory: control
+      # The runner's image has the system packages chromium needs.
       - run: scripts/check.sh --vitest
         working-directory: control
 
@@ -330,12 +325,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      # The gate installs chromium; the runner also needs its system packages.
-      - name: chromium's system packages
-        working-directory: look
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm exec playwright install-deps chromium
+      # The runner's image has the system packages chromium needs.
       - run: uv run scripts/gate.py --folder look
 
   # The checks of the UI and of `bin/`. `occupancy-service` runs the service's.
