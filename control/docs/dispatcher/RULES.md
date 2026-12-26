@@ -324,17 +324,19 @@ checked only in a case that allows no stray.
 
 ### Search cases
 
-A case with "yes" under "Gate" is not run by hand. The slow ones are marked
-`daily`: the root [`AGENTS.md`](../../../AGENTS.md#the-gate) says when those run.
+A case with "yes" under "Automatic" runs without anyone asking for it by name.
+The slow ones are marked `daily`: the root
+[`AGENTS.md`](../../../AGENTS.md#the-gate) says when those run. The rest run in
+every gate of control.
 
-"Gate" is an estimate for every row. A search case in the gate visits at most
-about 160,000 states, and the search stays at about 30 s on 6 workers. Where
-the sum is over, cases go to "by hand": first those marked "if it fits", the
-largest first, then the other whole-space cases, the largest first. A
-deletion test stops at its first fault and is always in the gate. A case run
-by hand has its last result and date in its row.
+"Automatic" is an estimate for every row. An automatic search case visits at
+most about 160,000 states, and all of them together take about 30 s on 6
+workers. Where the sum is over, cases go to "by hand": first those marked "if it
+fits", the largest first, then the other whole-space cases, the largest first. A
+deletion test stops at its first fault and is always automatic. A case run by
+hand has its last result and date in its row.
 
-| Case | Railroad | Reason | Gate | Last result | Date |
+| Case | Railroad | Reason | Automatic | Last result | Date |
 | --- | --- | --- | --- | --- | --- |
 | A short and a long train; two short trains; two long trains | loop | today's cases: properties 1, 2, 6 and 7 with points and conflicts | yes | | |
 | A train placed beyond the sensor it leaves by | loop | difference 12: the next block is disputed and the train's block stays kept | yes | | |

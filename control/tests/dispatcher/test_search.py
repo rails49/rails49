@@ -192,10 +192,8 @@ step before property 1. A second test of rule 9 has it read the track kept
 for the train, told or not (`_on_kept_track`).
 
 Each case asserts its count of states visited. The slow cases are marked
-`daily`. Where a case visits more than about 160,000 states, or the file
-takes more than about 30 s on 6 workers, cases are marked `by_hand` instead,
-as RULES.md says; the last result and date of each are in RULES.md's table
-of search cases.
+`daily`, and those over the limits in RULES.md, Search cases, `by_hand`. The
+last result and date of each of these are in the table there.
 
 Left out: what RULES.md lists as left out; the deadlock check; and
 readings reaching the dispatcher later than the steel gave them.
