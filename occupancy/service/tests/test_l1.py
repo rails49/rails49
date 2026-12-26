@@ -29,6 +29,7 @@ from fake_l1 import (
     FakeDetector,
     FakeScorer,
     FakeSource,
+    L1Settings,
     jpeg,
     picture,
     running,
@@ -36,10 +37,11 @@ from fake_l1 import (
     write_archive,
 )
 
+from occupancy_service import l1
 from occupancy_service.capture import Capture, CaptureSettings, Frame
 from occupancy_service.drift import DriftReading
 from occupancy_service.engine_choice import Choice
-from occupancy_service.l1 import L1Entry, L1Loop, L1Result, L1Settings, Scoring
+from occupancy_service.l1 import L1Entry, L1Loop, L1Result, Scoring
 from occupancy_service.l1_changes import L1Change
 
 
@@ -193,7 +195,7 @@ def test_scoring_stalled_with_a_scorer_that_hangs_while_frames_keep_arriving(
     clock = Clock()
 
     try:
-        with running(L1Loop(L1Settings(archive), source, scorer, clock=clock)) as loop:
+        with running(L1Loop(l1.L1Settings(archive), source, scorer, clock=clock)) as loop:
             served(loop, frame)
             scorer.gate = release
             source.show()
@@ -237,14 +239,19 @@ def test_scoring_stalled_with_a_scorer_that_raises(tmp_path: Path) -> None:
         def score(
             self, frame: npt.NDArray[np.uint8], sensors: Sequence[classifier.Sensor], dpt: float
         ) -> Scoring:
+            self.started.release()
             raise RuntimeError("the model broke")
 
     archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
     source = FakeSource()
     source.show()
+    scorer = Raises({})
+    clock = Clock()
 
-    with running(L1Loop(L1Settings(archive), source, Raises({}))) as loop:
-        wait_for(lambda: loop.latest().l1["s1"].reason == "scoring stalled")
+    with running(L1Loop(L1Settings(archive, stalled_after=5), source, scorer, clock=clock)) as loop:
+        assert scorer.started.acquire(timeout=5)
+        clock.now += 5.01
+        assert reasons(loop.latest()) == {"s1": "scoring stalled"}
 
 
 def test_wrong_frame_size(tmp_path: Path) -> None:
@@ -977,19 +984,20 @@ def test_stats_hold_the_stage_times_the_camera_and_the_rate(tmp_path: Path) -> N
     source = FakeSource()
     source.show()
     scorer = FakeScorer({"s1": 0.9})
+    clock = Clock()
 
-    with running(L1Loop(L1Settings(archive), source, scorer)) as loop:
+    with running(L1Loop(L1Settings(archive), source, scorer, clock=clock)) as loop:
         assert loop.stats().rate_fps == 0
         for _ in range(5):
             served(loop, source.show())
-            time.sleep(0.02)
+            clock.now += 0.02
         stats = loop.stats()
 
     assert stats.cut_ms == 1.0
     assert stats.classify_ms == 2.0
     assert stats.decode_ms is not None and stats.decode_ms > 0
     assert stats.capture_ms is not None and stats.capture_ms >= 0
-    assert 0 < stats.rate_fps < 60  # At most one result in each pause of 20 ms.
+    assert stats.rate_fps in (pytest.approx(40), pytest.approx(50))  # With the first frame or not.
     assert stats.camera == source.status()
     assert stats.changes == {"s1": 1}
 

@@ -15,6 +15,7 @@ from fake_l1 import (
     FakeDetector,
     FakeScorer,
     FakeSource,
+    L1Settings,
     detection,
     running,
     wait_for,
@@ -27,7 +28,6 @@ from occupancy_service.l1 import (
     L1Entry,
     L1Loop,
     L1Result,
-    L1Settings,
     combine,
 )
 
@@ -476,12 +476,11 @@ def test_a_hung_detector_leaves_the_classifier_running_and_its_l0_uncombined_pas
 
     try:
         with running(L1Loop(settings, source, scorer, detector=detector)) as loop:
-            first = newest(loop, lambda r: r.frame is not None and r.l0 is not None)
-            assert first.l1["s1"].state == "occupied"
+            # A new frame at each look, so that there is an L0 within the limit on a busy machine.
+            newest(loop, lambda r: (source.show(), r.l1["s1"].state == "occupied")[1])
             detector.gate = release
-            source.show()
-            assert detector.started.acquire(timeout=5)  # For the first frame.
-            assert detector.started.acquire(timeout=5)  # It now hangs on the second.
+            runs = detector.runs
+            wait_for(lambda: (source.show(), detector.runs > runs)[1])  # It now hangs.
 
             newest(loop, lambda r: r.frame == source.frame)
             calls, shown = scorer.calls, 0

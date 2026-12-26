@@ -12,12 +12,19 @@ from typing import Any
 
 import pytest
 from fake_corpus import SHED, YARD, bare_r49, git
-from fake_l1 import FakeScorer, FakeSource, running, wait_for, write_archive
+from fake_l1 import (
+    FakeScorer,
+    FakeSource,
+    L1Settings,
+    running,
+    wait_for,
+    write_archive,
+)
 from test_saving import Service, files_in
 
 from occupancy_service.archive_writer import temp_beside
 from occupancy_service.corpus import Corpus
-from occupancy_service.l1 import L1Loop, L1Settings
+from occupancy_service.l1 import L1Loop
 from occupancy_service.server import LiveServer, ServerSettings
 
 ONE_SENSOR = {"s1": (160.0, 120.0)}

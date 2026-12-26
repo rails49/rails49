@@ -14,10 +14,18 @@ from typing import Any
 
 import pytest
 import r49
-from fake_l1 import FakeScorer, FakeSource, picture, running, wait_for, write_archive
+from fake_l1 import (
+    FakeScorer,
+    FakeSource,
+    L1Settings,
+    picture,
+    running,
+    wait_for,
+    write_archive,
+)
 
 from occupancy_service.drift import Alignment, DriftReading
-from occupancy_service.l1 import L1Loop, L1Settings
+from occupancy_service.l1 import L1Loop
 from occupancy_service.live_check import check
 from occupancy_service.server import LiveServer, ServerSettings
 
