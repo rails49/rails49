@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 
 from gate import EVERY
+from test_side_by_side import run_check_script
 
 WORKFLOWS = Path(__file__).resolve().parents[1] / ".github/workflows"
 CI = WORKFLOWS / "ci.yml"
@@ -113,15 +114,56 @@ def test_images_are_built_and_tested_on_a_full_run_alone() -> None:
     assert docker == [f"${{{{ !cancelled() && {full} }}}}"]
 
 
+def jobs() -> dict[str, str]:
+    """The text of each job of the CI workflow."""
+    text = CI.read_text().split("\njobs:\n")[1]
+    parts = re.split(r"^  ([a-z0-9-]+):\n", text, flags=re.MULTILINE)
+    return dict(zip(parts[1::2], parts[2::2]))
+
+
+def checks(done: subprocess.CompletedProcess[str]) -> list[str]:
+    """The commands of the checks that `run_check_script` ran, the installs left out."""
+    assert done.returncode == 0, done.stdout
+    commands = re.findall(r"^(.+) begins$", done.stdout, re.MULTILINE)
+    return [command for command in commands if not re.search("install|sync", command)]
+
+
+@pytest.mark.parametrize("script", ["control/scripts/check.sh"])
+def test_the_jobs_of_a_gate_that_ci_splits_together_run_each_of_its_checks_once(
+    tmp_path: Path, script: str
+) -> None:
+    """Or each part of it once, where its command names a part: ` --shard=1/2`."""
+    folder, path = script.split("/", 1)
+    ran: list[str] = []
+    for name, body in jobs().items():
+        if f"fromJSON(needs.select.outputs.folders), '{folder}')" not in body:
+            continue
+        variables = dict(re.findall(r"^      ([A-Z]+_PART): (.+)$", body, re.MULTILINE))
+        matrix = re.search(r"^        part: \[(.+)\]$", body, re.MULTILINE)
+        for option in re.findall(rf"run: {re.escape(path)} (--\w+)$", body, re.MULTILINE):
+            for part in matrix[1].split(", ") if matrix else [""]:
+                given = {k: v.replace("${{ matrix.part }}", part) for k, v in variables.items()}
+                at = tmp_path / f"{name}{option}{part}"
+                ran += checks(run_check_script(at, script, option, begun=2, **given))
+
+    whole = checks(run_check_script(tmp_path / "whole", script))
+    for check in whole:
+        parts = sorted(c.removeprefix(check) for c in ran if c.startswith(check))
+        assert parts, check
+        k_of_n = [f"{k}/{len(parts)}" for k in range(1, len(parts) + 1)]
+        assert parts == [""] or [part.partition("=")[2] for part in parts] == k_of_n, check
+        ran = [command for command in ran if not command.startswith(check)]
+    assert ran == []
+
+
 def test_control_s_jobs_run_the_daily_tests_a_change_needs_and_every_one_on_a_full_run() -> None:
     text = CI.read_text()
     outputs = text.split("\n    outputs:\n")[1].split("\n    steps:")[0]
     full = "steps.changed.outputs.full == 'true' && 'all'"
     assert f"      daily: ${{{{ {full} || steps.select.outputs.daily }}}}\n" in outputs + "\n"
-    jobs = re.split(r"^  ([a-z0-9-]+):\n", text.split("\njobs:\n")[1], flags=re.MULTILINE)
     running = {
         name: body
-        for name, body in zip(jobs[1::2], jobs[2::2])
+        for name, body in jobs().items()
         if "scripts/check.sh --pytest" in body or "scripts/gate.py --folder control\n" in body
     }
     assert running

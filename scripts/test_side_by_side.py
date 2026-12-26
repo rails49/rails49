@@ -140,12 +140,13 @@ def test_a_signal_leaves_no_check_running(
     assert eventually(lambda: all(gone(tmp_path / name) for name in names))
 
 
-# A tool the check scripts call. It prints its command twice. An install ends at
-# once; a check waits in between until a second one has begun, 20 s at most, and
-# fails where its command matches $FAILS or is a pnpm that may install.
+# A tool the check scripts call. It prints its command twice, with the part of
+# pytest's suite it is given. An install ends at once; a check waits in between
+# until a second one has begun, 20 s at most, and fails where its command
+# matches $FAILS or is a pnpm that may install.
 TOOL = f"""#!/bin/bash
 [ "$1 $2" = "run --script" ] && exec {sys.executable} "${{@:3}}"
-command="${{0##*/}} $*"
+command="${{0##*/}} $*${{PYTEST_PART:+ --part=$PYTEST_PART}}"
 echo "$command begins"
 if [[ ! "$command" =~ install|sync ]]; then
   touch "$BEGUN/$$"
@@ -154,8 +155,42 @@ if [[ ! "$command" =~ install|sync ]]; then
   [ "${{0##*/}}" != pnpm ] || [ "$pnpm_config_verify_deps_before_run" = false ] || exit 8
 fi
 echo "$command ends"
-[[ ! "$command" =~ $FAILS ]]
+[ -z "$FAILS" ] || [[ ! "$command" =~ $FAILS ]]
 """
+
+
+def run_check_script(
+    folder: Path, script: str, *options: str, begun: int = 0, **variables: str
+) -> subprocess.CompletedProcess[str]:
+    """Run a copy of the check script SCRIPT, a path from the root, in FOLDER
+    with a TOOL for each tool it calls. BEGUN says how many checks its tools
+    take as begun before the first."""
+    app = folder / script.split("/")[0]
+    tools = [folder / "tools" / name for name in ("uv", "pnpm", "node")]
+    for name in ("playwright", "tsc", "vitest", "vite", "look-check"):
+        tools.append(app / "ui" / "node_modules" / ".bin" / name)
+    folder.mkdir(exist_ok=True)
+    (folder / "tool").write_text(TOOL)
+    (folder / "tool").chmod(0o755)
+    for tool in tools:
+        tool.parent.mkdir(parents=True, exist_ok=True)
+        tool.symlink_to(folder / "tool")
+    for copied in (script, "scripts/side_by_side.py"):
+        (folder / copied).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(ROOT / copied, folder / copied)
+    (app / "service").mkdir()
+    (folder / "begun").mkdir()
+    for i in range(begun):
+        (folder / "begun" / f"before-{i}").touch()
+    path = f"{folder / 'tools'}{os.pathsep}{os.environ['PATH']}"
+    return subprocess.run(
+        [folder / script, *options],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        env=os.environ | {"PATH": path, "BEGUN": str(folder / "begun"), "FAILS": ""} | variables,
+        text=True,
+        check=False,
+    )
 
 
 @pytest.mark.parametrize(
@@ -168,34 +203,7 @@ echo "$command ends"
 def test_a_check_script_runs_every_check_and_names_the_failed_ones_at_the_end(
     tmp_path: Path, script: str, fails: str, red: list[str]
 ) -> None:
-    folder = tmp_path / script.split("/")[0]
-    tools = [tmp_path / "tools" / name for name in ("uv", "pnpm", "node")]
-    for name in ("playwright", "tsc", "vitest", "vite", "look-check"):
-        tools.append(folder / "ui" / "node_modules" / ".bin" / name)
-    (tmp_path / "tool").write_text(TOOL)
-    (tmp_path / "tool").chmod(0o755)
-    for tool in tools:
-        tool.parent.mkdir(parents=True, exist_ok=True)
-        tool.symlink_to(tmp_path / "tool")
-    for copied in (script, "scripts/side_by_side.py"):
-        (tmp_path / copied).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy(ROOT / copied, tmp_path / copied)
-    (folder / "service").mkdir()
-    (tmp_path / "begun").mkdir()
-
-    done = subprocess.run(
-        [tmp_path / script],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        env={
-            **os.environ,
-            "PATH": f"{tmp_path / 'tools'}{os.pathsep}{os.environ['PATH']}",
-            "BEGUN": str(tmp_path / "begun"),
-            "FAILS": fails,
-        },
-        text=True,
-        check=False,
-    )
+    done = run_check_script(tmp_path, script, FAILS=fails)
 
     assert done.returncode == 1
     assert done.stdout.splitlines()[-1] == f"red: {', '.join(red)}"

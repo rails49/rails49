@@ -473,13 +473,15 @@ def test_the_root_gate_prints_the_seconds_each_gate_took(
 
 
 def test_every_folder_with_a_gate_has_a_ci_job_that_runs_it() -> None:
+    """`test_ci.py` holds the jobs of a folder whose gate CI splits to its whole gate."""
     workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
     assert "scripts/gate.py --select" in workflow
+    split = ["control"]
     for folder in folders(ROOT):
         if gate_command(ROOT / folder) is None:
             continue
         assert f"contains(fromJSON(needs.select.outputs.folders), '{folder}')" in workflow
-        assert f"uv run scripts/gate.py --folder {folder}" in workflow
+        assert folder in split or f"uv run scripts/gate.py --folder {folder}" in workflow
 
 
 def test_every_ci_job_has_a_timeout() -> None:
