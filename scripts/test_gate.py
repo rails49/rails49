@@ -58,6 +58,7 @@ RELOAD = "tests/system/test_reload.py"
         (["README.md"], []),
         ([ALLOWED], EVERY_FOLDER),
         (["scripts/side_by_side.py"], EVERY_FOLDER),
+        ([".github/actions/apt-packages/action.yml"], EVERY_FOLDER),
         (["control/src/tc49/lib/layout.py"], ["control"]),
         (["bus/src/bus/mqtt.py"], ["bus", "control", "dccex"]),
         (
@@ -158,6 +159,7 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         "scripts/gate.py": "# the gate\n",
         "scripts/side_by_side.py": "# the runner\n",
         ".github/workflows/ci.yml": "# ci\n",
+        ".github/actions/apt-packages/action.yml": "# apt\n",
         ".github/workflows/images-a.yml": "# a\n",
         ".github/workflows/images-b.yml": "# b\n",
         "r49.toml": "# pin\n",
@@ -219,6 +221,7 @@ def test_a_gate_that_passed_on_the_same_files_does_not_run_again(
         ("scripts/gate.py", True),
         ("scripts/side_by_side.py", True),
         (".github/workflows/ci.yml", True),
+        (".github/actions/apt-packages/action.yml", True),
         ("r49.toml", True),
         (".github/workflows/images-a.yml", True),
         (".github/workflows/images-b.yml", False),

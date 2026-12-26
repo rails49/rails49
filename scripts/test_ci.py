@@ -15,6 +15,8 @@ from pathlib import Path
 
 import pytest
 
+from gate import EVERY
+
 WORKFLOWS = Path(__file__).resolve().parents[1] / ".github/workflows"
 CI = WORKFLOWS / "ci.yml"
 CHANGED = re.compile(
@@ -35,6 +37,12 @@ def test_every_uv_sync_is_locked() -> None:
     syncs = re.findall(r"uv sync\b[^\n]*", CI.read_text())
     assert syncs
     assert [s for s in syncs if "--locked" not in s.split()] == []
+
+
+def test_a_change_to_an_action_of_this_repository_that_ci_uses_selects_every_folder() -> None:
+    actions = re.findall(r"uses: \./(\S+)\n", CI.read_text())
+    assert actions
+    assert {f"{action}/action.yml" for action in actions} <= EVERY
 
 
 def git(repo: Path, *args: str) -> str:

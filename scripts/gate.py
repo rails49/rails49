@@ -56,7 +56,13 @@ import side_by_side
 from checkout import ALLOWED, ROOT, allowed
 
 # A change to one of these root files selects every folder.
-EVERY = {ALLOWED, "scripts/gate.py", "scripts/side_by_side.py", ".github/workflows/ci.yml"}
+EVERY = {
+    ALLOWED,
+    "scripts/gate.py",
+    "scripts/side_by_side.py",
+    ".github/workflows/ci.yml",
+    ".github/actions/apt-packages/action.yml",
+}
 # The release workflow and the image workflow of each stack it calls: a change
 # to one touches installation, whose gate lints them, and the stack, whose
 # tests read its image workflow.

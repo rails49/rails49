@@ -1,0 +1,46 @@
+# Installs packages from apt. The `.deb` files, those of what the packages need
+# and the runner image lacks among them, come from a cache keyed on that image,
+# so a run reads no mirror until the image changes (#1214). An `apt-get` that
+# hangs is ended after 5 min (#947).
+name: apt packages
+description: Installs packages from apt, out of a cache keyed on the runner image
+inputs:
+  packages:
+    description: The packages, with a space between two
+    required: true
+runs:
+  using: composite
+  steps:
+    # The runner's own variables, which the `env` context does not hold.
+    - name: cache key, from the runner image and the packages
+      id: cache
+      shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+      run: echo "key=apt-$ImageOS-$ImageVersion-$(sha256sum <<< "$PACKAGES" | cut -c 1-16)" >> "$GITHUB_OUTPUT"
+    - name: the packages, restored
+      id: debs
+      uses: actions/cache/restore@v6
+      with:
+        path: ~/apt-debs/*.deb
+        key: ${{ steps.cache.outputs.key }}
+    - name: the packages, installed
+      shell: bash
+      env:
+        HIT: ${{ steps.debs.outputs.cache-hit }}
+        PACKAGES: ${{ inputs.packages }}
+      run: |
+        if [ "$HIT" != true ]; then
+          mkdir -p ~/apt-debs/partial
+          sudo timeout 5m apt-get update
+          # $PACKAGES unquoted: one word for each package.
+          sudo timeout 5m apt-get install --yes --no-install-recommends --download-only \
+            -o Dir::Cache::archives="$HOME/apt-debs" $PACKAGES
+        fi
+        sudo dpkg -i ~/apt-debs/*.deb
+    - name: the packages, saved
+      if: steps.debs.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: ~/apt-debs/*.deb
+        key: ${{ steps.cache.outputs.key }}
