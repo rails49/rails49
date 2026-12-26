@@ -45,18 +45,21 @@ def git(repo: Path, *args: str) -> str:
 
 
 @pytest.mark.parametrize(
-    ("event", "passed_on", "changed"),
+    ("event", "passed_on", "changed", "full"),
     [
-        ("pull_request", "HEAD^", ["look/b.ts"]),
-        ("pull_request", "HEAD", ["look/b.ts"]),
-        ("workflow_dispatch", "HEAD", ["bus/a.py", "look/b.ts"]),
-        ("schedule", "HEAD^", ["bus/a.py", "look/b.ts"]),
-        ("schedule", "HEAD", []),
+        ("pull_request", "HEAD^", ["look/b.ts"], ""),
+        ("pull_request", "HEAD", ["look/b.ts"], ""),
+        ("workflow_dispatch", "HEAD", ["bus/a.py", "look/b.ts"], "full=true\n"),
+        ("schedule", "HEAD^", ["bus/a.py", "look/b.ts"], "full=true\n"),
+        ("schedule", "HEAD", [], ""),
     ],
 )
-def test_the_files_a_run_takes_as_changed(
-    tmp_path: Path, event: str, passed_on: str, changed: list[str]
+def test_the_files_a_run_takes_as_changed_and_whether_it_is_a_full_run(
+    tmp_path: Path, event: str, passed_on: str, changed: list[str], full: str
 ) -> None:
+    """A release is a `workflow_dispatch`: a called workflow has its caller's event."""
+    output = tmp_path / "output"
+    output.touch()
     step = CHANGED.search(CI.read_text())
     assert step
     repo = tmp_path / "repo"
@@ -79,6 +82,7 @@ def test_the_files_a_run_takes_as_changed(
             "PATH": f"{gh.parent}{os.pathsep}{os.environ['PATH']}",
             "PASSED": git(repo, "rev-parse", passed_on),
             "GITHUB_EVENT_NAME": event,
+            "GITHUB_OUTPUT": str(output),
             "GITHUB_SHA": git(repo, "rev-parse", "HEAD"),
             "GITHUB_WORKFLOW": "ci",
             "RUNNER_TEMP": str(tmp_path),
@@ -87,15 +91,45 @@ def test_the_files_a_run_takes_as_changed(
     )
 
     assert (tmp_path / "changed").read_text().split() == changed
+    assert output.read_text() == full
+    assert "      full: ${{ steps.changed.outputs.full }}\n" in CI.read_text()
 
 
-def test_ci_runs_on_the_schedule_and_by_hand() -> None:
+def test_ci_runs_on_the_schedule_by_hand_and_in_a_release() -> None:
     triggers = CI.read_text().split("\non:\n")[1].split("\npermissions:")[0]
     assert re.findall(r"^  (\w+):", triggers, re.MULTILINE) == [
         "pull_request",
         "schedule",
         "workflow_dispatch",
+        "workflow_call",
     ]
+
+
+def test_every_checkout_takes_the_commit_a_release_names() -> None:
+    checkouts = re.split(r"- uses: actions/checkout@\S+\n", CI.read_text())[1:]
+    assert checkouts
+    for checkout in checkouts:
+        given = re.match(r" +with:\n((?: {10}.*\n)+)", checkout)
+        assert given and "          ref: ${{ inputs.commit }}\n" in given[1], checkout[:200]
+
+
+def test_a_release_a_scheduled_run_and_one_by_hand_on_main_do_not_cancel_each_other() -> None:
+    """In a called workflow `github.workflow` and `github.event_name` are the caller's."""
+
+    def group(file: str, **github: str) -> str:
+        text = (WORKFLOWS / file).read_text()
+        found = re.search(r"\nconcurrency:\n  group: (.+)\n", text)
+        assert found
+        return re.sub(r"\$\{\{ github\.(\w+) \}\}", lambda name: github[name[1]], found[1])
+
+    main = "refs/heads/main"
+    groups = [
+        group("release.yml"),
+        group("ci.yml", workflow="release", event_name="workflow_dispatch", ref=main),
+        group("ci.yml", workflow="ci", event_name="workflow_dispatch", ref=main),
+        group("ci.yml", workflow="ci", event_name="schedule", ref=main),
+    ]
+    assert len({*groups}) == len(groups), groups
 
 
 @pytest.mark.parametrize(("workflow", "last"), [("ci.yml", "gate"), ("daily.yml", "control")])
