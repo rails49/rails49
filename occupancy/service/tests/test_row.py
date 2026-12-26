@@ -26,8 +26,8 @@ from fake_l1 import (
     FakeChecks,
     FakeScorer,
     FakeSource,
-    L1Settings,
     PaintedScorer,
+    UnstalledSettings,
     aligned,
     jpeg,
     picture,
@@ -247,7 +247,7 @@ def serving(
     scorer = PaintedScorer()
     if not model:
         l1_settings["model"] = tmp_path / "missing.onnx"
-    settings = L1Settings(archive, **l1_settings)
+    settings = UnstalledSettings(archive, **l1_settings)
     loop = L1Loop(settings, source, scorer if model else None, make_drift_check=checks)
     with running(loop):
         server = LiveServer(ServerSettings(port=0), loop, frames=frames)
@@ -493,7 +493,7 @@ def test_a_row_whose_scoring_raises_is_a_500_and_no_frame_is_saved(
 def test_a_service_given_no_frames_folder_has_no_row(tmp_path: Path) -> None:
     source = FakeSource()
     archive = write_archive(tmp_path / "a", SENSORS)
-    loop = L1Loop(L1Settings(archive), source, PaintedScorer())
+    loop = L1Loop(UnstalledSettings(archive), source, PaintedScorer())
     with running(loop):
         server = LiveServer(ServerSettings(port=0), loop)
         server.start()

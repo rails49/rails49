@@ -15,7 +15,7 @@ from fake_corpus import SHED, YARD, bare_r49, git
 from fake_l1 import (
     FakeScorer,
     FakeSource,
-    L1Settings,
+    UnstalledSettings,
     running,
     wait_for,
     write_archive,
@@ -33,7 +33,7 @@ ONE_SENSOR = {"s1": (160.0, 120.0)}
 @contextmanager
 def serving(archive: Path, corpus: Corpus | None) -> Iterator[Service]:
     source = FakeSource()
-    with running(L1Loop(L1Settings(archive), source, FakeScorer({"s1": 0.9}))) as loop:
+    with running(L1Loop(UnstalledSettings(archive), source, FakeScorer({"s1": 0.9}))) as loop:
         server = LiveServer(ServerSettings(port=0), loop, corpus=corpus)
         server.start()
         try:

@@ -15,6 +15,7 @@ from fake_l1 import (
     FakeDetector,
     FakeScorer,
     FakeSource,
+    UnstalledSettings,
     aligned,
     detection,
     jpeg,
@@ -27,7 +28,7 @@ from fake_l1 import (
 
 from occupancy_service.capture import Frame
 from occupancy_service.drift import Alignment, DriftReading, DriftUnmeasured, FailedFit
-from occupancy_service.l1 import L1Entry, L1Loop, L1Result, L1Settings
+from occupancy_service.l1 import L1Entry, L1Loop, L1Result
 from occupancy_service.l1_changes import L1Change
 
 SENSORS = {"s1": (160.0, 120.0), "s2": (170.0, 120.0)}
@@ -52,14 +53,12 @@ def _archive(tmp_path: Path, **replaced: Any) -> Path:
 def _loop(
     archive: Path, source: FakeSource, checks: FakeChecks | None = None, **settings: Any
 ) -> L1Loop:
-    # Each test shows one frame, so it scores once. A stall only after ``wait_for``'s timeout, so
-    # a slow machine never sees ``scoring stalled`` where a test reads drift or L1. The test
-    # pictures hold 8 blocks, fewer than the check needs by default.
-    settings = {"drift_every": 0.01, "stalled_after": 60.0, "drift_min_blocks": 4, **settings}
+    # The test pictures hold 8 blocks, fewer than the check needs by default.
+    settings = {"drift_every": 0.01, "drift_min_blocks": 4, **settings}
     scorer = FakeScorer(SCORES)
     if checks is None:
-        return L1Loop(L1Settings(archive, **settings), source, scorer)
-    return L1Loop(L1Settings(archive, **settings), source, scorer, make_drift_check=checks)
+        return L1Loop(UnstalledSettings(archive, **settings), source, scorer)
+    return L1Loop(UnstalledSettings(archive, **settings), source, scorer, make_drift_check=checks)
 
 
 def _result_where(loop: L1Loop, holds: Callable[[L1Result], bool]) -> L1Result:
@@ -159,7 +158,7 @@ def test_the_classifier_judges_each_sensor_where_the_alignment_puts_it(tmp_path:
     tilted = Alignment((1.0, 0.0, 10.0, 0.0, 1.0, -5.0, 0.001, 0.0, 1.0), 0.0, 0.0, (WIDTH, HEIGHT))
     source = FakeSource()
     scorer = FakeScorer(SCORES)
-    settings = L1Settings(_archive(tmp_path), drift_every=0.01, stalled_after=60.0)
+    settings = UnstalledSettings(_archive(tmp_path), drift_every=0.01)
     with running(L1Loop(settings, source, scorer, make_drift_check=FakeChecks(tilted))) as loop:
         source.show()
         _alignment_where(loop, lambda fit: fit == tilted)
@@ -208,10 +207,9 @@ def test_l0_is_in_reference_pixels_and_the_detector_judges_there(tmp_path: Path)
     # box covers s2 only, there. Unmapped, or mapped with its angle kept, it covers s1.
     found = detection(160, 140, length=10, angle=0.0)
     source = FakeSource()
-    settings = L1Settings(
+    settings = UnstalledSettings(
         _archive(tmp_path),
         drift_every=0.01,
-        stalled_after=60.0,
         detect_every=0.01,
         combine_l0=True,
     )
@@ -241,7 +239,7 @@ def test_an_exclusion_zone_moves_with_the_camera(tmp_path: Path) -> None:
     archive = write_archive(tmp_path / "archive", {"s1": (160.0, 120.0)}, exclusion_zones=[zone])
     (archive / "first.png").write_bytes(picture())
     source = FakeSource()
-    settings = L1Settings(archive, drift_every=0.01, stalled_after=60.0, detect_every=0.01)
+    settings = UnstalledSettings(archive, drift_every=0.01, detect_every=0.01)
     loop = L1Loop(
         settings,
         source,
@@ -263,9 +261,7 @@ def test_the_dpt_stays_the_reference_images_through_an_alignment_that_scales(
     source = FakeSource()
     scorer = FakeScorer(SCORES)
     detector = FakeDetector()
-    settings = L1Settings(
-        _archive(tmp_path), drift_every=0.01, stalled_after=60.0, detect_every=0.01
-    )
+    settings = UnstalledSettings(_archive(tmp_path), drift_every=0.01, detect_every=0.01)
     loop = L1Loop(settings, source, scorer, make_drift_check=FakeChecks(larger), detector=detector)
     with running(loop):
         source.show()
@@ -294,10 +290,9 @@ def test_with_no_alignment_frames_are_used_as_if_the_camera_had_not_moved(
     source = FakeSource()
     scorer = FakeScorer(SCORES)
     detector = FakeDetector([detection(160, 120)])
-    l1 = L1Settings(
+    l1 = UnstalledSettings(
         _archive(tmp_path, reference=reference),
         drift_every=0.01,
-        stalled_after=60.0,
         detect_every=0.01,
         **settings,
     )
@@ -324,9 +319,7 @@ def test_the_detector_says_nothing_of_a_sensor_the_alignment_puts_outside_the_fr
     )
     (archive / "first.png").write_bytes(picture())
     source = FakeSource()
-    settings = L1Settings(
-        archive, drift_every=0.01, stalled_after=60.0, detect_every=0.01, combine_l0=True
-    )
+    settings = UnstalledSettings(archive, drift_every=0.01, detect_every=0.01, combine_l0=True)
     loop = L1Loop(
         settings,
         source,
@@ -350,9 +343,7 @@ def test_a_result_keeps_the_alignment_its_frame_was_scored_through(tmp_path: Pat
     (archive / "first.png").write_bytes(picture())
     source = FakeSource()
     checks = FakeChecks(aligned())
-    settings = L1Settings(
-        archive, drift_every=0.01, stalled_after=60.0, detect_every=0.01, combine_l0=True
-    )
+    settings = UnstalledSettings(archive, drift_every=0.01, detect_every=0.01, combine_l0=True)
     loop = L1Loop(
         settings,
         source,
@@ -375,7 +366,7 @@ def test_models_and_sampling_keep_running_while_refused(tmp_path: Path) -> None:
     source = FakeSource()
     checks = FakeChecks(PAST)
     scorer = FakeScorer(SCORES)
-    settings = L1Settings(_archive(tmp_path), drift_every=0.01)
+    settings = UnstalledSettings(_archive(tmp_path), drift_every=0.01)
     with running(L1Loop(settings, source, scorer, make_drift_check=checks)) as loop:
         source.show()
         _l1_is(loop, REFUSED)

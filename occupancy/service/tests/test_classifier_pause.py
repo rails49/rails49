@@ -11,13 +11,14 @@ from fake_l1 import (
     FakeDetector,
     FakeScorer,
     FakeSource,
+    UnstalledSettings,
     picture,
     running,
     wait_for,
     write_archive,
 )
 
-from occupancy_service.l1 import L1Entry, L1Loop, L1Result, L1Settings
+from occupancy_service.l1 import L1Entry, L1Loop, L1Result
 
 SENSORS = {"s1": (160.0, 120.0)}
 OCCUPIED = {"s1": L1Entry("occupied", confidence=0.9)}
@@ -36,9 +37,9 @@ def _loop(
 ) -> L1Loop:
     folder = write_archive(tmp_path / "archive", SENSORS)
     (folder / "first.png").write_bytes(picture())
-    settings = {"drift_every": 0.01, "detect_every": 0.01, "stalled_after": 60.0, **settings}
+    settings = {"drift_every": 0.01, "detect_every": 0.01, **settings}
     return L1Loop(
-        L1Settings(folder, **settings),
+        UnstalledSettings(folder, **settings),
         source,
         scorer,
         make_drift_check=checks or FakeChecks(),
