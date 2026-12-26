@@ -158,6 +158,19 @@ def test_a_release_a_scheduled_run_and_one_by_hand_on_main_do_not_cancel_each_ot
     assert len({*groups}) == len(groups), groups
 
 
+def test_each_pytest_step_of_the_daily_workflow_names_a_marker_its_file_carries() -> None:
+    """Without the marker pytest leaves the file's marked tests out, and the
+    step runs none or not the one it is for."""
+    steps = re.findall(r"run: (.*\bpytest\b.*)\n", (WORKFLOWS / "daily.yml").read_text())
+    assert steps
+    for step in steps:
+        marker = re.search(r" -m (\w+) ", step)
+        file = re.search(r" (tests/\S+\.py)$", step)
+        assert marker and file, step
+        text = (WORKFLOWS.parents[1] / "control" / file[1]).read_text()
+        assert f"pytest.mark.{marker[1]}" in text, step
+
+
 @pytest.mark.parametrize(("workflow", "last"), [("ci.yml", "gate"), ("daily.yml", "control")])
 def test_a_red_scheduled_run_is_filed(workflow: str, last: str) -> None:
     job = (WORKFLOWS / workflow).read_text().split("\n  file-red-run:\n")[1]

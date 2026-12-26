@@ -27,6 +27,7 @@ publishes the same two events.
 import unittest
 from typing import Any, cast
 
+import pytest
 from bus.bus import Payload
 from hypothesis import event, note, settings
 from hypothesis import strategies as st
@@ -364,7 +365,9 @@ class GesturesAndReadings(RuleBasedStateMachine):
 
 
 # Hypothesis builds the class at run time, so it is untyped to pyright.
-TestGesturesAndReadings = cast(
-    type[unittest.TestCase],
-    GesturesAndReadings.TestCase,  # pyright: ignore[reportUnknownMemberType]
+TestGesturesAndReadings = pytest.mark.daily(
+    cast(
+        type[unittest.TestCase],
+        GesturesAndReadings.TestCase,  # pyright: ignore[reportUnknownMemberType]
+    )
 )

@@ -799,7 +799,9 @@ class LayoutUnderTheAssembly(RuleBasedStateMachine):
 
 
 # Hypothesis builds the class at run time, so it is untyped to pyright.
-TestLayoutUnderTheAssembly = cast(
-    type[unittest.TestCase],
-    LayoutUnderTheAssembly.TestCase,  # pyright: ignore[reportUnknownMemberType]
+TestLayoutUnderTheAssembly = pytest.mark.daily(
+    cast(
+        type[unittest.TestCase],
+        LayoutUnderTheAssembly.TestCase,  # pyright: ignore[reportUnknownMemberType]
+    )
 )
