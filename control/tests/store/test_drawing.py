@@ -9,6 +9,7 @@ each.
 
 from collections import defaultdict
 from collections.abc import Callable
+from copy import deepcopy
 from itertools import pairwise
 from pathlib import Path
 from random import Random
@@ -1290,17 +1291,7 @@ def test_an_unpaired_label_is_reported_beside_the_rest_of_the_review() -> None:
     assert review["layout"] is None and review["refused"] is not None
 
 
-@pytest.mark.parametrize(
-    "name",
-    [
-        (
-            pytest.param(name, marks=pytest.mark.daily)
-            if name in ("reversing-loops", "reversing-loops-v0")
-            else name
-        )
-        for name in RAILROADS
-    ],
-)
+@pytest.mark.parametrize("name", RAILROADS)
 def test_review_answers_however_damaged_the_drawing_is(name: str) -> None:
     """The editor reviews on every edit, so a half-finished drawing has to come
     back with an answer rather than an exception. Symbols and wires are removed
@@ -1309,7 +1300,7 @@ def test_review_answers_however_damaged_the_drawing_is(name: str) -> None:
     rng = Random(49)
     base = read(f"{name}.drawing.yaml")
     for _ in range(200):
-        doc = yaml.safe_load(yaml.safe_dump(base))
+        doc = deepcopy(base)
         for _ in range(rng.randint(1, 4)):
             if rng.random() < 0.5 and doc["symbols"]:
                 del doc["symbols"][rng.choice(list(doc["symbols"]))]
