@@ -60,6 +60,7 @@ def test_the_distance_panels_of_1_to_8_share_one_x_axis(drawn: Figure) -> None:
         assert panels(drawn, scenario)[0].get_xlim() not in limits
 
 
+@pytest.mark.daily
 def test_a_band_names_what_the_scenario_sets_for_its_block(drawn: Figure) -> None:
     plain = ["block a", "block b", "block c", "block d"]
     assert band_names(drawn, 1) == plain
@@ -78,6 +79,7 @@ def test_a_band_names_what_the_scenario_sets_for_its_block(drawn: Figure) -> Non
     assert band_names(drawn, 10)[-1] == "block c\nlength 450 mm"
 
 
+@pytest.mark.daily
 def test_no_name_covers_another_or_runs_out_of_its_panel(drawn: Figure) -> None:
     """Each panel's note stands above it. A pixel over the edge of the panel is
     let through."""
@@ -100,6 +102,7 @@ def test_no_name_covers_another_or_runs_out_of_its_panel(drawn: Figure) -> None:
                 ), f"{scenario}: {one.get_text()} and {other.get_text()}"
 
 
+@pytest.mark.daily
 def test_the_name_of_a_band_is_no_wider_than_its_block(drawn: Figure) -> None:
     renderer = FigureCanvasAgg(drawn).get_renderer()
     block = 1200
@@ -111,6 +114,7 @@ def test_the_name_of_a_band_is_no_wider_than_its_block(drawn: Figure) -> None:
             assert wide < ends - begins, f"{scenario}: {text.get_text()}"
 
 
+@pytest.mark.daily
 def test_a_start_mid_block_has_its_block_in_the_panel_against_time(
     drawn: Figure,
 ) -> None:
@@ -118,12 +122,14 @@ def test_a_start_mid_block_has_its_block_in_the_panel_against_time(
     assert "block a" not in band_names(drawn, 1, panel=1)
 
 
+@pytest.mark.daily
 def test_the_limit_is_named_where_one_number_gives_it(drawn: Figure) -> None:
     assert "maximum speed 80" in names(drawn, 1)
     assert "passing speed 20" in names(drawn, 3)
     assert "stopping speed 40" in names(drawn, 6)
 
 
+@pytest.mark.daily
 def test_a_far_stop_shows_the_creep_speed_and_the_creep_point(drawn: Figure) -> None:
     for scenario in (1, 2, 3, 4, 5, 7, 8, 9, 10):
         assert "creep speed 10" in names(drawn, scenario), scenario
@@ -138,6 +144,7 @@ def test_a_changed_creep_speed_moves_its_mark(monkeypatch: pytest.MonkeyPatch) -
     assert "creep speed 5, " in key()[3][1]
 
 
+@pytest.mark.daily
 def test_the_full_power_speed_is_marked_where_the_train_gains_speed_through_it(
     drawn: Figure,
 ) -> None:
@@ -167,12 +174,14 @@ def test_a_changed_shunting_speed_moves_the_lever_and_its_mark(
     assert "shunting speed 25" in [text.get_text() for text in panel.texts]
 
 
+@pytest.mark.daily
 def test_only_the_shunting_scenario_shows_the_shunting_speed(drawn: Figure) -> None:
     assert "shunting speed 30" in names(drawn, 12)
     for scenario in range(1, 12):
         assert "shunting speed 30" not in names(drawn, scenario), scenario
 
 
+@pytest.mark.daily
 def test_a_steady_rate_is_named_where_one_number_gives_it(drawn: Figure) -> None:
     assert "+20 acceleration" in names(drawn, 1)
     assert {"\u221235 deceleration", "\u22125 coasting"} <= set(names(drawn, 11))
@@ -228,12 +237,14 @@ def test_the_key_lists_each_number_under_where_it_is_set() -> None:
     ]
 
 
+@pytest.mark.daily
 def test_the_key_is_in_the_header(drawn: Figure) -> None:
     header = "\n".join(text.get_text() for text in drawn.texts)
     for set_in, numbers in key():
         assert set_in in header and numbers in header
 
 
+@pytest.mark.daily
 def test_the_header_says_which_speed_does_not_limit_the_train(drawn: Figure) -> None:
     header = [text.get_text() for text in drawn.texts]
     assert (

@@ -49,8 +49,8 @@ What runs when:
   finds any other fault.
 - Before a change lands: the checks and tests that finish in 60 s on a
   development machine, the same in CI. A Python test of control that takes 1 s
-  or more gets the marker `daily` and is left out. Two rules add `daily` tests
-  to a gate:
+  or more, its fixtures included, gets the marker `daily` and is left out. Two
+  rules add `daily` tests to a gate:
   - A branch that changed a test file runs the `daily` tests of that file.
   - A branch that changed the dispatcher's rules
     (`control/src/tc49/dispatcher/rules.py`) runs those of the search.
