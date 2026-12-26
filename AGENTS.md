@@ -47,6 +47,7 @@ Before reading a sibling, run `git -C ../<repo> pull -q`. Read its
   comments on it.
 - `scripts/install-hooks.sh` installs the hooks: no commit on `main`, the root
   gate before a push.
+- A gate and a folder's test suite run outside a command sandbox.
 - A change passes its gate and a code review before its pull request.
 
 Targets, on a development machine with 12 cores and 64 GB of memory and on a

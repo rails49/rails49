@@ -15,7 +15,7 @@ gate: bin/test.sh
 
 ## Commands
 
-- `bin/test.sh`: Ruff, Black, Pyright and pytest. The pre-push hook of `../scripts/install-hooks.sh` runs it through the root gate. The sandbox blocks OpenVINO's JIT and the process aborts, so run it, and any test that scores on OpenVINO, outside the sandbox.
+- `bin/test.sh`: Ruff, Black, Pyright and pytest. The pre-push hook of `../scripts/install-hooks.sh` runs it through the root gate. A command sandbox blocks OpenVINO's JIT and the process aborts.
 - `uv run export --dpt 16 [--r49 <commit>]`: exports rails49/r49's archives at the tip of
   `main`, or at `<commit>`, into `cache/`. Archives given as paths record no commit and
   hold nothing out. `src/classifier/export.py` describes the output.
