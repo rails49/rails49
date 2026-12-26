@@ -13,6 +13,7 @@ from fake_l1 import (
     FakeDetector,
     FakeScorer,
     FakeSource,
+    UnstalledSettings,
     picture,
     running,
     wait_for,
@@ -22,7 +23,7 @@ from paho.mqtt import client as paho
 from paho.mqtt.enums import CallbackAPIVersion
 from rails49_testing.broker import Broker
 
-from occupancy_service.l1 import L1Entry, L1Loop, L1Result, L1Settings
+from occupancy_service.l1 import L1Entry, L1Loop, L1Result
 from occupancy_service.power import PowerGate, PowerSettings, is_off
 
 SENSORS = {"s1": (160.0, 120.0)}
@@ -48,9 +49,9 @@ def _loop(
     clock: Callable[[], float] = time.monotonic,
     **settings: Any,
 ) -> L1Loop:
-    settings = {"drift_every": 0.01, "detect_every": 0.01, "stalled_after": 60.0, **settings}
+    settings = {"drift_every": 0.01, "detect_every": 0.01, **settings}
     return L1Loop(
-        L1Settings(_archive(tmp_path), **settings),
+        UnstalledSettings(_archive(tmp_path), **settings),
         source,
         scorer or FakeScorer({"s1": 0.9}),
         make_drift_check=checks or FakeChecks(),

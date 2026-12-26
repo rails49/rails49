@@ -20,11 +20,10 @@ import r49
 from classifier.cut import Shape
 from PIL import Image
 
-from occupancy_service import l1
 from occupancy_service.capture import CaptureStatus, Frame, Mode, jpeg_size
 from occupancy_service.drift import Alignment, FailedFit, Gray, Point
 from occupancy_service.l0 import Detection
-from occupancy_service.l1 import L1Loop, Scoring
+from occupancy_service.l1 import L1Loop, L1Settings, Scoring
 
 WIDTH, HEIGHT = 320, 240
 # 100 pixels to 100 mm at HO, whose gauge is 1435 / 87 = 16.494 mm: a DPT of 16.494.
@@ -100,7 +99,7 @@ def write_archive(
 
 
 @dataclass(frozen=True)
-class L1Settings(l1.L1Settings):
+class UnstalledSettings(L1Settings):
     """Scoring stalls after a minute where a test gives no ``stalled_after``. So a result a test
     reads has not stalled, however busy the machine."""
 

@@ -19,7 +19,7 @@ from fake_l1 import (
     FakeChecks,
     FakeScorer,
     FakeSource,
-    L1Settings,
+    UnstalledSettings,
     aligned,
     jpeg,
     picture,
@@ -65,7 +65,7 @@ def serving(
     **settings: Any,
 ) -> Iterator[Service]:
     loop = L1Loop(
-        L1Settings(archive, **(SETTINGS | settings)),
+        UnstalledSettings(archive, **(SETTINGS | settings)),
         FakeSource(),
         FakeScorer({}),
         make_drift_check,

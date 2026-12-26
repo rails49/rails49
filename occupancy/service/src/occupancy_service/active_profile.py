@@ -45,9 +45,9 @@ class ActiveProfile:
         self._last: dict[str, LastMessage] = {}
 
     def step(self, changes: Sequence[L1Change], newest: L1Result, now: float) -> None:
-        """One pass: ``changes`` are those up to ``newest`` at least, in order, and ``now`` is
-        ``time.monotonic()``. Each changed sensor sends its entry in ``newest`` once, then the
-        repeat goes out if it is due."""
+        """One pass: ``changes`` are those up to ``newest`` at least, in order, and ``now`` is the
+        time on the caller's clock. Each changed sensor sends its entry in ``newest`` once, then
+        the repeat goes out if it is due."""
         self._forget_all_but(newest.l1)
         changed: dict[str, None] = {}
         for change in changes:

@@ -140,12 +140,12 @@ CLASSIFY = """
 import sys
 from pathlib import Path
 sys.path.insert(0, "/tests")
-from fake_l1 import FakeSource, running, wait_for, write_archive
-from occupancy_service.l1 import L1Loop, L1Settings
+from fake_l1 import FakeSource, UnstalledSettings, running, wait_for, write_archive
+from occupancy_service.l1 import L1Loop
 archive = write_archive(Path("/tmp/archive"), {"s1": (160, 120)})
 source = FakeSource()
 frame = source.show()
-with running(L1Loop(L1Settings(archive), source)) as loop:
+with running(L1Loop(UnstalledSettings(archive), source)) as loop:
     result = wait_for(lambda: (r := loop.latest()).frame == frame and r, 60)
     print(loop.stats().classifier.engine, result.l1["s1"].state)
 """

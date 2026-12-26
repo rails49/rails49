@@ -31,7 +31,7 @@ from fake_l1 import (
     FakeDetector,
     FakeScorer,
     FakeSource,
-    L1Settings,
+    UnstalledSettings,
     aligned,
     detection,
     jpeg,
@@ -147,7 +147,7 @@ def live(
     settings.setdefault("after_wait", 0.1)
     server_settings = ServerSettings(address="127.0.0.1", port=0, **settings)
     engine: dict[str, Any] = {"engine": "onnxruntime"} if pinned_model else {}
-    l1 = L1Settings(archive, **(l1_settings or {}), **engine)
+    l1 = UnstalledSettings(archive, **(l1_settings or {}), **engine)
     loop = L1Loop(
         l1,
         source,
@@ -1950,7 +1950,7 @@ def test_the_checker_passes_with_the_camera_on_and_off(tmp_path: Path) -> None:
 def test_the_checker_passes_with_the_pinned_model(tmp_path: Path) -> None:
     archive = folder_archive(tmp_path)
     source = FakeSource()
-    with running(L1Loop(L1Settings(archive), source)) as loop:
+    with running(L1Loop(UnstalledSettings(archive), source)) as loop:
         server = LiveServer(ServerSettings(port=0, after_wait=0.1), loop)
         server.start()
         try:
@@ -1966,7 +1966,7 @@ def test_the_classifier_names_its_version_and_dpt_once_the_model_has_loaded(
 ) -> None:
     archive = folder_archive(tmp_path)
     source = FakeSource()
-    with running(L1Loop(L1Settings(archive, engine="onnxruntime"), source)) as loop:
+    with running(L1Loop(UnstalledSettings(archive, engine="onnxruntime"), source)) as loop:
         server = LiveServer(ServerSettings(port=0), loop)
         server.start()
         try:
@@ -1992,7 +1992,7 @@ def test_a_put_classify_paused_pauses_and_resumes_the_classifier(
     archive = folder_archive(tmp_path)
     source = FakeSource()
     named = {"Host": "layout.example:8000", "Origin": "http://layout.example:8000"}
-    with running(L1Loop(L1Settings(archive, engine="onnxruntime"), source)) as loop:
+    with running(L1Loop(UnstalledSettings(archive, engine="onnxruntime"), source)) as loop:
         server = LiveServer(ServerSettings(port=0), loop)
         server.start()
         try:

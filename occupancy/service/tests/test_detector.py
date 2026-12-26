@@ -15,7 +15,7 @@ from fake_l1 import (
     FakeDetector,
     FakeScorer,
     FakeSource,
-    L1Settings,
+    UnstalledSettings,
     detection,
     running,
     wait_for,
@@ -117,7 +117,7 @@ def test_a_car_the_detector_finds_makes_a_clear_sensor_occupied(tmp_path: Path) 
     detector = FakeDetector([detection(160, 120, confidence=0.7)])
     scorer = FakeScorer({"s1": 0.1, "s2": 0.1})
 
-    settings = L1Settings(archive, combine_l0=True)
+    settings = UnstalledSettings(archive, combine_l0=True)
 
     with running(L1Loop(settings, source, scorer, detector=detector)) as loop:
         result = newest(loop, lambda r: r.frame == frame and r.l0 is not None)
@@ -137,7 +137,7 @@ def test_with_combine_l0_off_l1_is_the_classifiers_and_l0_is_served(tmp_path: Pa
     detector = FakeDetector([detection(160, 120, confidence=0.7)])
     scorer = FakeScorer({"s1": 0.1, "s2": 0.1})
 
-    with running(L1Loop(L1Settings(archive), source, scorer, detector=detector)) as loop:
+    with running(L1Loop(UnstalledSettings(archive), source, scorer, detector=detector)) as loop:
         result = newest(loop, lambda r: r.frame == frame and r.l0 is not None)
 
     assert result.l1 == {"s1": L1Entry("clear"), "s2": L1Entry("clear")}
@@ -154,7 +154,7 @@ def test_a_car_the_detector_finds_leaves_a_sensor_whose_patch_crosses_the_edge_u
     detector = FakeDetector([detection(300, 120)])
     scorer = FakeScorer({"s1": 0.1})
 
-    settings = L1Settings(archive, combine_l0=True)
+    settings = UnstalledSettings(archive, combine_l0=True)
 
     with running(L1Loop(settings, source, scorer, detector=detector)) as loop:
         result = newest(loop, lambda r: r.frame == frame and r.l0 is not None)
@@ -167,7 +167,7 @@ def test_l0_has_its_own_frame_when_the_detector_is_slower(tmp_path: Path) -> Non
     source = FakeSource()
     first = source.show()
     detector = FakeDetector([detection(160, 120)])
-    settings = L1Settings(archive, detect_every=60, combine_l0=True)
+    settings = UnstalledSettings(archive, detect_every=60, combine_l0=True)
 
     with running(L1Loop(settings, source, FakeScorer({"s1": 0.1}), detector=detector)) as loop:
         newest(loop, lambda r: r.frame is not None and r.l0 is not None)
@@ -216,7 +216,7 @@ def test_a_new_interval_applies_to_the_detector_waiting_at_once(
     source.show()
     detector = FakeDetector()
     clock = DetectorClock()
-    settings = L1Settings(archive, detect_every=before)
+    settings = UnstalledSettings(archive, detect_every=before)
 
     with running(
         L1Loop(settings, source, FakeScorer({"s1": 0.1}), detector=detector, clock=clock)
@@ -237,7 +237,7 @@ def test_a_very_large_interval_gives_one_run(tmp_path: Path) -> None:
     source.show()
     detector = FakeDetector()
     clock = DetectorClock()
-    settings = L1Settings(archive, detect_every=1e300)
+    settings = UnstalledSettings(archive, detect_every=1e300)
 
     with running(
         L1Loop(settings, source, FakeScorer({"s1": 0.1}), detector=detector, clock=clock)
@@ -258,7 +258,7 @@ def test_a_very_large_interval_gives_one_run(tmp_path: Path) -> None:
 
 def test_the_interval_in_use_is_in_the_detectors_state(tmp_path: Path) -> None:
     archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
-    settings = L1Settings(archive, detect_every=60)
+    settings = UnstalledSettings(archive, detect_every=60)
 
     with running(
         L1Loop(settings, FakeSource(), FakeScorer({"s1": 0.1}), detector=FakeDetector())
@@ -274,7 +274,7 @@ def test_the_interval_in_use_is_in_the_detectors_state(tmp_path: Path) -> None:
 def test_with_no_detector_the_interval_cannot_be_set(tmp_path: Path) -> None:
     archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
 
-    with running(L1Loop(L1Settings(archive), FakeSource(), FakeScorer({"s1": 0.1}))) as loop:
+    with running(L1Loop(UnstalledSettings(archive), FakeSource(), FakeScorer({"s1": 0.1}))) as loop:
         assert not loop.detect_every(1)
         assert loop.stats().detector is None
 
@@ -286,7 +286,7 @@ def test_a_paused_detector_makes_no_runs_and_its_l0_and_detections_go_at_once(
     source = FakeSource()
     source.show()
     detector = FakeDetector([detection(160, 120)])
-    settings = L1Settings(archive, detect_every=0, combine_l0=True)
+    settings = UnstalledSettings(archive, detect_every=0, combine_l0=True)
 
     with running(L1Loop(settings, source, FakeScorer({"s1": 0.1}), detector=detector)) as loop:
         newest(loop, lambda r: r.l0 is not None and r.l1["s1"].state == "occupied")
@@ -308,7 +308,7 @@ def test_a_run_in_progress_as_the_detector_pauses_keeps_no_l0(tmp_path: Path) ->
     source.show()
     release = threading.Event()
     detector = FakeDetector([detection(160, 120)], gate=release)
-    settings = L1Settings(archive, detect_every=60, combine_l0=True)
+    settings = UnstalledSettings(archive, detect_every=60, combine_l0=True)
 
     try:
         with running(L1Loop(settings, source, FakeScorer({"s1": 0.1}), detector=detector)) as loop:
@@ -333,7 +333,7 @@ def test_a_run_that_a_pause_and_resume_came_during_keeps_no_l0_and_no_timings(
     source.show()
     release = threading.Event()
     detector = FakeDetector([detection(160, 120)], gate=release)
-    settings = L1Settings(archive, detect_every=60)
+    settings = UnstalledSettings(archive, detect_every=60)
 
     try:
         with running(L1Loop(settings, source, FakeScorer({"s1": 0.1}), detector=detector)) as loop:
@@ -356,7 +356,10 @@ def test_a_paused_detector_makes_no_run_as_it_stops(tmp_path: Path) -> None:
     source = FakeSource()
     detector = FakeDetector()
     loop = L1Loop(
-        L1Settings(archive, detect_every=60), source, FakeScorer({"s1": 0.1}), detector=detector
+        UnstalledSettings(archive, detect_every=60),
+        source,
+        FakeScorer({"s1": 0.1}),
+        detector=detector,
     )
 
     with running(loop):
@@ -377,7 +380,7 @@ def test_a_resumed_detector_runs_on_the_newest_frame_at_once_and_its_timings_com
     source.show()
     release = threading.Event()
     detector = FakeDetector(gate=release)
-    settings = L1Settings(archive, detect_every=60)
+    settings = UnstalledSettings(archive, detect_every=60)
 
     try:
         with running(L1Loop(settings, source, FakeScorer({"s1": 0.1}), detector=detector)) as loop:
@@ -407,7 +410,7 @@ def test_a_frame_that_arrives_while_paused_is_run_on_at_once_after_resuming(
 ) -> None:
     archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
     source = FakeSource()
-    settings = L1Settings(archive, detect_every=60)
+    settings = UnstalledSettings(archive, detect_every=60)
     detector = FakeDetector()
 
     with running(L1Loop(settings, source, FakeScorer({"s1": 0.1}), detector=detector)) as loop:
@@ -431,7 +434,7 @@ def test_an_interval_set_while_paused_is_used_once_the_detector_runs_again(
     source.show()
     detector = FakeDetector()
     clock = DetectorClock()
-    settings = L1Settings(archive, detect_every=60)
+    settings = UnstalledSettings(archive, detect_every=60)
 
     with running(
         L1Loop(settings, source, FakeScorer({"s1": 0.1}), detector=detector, clock=clock)
@@ -458,7 +461,7 @@ def test_an_interval_set_while_paused_is_used_once_the_detector_runs_again(
 def test_with_no_detector_it_cannot_be_paused(tmp_path: Path) -> None:
     archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
 
-    with running(L1Loop(L1Settings(archive), FakeSource(), FakeScorer({"s1": 0.1}))) as loop:
+    with running(L1Loop(UnstalledSettings(archive), FakeSource(), FakeScorer({"s1": 0.1}))) as loop:
         assert not loop.set_detector_paused(True)
         assert loop.stats().detector is None
 
@@ -472,7 +475,7 @@ def test_a_hung_detector_leaves_the_classifier_running_and_its_l0_uncombined_pas
     release = threading.Event()
     detector = FakeDetector([detection(160, 120)])
     scorer = FakeScorer({"s1": 0.1})
-    settings = L1Settings(archive, detect_every=0, combine_l0=True, l0_limit=0.5)
+    settings = UnstalledSettings(archive, detect_every=0, combine_l0=True, l0_limit=0.5)
 
     try:
         with running(L1Loop(settings, source, scorer, detector=detector)) as loop:
@@ -510,7 +513,7 @@ def test_a_detector_that_raises_leaves_its_l0_uncombined_past_the_limit(tmp_path
     source = FakeSource()
     source.show()
     detector = FakeDetector([detection(160, 120)])
-    settings = L1Settings(archive, detect_every=0, combine_l0=True, l0_limit=0.3)
+    settings = UnstalledSettings(archive, detect_every=0, combine_l0=True, l0_limit=0.3)
 
     with running(L1Loop(settings, source, FakeScorer({"s1": 0.1}), detector=detector)) as loop:
         newest(loop, lambda r: r.frame is not None and r.l0 is not None)
@@ -529,7 +532,7 @@ def test_a_reload_drops_l0_until_the_detector_runs_again(tmp_path: Path) -> None
     source.show()
     detector = FakeDetector([detection(160, 120)])
     scorer = FakeScorer({"s1": 0.1})
-    settings = L1Settings(archive, detect_every=60, combine_l0=True)
+    settings = UnstalledSettings(archive, detect_every=60, combine_l0=True)
 
     with running(L1Loop(settings, source, scorer, detector=detector)) as loop:
         assert (
@@ -551,7 +554,7 @@ def test_a_run_in_progress_at_a_reload_keeps_no_l0(tmp_path: Path) -> None:
     source.show()
     release = threading.Event()
     detector = FakeDetector([detection(160, 120)], gate=release)
-    settings = L1Settings(archive, detect_every=60, combine_l0=True)
+    settings = UnstalledSettings(archive, detect_every=60, combine_l0=True)
 
     try:
         with running(L1Loop(settings, source, FakeScorer({"s1": 0.1}), detector=detector)) as loop:
@@ -572,7 +575,7 @@ def test_a_camera_loss_drops_l0(tmp_path: Path) -> None:
     source = FakeSource()
     source.show()
     detector = FakeDetector([detection(160, 120)])
-    settings = L1Settings(archive, detect_every=60)
+    settings = UnstalledSettings(archive, detect_every=60)
 
     with running(L1Loop(settings, source, FakeScorer({"s1": 0.1}), detector=detector)) as loop:
         newest(loop, lambda r: r.l0 is not None)
@@ -590,7 +593,9 @@ def test_no_l0_with_no_dpt(tmp_path: Path) -> None:
     frame = source.show()
     detector = FakeDetector([detection(160, 120)])
 
-    with running(L1Loop(L1Settings(archive), source, FakeScorer({}), detector=detector)) as loop:
+    with running(
+        L1Loop(UnstalledSettings(archive), source, FakeScorer({}), detector=detector)
+    ) as loop:
         result = newest(loop, lambda r: r.frame == frame)
         time.sleep(0.1)
         result = loop.latest()
@@ -605,7 +610,7 @@ def test_no_track_with_a_fresh_l0_is_what_the_detector_says(tmp_path: Path) -> N
     source = FakeSource()
     frame = source.show()
     detector = FakeDetector([detection(160, 30, confidence=0.9)])
-    settings = L1Settings(archive, combine_l0=True)
+    settings = UnstalledSettings(archive, combine_l0=True)
 
     with running(L1Loop(settings, source, FakeScorer({}), detector=detector)) as loop:
         result = newest(loop, lambda r: r.frame == frame and r.l0 is not None)
@@ -618,7 +623,7 @@ def test_no_detector_field_and_no_l0_with_no_model_path(tmp_path: Path) -> None:
     source = FakeSource()
     frame = source.show()
 
-    with running(L1Loop(L1Settings(archive), source, FakeScorer({"s1": 0.1}))) as loop:
+    with running(L1Loop(UnstalledSettings(archive), source, FakeScorer({"s1": 0.1}))) as loop:
         result = newest(loop, lambda r: r.frame == frame)
         stats = loop.stats()
 
@@ -655,7 +660,7 @@ def test_a_model_that_does_not_load_fails_and_l1_comes_from_the_classifier_alone
     archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
     source = FakeSource()
     frame = source.show()
-    settings = L1Settings(archive, detector_model=tmp_path / "missing.onnx")
+    settings = UnstalledSettings(archive, detector_model=tmp_path / "missing.onnx")
 
     with running(L1Loop(settings, source, FakeScorer({"s1": 0.1}))) as loop:
         result = newest(loop, lambda r: r.frame == frame)
@@ -675,7 +680,7 @@ def test_a_model_path_with_the_package_not_installed_fails(
     archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
     source = FakeSource()
     frame = source.show()
-    settings = L1Settings(archive, detector_model=tmp_path / "model.onnx")
+    settings = UnstalledSettings(archive, detector_model=tmp_path / "model.onnx")
 
     with running(L1Loop(settings, source, FakeScorer({"s1": 0.9}))) as loop:
         result = newest(loop, lambda r: r.frame == frame)
@@ -708,7 +713,7 @@ def test_the_package_is_used_through_its_detector_with_the_settings(
     source = FakeSource()
     source.show()
     model = tmp_path / "model.onnx"
-    settings = L1Settings(
+    settings = UnstalledSettings(
         archive,
         detector_model=model,
         detector_engine="openvino",
@@ -758,7 +763,7 @@ def test_the_default_settings_run_openvino_on_the_cpu_or_onnxruntime_with_no_dev
     archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
     source = FakeSource()
     source.show()
-    settings = L1Settings(archive, detector_model=tmp_path / "model.onnx", combine_l0=True)
+    settings = UnstalledSettings(archive, detector_model=tmp_path / "model.onnx", combine_l0=True)
 
     with running(L1Loop(settings, source, FakeScorer({"s1": 0.1}))) as loop:
         result = newest(loop, lambda r: r.frame is not None and r.l0 is not None)

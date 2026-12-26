@@ -22,7 +22,7 @@ from fake_l1 import (
     Clock,
     FakeScorer,
     FakeSource,
-    L1Settings,
+    UnstalledSettings,
     wait_for,
     write_archive,
 )
@@ -260,7 +260,7 @@ def test_the_sheet_reads_a_skipped_frames_wait_from_the_running_service(tmp_path
     source.model, source.usb_id = "HD Pro Webcam C920", "046d:082d"
     source.mode_asked = Mode(WIDTH, HEIGHT, 25)
     scorer = FakeScorer({"s1": 0.9}, release)
-    loop = L1Loop(L1Settings(archive), source, scorer)
+    loop = L1Loop(UnstalledSettings(archive), source, scorer)
     server = LiveServer(
         ServerSettings(port=0), loop, processor=Processor("Cortex-A72"), setup=tmp_path / "setup"
     )
