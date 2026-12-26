@@ -22,10 +22,8 @@ works on a clean clone. That is the one thing the file has to do, and this is
 the check that holds it.
 
 This is not part of the gate. Like the check beside it, it carries the
-`docker` marker, which `scripts/check.sh` does not collect, and the workflow
-runs it in a job of its own that the pull request requires (#54, #56). Where it
-runs, a missing daemon is a failure; run by hand on a machine with no
-daemon it skips and says why.
+`docker` marker (`pyproject.toml`). In CI a missing daemon is a failure; run by
+hand on a machine with no daemon it skips and says why.
 
 That marker is on the module, so what `environment()` drops is asserted from
 `tests/ui/test_commands_run_clean.py` rather than from here: it is a

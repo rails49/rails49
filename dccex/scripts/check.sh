@@ -15,12 +15,13 @@
 # Nothing here needs a Docker daemon either, and that is a rule with a
 # mechanism rather than a habit: a test that needs one carries the `docker`
 # marker and this script does not collect it (`-m "not docker"` below). The
-# workflow runs those in a job of its own, required on the pull request, where
-# a missing daemon is a failure and not a skip (#54, #56). Two reasons for the
-# split. This gate is seconds and a daemonless machine — the agent sandbox is
-# one — must still be able to run all of it. And a check that may skip itself
-# is a check that can leave a required gate green while proving nothing, which
-# is what `tests/ui/test_page_serves.py` did in every run recorded before this.
+# root `ci` workflow runs those in its daily run, when started by hand and in a
+# release, not on a pull request, and a missing daemon there is a failure and
+# not a skip (#54, #56). Two reasons for the split. This gate is seconds and a
+# daemonless machine — the agent sandbox is one — must still be able to run all
+# of it. And a check that may skip itself is a check that can leave a required
+# gate green while proving nothing, which is what `tests/ui/test_page_serves.py`
+# did in every run recorded before this.
 #
 # A `node` marker is the same mechanism for the same reason, and this script
 # does not collect it either (`-m "not docker and not node"`). Some modules of

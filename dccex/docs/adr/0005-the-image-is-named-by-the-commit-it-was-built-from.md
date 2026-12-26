@@ -1,5 +1,10 @@
 # ADR-0005 — the image is named by the commit it was built from
 
+*The amendment for rails49/dccex#54 and rails49/dccex#56 superseded in part by
+[#2258](https://github.com/rails49/rails49/issues/2258): the `docker` tests run
+in the daily run of `ci`, when it is started by hand and in a release, and no
+pull request requires them.*
+
 - **Status:** accepted, 2026-09-23
 - **Ticket:** rails49/dccex#41, before #15
 - **Related:**

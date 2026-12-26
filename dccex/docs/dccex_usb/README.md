@@ -805,8 +805,9 @@ routers that need the box's name; `scripts/deploy.sh` is the deploy,
 one ssh and one heredoc, which refuses a clone that is not clean and appends
 the line above. The gate reaches no box and builds no image, so it is one
 command with one exit status as it was: the check that starts the built image
-and dials 2560 against it carries the `docker` marker, and the workflow runs
-it in the job of its own that the page's two are already in (#54, #56). What
+and dials 2560 against it carries the `docker` marker, and the root `ci`
+workflow runs it with the page's, in its daily run, when started by hand and
+in a release, not on a pull request (#54, #56). What
 the deploy leaves behind either way is run rather than read, in
 `tests/deploy/test_deploy_runs.py`: the heredoc is saved by a fake `ssh` and put
 through `bash` here, against a clone the suite makes and a `docker` that fails

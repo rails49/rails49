@@ -26,11 +26,10 @@ when nobody named a commit for it is about the build argument itself, so it
 gets a build of its own with nothing passed and nothing run from it (#97).
 Everything under the label is the first build's layers.
 
-This is not part of the gate. It carries the `docker` marker, which
-`scripts/check.sh` does not collect, and the workflow runs it in a job of its
-own that the pull request requires (#54, #56). Where it runs, a missing daemon
-is a failure; run by hand on a machine with no daemon it skips and says
-why, because a laptop without Docker cannot be made to run this by going red.
+This is not part of the gate. It carries the `docker` marker
+(`pyproject.toml`). In CI a missing daemon is a failure; run by hand on a
+machine with no daemon it skips and says why, because a laptop without Docker
+cannot be made to run this by going red.
 """
 
 import contextlib

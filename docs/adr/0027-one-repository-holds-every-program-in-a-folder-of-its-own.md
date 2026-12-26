@@ -6,6 +6,8 @@
 
 *Superseded in part by [#2056](https://github.com/rails49/rails49/issues/2056): the `rails49-look` App is named `rails49-bump`.*
 
+*Rule 10 superseded by [#2258](https://github.com/rails49/rails49/issues/2258): `ci` also builds images, in its daily run, when it is started by hand and in a release, and pushes none of them. No pull request or merge builds an image.*
+
 Resolves [#1697](https://github.com/rails49/rails49/issues/1697). Supersedes
 [ADR-0008](0008-the-dcc-ex-ui-and-its-python-share-a-repository-of-their-own.md),
 [ADR-0009](0009-the-door-and-the-page-are-the-installations-in-a-repository-of-their-own.md)

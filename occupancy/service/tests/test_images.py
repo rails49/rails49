@@ -1,7 +1,7 @@
 """The two images, as built. Each test runs only when its environment variable names a built image:
-the `images` workflow sets them for a release, and the `ci` workflow's `images` job for a pull
-request that could change an image, each with the commit it built them from. They check only what a
-built image can show, not text that a unit test checks. They need a docker daemon."""
+the `images` workflow sets them for a release, and the `ci` workflow's `occupancy-service-images`
+job on a full run, each with the commit it built them from. They check only what a built image can
+show, not text that a unit test checks. They need a docker daemon."""
 
 import json
 import os
