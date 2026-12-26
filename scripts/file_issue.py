@@ -41,9 +41,11 @@ SUMMARY = re.compile(
     re.MULTILINE | re.DOTALL,
 )
 
-# The list control/tests/slow.py ends pytest with; no line where it is empty.
+# The limit and the list control/tests/slow.py ends pytest with; no line where the
+# list is empty.
 SLOW = re.compile(
-    r"^=+ tests over 2 s without the marker daily =+\n((?: *[\d.]+ s  .+\n)*)", re.MULTILINE
+    r"^=+ tests over ([\d.]+) s without the marker daily =+\n((?: *[\d.]+ s  .+\n)*)",
+    re.MULTILINE,
 )
 
 
@@ -94,21 +96,20 @@ def create(title: str, label: str, text: str) -> None:
 def slow_tests(run: dict) -> None:
     """Put the run's list of slow tests in the open issue, or open one for it.
     An empty list opens none. A run that printed no list changes nothing."""
-    jobs, tests = [], []
+    jobs, tests, limit = [], [], ""
     for job in run["jobs"]:
         found = SLOW.search(log(job))
         if found:
             jobs.append(f"[{job['name']}]({job['url']})")
-            tests += found[1].splitlines()
+            limit = found[1]
+            tests += found[2].splitlines()
     if not jobs:
         return
     tests.sort(key=lambda line: -float(line.split()[0]))
-    first = (
-        "Control's Python tests that took over 2 s in a scheduled run without the marker `daily`."
-    )
+    first = "Control's Python tests that became slow without the marker `daily`."
     # GitHub shows every line break of an issue, so a paragraph has none.
     text = (
-        f"{first}\n\n"
+        f"{first} Each took over {limit} s in a scheduled run.\n\n"
         "Make each one faster, or mark it `daily` (the root `AGENTS.md`, The gate)."
         " Its seconds are those on GitHub's runner, its fixtures included.\n\n"
         "Each scheduled run that runs control's tests replaces this text."

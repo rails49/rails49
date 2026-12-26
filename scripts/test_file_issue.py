@@ -343,6 +343,16 @@ def test_a_later_list_takes_the_place_of_the_one_in_the_open_issue(
     assert issue["comments"] == []
 
 
+def test_the_limit_is_the_one_the_log_names(github: GitHub, slow_log: str) -> None:
+    for limit in ("2", "3.5"):
+        text = re.sub(r"tests over \S+ s", f"tests over {limit} s", slow_log)
+        github.red(job(1, "control", "success"), logs={"1": text})
+        main(["--slow-tests"])
+
+        [issue] = github.issues
+        assert f"over {limit} s" in issue["body"]
+
+
 def test_an_empty_list_opens_no_issue_and_empties_the_open_one(
     github: GitHub, slow_log: str
 ) -> None:
