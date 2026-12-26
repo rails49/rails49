@@ -24,15 +24,10 @@ says what `image_from` selects. A folder's gate is the `gate:` line of its
 AGENTS.md, else its `scripts/check.sh`; a folder with neither has no gate.
 A gate runs with bash from its folder, and the seconds it took are printed.
 
-control's tests marked `daily` run once a day, and in its gate only where a
-changed path needs them:
-
-- a changed test file needs its own;
-- the dispatcher's rules module needs those of the search.
-
-The gate gives control's check script the test files in PYTEST_DAILY. Where that
-is set already, the gate takes it as it is: `all` asks for every `daily` test,
-and an empty value for none.
+The root AGENTS.md, The gate, says which of control's tests marked `daily` a
+change needs. The gate gives control's check script their files in PYTEST_DAILY.
+Where that is set already, the gate takes it as it is: `all` asks for every
+`daily` test, and an empty value for none.
 
 A folder gate that passes is recorded with a hash of the files it reads: every
 file of the folder and of each folder it takes, not of its `image_from`, that

@@ -324,10 +324,8 @@ checked only in a case that allows no stray.
 
 ### Search cases
 
-A case with "yes" under "Gate" runs in the gate of a change to the rules'
-module (`src/tc49/dispatcher/rules.py`) or to the search's file. The slow ones
-are marked `daily`: the gate of any other change leaves them out, and they run
-once a day on `main`.
+A case with "yes" under "Gate" is not run by hand. The slow ones are marked
+`daily`: the root [`AGENTS.md`](../../../AGENTS.md#the-gate) says when those run.
 
 "Gate" is an estimate for every row. A search case in the gate visits at most
 about 160,000 states, and the search stays at about 30 s on 6 workers. Where

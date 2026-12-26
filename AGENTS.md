@@ -25,43 +25,55 @@ Before reading a sibling, run `git -C ../<repo> pull -q`. Read its
 
 - Each folder's gate is the `gate:` line of its `AGENTS.md`, or
   `scripts/check.sh` where there is none.
-- The root gate is `uv run scripts/gate.py`. It runs the root tests, then the
+- The root gate is `uv run scripts/gate.py`. It runs the root checks, then the
   gate of each folder the branch changed and of each folder that takes it
   ([`allowed-imports.toml`](allowed-imports.toml) lists who takes whom, and
   says what its `image_from` selects).
   `uv run scripts/gate.py --folder <folder>` runs one folder's.
-- A folder gate that passed is not run again on the same files: the root gate
-  and `--folder` print "passed before, not run". Every worktree shares the
-  record of passes. Its hash covers files, not installed packages: after
-  changing those, run with `--rerun`. The files it covers are in
-  [`scripts/gate.py`](scripts/gate.py)'s docstring.
+- A folder gate that passed is not run again on the same files where it ran the
+  `daily` tests now asked for: the root gate and `--folder` print "passed
+  before, not run". Every worktree shares the record of passes. Its hash covers
+  files, not installed packages: after changing those, run with `--rerun`. The
+  files it covers are in [`scripts/gate.py`](scripts/gate.py)'s docstring.
 - CI runs the same command and keeps no record. Its one required check is
   `gate`.
-- Once a day `ci` runs every job on `main`: the root checks, each folder's gate
-  and the image tests. On a commit that an earlier scheduled run passed it runs
-  the root checks alone. Started by hand it runs every job. `daily` runs the
-  checks no gate runs, once a day.
-- A red scheduled run of `ci` or `daily` opens an issue labelled `bug` and
-  `ready-for-agent`, with the failing tests, the commit it failed on and the
-  last one a scheduled run passed on. While that issue is open, a later red run
-  comments on it.
 - `scripts/install-hooks.sh` installs the hooks: no commit on `main`, the root
   gate before a push.
 - A gate and a folder's test suite run outside a command sandbox.
 - A change passes its gate and a code review before its pull request.
 
-Targets, on a development machine with 12 cores and 64 GB of memory and on a
-CI runner with 4 cores:
+What runs when:
 
-- One folder's own gate: 90 s or less.
-- The root gate before a push, for the widest change: 3 min or less.
-- A pull request, from push to `gate` green: 4 min or less.
+- No change lands that could cause an accident, a train told over a transit
+  that is not set, or a train that moves other than it was told. The daily run
+  finds any other fault.
+- Before a change lands: the checks and tests that finish in 60 s on a
+  development machine, the same in CI. A Python test of control that takes 1 s
+  or more gets the marker `daily` and is left out. Two rules add `daily` tests
+  to a gate:
+  - A branch that changed a test file runs the `daily` tests of that file.
+  - A branch that changed the dispatcher's rules
+    (`control/src/tc49/dispatcher/rules.py`) runs those of the search.
+- Once a day, on `main`: every test but the search cases run by hand. The `ci`
+  workflow runs every job: the root checks, each folder's gate with every
+  `daily` test, and the image tests. It does so too when it is started by hand
+  and in a release. On a commit that an earlier scheduled run passed it runs the
+  root checks alone. The `daily` workflow runs the checks no gate runs.
+- A red scheduled run of `ci` or `daily` opens an issue labelled `bug` and
+  `ready-for-agent`, with the failing tests, the commit it failed on and the
+  last one a scheduled run passed on. While that issue is open, a later red run
+  comments on it.
+
+Targets. The development machine has 12 cores and 64 GB of memory:
+
+- A change in one folder on the development machine, root checks included: 60 s.
+- The root gate for a wider change: 2 min.
+- A pull request, from push to `gate` green: 90 s.
 
 Rules:
 
-- Nothing fails because a gate was slow. Each CI job has a timeout of about
-  twice its target, and the root gate prints the seconds each folder took.
-  `occupancy-service-images` has a timeout of 16 min, the other jobs 8 min.
+- Nothing fails on a target. The root gate prints the seconds each folder took.
+  A CI job's timeout is there to end one that hangs.
 - No gate reads GitHub or any other network service. One exception: the fetch
   of a pinned, sha256-checked model is an install step, like a package install
   from a lock file.

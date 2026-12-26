@@ -17,7 +17,7 @@
 # invocation — the wrong shape for anyone, agent or human, handed the output
 # and asked to fix what they broke.
 #
-#   scripts/check.sh --fast    every check but pytest: seconds, not minutes
+#   scripts/check.sh --fast    every check but pytest
 #   scripts/check.sh --pytest  pytest alone
 #
 # pytest runs the `daily` tests of the files in PYTEST_DAILY, or every one for

@@ -1169,8 +1169,8 @@ cannot tell two programs of the same name apart — which is how
 place it ran for real. It builds the way a clean clone builds, with no commit
 passed, so it is also where the empty revision above is held: present, and
 saying nothing. It is not part of the gate: it carries the `docker`
-marker, and the root `ci` workflow runs it in its daily run, when started by
-hand and in a release, not on a pull request. A missing daemon there is a
+marker, and the root `ci` workflow runs it when the root
+[`AGENTS.md`](../../../AGENTS.md#the-gate) says. A missing daemon there is a
 failure (#54, #56). Run by hand where no daemon answers it skips and says so.
 
 **And it comes up as a project and not only as an image.** The sentence above

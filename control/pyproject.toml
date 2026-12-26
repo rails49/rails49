@@ -44,7 +44,7 @@ testpaths = ["tests"]
 markers = [
   "github: reads GitHub",
   "by_hand: a search case run by hand",
-  "daily: runs once a day, and in the gate of a change that needs it (the root `scripts/gate.py`)",
+  "daily: takes 1 s or more; the root `AGENTS.md`, The gate, says when it runs",
 ]
 
 [tool.ruff]

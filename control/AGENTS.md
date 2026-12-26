@@ -37,7 +37,7 @@ store keeps a script as text it never reads. Existing mentions stay
 
 ## Landing work
 
-`scripts/check.sh` is the gate; `--fast` skips pytest, the one slow check. Land with
+`scripts/check.sh` is the gate; `--fast` skips pytest. Land with
 `scripts/land.sh --title … --body "Closes #<n> …"` run in the background: it
 pushes, opens the PR, rebase-merges it once `gate` is green and deletes the
 branch. Rebase merge keeps the history linear. Once it prints `merged:`,

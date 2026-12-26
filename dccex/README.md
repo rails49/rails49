@@ -61,13 +61,13 @@ downloads `pyright`'s own toolchain before it can check anything. The three
 checks that do need a daemon — the page's image built and served, the compose
 project brought up, served and taken down, and the mirror's image run with a pty
 for a device and 2560 dialled against it — carry the `docker` marker, which
-the gate does not collect; `uv run pytest -m docker` is how they are run. The
-root `ci` workflow runs them in its daily run, when it is started by hand and in
-a release, not on a pull request, and a missing daemon there is a failure rather
+the gate does not collect; `uv run pytest -m docker` is how they are run. They
+are among the image tests of the root [`AGENTS.md`](../AGENTS.md#the-gate),
+which says when those run, and a missing daemon there is a failure rather
 than a skip (#53, #54, #56, #15). The checks that put the page's own functions
 through a bare node carry a `node` marker beside it and are kept out of the gate
-the same way. The workflow runs those on every pull request that gates dccex
-(#101).
+the same way. The root `ci` workflow runs those on every pull request that
+gates dccex (#101).
 
 ## What the UI talks to
 
