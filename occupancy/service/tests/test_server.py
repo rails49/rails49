@@ -24,6 +24,7 @@ import numpy as np
 import pytest
 from fake_l1 import (
     HEIGHT,
+    WAIT_MS,
     WIDTH,
     Clock,
     FakeChecks,
@@ -436,28 +437,28 @@ def test_latest_gives_the_sensors_scored_and_the_service_delay_and_spread(
     # s3 lies outside the 320 × 240 frame.
     sensors = {"s1": (160.0, 120.0), "s2": (170.0, 120.0), "s3": (400.0, 120.0)}
     with live(folder_archive(tmp_path, sensors), {"s1": 0.9, "s2": 0.1}) as service:
-        wait_until_served(service, service.source.show(age_ms=1000))
+        wait_until_served(service, service.source.show(age_ms=100_000))
         wait_until_served(service, service.source.show())
         timings = read_latest(service).fields["timings"]
         assert check(service.base) == []
 
     assert timings["sensors"] == 2
-    # One frame took 1000 ms more than the other: a mean of 500 ms and over it, and a spread of
-    # 900 ms, the 95th percentile of two times less their 5th.
-    assert 500 <= timings["service_delay_ms"] < 550
-    assert 850 < timings["service_spread_ms"] < 950
+    # One frame took 100 s more than the other: a mean of 50 s and over it, and a spread of 90 s,
+    # the 95th percentile of two times less their 5th.
+    assert timings["service_delay_ms"] == pytest.approx(50_000, abs=WAIT_MS)
+    assert timings["service_spread_ms"] == pytest.approx(90_000, abs=WAIT_MS)
 
 
 def test_latest_gives_the_stage_times_as_means_over_the_window(tmp_path: Path) -> None:
     with live(folder_archive(tmp_path)) as service:
-        wait_until_served(service, service.source.show(age_ms=1000))
+        wait_until_served(service, service.source.show(age_ms=100_000))
         service.scorer.cut_ms, service.scorer.classify_ms = 3.0, 6.0
         wait_until_served(service, service.source.show())
         timings = read_latest(service).fields["timings"]
 
     assert timings["cut_ms"] == 2.0
     assert timings["classify_ms"] == 4.0
-    assert 500 <= timings["capture_ms"] < 550
+    assert 50_000 <= timings["capture_ms"] < 50_000 + WAIT_MS
     assert timings["decode_ms"] > 0
 
 
@@ -475,7 +476,7 @@ def test_one_frame_has_no_spread_and_none_has_no_service_figures(tmp_path: Path)
 
 def test_a_result_with_nothing_scored_is_in_no_service_figure(tmp_path: Path) -> None:
     with live(folder_archive(tmp_path)) as service:
-        wrong_size = service.source.show(jpeg(WIDTH // 2, HEIGHT), age_ms=1000)
+        wrong_size = service.source.show(jpeg(WIDTH // 2, HEIGHT), age_ms=100_000)
         wait_until_served(service, wrong_size)
         only_unscored = read_latest(service).fields["timings"]
         wait_until_served(service, service.source.show())
@@ -483,17 +484,17 @@ def test_a_result_with_nothing_scored_is_in_no_service_figure(tmp_path: Path) ->
         assert check(service.base) == []
 
     assert not {"sensors", "service_delay_ms", "service_spread_ms"} & only_unscored.keys()
-    assert only_unscored["capture_ms"] >= 1000
+    assert only_unscored["capture_ms"] >= 100_000
     assert timings["sensors"] == 1
-    assert timings["service_delay_ms"] < 500
+    assert timings["service_delay_ms"] < WAIT_MS
     assert timings["service_spread_ms"] == 0
-    # The stage times count every result: one frame was taken 1000 ms after it arrived.
-    assert 500 <= timings["capture_ms"] < 550
+    # The stage times count every result: one frame was taken 100 s after it arrived.
+    assert 50_000 <= timings["capture_ms"] < 50_000 + WAIT_MS
 
 
 def test_times_holds_the_service_time_of_each_frame_scored_in_the_window(tmp_path: Path) -> None:
     with live(folder_archive(tmp_path)) as service:
-        slow = service.source.show(age_ms=1000)
+        slow = service.source.show(age_ms=100_000)
         wait_until_served(service, slow)
         wrong_size = service.source.show(jpeg(WIDTH // 2, HEIGHT))
         wait_until_served(service, wrong_size)
@@ -507,8 +508,8 @@ def test_times_holds_the_service_time_of_each_frame_scored_in_the_window(tmp_pat
     run = service.server.run_id
     assert asked["frame_id"] == f"{run}-{fast.id}"
     assert list(asked["times"]) == [f"{run}-{slow.id}", f"{run}-{fast.id}"]
-    assert 1000 <= asked["times"][f"{run}-{slow.id}"] < 1100
-    assert asked["times"][f"{run}-{fast.id}"] < 100
+    assert 100_000 <= asked["times"][f"{run}-{slow.id}"] < 100_000 + WAIT_MS
+    assert asked["times"][f"{run}-{fast.id}"] < WAIT_MS
 
 
 def test_a_frame_scored_longer_ago_than_the_window_no_longer_counts(
@@ -517,7 +518,7 @@ def test_a_frame_scored_longer_ago_than_the_window_no_longer_counts(
     assert l1_module._RATE_WINDOW == 2.0  # LIVE.md's window.
     monkeypatch.setattr(l1_module, "_RATE_WINDOW", 0.3)
     with live(folder_archive(tmp_path)) as service:
-        wait_until_served(service, service.source.show(age_ms=1000))
+        wait_until_served(service, service.source.show(age_ms=100_000))
         time.sleep(0.4)
         aged_out = read_latest(service).fields["timings"]
         service.scorer.cut_ms = 3.0
@@ -526,8 +527,8 @@ def test_a_frame_scored_longer_ago_than_the_window_no_longer_counts(
 
     assert not {"capture_ms", "sensors", "service_delay_ms"} & aged_out.keys()
     assert timings["cut_ms"] == 3.0
-    assert timings["capture_ms"] < 500
-    assert timings["service_delay_ms"] < 500
+    assert timings["capture_ms"] < WAIT_MS
+    assert timings["service_delay_ms"] < WAIT_MS
     assert timings["service_spread_ms"] == 0
 
 
@@ -1118,7 +1119,7 @@ def test_latest_gives_the_report_delay_and_spread_once_a_camera_delay_is_stored(
     archive = folder_archive(tmp_path)
     with live(archive, processor=PROCESSOR, setup=tmp_path / "setup") as service:
         plug_in(service)
-        wait_until_served(service, service.source.show(age_ms=1000))
+        wait_until_served(service, service.source.show(age_ms=100_000))
         wait_until_served(service, service.source.show())
         before = read_latest(service).fields
         service.put_camera_delay(SAMPLES)
@@ -1130,9 +1131,9 @@ def test_latest_gives_the_report_delay_and_spread_once_a_camera_delay_is_stored(
     timings = after["timings"]
     # The samples' mean is 80 ms.
     assert timings["report_delay_ms"] == pytest.approx(80 + timings["service_delay_ms"])
-    # One frame took 1000 ms more than the other, so the ten sums are the five samples and the
-    # five samples plus 1000 ms: their 5th percentile is 49 ms and their 95th 1111 ms.
-    assert timings["spread_ms"] == pytest.approx(1062, abs=50)
+    # One frame took 100 s more than the other, so the ten sums are the five samples and the five
+    # samples plus 100,000 ms: their 5th percentile is 49 ms and their 95th 100,111 ms.
+    assert timings["spread_ms"] == pytest.approx(100_062, abs=WAIT_MS)
 
 
 def test_a_skipped_frames_wait_is_in_times_the_service_delay_and_the_report_delay(
@@ -1147,7 +1148,7 @@ def test_a_skipped_frames_wait_is_in_times_the_service_delay_and_the_report_dela
         try:
             first = service.source.show()
             assert service.scorer.started.acquire(timeout=5)
-            service.source.show(age_ms=1000)  # Skipped: it arrives while the first is scored.
+            service.source.show(age_ms=100_000)  # Skipped: it arrives while the first is scored.
             newest = service.source.show()
             release.set()
             wait_until_served(service, newest)
@@ -1157,21 +1158,21 @@ def test_a_skipped_frames_wait_is_in_times_the_service_delay_and_the_report_dela
         assert check(service.base) == []
 
     run = service.server.run_id
-    assert fields["times"][f"{run}-{first.id}"] < 500
-    assert 1000 <= fields["times"][f"{run}-{newest.id}"] < 1500
+    assert fields["times"][f"{run}-{first.id}"] < WAIT_MS
+    assert 100_000 <= fields["times"][f"{run}-{newest.id}"] < 100_000 + WAIT_MS
     timings = fields["timings"]
-    assert 500 <= timings["service_delay_ms"] < 750
-    assert timings["service_spread_ms"] > 850
-    assert 500 <= timings["capture_ms"] < 750
+    assert timings["service_delay_ms"] == pytest.approx(50_000, abs=WAIT_MS)
+    assert timings["service_spread_ms"] == pytest.approx(90_000, abs=WAIT_MS)
+    assert timings["capture_ms"] == pytest.approx(50_000, abs=WAIT_MS)
     assert timings["report_delay_ms"] == pytest.approx(80 + timings["service_delay_ms"])
-    assert timings["spread_ms"] > 850
+    assert timings["spread_ms"] > 85_000
 
 
 def test_latest_gives_the_service_delays_of_the_period(tmp_path: Path) -> None:
     with live(folder_archive(tmp_path)) as service:
         before = read_latest(service).fields
         start = datetime.now(UTC)
-        wait_until_served(service, service.source.show(age_ms=1000))
+        wait_until_served(service, service.source.show(age_ms=100_000))
         wait_until_served(service, service.source.show())
         end = datetime.now(UTC)
         delays = read_latest(service).fields["delays"]
@@ -1180,9 +1181,9 @@ def test_latest_gives_the_service_delays_of_the_period(tmp_path: Path) -> None:
     assert "delays" not in before
     assert datetime.fromisoformat(delays["since"]) <= start
     assert delays["count"] == 2
-    assert 1000 <= delays["max_ms"] < 1100
-    assert 500 <= delays["median_ms"] < 600
-    assert 500 <= delays["mean_ms"] < 600
+    assert 100_000 <= delays["max_ms"] < 100_000 + WAIT_MS
+    assert 50_000 <= delays["median_ms"] < 50_000 + WAIT_MS
+    assert 50_000 <= delays["mean_ms"] < 50_000 + WAIT_MS
     slow, fast = delays["slowest"]
     assert slow.keys() == {
         "at",
@@ -1197,11 +1198,11 @@ def test_latest_gives_the_service_delays_of_the_period(tmp_path: Path) -> None:
     }
     assert start <= datetime.fromisoformat(slow["at"]) <= end
     assert slow["service_delay_ms"] == delays["max_ms"]
-    assert 1000 <= slow["capture_ms"] < 1100
+    assert 100_000 <= slow["capture_ms"] < 100_000 + WAIT_MS
     assert slow["decode_ms"] > 0
     assert (slow["cut_ms"], slow["classify_ms"], slow["sensors"]) == (1.0, 2.0, 1)
     assert (slow["detector"], slow["drift"]) == (False, False)
-    assert fast["service_delay_ms"] < 100
+    assert fast["service_delay_ms"] < WAIT_MS
     assert delays["by_load"] == {
         "neither": {
             "count": 2,
@@ -1221,7 +1222,7 @@ def test_latest_says_which_slow_results_a_detector_run_overlapped(tmp_path: Path
             assert detector.started.acquire(timeout=5)
             wait_until_served(service, first)
             service.loop.reset_delays()
-            wait_until_served(service, service.source.show(age_ms=300))
+            wait_until_served(service, service.source.show(age_ms=30_000))
             delays = read_latest(service).fields["delays"]
             assert check(service.base) == []
         finally:
@@ -1232,12 +1233,12 @@ def test_latest_says_which_slow_results_a_detector_run_overlapped(tmp_path: Path
     assert list(delays["by_load"]) == ["detector"]
     row = delays["by_load"]["detector"]
     assert (row["count"], row["max_ms"]) == (1, slow["service_delay_ms"])
-    assert 300 <= row["median_ms"] < 400
+    assert 30_000 <= row["median_ms"] < 30_000 + WAIT_MS
 
 
 def test_a_reset_answers_204_and_starts_a_new_period(tmp_path: Path) -> None:
     with live(folder_archive(tmp_path)) as service:
-        wait_until_served(service, service.source.show(age_ms=1000))
+        wait_until_served(service, service.source.show(age_ms=100_000))
         first = read_latest(service).fields["delays"]
         status = service.post("/live/delays/reset", Host="layout.example:8000")
         right_after = read_latest(service).fields
@@ -1248,7 +1249,7 @@ def test_a_reset_answers_204_and_starts_a_new_period(tmp_path: Path) -> None:
     assert "delays" not in right_after
     assert datetime.fromisoformat(second["since"]) > datetime.fromisoformat(first["since"])
     assert second["count"] == 1
-    assert second["max_ms"] < 100
+    assert second["max_ms"] < WAIT_MS
 
 
 def test_a_reset_from_a_foreign_origin_is_refused_and_keeps_the_period(tmp_path: Path) -> None:
@@ -1866,7 +1867,8 @@ def stalled_client(service: Live) -> Iterator[tuple[socket.socket, threading.Thr
         stalled.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
         stalled.connect(("127.0.0.1", service.server.port))
         stalled.sendall(b"GET /live/events HTTP/1.1\r\nHost: test\r\n\r\n")
-        (writer,) = wait_for(lambda: set(threading.enumerate()) - before)
+        # `enumerate` also gives a thread that has yet to start, which no one can join.
+        (writer,) = wait_for(lambda: {t for t in threading.enumerate() if t.is_alive()} - before)
         yield stalled, writer
 
 

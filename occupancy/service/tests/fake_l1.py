@@ -171,7 +171,12 @@ def running(loop: L1Loop) -> Iterator[L1Loop]:
         loop.stop()
 
 
-def wait_for[T](value: Callable[[], T | None], timeout: float = 5) -> T:
+# The longest `wait_for` waits. A test that waits for a frame's result compares the result's delays
+# with the frame's age with this margin, and gives its frames ages at least this far apart.
+WAIT_MS = 5000
+
+
+def wait_for[T](value: Callable[[], T | None], timeout: float = WAIT_MS / 1000) -> T:
     """The first truthy ``value()``. A timeout fails the test."""
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:

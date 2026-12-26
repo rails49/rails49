@@ -22,6 +22,7 @@ from fake_ffmpeg import install, noise_jpeg, stream
 from fake_l1 import (
     HEIGHT,
     TRACK,
+    WAIT_MS,
     WIDTH,
     Clock,
     FakeChecks,
@@ -441,7 +442,7 @@ def test_a_skipped_frame_lengthens_service_delay_and_capture_by_its_wait(tmp_pat
     try:
         with running(L1Loop(L1Settings(archive), source, scorer)) as loop:
             assert scorer.started.acquire(timeout=5)
-            source.show(age_ms=1000)  # Skipped: it arrives while the first frame is scored.
+            source.show(age_ms=100_000)  # Skipped: it arrives while the first frame is scored.
             newest = source.show()
             release.set()
             served(loop, newest)
@@ -450,16 +451,16 @@ def test_a_skipped_frame_lengthens_service_delay_and_capture_by_its_wait(tmp_pat
         release.set()
 
     first, second = stats.service_ms
-    assert first < 500
-    assert 1000 <= second < 1500
-    # The mean of the two results' capture times: about 0 ms and about 1000 ms.
-    assert stats.capture_ms is not None and 500 <= stats.capture_ms < 750
+    assert first < WAIT_MS
+    assert 100_000 <= second < 100_000 + WAIT_MS
+    # The mean of the two results' capture times: about 0 s and about 100 s.
+    assert stats.capture_ms == pytest.approx(50_000, abs=WAIT_MS)
 
 
 def test_a_frame_taken_with_none_skipped_waits_from_its_own_arrival(tmp_path: Path) -> None:
     archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
     source = FakeSource()
-    first = source.show(age_ms=1000)
+    first = source.show(age_ms=100_000)
 
     with running(L1Loop(L1Settings(archive), source, FakeScorer({"s1": 0.9}))) as loop:
         served(loop, first)
@@ -467,8 +468,10 @@ def test_a_frame_taken_with_none_skipped_waits_from_its_own_arrival(tmp_path: Pa
         stats = loop.stats()
 
     first, second = stats.service_ms
-    assert 1000 <= first < 1500  # The first result after start waits from its own frame.
-    assert second < 500
+    assert (
+        100_000 <= first < 100_000 + WAIT_MS
+    )  # The first result after start waits from its own frame.
+    assert second < WAIT_MS
 
 
 def test_a_frame_the_scorer_did_not_run_on_counts_in_the_next_results_wait(tmp_path: Path) -> None:
@@ -476,13 +479,13 @@ def test_a_frame_the_scorer_did_not_run_on_counts_in_the_next_results_wait(tmp_p
     source = FakeSource()
 
     with running(L1Loop(L1Settings(archive), source, FakeScorer({"s1": 0.9}))) as loop:
-        served(loop, source.show(age_ms=2000))
-        served(loop, source.show(jpeg(WIDTH // 2, HEIGHT), age_ms=1000))  # Wrong size.
+        served(loop, source.show(age_ms=200_000))
+        served(loop, source.show(jpeg(WIDTH // 2, HEIGHT), age_ms=100_000))  # Wrong size.
         served(loop, source.show())
         stats = loop.stats()
 
     # The wait runs from the arrival of the first frame after the one scored before it.
-    assert 1000 <= stats.service_ms[-1] < 1500
+    assert 100_000 <= stats.service_ms[-1] < 100_000 + WAIT_MS
 
 
 def test_the_first_result_after_the_camera_comes_back_waits_from_its_own_frame(
@@ -497,7 +500,7 @@ def test_the_first_result_after_the_camera_comes_back_waits_from_its_own_frame(
     try:
         with running(L1Loop(L1Settings(archive), source, scorer)) as loop:
             assert scorer.started.acquire(timeout=5)
-            source.show(age_ms=1000)  # Skipped, before the camera is lost.
+            source.show(age_ms=100_000)  # Skipped, before the camera is lost.
             source.state = "lost"
             loop.latest()
             source.state = "ok"
@@ -509,7 +512,7 @@ def test_the_first_result_after_the_camera_comes_back_waits_from_its_own_frame(
     finally:
         release.set()
 
-    assert stats.service_ms[-1] < 500
+    assert stats.service_ms[-1] < WAIT_MS
 
 
 def test_the_first_result_after_a_pause_waits_from_its_own_frame(tmp_path: Path) -> None:
@@ -520,18 +523,18 @@ def test_the_first_result_after_a_pause_waits_from_its_own_frame(tmp_path: Path)
     with running(L1Loop(L1Settings(archive), source, FakeScorer({"s1": 0.9}))) as loop:
         served(loop, frame)
         loop.pause(True)
-        source.show(age_ms=1000)  # Never taken: it arrives during the pause.
+        source.show(age_ms=100_000)  # Never taken: it arrives during the pause.
         newest = source.show()
         loop.pause(False)
         served(loop, newest)
         stats = loop.stats()
 
-    assert stats.service_ms[-1] < 500
+    assert stats.service_ms[-1] < WAIT_MS
 
 
 def serve_each(loop: L1Loop, source: FakeSource, ages_ms: Sequence[float]) -> None:
     """Show a frame per age, each served before the next, so none is skipped and each result's
-    service delay is about its frame's age."""
+    service delay is its frame's age and up to WAIT_MS more."""
     for age_ms in ages_ms:
         served(loop, source.show(age_ms=age_ms))
 
@@ -543,15 +546,15 @@ def test_the_period_gives_the_max_median_and_mean_service_delay(tmp_path: Path) 
 
     with running(L1Loop(L1Settings(archive), source, FakeScorer({"s1": 0.9}))) as loop:
         assert loop.stats().delays is None
-        serve_each(loop, source, [400, 100, 1000, 300, 200])
+        serve_each(loop, source, [40_000, 10_000, 100_000, 30_000, 20_000])
         delays = loop.stats().delays
 
     assert delays is not None
     assert before <= delays.since <= datetime.now(UTC)
     assert delays.count == 5
-    assert delays.max_ms == pytest.approx(1000, abs=50)
-    assert delays.median_ms == pytest.approx(300, abs=50)
-    assert delays.mean_ms == pytest.approx(400, abs=50)
+    assert delays.max_ms == pytest.approx(100_000, abs=WAIT_MS)
+    assert delays.median_ms == pytest.approx(30_000, abs=WAIT_MS)
+    assert delays.mean_ms == pytest.approx(40_000, abs=WAIT_MS)
 
 
 def test_the_period_keeps_the_10_slowest_results_slowest_first(tmp_path: Path) -> None:
@@ -559,7 +562,7 @@ def test_the_period_keeps_the_10_slowest_results_slowest_first(tmp_path: Path) -
     sensors = {"s1": (160.0, 120.0), "s2": (170.0, 120.0), "s3": (400.0, 120.0)}
     archive = write_archive(tmp_path / "a", sensors)
     source = FakeSource()
-    ages_ms = [300, 50, 600, 150, 450, 0, 550, 100, 500, 250, 400, 200]
+    ages_ms = [i * WAIT_MS for i in (6, 1, 12, 3, 9, 0, 11, 2, 10, 5, 8, 4)]
 
     with running(L1Loop(L1Settings(archive), source, FakeScorer({"s1": 0.9}))) as loop:
         before = datetime.now(UTC)
@@ -569,11 +572,11 @@ def test_the_period_keeps_the_10_slowest_results_slowest_first(tmp_path: Path) -
 
     assert delays is not None
     slowest = delays.slowest
-    expected = [600, 550, 500, 450, 400, 300, 250, 200, 150, 100]
+    expected = [i * WAIT_MS for i in (12, 11, 10, 9, 8, 6, 5, 4, 3, 2)]
     assert len(slowest) == len(expected)
     for s, age_ms in zip(slowest, expected, strict=True):
-        assert s.capture_ms == pytest.approx(age_ms, abs=25)
-        assert s.service_delay_ms == pytest.approx(age_ms, abs=25)
+        assert age_ms <= s.capture_ms < age_ms + WAIT_MS
+        assert age_ms <= s.service_delay_ms < age_ms + WAIT_MS
         assert s.service_delay_ms >= s.capture_ms + s.decode_ms
         assert s.decode_ms > 0
         assert (s.cut_ms, s.classify_ms, s.sensors) == (1.0, 2.0, 2)
@@ -585,7 +588,7 @@ def test_a_result_the_scorer_did_not_run_on_is_not_in_the_period(tmp_path: Path)
     source = FakeSource()
 
     with running(L1Loop(L1Settings(archive), source, FakeScorer({"s1": 0.9}))) as loop:
-        served(loop, source.show(jpeg(WIDTH // 2, HEIGHT), age_ms=1000))
+        served(loop, source.show(jpeg(WIDTH // 2, HEIGHT), age_ms=100_000))
         only_unscored = loop.stats().delays
         serve_each(loop, source, [100])
         delays = loop.stats().delays
@@ -593,7 +596,7 @@ def test_a_result_the_scorer_did_not_run_on_is_not_in_the_period(tmp_path: Path)
     assert only_unscored is None
     assert delays is not None
     assert delays.count == 1
-    assert delays.max_ms < 500
+    assert delays.max_ms < WAIT_MS
 
 
 def test_a_reset_starts_a_new_period(tmp_path: Path) -> None:
@@ -601,23 +604,23 @@ def test_a_reset_starts_a_new_period(tmp_path: Path) -> None:
     source = FakeSource()
 
     with running(L1Loop(L1Settings(archive), source, FakeScorer({"s1": 0.9}))) as loop:
-        serve_each(loop, source, [1000])
+        serve_each(loop, source, [100_000])
         first = loop.stats().delays
         loop.reset_delays()
         right_after = loop.stats().delays
-        serve_each(loop, source, [100, 200])
+        serve_each(loop, source, [10_000, 20_000])
         second = loop.stats().delays
 
     assert first is not None and second is not None
     assert right_after is None
     assert second.since > first.since
     assert second.count == 2
-    assert second.max_ms == pytest.approx(200, abs=50)
-    assert second.median_ms == pytest.approx(150, abs=50)
-    assert second.mean_ms == pytest.approx(150, abs=50)
+    assert second.max_ms == pytest.approx(20_000, abs=WAIT_MS)
+    assert second.median_ms == pytest.approx(15_000, abs=WAIT_MS)
+    assert second.mean_ms == pytest.approx(15_000, abs=WAIT_MS)
     assert [s.service_delay_ms for s in second.slowest] == [
-        pytest.approx(200, abs=50),
-        pytest.approx(100, abs=50),
+        pytest.approx(20_000, abs=WAIT_MS),
+        pytest.approx(10_000, abs=WAIT_MS),
     ]
 
 
@@ -628,18 +631,18 @@ def test_an_interval_change_starts_a_new_period(tmp_path: Path) -> None:
     scorer = FakeScorer({"s1": 0.9})
 
     with running(L1Loop(settings, source, scorer, detector=FakeDetector())) as loop:
-        serve_each(loop, source, [1000])
+        serve_each(loop, source, [100_000])
         first = loop.stats().delays
         assert loop.detect_every(5)
         right_after = loop.stats().delays
-        serve_each(loop, source, [100])
+        serve_each(loop, source, [10_000])
         second = loop.stats().delays
 
     assert first is not None and second is not None
     assert right_after is None
     assert second.since > first.since
     assert second.count == 1
-    assert second.max_ms == pytest.approx(100, abs=50)
+    assert second.max_ms == pytest.approx(10_000, abs=WAIT_MS)
 
 
 @pytest.mark.parametrize("switches", [[True], [True, False]])
@@ -691,7 +694,7 @@ def test_the_first_result_after_a_reset_waits_from_its_own_frame(tmp_path: Path)
     try:
         with running(L1Loop(L1Settings(archive), source, scorer)) as loop:
             assert scorer.started.acquire(timeout=5)
-            source.show(age_ms=1000)  # Skipped: it arrives while the first frame is scored.
+            source.show(age_ms=100_000)  # Skipped: it arrives while the first frame is scored.
             loop.reset_delays()
             newest = source.show()
             release.set()
@@ -701,7 +704,7 @@ def test_the_first_result_after_a_reset_waits_from_its_own_frame(tmp_path: Path)
         release.set()
 
     assert delays is not None
-    assert delays.max_ms < 500
+    assert delays.max_ms < WAIT_MS
 
 
 def test_the_detector_flag_is_set_only_on_a_result_a_detector_run_overlapped(
@@ -786,7 +789,7 @@ def test_by_load_counts_a_result_in_the_row_of_each_run_that_overlapped_it(
             assert detector.started.acquire(timeout=5)
             served(loop, first)
             loop.reset_delays()
-            serve_each(loop, source, [400])  # While both run.
+            serve_each(loop, source, [40_000])  # While both run.
             checks.gate.set()
             wait_for(lambda: isinstance(loop.latest().drift, DriftReading))
             serve_each(loop, source, [0])  # While the detector runs.
@@ -806,11 +809,11 @@ def test_by_load_counts_a_result_in_the_row_of_each_run_that_overlapped_it(
     rows = delays.by_load
     assert sorted(rows) == ["detector", "drift", "neither"]
     assert (rows["neither"].count, rows["detector"].count, rows["drift"].count) == (2, 2, 1)
-    assert rows["neither"].max_ms < 200
-    assert rows["detector"].max_ms == pytest.approx(400, abs=50)
-    assert rows["detector"].median_ms == pytest.approx(200, abs=50)
-    assert rows["drift"].max_ms == pytest.approx(400, abs=50)
-    assert rows["drift"].median_ms == pytest.approx(400, abs=50)
+    assert rows["neither"].max_ms < WAIT_MS
+    assert rows["detector"].max_ms == pytest.approx(40_000, abs=WAIT_MS)
+    assert rows["detector"].median_ms == pytest.approx(20_000, abs=WAIT_MS)
+    assert rows["drift"].max_ms == pytest.approx(40_000, abs=WAIT_MS)
+    assert rows["drift"].median_ms == pytest.approx(40_000, abs=WAIT_MS)
     assert list(after_reset.by_load) == ["neither"]
     assert after_reset.by_load["neither"].count == 1
 
