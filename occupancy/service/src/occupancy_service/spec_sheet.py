@@ -84,6 +84,7 @@ def write_sheet(
     flips: int = _FLIPS,
     window: int = _WINDOW_S,
     area: Area | None = None,
+    clock: Callable[[], float] = time.monotonic,
 ) -> Path:
     """Flip ``screen`` up to ``flips`` times to measure the camera's delay, close it, and finish
     the sheet from the answers as ``finish_sheet`` does, reading for ``window`` seconds. Each
@@ -94,10 +95,10 @@ def write_sheet(
     samples = out / f"flips-{datetime.now():%Y%m%d-%H%M%S}.txt"
     print(f"spec-sheet: each flip's answer goes to {samples}", file=sys.stderr)
     try:
-        answers = _flips(base_url.rstrip("/"), screen, wait, flips, samples, area)
+        answers = _flips(base_url.rstrip("/"), screen, wait, flips, samples, area, clock)
     finally:
         screen.close()
-    return finish_sheet(base_url, screen_name, firmware, out, answers, wait, window)
+    return finish_sheet(base_url, screen_name, firmware, out, answers, wait, window, clock)
 
 
 def finish_sheet(
@@ -108,6 +109,7 @@ def finish_sheet(
     answers: list[float | None] | None,
     wait: Callable[[float], None] = time.sleep,
     window: int = _WINDOW_S,
+    clock: Callable[[], float] = time.monotonic,
 ) -> Path:
     """Store the camera's delays from ``answers``, the service's answer to each flip, on the
     service; read the running service for ``window`` seconds; and write the sheet to ``out``.
@@ -126,7 +128,7 @@ def finish_sheet(
                 raise
     elif samples is not None:
         print("spec-sheet: no delay was measured, so none is stored", file=sys.stderr)
-    round_trips = [_round_trip(f"{base}/setup") for _ in range(_ROUND_TRIPS)]
+    round_trips = [_round_trip(f"{base}/setup", clock) for _ in range(_ROUND_TRIPS)]
     readings = []
     for _ in range(window):
         readings.append(_latest(base))
@@ -162,6 +164,7 @@ def _flips(
     flips: int,
     path: Path,
     area: Area | None,
+    clock: Callable[[], float],
 ) -> list[float | None]:
     """The service's answer to each of up to ``flips`` flips of ``area``, each written to ``path``
     as a line of JSON as it arrives. Ends early when the person asks ``screen`` to stop, or on
@@ -173,13 +176,13 @@ def _flips(
             screen.show(False)
             wait(_INTERVAL_S[1])
             for flip in range(flips):
-                started = time.monotonic()
+                started = clock()
                 if not screen.show(flip % 2 == 0):
                     break
                 answers.append(json.loads(_send("POST", f"{base}/flip", body))["delay_ms"])
                 file.write(f"{json.dumps(answers[-1])}\n")
                 file.flush()
-                wait(max(0.0, random.uniform(*_INTERVAL_S) - (time.monotonic() - started)))
+                wait(max(0.0, random.uniform(*_INTERVAL_S) - (clock() - started)))
         except KeyboardInterrupt:
             pass
     return answers
@@ -196,10 +199,10 @@ def _send(method: str, url: str, data: bytes | None = None) -> bytes:
         return response.read()
 
 
-def _round_trip(url: str) -> float:
-    started = time.monotonic()
+def _round_trip(url: str, clock: Callable[[], float]) -> float:
+    started = clock()
     _send("GET", url)
-    return (time.monotonic() - started) * 1000
+    return (clock() - started) * 1000
 
 
 def _latest(base: str) -> dict[str, Any]:
