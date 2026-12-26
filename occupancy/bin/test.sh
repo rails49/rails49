@@ -2,6 +2,9 @@
 #
 # The gate: the installs, then the checks side by side
 # (../../scripts/side_by_side.py).
+#
+#   bin/test.sh --page     the checks of the UI and of the scripts in `bin/`
+#   bin/test.sh --service  the service's
 
 set -e
 
@@ -11,10 +14,8 @@ cd "$(dirname "$0")/.."
 # each check that runs one.
 export pnpm_config_verify_deps_before_run=false
 
-installs=(
-  "ui install: pnpm install --frozen-lockfile"
-  "service install: cd service && uv sync --locked --quiet"
-)
+ui_install="ui install: pnpm install --frozen-lockfile"
+service_install="service install: cd service && uv sync --locked --quiet"
 
 # look-check fails on app code that styles the chrome, which is
 # @rails49/look's (rails49/look#8). The gate builds the UI as well as tests it,
@@ -50,5 +51,19 @@ service=(
   "service pytest: cd service && uv run --locked pytest -q -n auto"
 )
 
-exec ../scripts/side_by_side.py --first "${installs[@]}" \
-  --then "${ui[@]}" "${scripts[@]}" "${service[@]}"
+case "${1:-}" in
+  --page)
+    installs=("$ui_install")
+    checks=("${ui[@]}" "${scripts[@]}")
+    ;;
+  --service)
+    installs=("$service_install")
+    checks=("${service[@]}")
+    ;;
+  *)
+    installs=("$ui_install" "$service_install")
+    checks=("${ui[@]}" "${scripts[@]}" "${service[@]}")
+    ;;
+esac
+
+exec ../scripts/side_by_side.py --first "${installs[@]}" --then "${checks[@]}"

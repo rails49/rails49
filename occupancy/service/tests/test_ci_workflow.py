@@ -33,9 +33,10 @@ def test_the_gate_waits_for_the_images_job() -> None:
     assert "      - occupancy-service-images" in needs.splitlines()
 
 
-def test_the_gate_job_of_occupancy_builds_no_image() -> None:
-    gate = job("occupancy")
-    assert "uv run scripts/gate.py --folder occupancy" in gate
+@pytest.mark.parametrize("name", ["occupancy", "occupancy-service"])
+def test_a_gate_job_of_occupancy_builds_no_image(name: str) -> None:
+    gate = job(name)
+    assert "run: bin/test.sh" in gate
     assert "docker" not in gate
     assert "test_images" not in gate
 
@@ -78,8 +79,6 @@ def test_a_failing_image_test_fails_the_job_though_its_output_is_piped() -> None
     assert re.search(r"- shell: bash\n(.*\n)*?.*\| tee pytest.log", images)
 
 
-def test_one_job_gates_the_ui_and_the_service() -> None:
-    assert not re.search(r"^  occupancy-service:\n", TEXT, re.M)
-    gate = job("occupancy")
-    assert "package_json_file: occupancy/package.json" in gate
-    assert "ffmpeg mosquitto" in gate
+def test_the_job_of_the_service_s_checks_installs_what_its_tests_look_for() -> None:
+    """Without ffmpeg the capture tests are skipped, so the job would stay green."""
+    assert "packages: ffmpeg mosquitto\n" in job("occupancy-service")

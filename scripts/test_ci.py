@@ -128,7 +128,7 @@ def checks(done: subprocess.CompletedProcess[str]) -> list[str]:
     return [command for command in commands if not re.search("install|sync", command)]
 
 
-@pytest.mark.parametrize("script", ["control/scripts/check.sh"])
+@pytest.mark.parametrize("script", ["control/scripts/check.sh", "occupancy/bin/test.sh"])
 def test_the_jobs_of_a_gate_that_ci_splits_together_run_each_of_its_checks_once(
     tmp_path: Path, script: str
 ) -> None:

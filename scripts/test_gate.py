@@ -476,7 +476,7 @@ def test_every_folder_with_a_gate_has_a_ci_job_that_runs_it() -> None:
     """`test_ci.py` holds the jobs of a folder whose gate CI splits to its whole gate."""
     workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
     assert "scripts/gate.py --select" in workflow
-    split = ["control"]
+    split = ["control", "occupancy"]
     for folder in folders(ROOT):
         if gate_command(ROOT / folder) is None:
             continue

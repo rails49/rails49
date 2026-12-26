@@ -5,10 +5,12 @@
 # `control-pytest` and `control-vitest` run half of their tests in each of two,
 # and `control` every other check. `control-pytest` takes the `daily` tests to
 # run from `select`: those the change needs, and every one on a full run.
-# `occupancy-service-images` builds and tests occupancy's images,
-# and a step of `dccex` builds and tests dccex's. The job `gate` always runs,
-# fails if any job before it failed, and is the one required check. Each job
-# stops after 8 min, `occupancy-service-images` after 16 min.
+# occupancy's gate is in two: `occupancy` runs the checks of the page and of
+# `bin/`, `occupancy-service` the service's. `occupancy-service-images` builds
+# and tests occupancy's images, and a step of `dccex` builds and tests dccex's.
+# The job `gate` always runs, fails if any job before it failed, and is the one
+# required check. Each job stops after 8 min, `occupancy-service-images` after
+# 16 min.
 #
 # On the schedule, when started by hand and in a release, every job runs: a
 # full run, for which `select` sets its output `full` to 'true'. No other run
@@ -340,6 +342,7 @@ jobs:
           pnpm exec playwright install-deps chromium
       - run: uv run scripts/gate.py --folder look
 
+  # The checks of the UI and of `bin/`. `occupancy-service` runs the service's.
   occupancy:
     needs: select
     if: contains(fromJSON(needs.select.outputs.folders), 'occupancy')
@@ -357,8 +360,27 @@ jobs:
           node-version-file: occupancy/.nvmrc
           cache: pnpm
           cache-dependency-path: occupancy/pnpm-lock.yaml
-      # For the service and the `bin/*.py` checks. The tool versions of those
-      # are pinned in `bin/test.sh`.
+      # For the `bin/*.py` checks, whose tool versions `bin/test.sh` pins.
+      - uses: astral-sh/setup-uv@v10.3.0
+        with:
+          version: "0.12.6"
+          enable-cache: true
+      - run: bin/test.sh --page
+        working-directory: occupancy
+
+  occupancy-service:
+    needs: select
+    if: contains(fromJSON(needs.select.outputs.folders), 'occupancy')
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+      # One test starts the stand-in service, which needs no package.
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: occupancy/.nvmrc
       - uses: astral-sh/setup-uv@v10.3.0
         with:
           version: "0.12.6"
@@ -368,7 +390,8 @@ jobs:
       - uses: ./.github/actions/apt-packages
         with:
           packages: ffmpeg mosquitto
-      - run: uv run scripts/gate.py --folder occupancy
+      - run: bin/test.sh --service
+        working-directory: occupancy
 
   # On a full run, both images built on amd64 as the `images` workflow builds
   # them, and tested. It reads GHCR's build cache and writes nothing there.
@@ -477,6 +500,7 @@ jobs:
       - installation
       - look
       - occupancy
+      - occupancy-service
       - occupancy-service-images
       - rails49-org
       - testing
