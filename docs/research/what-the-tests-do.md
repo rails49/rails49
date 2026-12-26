@@ -1,16 +1,22 @@
 # What the tests do
 
-Measurements for rails49/rails49#2250, which asks what testing is for and how the gate can take 60 s or less. The note has three parts:
+Measurements of 2026-12-24 to 2026-12-26 for rails49/rails49#2250, which asks what testing is for and how the gate can take 60 s or less. The note has three parts:
 
 - [Measurements of 2026-12-24](#measurements-of-2026-12-24): where the gate's time goes, what CI adds, how the tests changed in ten days and what they did. `main` at d2151139b.
 - [Which tests notice a fault](#which-tests-notice-a-fault): faults put into control's source on purpose, from 2026-12-24 to 2026-12-26. `main` at 0677aff47, where control's Python suite has 5,793 tests.
 - [What a finer selection would have run](#what-a-finer-selection-would-have-run): rules for choosing control's tests, applied to the commits from 2026-12-14 to 0677aff47.
 
-All of it was measured on one development machine: an Apple M2 Max with 12 cores and 64 GB of memory, under macOS 26.7. No test suite and no gate ran beside the fault run.
+What ran on a development machine ran on one: an Apple M2 Max with 12 cores and 64 GB of memory, under macOS 26.7. No test suite and no gate ran beside the fault run. The CI figures of the first part are from GitHub's runners, with 4 cores.
 
 [What the numbers do not show](#what-the-numbers-do-not-show) lists the limits. [What the results say](#what-the-results-say) applies each row of #2250's "How the results are used" to the numbers. The note decides nothing.
 
-The results of the fault run are in [`what-the-tests-do.json`](what-the-tests-do.json). The scripts that made the run, the tables and the selection are in comments of #2250. What other projects do is in [test-time-in-other-projects.md](test-time-in-other-projects.md).
+The results of the fault run are in [`what-the-tests-do.json`](what-the-tests-do.json). Its `fields` entry says what each field holds. The scripts that made the run, the tables and the selection are in comments of #2250. What other projects do is in [test-time-in-other-projects.md](test-time-in-other-projects.md).
+
+The note holds more than #2250 asks for in these places, and each says so where it stands:
+
+- Table 6 has a fourth set, the fewest set by test folder, and the misses of the fast ones over every fault.
+- Table 8 has the answer "with a second failure", how sure each reading is, and for the eleven faults what changes and why only slow tests noticed.
+- The third part has a fourth rule, the cases #2250's rules leave open, and the section "Where the seconds come from".
 
 ## Measurements of 2026-12-24
 
@@ -122,12 +128,14 @@ Not part of this issue:
 
 Faults were put into `control/src/tc49` on purpose, one at a time. For each, pyright and control's whole Python suite ran as the gate runs them, and every failing test was recorded. A fault that no test fails on is one the tests do not notice.
 
+A fault in this note is such a change, as #2250 uses the word. It is not what the glossary calls a failure. A hard error is #2250's word as well: the note reads it as the glossary's accident, with a train told over a transit that is not set.
+
 ### How it was run
 
 - The script is `fault_run.py`, in a comment of #2250. It worked in one detached worktree at 0677aff47. The first fault ran alone on 2026-12-24, before the rest. The other 1,499 ran from 13:56 that day to 08:04 on 2026-12-26, in one go. Nothing was fixed in the script, and the list of faults did not change.
 - A fault is one change in one place, of eleven kinds: `and` for `or` (and-or), a comparison turned (compare), a call dropped (drop-call), a `raise` dropped (drop-raise), a store to an attribute or an item dropped (drop-store), a condition negated (negate), a `not` taken away (not), a number raised by one (number), plus for minus (plus-minus), `return None` for a return (return-none), and `True` for `False` (true-false).
 - The faults were drawn from the changes the script can make: a number for each part of the source and, within a part, the same number of each kind as far as the part has that many. The order they ran in is random.
-- With no fault in, the suite ran three times before the first fault and once after every hundredth: 5,793 tests in 78 s.
+- With no fault in, the suite ran three times before the first fault and once after every hundredth: 5,793 tests, in 77 to 78 s before and in 67 to 77 s after.
 - Where ten tests or fewer failed on a fault, those ran a second time, on one worker, with the fault still in.
 - One test had 150 s and one run of the suite 10 minutes. A suite ended at its 10 minutes has the exit -9.
 
@@ -144,9 +152,9 @@ Faults were put into `control/src/tc49` on purpose, one at a time. For each, pyr
 The sets of table 6:
 
 - The fewest: take the test that notices the most faults not yet noticed, the faster one on a tie, until none is left.
-- Within 150 s: take the test that notices the most faults not yet noticed for each of its seconds, until the set's seconds reach 150.
+- Within 150 s: take the test that notices the most faults not yet noticed for each of its seconds, until the set's seconds reach 150. 1,920 tests took 0.000 s. A test counts as 0.001 s at least, and on a tie the faster test is taken, then the first by name.
 - The fast ones: every test that took under 1 s with no fault in.
-- Within 150 s, in rounds: #2250 does not ask for this set. It is "within 150 s" carried on. When a test of the set notices every fault, the rule starts again and counts a fault as not yet noticed until one more test of the set notices it. A test that would take the set past 150 s is left out.
+- Within 150 s, in rounds: #2250 does not ask for this set, nor for the fewest set by test folder or the fast ones' misses over every fault. It is "within 150 s" carried on. When a test of the set notices every fault, the rule starts again and counts a fault as not yet noticed until one more test of the set notices it. A test that would take the set past 150 s is left out.
 
 A miss of a set is a fault that some test noticed, that pyright did not report, and that no test of the set noticed. The fewest and the two sets within 150 s are chosen from the faults with an even number, and their misses are counted on the faults with an odd number: a set misses none of the faults it was chosen from. The search's fewest cases in table 5 are chosen and counted the same way.
 
@@ -265,7 +273,7 @@ Of 375 faults in the rules, a test failed on 347 and pyright reported 93.
 
 ### 5. The search
 
-- The search has 49 cases and 110 summed seconds. A case of it failed on 254 faults: 124 with an even number, 130 with an odd one.
+- The search has 49 cases and 110 summed seconds. A case of it failed on 254 faults, 250 of them in `dispatcher/rules.py`: 124 with an even number, 130 with an odd one.
 - The fewest cases that notice every one of the even-numbered faults: 7, with 28 summed seconds.
 - Of the 96 odd-numbered faults that a case noticed and pyright did not report, these cases miss 4: the rules 4. Another test noticed 3 of those.
 
@@ -306,6 +314,7 @@ Faults that a test noticed and pyright did not report: 471 with an even number, 
 | Within 150 s, in rounds | 1570 | 150 of 618 | 80 of 501 | the rules 3, the rest of the dispatcher 7, layout 17, lib 15, store 25, scheduler 3, other 10 |
 
 Within 150 s ends at 9 s: by then a test of the set notices every even-numbered fault, and no test adds one. Its seconds do not pass 50.
+A test counts as 0.001 s at least there. With 0.000001 to 0.1 s in its place the set has 149 to 218 tests and misses 166 to 171.
 
 - Within 150 s, in rounds, as its seconds pass 50: 419 tests, 129 misses: the rules 7, the rest of the dispatcher 12, layout 24, lib 29, store 34, scheduler 12, other 11.
 - Within 150 s, in rounds, as its seconds pass 100: 496 tests, 124 misses: the rules 5, the rest of the dispatcher 12, layout 24, lib 29, store 32, scheduler 11, other 11.
@@ -520,7 +529,7 @@ Each fault was read once against the source at 0677aff47: the function it is in,
 - with a second failure: it needs a sensor or a store that fails, a lost message, a restart, another fault in the code, or input a person gets wrong.
 - no: a delay, a wrong display or figure, a refused request, an app that stops, or a weaker check in a test.
 
-Where a reading is not sure, it says what is not settled.
+#2250 asks whether a fault could cause a hard error. The answer "with a second failure" is added here, and so is how sure a reading is: where it is not sure, it says what is not settled. For the eleven that only slow tests noticed #2250 asks that question alone. What changes and why only slow tests noticed are added.
 
 #### The 40 that neither pyright nor a test noticed
 
@@ -537,7 +546,7 @@ Where a reading is not sure, it says what is not settled.
   - Alters: yes. At `train_removed` the `Record` keeps the train's `withdrawn` entry. `_placed` still pops it, so it matters only where a `move` for that train name, with the same transit and block, comes after the removal and before any placement: `_commanded` then takes it as the dropped move and returns early, so `resting` is not cleared and `granted` keeps the train's entry.
   - A test would check: Feed a `Record` a `move_granted`, a matching `withdraw_wanted` and `move_withdrawn`, a `train_removed`, then the `move`, and expect `adr_0025_move_follows_its_grant` to report a second `move` over that transit as having no grant.
   - Hard error: no. The code runs only as a check in tests and drives nothing on the railroad.
-  - Sure: medium. Not settled whether any real message order puts a `move` after a `train_removed` with no placement between. That would take reading the dispatcher's removal path against the record's one-message-per-delivery order.
+  - How sure: medium. Not settled whether any real message order puts a `move` after a `train_removed` with no placement between. That would take reading the dispatcher's removal path against the record's one-message-per-delivery order.
 - f0011 `scheduler/release.py:353` number: `2` → `3`. Runs: scheduler app, `clocked`, on each `tc49/layout/state/clock` row.
   - Alters: yes. The line has one number, the `2` in `2 * speed_up`. While a drag records an entry and the timetable has none, a clock row that reads more than two and at most three beats after the clock is no longer taken as a clock set. `start` stays where it was and the clock is set to the row's time without `% DAY_S`. The same happens where one or two clock rows were lost.
   - A test would check: Call `clocked` on a recording state (`_records` true, no entries) with `time = clock + 2.5 * speed_up`, and expect `timetable.start` moved to `start_of(time)`.
@@ -546,7 +555,7 @@ Where a reading is not sure, it says what is not settled.
   - Alters: yes. Only the figure. A rising stretch whose slope is above 0.5 and below 1 km/h/s gets its rate label placed at the offsets meant for a falling stretch. Nothing else changes.
   - A test would check: Call `_rates` on a run with a steady rise of about 0.8 km/h/s over more than 12 km/h, and check the label's offset is `(6, -11)` or another rising-stretch place.
   - Hard error: no. The code draws a figure and drives nothing.
-  - Sure: medium. The shipped scenarios' steady rates are 5, 20, 30, 35 and 45 km/h/s, so the figure they draw may be the same. Settling it needs running `tc49 speed-profiles` before and after and comparing the figures.
+  - How sure: medium. The shipped scenarios' steady rates are 5, 20, 30, 35 and 45 km/h/s, so the figure they draw may be the same. Settling it needs running `tc49 speed-profiles` before and after and comparing the figures.
 - f0130 `recorder/journal.py:23` number: `20` → `21`. Runs: recorder, `python -m tc49.recorder`, which writes every bus message to a journal file.
   - Alters: yes. The only `20` on the line is the exponent, so `KEEP` becomes 80 MiB, more than `LIMIT` (50 MiB). In `_trim`, `len(data) - self._keep - 1` is negative, and `bytes.index` counts a negative start from the end, so the cut lands near `2 * len(data) - KEEP`. The trimmed journal holds about the newest 30 MiB instead of 40 MiB. It is still whole lines.
   - A test would check: Build a `Journal` with the default `limit` and `keep`, write past 50 MiB, and expect the file after the trim to be a little under 40 MiB.
@@ -567,7 +576,7 @@ Where a reading is not sure, it says what is not settled.
   - Alters: yes. Only `_launch` uses the return value. Where `rules.launching` refuses (a turn that rule 14 or rule 5 refuses, or `_along`), `_launch` carries on. It publishes `route_chosen` for a route that was not taken. Then `reaching` or `granting` raises `ValueError` ("has no request under way"), because the chain has no active request. A join's route of one block publishes `route_chosen` and stops there.
   - A test would check: Have the strategy return a `Launched` whose first move needs a turn while a sensor on the train's kept track is `unknown`, and expect only `grant_refused`, with no `route_chosen` and no exception.
   - Hard error: no. The table was not changed by the refused launch, so nothing was told, and every later keeping and telling still goes through rules 1, 4 and 5 in `rules.py`. The result is a wrong `route_chosen` and an exception in the handler.
-  - Sure: medium. Not settled how often `strategy.launch` returns a route that `launching` then refuses. That needs reading `_launchable` in `strategy.py`.
+  - How sure: medium. Not settled how often `strategy.launch` returns a route that `launching` then refuses. That needs reading `_launchable` in `strategy.py`.
 - f0231 `camera/stream.py:230` true-false: `False` → `True`. Runs: camera app, which reads a camera car's MJPEG stream for pages.
   - Alters: yes. A header line cut off by `MAX_LINE`, or the end of the connection inside the headers, counts as a 200 answer whose headers are done. A camera with a header line over 1024 bytes is streamed instead of dropped. A connection that ends inside its headers goes on to `frames`, which finds nothing and ends.
   - A test would check: Give `_answered_ok` a "HTTP/1.0 200 OK" line followed by a header line of 2000 bytes, and expect `False`.
@@ -584,7 +593,7 @@ Where a reading is not sure, it says what is not settled.
   - Alters: yes. Timing. `monotonic() + began` is about twice the box's monotonic reading, so at the first wait the run clock jumps forward by about that much. After that it advances at real speed. Trace stamps jump, every event due before the new time fires at once, and `_say_clock` steps `_beat` forward one `CLOCK_S` at a time until it passes the new time.
   - A test would check: Call `run_live` with a fake `monotonic` starting at 10000 and a stop after one wait, and expect the clock to read about `period_s`.
   - Hard error: no. Only the simulator's clock and event times change. The order of its events stays the same and no telling changes.
-  - Sure: medium. Not settled whether the fast clock rows jump as well. That needs reading how `FastClockRow` uses the run clock while power is off and when it first comes on.
+  - How sure: medium. Not settled whether the fast clock rows jump as well. That needs reading how `FastClockRow` uses the run clock while power is off and when it first comes on.
 - f0368 `dispatcher/dispatch.py:1778` drop-call: `self._ending(req, None)` → `pass`. Runs: dispatcher app, `_cancel`, when a placement, a removal or "joined" ends a train's requests.
   - Alters: yes. The train's waiting requests are cancelled but not entered in `_finished`. Their followers are of the same train (`_follows_own`) and were already taken out of the list, so no follower is affected. A request submitted later with `after` naming one of those ids is rejected `malformed` by `_follows_own`, instead of being admitted and then cancelled `revoked`.
   - A test would check: Give a train a waiting request, place the train, then submit a request with `after` set to the cancelled id, and expect `request_admitted` followed by `request_cancelled` with reason `revoked`.
@@ -593,7 +602,7 @@ Where a reading is not sure, it says what is not settled.
   - Alters: yes. For a chain that has not ended and whose last told piece is a transit, `_move_ended` now gives true. That is a restored crossing from `rule_19_restart`, which is a join's last move at the restart. A join's last move without a restart already has `ended` true. At the next reading anywhere, such a train gets `ended=True` and a `MoveEnded`. After that `crossing()` no longer lists it, so its new requests are admitted instead of rejected `crossing`. `moving()` stops counting it, and rule 14 lets it be turned.
   - A test would check: Restore a picture with a train told onto a block and the join's transit, send a reading on an unrelated sensor, and expect no `MoveEnded`, the train still in `crossing(table)`, and a request for it rejected `crossing`.
   - Hard error: no. The train keeps its block and transit, and a new move or turn for it still has to pass rules 1, 4, 5 and 14 in `keeping`, `_next_kept`, `telling` and `turning`. The held block is kept for the standing train, so a move onward is refused. What remains is a wrong request admission and a power cut that is not held off, and neither is an accident.
-  - Sure: medium. Not settled what `layout` does when it is told a turn for a train that a person is still driving into the held block. That needs reading how `layout/interface.py` handles a `move` for a train a throttle holds.
+  - How sure: medium. Not settled what `layout` does when it is told a turn for a train that a person is still driving into the held block. That needs reading how `layout/interface.py` handles a `move` for a train a throttle holds.
 - f0398 `lib/invariants.py:1274` and-or: `and` → `or`. Runs: test-only check; `tc49.lib.invariants` is imported only by tests.
   - Alters: yes. `_left_stop` also records ends that stay at `stop` and ends that stay better than `stop`, at the stamp of the first `aspects` row since the last quiet. Every signalled end is in each row (`rules.aspects`). `adr_0093_points_had_their_gap` can then report a breach for an end that was at `stop` when a point past it moved and left `stop` a full gap later. The check is stricter and never weaker.
   - A test would check: With a `point_gap` above 0, feed an `aspects` row with an end at `stop`, a `wanted/point` that moves a point of the transit past it, an `aspects` row one gap later showing it `caution`, then `QUIET`, and expect no breach.
@@ -648,7 +657,7 @@ Where a reading is not sure, it says what is not settled.
   - Alters: yes. A supply off now lowers each address's `changes` count by one instead of raising it. The count is read only by `_entered` and `_timed`, which publish `pass_timed` only where it is equal at the entry and far sensors. A supply off followed by one counted speed write and no more between the two sensors now leaves the count equal, so a pass that included a stand with the power off is published as a steady pass.
   - A test would check: Entry sensor reports, power goes off, one new speed is written, the far sensor reports, and no `pass_timed` is published.
   - Hard error: no. A wrong pass gives the curves app a wrong figure for the speed curve; it changes speeds, not what any train is told.
-  - Sure: medium. Did not trace whether a supply off and a power on can leave one counted write and no more in a run, only that the count can return to its entry value.
+  - How sure: medium. Did not trace whether a supply off and a power on can leave one counted write and no more in a run, only that the count can return to its entry value.
 - f0924 `dispatcher/dispatch.py:2145` drop-call: `waiting.add(req.train)` → `pass`. Runs: the dispatcher (the launch loop in `_granting`).
   - Alters: no. A train a join names is no longer added to `waiting`, but the request still hits `continue`. `state.named_by_join` is set once before the loop and does not change in it, so every later request of that train hits the same check and `continue`s too. `waiting` is local to the loop.
   - Hard error: no. Nothing changes.
@@ -660,17 +669,17 @@ Where a reading is not sure, it says what is not settled.
   - Alters: yes. Either reading (`owners[one][1]` or `owners[other][1]`) is reached only when two kept transits conflict, which rule 1 forbids. Where that transit is kept for one train, `[1]` raises `IndexError` out of `_check`, which takes the dispatcher off the bus instead of publishing `state/broken` and draining. Where it is kept for two trains, the line names the second train.
   - A test would check: `broken` on a table where two trains each keep one of two conflicting transits returns the line "<a> of <t1> conflicts with <b> of <t2>" without raising.
   - Hard error: with a second failure. It needs another fault that keeps two conflicting transits; then the dispatcher stops instead of asking for a drain, and what the layout does with trains already told is not settled here.
-  - Sure: medium. Not settled what layout does with running trains when the dispatcher leaves the bus (read layout's handling of a silent dispatcher).
+  - How sure: medium. Not settled what layout does with running trains when the dispatcher leaves the bus (read layout's handling of a silent dispatcher).
 - f1176 `layout/interface.py:679` true-false: `True` → `False`. Runs: the layout app (`_cross`, a join's last move commanded for a train a throttle holds).
   - Alters: yes. The train is taken out of shunting instead of put in it. The throttle's next frame calls `shunt(train, turned.shunting or train in self._joining)` and puts it back, so until that frame `state/speeds` says `shunting: false` and the train runs at its own rates instead of shunting's; a speed already asked stands.
   - A test would check: After a join's last move is commanded for a standing train a throttle holds, `state/speeds` names the train with `shunting: true`.
   - Hard error: no. Only rates and the shown shunting flag change until the next throttle frame, and the person's lever still drives the train; a join's last move into the other train is by design.
-  - Sure: medium. Not settled how long a throttle can go without a frame while it holds a train.
+  - How sure: medium. Not settled how long a throttle can go without a frame while it holds a train.
 - f1217 `scheduler/scheduler.py:761` drop-call: `self._publish_facing()` → `pass`. Runs: the scheduler (a request to start blocks completed, then `_turn_to_recorded_leading`).
   - Alters: yes. The facing row with the run's facing is not published before the turn; `_turn` publishes only the row after the flip. Where `_take_up` moved a kept facing at completion, the facing move and the leading flip go out in one row, which #1518 says never happens; where the flipped row equals the last published one, no row goes out. The final row is the same, and layout and dispatcher read only the latest row (layout's `_on_facing` sees the same leading change either way).
   - A test would check: A request to start blocks completing with a kept facing not yet taken up and a leading end other than its start block records publishes two facing rows, the first with the old leading end.
   - Hard error: no. Consumers end on the same facing and leading; only the row sequence on the bus differs.
-  - Sure: medium. Did not trace how often `_kept` still holds the train at completion.
+  - How sure: medium. Did not trace how often `_kept` still holds the train at completion.
 - f1218 `layout/interface.py:1346` true-false: `False` → `True`. Runs: the layout app (`_keep_off` at start).
   - Alters: yes. Each `off` function written off at start is recorded on in `_lit`. `_reaches` never returns an `off` function, so `_functions` and `_unhold` never read these entries. When the app's own write comes back, `_on_function_row` sets the entry False and publishes `tc49/layout/state/functions` once more with the same content.
   - A test would check: Starting the interface with a car that has an `off` function publishes no functions row beyond the startup `{}` and those other rows cause.
@@ -679,7 +688,7 @@ Where a reading is not sure, it says what is not settled.
   - Alters: yes. For the same train, `left` is now read from the exit sensor's current level instead of from the crossing that brought it in (`far_said`); for a crossing of another train in that block with `far == near`, `left` takes that other train's `far_said`. They differ where the far sensor reported out of order, reads clear under a train that passed it, or another train's crossing still stands in the block. `left` is read only by `_short_of`, so the speed limit and the far-signal check in `_on_aspects` change until the next block's entry sensor reports.
   - A test would check: A train that stopped past its far sensor with that sensor now clear, given a move out by it, has `_short_of` None and the passing speed limit on `state/speeds`.
   - Hard error: no. Only the speed limit while leaving the block changes; the move was already granted and its transit set.
-  - Sure: medium. Not settled whether every reading of `left` through `_short_of` is a speed matter only (read `_on_aspects` and `_limit` callers in full).
+  - How sure: medium. Not settled whether every reading of `left` through `_short_of` is a speed matter only (read `_on_aspects` and `_limit` callers in full).
 - f1254 `dispatcher/rules.py:1077` drop-raise: `raise ValueError(f"{train} has a request under way")` → `pass`. Runs: the dispatcher (`launching`, called only from `dispatch.py` `_launch`).
   - Alters: no. `_launch` is reached only from the launch loop in `_granting`, which starts `waiting` with every active train (`_actives`) and adds each train it launches. A train with `chain.active` set never reaches `launching`, so the raise is never reached.
   - Hard error: no. Nothing changes.
@@ -687,12 +696,12 @@ Where a reading is not sure, it says what is not settled.
   - Alters: yes. At the take the train is not put in shunting. The throttle's first lever frame puts it in shunting before any speed is asked, so until then only `state/speeds` (`shunting: false`, own rates) and the rates of a train still moving change.
   - A test would check: After a throttle takes a train in `_joining`, `state/speeds` names the train with `shunting: true`.
   - Hard error: no. Only rates and the shown flag change until the first throttle frame; the person drives the join.
-  - Sure: medium. Not settled whether a train can be moving at the take.
+  - How sure: medium. Not settled whether a train can be moving at the take.
 - f1287 `lib/documents.py:117` true-false: `False` → `True`. Runs: `Documents.roster`, called without `once` by the layout app, the dispatcher, the curves app, the camera face and the stop test.
   - Alters: yes. Those calls now try the store once, for the roster and the catalogue, and raise `ConnectionError` where it does not answer instead of retrying with backoff. `lib/loading.py` `taken` and `standing` catch it as `OSError`: at a load the app stays on the railroad it ran, or stands at a cold start.
   - A test would check: `Documents.roster(name)` against a store that fails the first request and answers the second returns the roster.
   - Hard error: with a second failure. With a store that fails to answer at a reload, the dispatcher can keep the old layout while the layout app builds the edited drawing under the same name, and then compute conflicts on the old drawing.
-  - Sure: low. Not settled whether another guard stops a dispatcher that kept the old build from routing (read `lib/loading.py` `taken` callers and how the dispatcher compares its build with layout's `state/railroad`).
+  - How sure: low. Not settled whether another guard stops a dispatcher that kept the old build from routing (read `lib/loading.py` `taken` callers and how the dispatcher compares its build with layout's `state/railroad`).
 - f1476 `layout/interface.py:230` true-false: `False` → `True`. Runs: the layout app (`_Crossing` default).
   - Alters: no. The one place that builds a `_Crossing` (`_cross`, line 699) passes `centered` explicitly, and `replace` keeps the value it had. The default is never used.
   - Hard error: no. Nothing changes.
@@ -705,7 +714,7 @@ Could cause a hard error: 2. With a second failure: 1. No: 8. pyright reported 5
   - What changes: The dispatcher never subscribes to `tc49/layout/state/railroad`, so `loaded.moved` stays false. When a person loads a railroad or the same railroad is built again, the layout and the other apps rebuild on the new drawing and the dispatcher keeps granting moves over the drawing it started on.
   - Hard error: yes. After a load or a rebuild under the same name whose drawing keeps block and transit names but changes points, ends or sensors, the dispatcher sends an `align` with the old drawing's point positions, the layout lists the transit as set from that `align`, and the dispatcher tells a train over points the real track needs set otherwise, or ignores readings from a sensor the new drawing names (sensor names follow the drawing, ADR-0063).
   - Why only slow tests: The failing tests start the dispatcher as a process on a real broker and then move the railroad row; the fast dispatcher tests build `Dispatcher` directly or run `serve` without ever moving the row.
-  - Sure: medium. With the fixtures' two railroads, which share no block name, the layout drops every move, so the accident needs drawings that share names, and not every check in `LayoutInterface._cross` was traced against such a pair.
+  - How sure: medium. With the fixtures' two railroads, which share no block name, the layout drops every move, so the accident needs drawings that share names, and not every check in `LayoutInterface._cross` was traced against such a pair.
 - f0014 `curves/__main__.py:113` not: `not stop.is_set()` → `(stop.is_set())`. Runs: the curves app (speed curves and decoder setup), its main loop.
   - What changes: The inner loop runs only while `stop` is set, which the deployment never sets, so `serve` returns right after building and the process exits. With `restart: unless-stopped` the container comes up and exits again in a loop.
   - Hard error: no. The curves app grants no move and drives no train; with it down no curve row is updated and no decoder action runs.
@@ -714,12 +723,12 @@ Could cause a hard error: 2. With a second failure: 1. No: 8. pyright reported 5
   - What changes: With nothing due, `_timeout` returns None and `bus.wait(None)` blocks until a message arrives. Until then the layout says no `alive_confirmed`, does not write the next queued point after its point gap, and does not act on the sensor silence, the throttle silence or the arrival allowance, which `due()` leaves to the period.
   - Hard error: with a second failure. The late actions are the guards against a sensor that stops reporting, a throttle that goes silent and a train that does not reach its far sensor in time, so a train runs on past a dead far sensor or with a lost throttle until some message happens to wake the loop; with sensors and messages working, the only effects are late point writes, a late `state/set` and a late alive row, which are delays.
   - Why only slow tests: The failing tests run the layout's loop on a real broker and wait for timed rows or a stop within a period; the fast layout tests drive `LayoutInterface` with a test clock and call `settle()` themselves. Pyright also reports one error on this fault, so a fast check catches it.
-  - Sure: medium. How often a message reaches the layout on a quiet railroad, and so how late the guards act, is settled only by running the layout on a quiet railroad.
+  - How sure: medium. How often a message reaches the layout on a quiet railroad, and so how late the guards act, is settled only by running the layout on a quiet railroad.
 - f0189 `dispatcher/strategy.py:559` return-none: `return (remaining[-1], "" if holder == train else holder)` → `return None`. Runs: the dispatcher's `Incremental` strategy, at an unsafe refusal whose obstacle falls to the last line; also in `bench`.
   - What changes: `_unsafe_obstacle` returns None in its last case, and `*_unsafe_obstacle(...)` in `launch` or `grant` raises `TypeError`. The exception leaves the bus handler and the dispatcher process ends.
   - Hard error: no. The raise comes before any `Move` is returned and before the pass's tellings go out, so nothing is told; the container restarts, adopts the last published picture as after any restart, and may crash again on the same state, which stops grants (a delay).
   - Why only slow tests: Only the hypothesis property test over generated workloads on the whole assembly reaches an unsafe verdict whose obstacle is in none of the first three cases; no fast test builds that state. Pyright also reports one error on this fault, so a fast check catches it.
-  - Sure: medium. Not checked whether an earlier grant in the same pass publishes an `align` before the crash, which would only move points on track no train is on.
+  - How sure: medium. Not checked whether an earlier grant in the same pass publishes an `align` before the crash, which would only move points on track no train is on.
 - f0303 `bench/sweep.py:292` drop-call: `out.write(json.dumps(row(workload, k, locking, trace)) + "\n")` → `pass`. Runs: `tc49 sweep`, a research tool a person runs.
   - What changes: The sweep runs every cell of the grid and writes no row to `sweep.jsonl`, while still counting the rows.
   - Hard error: no. The tool runs scenarios in memory and touches no railroad.
@@ -732,7 +741,7 @@ Could cause a hard error: 2. With a second failure: 1. No: 8. pyright reported 5
   - What changes: The loop runs while `stop` is not set or the railroad has not moved; the deployment never sets `stop`, so the scheduler never leaves the loop. It never rebuilds on a load or a rebuild under the same name, keeps the old drawing and timetable, and never clears its rows.
   - Hard error: yes. The scheduler keeps moving each train's facing off grants with the old drawing's `transit_ends` and `terminal_blocks`, and where the new drawing keeps a transit's name but changes its ends or which blocks are terminal, the facing row comes out wrong and the layout runs the train the wrong way (`_traction`), off its kept track.
   - Why only slow tests: The failing tests start the scheduler as a process on a real broker and move the railroad row or set `stop`; no fast test runs the scheduler's loop.
-  - Sure: low. With drawings that share no transit name the scheduler drops the grants, the facing does not move and the layout holds the move (a delay), and no pair of drawings was traced to the wrong facing.
+  - How sure: low. With drawings that share no transit name the scheduler drops the grants, the facing does not move and the layout holds the move (a delay), and no pair of drawings was traced to the wrong facing.
 - f0673 `camera/stream.py:274` drop-store: `stream.readers -= 1` → `pass`. Runs: the camera app, the MJPEG connection to a camera car for pages.
   - What changes: `leave` never lowers `stream.readers`, so the count never drops to 0 and a camera connection stays open after its last reader leaves.
   - Hard error: no. The camera app only shows pictures to pages; a connection held open is extra load on the camera.
@@ -741,7 +750,7 @@ Could cause a hard error: 2. With a second failure: 1. No: 8. pyright reported 5
   - What changes: `main` never calls `serve`, so the scheduler connects, closes and exits, and the container restarts it in a loop. No timetable runs and the facing row no longer follows the trains.
   - Hard error: no. An app that does not start; the layout holds an automatic move until the facing names the train's block (`_unfaced`), so trains stand after their first move. One path is not ruled out, the same as in any scheduler outage: a person drives a train by throttle round a reversing loop back into the block its stale facing names, and the next automatic move reads that facing.
   - Why only slow tests: The failing tests start the scheduler as a process; the fast scheduler tests call `serve` or build `Scheduler` directly and never run `main`. Pyright also reports one error on this fault, so a fast check catches it.
-  - Sure: medium. Whether the reversing-loop path is real needs a read of how the layout and the dispatcher treat a train handed back from a throttle.
+  - How sure: medium. Whether the reversing-loop path is real needs a read of how the layout and the dispatcher treat a train handed back from a throttle.
 - f1231 `lib/invariants.py:1389` true-false: `False` → `True`. Runs: only checks attached to tests; `lib/invariants.py` is imported by tests alone, and its docstring says nothing in it runs on the railroad.
   - What changes: `Record.cuts` counts `off` as a supply cut also when the supply was already off or `on` was the last word pressed. `adr_0078_cut_leaves_the_railroad_at_rest` then reports breaches where the hardware read the supply off.
   - Hard error: no. The change is to a test check, which now reports false breaches; no app imports it.
@@ -750,11 +759,11 @@ Could cause a hard error: 2. With a second failure: 1. No: 8. pyright reported 5
   - What changes: When the railroad row moves, `serve` returns instead of rebuilding, and the process exits without clearing its rows. The container restarts it, it stands, builds on the railroad the row names and adopts the retained `tc49/dispatch/state/allocation`, also after a load under another name, where the picture should have been dropped.
   - Hard error: no. An app that stops and restarts; adopting the old picture on another railroad places trains only in blocks with the same name that no other train holds, which keeps track for trains that may not be there (a delay), and a restart is the designed case.
   - Why only slow tests: The failing tests start the dispatcher as a process and move the railroad row; no fast test moves the row under a running dispatcher.
-  - Sure: medium. Not traced whether the layout hears the adopted trains as placed, which bears on whether a stale picture can do more than keep track.
+  - How sure: medium. Not traced whether the layout hears the adopted trains as placed, which bears on whether a stale picture can do more than keep track.
 
 ### 9. Tests that failed by themselves
 
-With no fault in, the suite ran 17 times: 3 before the first fault and once after every hundredth, 14 times, in 67 to 77 s. Runs in which a test failed: 0.
+With no fault in, the suite ran 17 times: 3 before the first fault, in 77 to 78 s, and once after every hundredth, 14 times, in 67 to 77 s. Runs in which a test failed: 0.
 
 Failed in a run with no fault in: 0 tests.
 
@@ -782,6 +791,8 @@ The rules are applied to the tree at 0677aff47: its 215 test files, its imports,
   - A test under `tests/system` counts as importing every app.
   - A change to `uv.lock`, `pyproject.toml` or `scripts`, in any of the three folders, runs every test. Any other file of `bus` or `testing` that is not Python source runs none.
 - By import, a plugin counted by its fixtures: as by import, but a module named in `pytest_plugins` counts only for the test files that import it or ask for one of its fixtures by name. #2250 does not ask for this rule. It is here because `tests/conftest.py` names `tests/harness.py` as a plugin, and the harness imports 42 of the 88 source files, directly or through others.
+
+#2250's rules leave these cases open, and the list above settles them: a module named in `pytest_plugins`, a string that names a module, a file that is not Python in a source or test folder or in `bus` or `testing`, and a file directly under `src/tc49`. The first decides the import rule's numbers: through it every test file reaches the harness.
 
 Under the three finer rules a change to any other file of control runs the test files that import no module of `tc49` or `bus`. Those are 14 files with 62 tests and 7 summed seconds: 13 under `tests/system`, and `tests/test_part.py`. A file that is gone at 0677aff47 counts as every file of its folder. A file under a source or test folder that is not Python counts as every Python file of its folder.
 
@@ -832,14 +843,16 @@ The other commits that touch control, 447 commits:
 | By import | 0 | 618 | 0 | 78 | 52 % | 52 % | 52 % |
 | By import, a plugin counted by its fixtures | 0 | 612 | 0 | 77 | 52 % | 52 % | 52 % |
 
-### What stands behind the numbers
+### Where the seconds come from
+
+#2250 does not ask for this section.
 
 - A commit that touches only Markdown or only `ui` runs the 14 file-reading test files under each finer rule: 1 s. The exception is 14 Markdown commits that touch `bus/docs/BUS.md` as well. The folder rule runs every test for any file of `bus`.
 - `tests/system` has 189 of the 618 summed seconds, 24 s on 12 workers. Each finer rule runs it for a change to any source file: the folder rule by its wording, the import rules because a system test counts as importing every app. 286 of the 447 other commits touch a source file.
 - The folder rule runs every test for a change to `src/tc49/lib`. 120 of the 447 touch it.
 - Under the import rule 43 of the 88 source files are reached by every test file, through the harness. A source file is reached by a median of 121 of the 215 test files. With a plugin counted by its fixtures no source file is reached by every test file, and the median is 116. Test files import `tests.harness` for its helpers, so most still reach what it imports.
 - A change to `dispatcher/rules.py` runs every test under the import rule. With a plugin counted by its fixtures it runs 141 test files with 578 summed seconds, 73 s on 12 workers. A change to `layout/__main__.py` runs 60 test files, 42 s. A change to `store/server.py` runs 69, 49 s.
-- The slowest tests set a floor: one test of `bench/test_sweep.py` takes 26 s, and the slowest case of the search 19 s.
+- A set takes no less than its slowest test. One test of `bench/test_sweep.py` takes 26 s, and the slowest case of the search 19 s.
 - The estimate does not count pytest's start and its collection apart. It scales the whole suite's 78 s, which hold that time once.
 
 ## What the numbers do not show
@@ -850,6 +863,7 @@ The other commits that touch control, 447 commits:
 - Whether a fault alters what the code does, and whether it could cause a hard error, was read from the source. No reading was confirmed by a test, and 18 of the 51 say what they did not settle. 80 of the 120 faults that nothing noticed were not read.
 - No fault is put into a keyword argument of a call, a type annotation, a decorator, a class's bases, an `assert` or a block under `TYPE_CHECKING`. A call that only logs is not dropped.
 - Where more than ten tests failed on a fault, none ran a second time. A test that failed by itself in such a run counts for that fault.
+- The first part counts 1,054 summed seconds and 222 tests of 1 s or more for control's pytest, at d2151139b. The fault run's first run with no fault in has 618 and 166, at 0677aff47. This note does not explain the difference.
 - The fault run covers control's Python source and its Python tests. It says nothing about control's vitest, the root checks, occupancy, dccex or bus.
 - Part 2 applies the tree at 0677aff47 to earlier commits. A test that a commit ran and that is gone since is not counted, and each test's seconds are from one run.
 - Part 2's finer rules do not run a test that imports `tc49` for a change to a doc or other file it reads.
@@ -902,7 +916,9 @@ The row settles whether a small set can say that something broke. It gives that 
 - The fewest tests that notice every even-numbered fault are 136, with 34 summed seconds. They miss 160 of the 501 odd-numbered faults, 32 %.
 - Chosen by faults for each second, a set notices every even-numbered fault after 198 tests and 9 s, and misses 169, 34 %. Carried on in rounds up to 150 s it has 1,570 tests and misses 80, 16 %. It misses 129 as it passes 50 s and 124 as it passes 100 s.
 - The tests under 1 s are not chosen from faults. They are 5,627 tests with 125 summed seconds, and they miss 4 of the 501, 1 %. Over all 972 faults they miss 6.
-- So a set chosen by the faults it notices misses 16 to 34 % of the faults it was not chosen from, and the tests under 1 s miss 1 %. By the row the set for CI is then the tests under 1 s. Their 125 summed seconds stand against CI's 150 core-seconds, which also pay for pytest's start, the static checks and vitest.
+- So the two sets of #2250 that are chosen by the faults they notice miss 32 and 34 % of the faults they were not chosen from. The set carried on in rounds, which #2250 does not ask for, misses 16 %.
+- The tests under 1 s miss 1 %. They are 97 % of the tests and 20 % of the summed seconds. Their 125 summed seconds stand against CI's 150 core-seconds, which also pay for pytest's start, the static checks and vitest.
+- The row gives CI a small set that says that something broke. None of the sets chosen from faults does that for more than 84 % of these faults.
 
 ### Tests that notice no fault
 
@@ -929,7 +945,7 @@ The row settles whether selection brings control's pytest to the seconds the gat
 
 The row settles the tools, and what a red daily run starts. [test-time-in-other-projects.md](test-time-in-other-projects.md) holds it, and its section "What applies here" reads it against the objective. In short:
 
-- For pytest, pytest-testmon chooses tests by the lines each test ran and pytest-impacted by imports. Every account of selection in production names a full run somewhere else.
+- For pytest, pytest-testmon chooses tests by the lines each test ran and pytest-impacted by imports. Each account of selection in production that was read names a full run somewhere else.
 - Three answers to a red later run were found: a person on duty reverts the change, a tool finds the change by running the failing tests on single commits, or an issue is opened with a time limit.
 - No project was found that deletes tests on proof from faults put in on purpose. Research that measured smaller suites found that they miss faults of later commits.
 - mutmut for pytest and Stryker for vitest do what `fault_run.py` does and record which tests fail on each fault.

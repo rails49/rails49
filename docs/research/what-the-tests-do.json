@@ -1,5 +1,16 @@
 {
  "commit": "0677aff47",
+ "fields": {
+  "tests": "each test's name and its seconds in the first run with no fault in; a test's number is its place in this list, from 0",
+  "failed_with_no_fault": "the numbers of the tests that failed in a run with no fault in; they are left out of failed and again",
+  "faults": "one entry for each fault, in the order they ran",
+  "path, line, part, kind, old, new": "the file, its line, the part of the source, the kind of change, the text taken out and the text put in",
+  "pyright": "the errors pyright counted with the fault in",
+  "exit": "pytest's exit: 0 where no test failed, 1 where one did, -9 where the suite was ended at 10 minutes",
+  "seconds": "the suite's seconds with the fault in",
+  "failed": "the numbers of the tests that failed, a run of numbers as first-last; a test file that could not be imported is every test of it",
+  "again": "the numbers of those that failed again in the second run, or null where there was none"
+ },
  "tests": [
   ["tests.bench.test_benchmarks::test_a_two_block_route_is_not_locked_whole_at_its_launch", 0.085],
   ["tests.bench.test_benchmarks::test_batch_trace_is_pinned_byte_identical", 0.036],
