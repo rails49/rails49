@@ -48,7 +48,7 @@ service=(
   "service ruff: cd service && uv run --locked ruff check ."
   "service black: cd service && uv run --locked black --check ."
   "service pyright: cd service && uv run --locked pyright"
-  "service pytest: cd service && uv run --locked pytest -q -n auto"
+  "service pytest: cd service && uv run --locked pytest -q -n auto --dist worksteal"
 )
 
 case "${1:-}" in
