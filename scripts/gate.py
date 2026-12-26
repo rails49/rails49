@@ -52,10 +52,11 @@ import time
 from collections.abc import Iterable
 from pathlib import Path
 
+import side_by_side
 from checkout import ALLOWED, ROOT, allowed
 
 # A change to one of these root files selects every folder.
-EVERY = {ALLOWED, "scripts/gate.py", ".github/workflows/ci.yml"}
+EVERY = {ALLOWED, "scripts/gate.py", "scripts/side_by_side.py", ".github/workflows/ci.yml"}
 # The release workflow and the image workflow of each stack it calls: a change
 # to one touches installation, whose gate lints them, and the stack, whose
 # tests read its image workflow.
@@ -77,18 +78,21 @@ RECORD = "gate-passes.json"
 KEPT = 8
 # What scripts/comments_only.py depends on, as its header names it.
 PARSERS = "--with tree-sitter==0.27.0 --with tree-sitter-typescript==0.23.2"
-# The root checks: the root scripts' tests, ruff, Black and Pyright, the
-# import check and the control check. The root gate runs them first; CI runs them with --root in its
-# `select` job.
-ROOT_TESTS = (
-    f"uv run --no-project --with pytest {PARSERS} pytest -p no:cacheprovider -q scripts"
-    " && uv run --no-project --with ruff ruff check -q --line-length 100"
-    " --config 'src = [\"scripts\"]' scripts"
-    " && uv run --no-project --with black black --check -q --line-length 100 scripts"
-    f" && uv run --no-project --with pytest --with pyright {PARSERS} pyright scripts"
-    " && uv run scripts/imports.py"
-    " && uv run scripts/controls.py"
-)
+# The root checks, which run side by side. The root gate runs them before the
+# folders' gates; CI runs them with --root in its `select` job.
+ROOT_CHECKS = {
+    "pytest": (
+        f"uv run --no-project --with pytest {PARSERS} pytest -p no:cacheprovider -q scripts"
+    ),
+    "ruff": (
+        "uv run --no-project --with ruff ruff check -q --line-length 100"
+        " --config 'src = [\"scripts\"]' scripts"
+    ),
+    "black": "uv run --no-project --with black black --check -q --line-length 100 scripts",
+    "pyright": f"uv run --no-project --with pytest --with pyright {PARSERS} pyright scripts",
+    "imports": "uv run scripts/imports.py",
+    "controls": "uv run scripts/controls.py",
+}
 
 
 def folders(root: Path) -> list[str]:
@@ -207,9 +211,6 @@ def run_gates(
     """Run each folder's gate from its folder, unless it passed before on the
     same files with the `daily` tests now asked for; return the folders that failed."""
     failed = []
-    # `uv run scripts/gate.py` points VIRTUAL_ENV at the script's environment;
-    # a gate's own `uv run` targets its folder's `.venv` and would warn.
-    env = {k: v for k, v in os.environ.items() if k != "VIRTUAL_ENV"}
     for name in names:
         command = gate_command(root / name)
         if command is None:
@@ -222,11 +223,9 @@ def run_gates(
             continue
         print(f"== {name}: {command}", flush=True)
         start = time.monotonic()
-        done = subprocess.run(
-            ["bash", "-c", command], cwd=root / name, env=env | {DAILY: tests}, check=False
-        )
+        red = side_by_side.run({name: command}, root / name, whole=False, variables={DAILY: tests})
         seconds = time.monotonic() - start
-        if done.returncode == 0:
+        if not red:
             remember(name, digest, tests, root)
             print(f"== {name}: passed in {seconds:.0f} s", flush=True)
         else:
@@ -257,9 +256,9 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
     if args.folder:
         failed = run_gates([args.folder], root, args.base, args.rerun)
     else:
-        print(f"== root: {ROOT_TESTS}", flush=True)
-        tests = subprocess.run(["bash", "-c", ROOT_TESTS], cwd=root, check=False)
-        failed = [] if tests.returncode == 0 else ["root"]
+        print(f"== root: {', '.join(ROOT_CHECKS)}", flush=True)
+        red = side_by_side.run(ROOT_CHECKS, root, whole=True)
+        failed = [f"root ({', '.join(red)})"] if red else []
         if not args.root:
             names = select(changed(args.base, root), root)
             print(f"Folders to gate: {' '.join(names) or 'none'}", flush=True)

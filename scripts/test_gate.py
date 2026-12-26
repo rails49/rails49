@@ -5,14 +5,18 @@ Run from the repository root:
 """
 
 import io
+import os
 import re
+import shlex
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 import gate
 from gate import ALLOWED, KEPT, folders, gate_command, main, run_gates, select
+from test_side_by_side import UNTIL, eventually, gone, sections, started
 
 ROOT = Path(__file__).resolve().parent.parent
 EVERY_FOLDER = [
@@ -53,6 +57,7 @@ RELOAD = "tests/system/test_reload.py"
         ),
         (["README.md"], []),
         ([ALLOWED], EVERY_FOLDER),
+        (["scripts/side_by_side.py"], EVERY_FOLDER),
         (["control/src/tc49/lib/layout.py"], ["control"]),
         (["bus/src/bus/mqtt.py"], ["bus", "control", "dccex"]),
         (
@@ -146,11 +151,12 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     take nothing. Each folder's gate, and the root checks, add a line to `<name>.runs` beside
     it. The line of `control`'s check script is the PYTEST_DAILY it got."""
     monkeypatch.delenv("PYTEST_DAILY", raising=False)
-    monkeypatch.setattr(gate, "ROOT_TESTS", f"echo ran >> {tmp_path}/root.runs")
+    monkeypatch.setattr(gate, "ROOT_CHECKS", {"check": f"echo ran >> {tmp_path}/root.runs"})
     root = tmp_path / "repo"
     files = {
         ALLOWED: '[a]\ntakes = ["c"]\n\n[b]\n\n[c]\n\n[control]\n',
         "scripts/gate.py": "# the gate\n",
+        "scripts/side_by_side.py": "# the runner\n",
         ".github/workflows/ci.yml": "# ci\n",
         ".github/workflows/images-a.yml": "# a\n",
         ".github/workflows/images-b.yml": "# b\n",
@@ -211,6 +217,7 @@ def test_a_gate_that_passed_on_the_same_files_does_not_run_again(
         ("a/new.log", False),
         (ALLOWED, True),
         ("scripts/gate.py", True),
+        ("scripts/side_by_side.py", True),
         (".github/workflows/ci.yml", True),
         ("r49.toml", True),
         (".github/workflows/images-a.yml", True),
@@ -410,6 +417,45 @@ def test_the_root_checks_run_every_time(repo: Path) -> None:
     main(["--root"], repo)
 
     assert runs(repo, "root") == 3
+
+
+def test_the_root_checks_run_side_by_side_and_the_failed_ones_are_named_at_the_end(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    here = repo.parent
+    checks = {
+        "a": f"{UNTIL} echo a begins; touch {here}/a; until_there {here}/b; echo a ends; exit 1",
+        "b": f"{UNTIL} echo b begins; touch {here}/b; until_there {here}/c; echo b ends",
+        "c": f"{UNTIL} echo c begins; touch {here}/c; until_there {here}/a; echo c ends; exit 1",
+    }
+    monkeypatch.setattr(gate, "ROOT_CHECKS", checks)
+    commit(repo, "b/src.txt")
+
+    assert main(["--base", "main"], repo) == 1
+
+    printed = capfd.readouterr()
+    root = printed.out.partition("Folders to gate:")[0]
+    assert sections(root) == {name: f"{name} begins\n{name} ends" for name in "abc"}
+    assert runs(repo, "b") == 1
+    assert printed.err.splitlines()[-1] == "Gates failed: root (a, c)"
+
+
+def test_a_signal_to_the_gate_leaves_no_check_of_a_folder_running(repo: Path) -> None:
+    """Not even a check that does not end on SIGTERM, which the folder's gate kills after its grace."""
+    ignores = "trap '' TERM; echo $$ > {}; for _ in {{1..600}}; do sleep 0.05; done"
+    checks = [f"{name}: {ignores.format(name)}" for name in "xy"]
+    short = "import side_by_side; side_by_side.GRACE = 0.2; side_by_side.main()"
+    command = shlex.join([sys.executable, "-c", short, "--then", *checks])
+    write(repo / "a" / "AGENTS.md", f"gate: true && {command}\n")
+    start = "import gate; from pathlib import Path; gate.main(['--folder', 'a'], Path.cwd())"
+    env = {**os.environ, "PYTHONPATH": str(ROOT / "scripts")}
+    process = subprocess.Popen([sys.executable, "-c", start], cwd=repo, env=env)
+    assert eventually(lambda: started(repo / "a", "xy"))
+
+    process.terminate()
+
+    process.wait(20)
+    assert eventually(lambda: all(gone(repo / "a" / name) for name in "xy"))
 
 
 def test_the_root_gate_prints_the_seconds_each_gate_took(

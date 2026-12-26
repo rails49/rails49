@@ -30,6 +30,11 @@ Before reading a sibling, run `git -C ../<repo> pull -q`. Read its
   ([`allowed-imports.toml`](allowed-imports.toml) lists who takes whom, and
   says what its `image_from` selects).
   `uv run scripts/gate.py --folder <folder>` runs one folder's.
+- The root checks, and those of control's gate and of occupancy's, run side by
+  side, after the installs they need. Every check runs, the output of each is
+  printed whole when it ends, and the failed ones are named at the end
+  ([`scripts/side_by_side.py`](scripts/side_by_side.py)). Folder gates run one
+  after another.
 - A folder gate that passed is not run again on the same files where it ran the
   `daily` tests now asked for: the root gate and `--folder` print "passed
   before, not run". Every worktree shares the record of passes. Its hash covers
