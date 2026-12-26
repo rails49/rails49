@@ -10,13 +10,15 @@ from collections.abc import Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 from fake_l1 import HEIGHT, WIDTH, FakeScorer, FakeSource, jpeg, wait_for
 from PIL import Image
 
+from occupancy_service import flip
 from occupancy_service.flip import Area, brightness, flip_delay_ms
 from occupancy_service.l1 import L1Loop, L1Settings
 from occupancy_service.server import LiveServer, ServerSettings
@@ -74,15 +76,25 @@ class Service:
         finally:
             connection.close()
 
+    def show_late(self, data: bytes) -> None:
+        """A frame that arrived after the wait of every flip so far, which ends the wait."""
+        self.source.show(data, age_ms=-WAIT.total_seconds() * 1000)
+
+
+WAIT = timedelta(minutes=1)
+
 
 @contextmanager
-def serving() -> Iterator[Service]:
+def serving(wait: timedelta = WAIT) -> Iterator[Service]:
+    """A service whose flips wait for ``wait``: a minute does not pass while a test runs, however
+    busy the machine."""
     source = FakeSource()
     loop = L1Loop(L1Settings(None), source, FakeScorer({}))
     server = LiveServer(ServerSettings(port=0), loop, camera=source)
     server.start()
     try:
-        yield Service(server, source)
+        with patch.object(flip, "_WAIT", wait):
+            yield Service(server, source)
     finally:
         server.stop()
 
@@ -122,16 +134,41 @@ def test_a_flip_followed_by_a_changed_frame_answers_its_delay_in_ms() -> None:
     assert body["delay_ms"] <= ms_between(sent, changed.arrived_at)
 
 
-def test_a_flip_with_no_change_answers_null_after_1_s() -> None:
+def test_a_flip_waits_1_s() -> None:
+    assert flip._WAIT == timedelta(seconds=1)
+
+
+def test_a_flip_waits_for_a_frame_that_shows_it() -> None:
     with serving() as service:
         service.source.show(WHITE)
         service.flip()
         service.source.show(BLACK)
-        start = time.monotonic()
         with awaited_flip(service) as answer:
             service.source.show(BLACK)
-        assert answer.result() == (200, {"delay_ms": None})
-        assert 0.9 < time.monotonic() - start < 2
+            time.sleep(0.2)
+            waited = not answer.done()
+            service.source.show(WHITE, age_ms=-30_000)
+        _, body = answer.result()
+    assert waited
+    assert body["delay_ms"] >= 30_000
+
+
+def test_a_frame_that_arrives_after_the_wait_ends_it_and_answers_null() -> None:
+    with serving() as service:
+        service.source.show(WHITE)
+        service.flip()
+        service.source.show(BLACK)
+        with awaited_flip(service) as answer:
+            service.show_late(WHITE)
+    assert answer.result() == (200, {"delay_ms": None})
+
+
+def test_a_flip_with_no_frame_after_it_answers_null_once_the_wait_is_over() -> None:
+    with serving(wait=timedelta(seconds=0.2)) as service:
+        service.source.show(WHITE)
+        service.flip()
+        service.source.show(BLACK)
+        assert service.flip() == (200, {"delay_ms": None})
 
 
 def test_a_flip_that_arrives_while_another_is_awaited_answers_null_at_once() -> None:
@@ -140,13 +177,12 @@ def test_a_flip_that_arrives_while_another_is_awaited_answers_null_at_once() -> 
         service.flip()
         service.source.show(BLACK)
         with awaited_flip(service) as answer:
-            start = time.monotonic()
             second = service.flip()
-            took = time.monotonic() - start
+            first_awaited = not answer.done()
             service.source.show(WHITE)
         _, first = answer.result()
     assert second == (200, {"delay_ms": None})
-    assert took < 0.5
+    assert first_awaited
     assert first["delay_ms"] > 0  # The first is timed as if the second had not come.
 
 
@@ -273,6 +309,7 @@ def test_a_flip_with_no_area_reads_the_middle_quarter() -> None:
         service.source.show(BLACK)
         with awaited_flip(service) as answer:
             service.source.show(CORNER_WHITE)
+            service.show_late(BLACK)
         assert answer.result() == (200, {"delay_ms": None})
 
 
@@ -342,4 +379,5 @@ def test_a_frame_after_the_flip_that_the_area_does_not_fit_is_left_out() -> None
         service.source.show(BLACK)
         with awaited_flip(service, asking(CORNER)) as answer:
             service.source.show(small)
+            service.show_late(BLACK)
         assert answer.result() == (200, {"delay_ms": None})
