@@ -40,7 +40,9 @@ Before reading a sibling, run `git -C ../<repo> pull -q`. Read its
   before, not run". Every worktree shares the record of passes. Its hash covers
   files, not installed packages: after changing those, run with `--rerun`. The
   files it covers are in [`scripts/gate.py`](scripts/gate.py)'s docstring.
-- CI runs the same command and keeps no record. Its one required check is
+- CI runs the same command and keeps no record. It runs control's gate and
+  occupancy's in parts, with the options of their check scripts, each in a job
+  of its own ([`ci.yml`](.github/workflows/ci.yml)). Its one required check is
   `gate`.
 - `scripts/install-hooks.sh` installs the hooks: no commit on `main`, the root
   gate before a push.

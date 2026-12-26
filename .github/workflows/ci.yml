@@ -1,16 +1,15 @@
 # The gate on every pull request, and on `main` once a day. `root-checks` runs
 # the root checks. `select` picks the folders to gate with `scripts/gate.py`, as
-# the root gate does. One job per folder with a gate runs that folder's gate
-# after the setup its CI had before the move. control's gate is in five jobs:
-# `control-pytest` and `control-vitest` run half of their tests in each of two,
-# and `control` every other check. `control-pytest` takes the `daily` tests to
-# run from `select`: those the change needs, and every one on a full run.
-# occupancy's gate is in two: `occupancy` runs the checks of the page and of
-# `bin/`, `occupancy-service` the service's. `occupancy-service-images` builds
-# and tests occupancy's images, and a step of `dccex` builds and tests dccex's.
-# The job `gate` always runs, fails if any job before it failed, and is the one
-# required check. Each job stops after 8 min, `occupancy-service-images` after
-# 16 min.
+# the root gate does. A folder's gate runs in the job of its name, but for two.
+# control's is in five jobs: `control-pytest` and `control-vitest` run half of
+# their tests in each of two, and `control` every other check. `control-pytest`
+# takes the `daily` tests to run from `select`: those the change needs, and every
+# one on a full run. occupancy's is in two: `occupancy` runs the checks of the
+# page and of `bin/`, `occupancy-service` the service's.
+# `occupancy-service-images` builds and tests occupancy's images, and a step of
+# `dccex` builds and tests dccex's. The job `gate` always runs, fails if any job
+# before it failed, and is the one required check. Each job stops after 8 min,
+# `occupancy-service-images` after 16 min.
 #
 # On the schedule, when started by hand and in a release, every job runs: a
 # full run, for which `select` sets its output `full` to 'true'. No other run
@@ -18,7 +17,7 @@
 # the root checks alone and is not full. A red scheduled run opens an issue or
 # comments on the open one. A full scheduled run, green or red, files the list
 # of control's slow tests (`control/tests/slow.py`), which every full run has in
-# the logs of control's jobs. A run started by hand and a release file nothing.
+# the logs of `control-pytest`. A run started by hand and a release file nothing.
 #
 # `release.yml` calls this workflow with the release's commit. The `github`
 # context is then the release's: `github.event_name` is `workflow_dispatch`,
@@ -128,7 +127,6 @@ jobs:
           enable-cache: true
       - run: uv run scripts/gate.py --folder classifier
 
-  # Every check but pytest and vitest.
   control:
     needs: select
     if: contains(fromJSON(needs.select.outputs.folders), 'control')
@@ -333,7 +331,6 @@ jobs:
       # The runner's image has the system packages chromium needs.
       - run: uv run scripts/gate.py --folder look
 
-  # The checks of the UI and of `bin/`. `occupancy-service` runs the service's.
   occupancy:
     needs: select
     if: contains(fromJSON(needs.select.outputs.folders), 'occupancy')
