@@ -140,6 +140,7 @@ class LiveServer:
         setup: Path | None = None,
         frames: Path | None = None,
         corpus: Corpus | None = None,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         """Binds the address, and raises the ``OSError`` when it cannot.
 
@@ -156,6 +157,7 @@ class LiveServer:
         ``row``. ``corpus`` is the box's copy of the corpus, and without it there is none.
         """
         self.settings = settings
+        self.clock = clock
         self.corpus = corpus
         self.loop = loop
         self.last_messages = last_messages
@@ -346,13 +348,13 @@ class _Handler(BaseHTTPRequestHandler):
         """The newest result and the frame to serve with it. With ``after``, the first with a newer
         frame within ``after_wait``, or else the newest at the end of that."""
         seen = 0 if after is None else self.live.seen_frame(after)
-        deadline = time.monotonic() + self.live.settings.after_wait
+        deadline = self.live.clock() + self.live.settings.after_wait
         while True:
             result, stats = self.live.loop.read()
             # The contract has a frame part at camera.resolution, and no frame part with no frame.
             frame = None if result.wrong_frame_size else result.frame
             newer = frame is not None and frame.id > seen
-            if after is None or newer or time.monotonic() >= deadline:
+            if after is None or newer or self.live.clock() >= deadline:
                 return result, stats, frame
             self.live.stopping.wait(_AFTER_POLL)
 
@@ -374,15 +376,15 @@ class _Handler(BaseHTTPRequestHandler):
             self.end_headers()
             for id, entry in subscription.state.items():
                 self.wfile.write(_event(id, entry))
-            comment_at = time.monotonic() + settings.comment_every
+            comment_at = self.live.clock() + settings.comment_every
             while not self.live.stopping.is_set():
                 if subscription.outdated or subscription.backlog() > settings.max_backlog:
                     return
-                wait = min(_EVENTS_WAKE, max(comment_at - time.monotonic(), 0))
+                wait = min(_EVENTS_WAKE, max(comment_at - self.live.clock(), 0))
                 change = subscription.get(wait)
                 if change is not None:
                     self.wfile.write(_event(change.sensor, change.entry))
-                if time.monotonic() >= comment_at:
+                if self.live.clock() >= comment_at:
                     self.wfile.write(b": still here\n\n")
                     comment_at += settings.comment_every
         finally:

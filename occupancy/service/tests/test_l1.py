@@ -23,6 +23,7 @@ from fake_l1 import (
     HEIGHT,
     TRACK,
     WIDTH,
+    Clock,
     FakeChecks,
     FakeDetector,
     FakeScorer,
@@ -188,60 +189,46 @@ def test_scoring_stalled_with_a_scorer_that_hangs_while_frames_keep_arriving(
     frame = source.show()
     release = threading.Event()
     scorer = FakeScorer({"s1": 0.9})
+    clock = Clock()
 
     try:
-        with running(L1Loop(L1Settings(archive), source, scorer)) as loop:
+        with running(L1Loop(L1Settings(archive), source, scorer, clock=clock)) as loop:
             served(loop, frame)
             scorer.gate = release
             source.show()
             assert scorer.started.acquire(timeout=5)  # For the first frame.
             assert scorer.started.acquire(timeout=5)  # It now hangs on the second.
-            assert loop.latest().l1["s1"].state == "occupied"
 
-            def stalled() -> L1Result | None:
-                source.show()
-                time.sleep(0.01)
-                result = loop.latest()
-                return result if result.l1["s1"].state == "unknown" else None
-
-            before = time.monotonic()
-            result = wait_for(stalled)
-            waited = time.monotonic() - before
+            clock.now += 1
+            source.show()
+            after_1_s = loop.latest()
+            clock.now += 0.01
+            source.show()
+            result = loop.latest()
     finally:
         release.set()
 
+    assert after_1_s.l1["s1"].state == "occupied"
     assert reasons(result) == {"s1": "scoring stalled"}
     assert result.frame == frame  # It still comes from the newest result.
-    assert 0.5 < waited < 3  # About 1 s, with room for a busy machine.
 
 
 def test_the_time_until_scoring_stalled_is_a_setting(tmp_path: Path) -> None:
     archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
     source = FakeSource()
     frame = source.show()
-    release = threading.Event()
-    scorer = FakeScorer({"s1": 0.9})
-    settings = L1Settings(archive, stalled_after=0.2)
+    settings = L1Settings(archive, stalled_after=5)
+    clock = Clock()
 
-    try:
-        with running(L1Loop(settings, source, scorer)) as loop:
-            served(loop, frame)
-            scorer.gate = release
-            before = time.monotonic()
+    with running(L1Loop(settings, source, FakeScorer({"s1": 0.9}), clock=clock)) as loop:
+        served(loop, frame)
+        clock.now += 5
+        after_5_s = loop.latest()
+        clock.now += 0.01
+        result = loop.latest()
 
-            def stalled() -> L1Result | None:
-                source.show()
-                time.sleep(0.01)
-                result = loop.latest()
-                return result if result.l1["s1"].state == "unknown" else None
-
-            result = wait_for(stalled)
-            waited = time.monotonic() - before
-    finally:
-        release.set()
-
+    assert after_5_s.l1["s1"].state == "occupied"
     assert reasons(result) == {"s1": "scoring stalled"}
-    assert waited < 0.8
 
 
 def test_scoring_stalled_with_a_scorer_that_raises(tmp_path: Path) -> None:

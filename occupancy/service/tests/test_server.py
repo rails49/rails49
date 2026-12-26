@@ -12,6 +12,7 @@ import threading
 import time
 import types
 from collections.abc import Callable, Iterator, Mapping
+from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -24,6 +25,7 @@ import pytest
 from fake_l1 import (
     HEIGHT,
     WIDTH,
+    Clock,
     FakeChecks,
     FakeDetector,
     FakeScorer,
@@ -132,10 +134,13 @@ def live(
     processor: Processor | None = None,
     setup: Path | None = None,
     pinned_model: bool = False,
+    clock: Callable[[], float] = time.monotonic,
+    loop_clock: Callable[[], float] = time.monotonic,
     **settings: Any,
 ) -> Iterator[Live]:
     """With ``pinned_model`` the classifier loads the pinned model on onnxruntime, and the fake
-    scorer is not used. ``latest?after`` waits 0.1 s unless ``after_wait`` says otherwise."""
+    scorer is not used. ``latest?after`` waits 0.1 s unless ``after_wait`` says otherwise. The
+    server reads ``clock``, and the L1 loop and the detector's ``loop_clock``."""
     source = FakeSource()
     scorer = FakeScorer(scores if scores is not None else {"s1": 0.9})
     settings.setdefault("after_wait", 0.1)
@@ -143,11 +148,24 @@ def live(
     engine: dict[str, Any] = {"engine": "onnxruntime"} if pinned_model else {}
     l1 = L1Settings(archive, **(l1_settings or {}), **engine)
     loop = L1Loop(
-        l1, source, None if pinned_model else scorer, make_drift_check=checks, detector=detector
+        l1,
+        source,
+        None if pinned_model else scorer,
+        make_drift_check=checks,
+        detector=detector,
+        clock=loop_clock,
     )
     with running(loop):
         server = LiveServer(
-            server_settings, loop, last_messages, railroad, pattern, None, processor, setup
+            server_settings,
+            loop,
+            last_messages,
+            railroad,
+            pattern,
+            None,
+            processor,
+            setup,
+            clock=clock,
         )
         server.start()
         try:
@@ -690,18 +708,33 @@ def test_latest_says_the_detector_failed_with_the_package_not_installed(
 def test_a_put_detect_every_answers_204_and_the_next_run_waits_the_new_interval(
     tmp_path: Path,
 ) -> None:
+    clock = Clock()
     started_at: list[float] = []
 
     class Timed(FakeDetector):
         def detect(self, frame: np.ndarray, dpt: float) -> list[Any]:
-            started_at.append(time.monotonic())
+            started_at.append(clock.now)
             return list(super().detect(frame, dpt))
+
+    def wait_for_a_run() -> None:
+        """Moves the clock on until the detector starts, for 10 s of it at most."""
+
+        def started() -> bool:
+            clock.now += 0.01
+            return detector.started.acquire(blocking=False)
+
+        wait_for(started)
 
     detector = Timed()
     named = {"Host": "layout.example:8000"}
-    with live(folder_archive(tmp_path), None, None, {"detect_every": 60}, detector) as service:
+    with live(
+        folder_archive(tmp_path),
+        l1_settings={"detect_every": 60},
+        detector=detector,
+        loop_clock=clock,
+    ) as service:
         wait_until_served(service, service.source.show())
-        assert detector.started.acquire(timeout=5)
+        wait_for_a_run()
         before = read_latest(service).fields
         # The next run takes it when the wait ends. It is scored before the PUT starts a period.
         wait_until_served(service, service.source.show())
@@ -709,9 +742,9 @@ def test_a_put_detect_every_answers_204_and_the_next_run_waits_the_new_interval(
             "/live/detect-every", {"seconds": 0.1}, **named, Origin="http://layout.example:8000"
         )
         after = read_latest(service).fields
-        assert detector.started.acquire(timeout=5)  # The wait in progress is now 0.1 s.
+        wait_for_a_run()  # The wait in progress is now 0.1 s.
         service.source.show()
-        assert detector.started.acquire(timeout=5)
+        wait_for_a_run()
         assert check(service.base) == []
 
     assert before["detector"]["every_s"] == 60
@@ -719,7 +752,7 @@ def test_a_put_detect_every_answers_204_and_the_next_run_waits_the_new_interval(
     assert answer == (204, None)
     assert after["detector"]["every_s"] == 0.1
     assert "delays" not in after
-    assert started_at[2] - started_at[1] >= 0.1
+    assert started_at[2] >= started_at[1] + 0.1
 
 
 def sent_unsized(service: Live, path: str, **headers: str) -> bytes:
@@ -1673,92 +1706,100 @@ def test_without_the_option_no_patch_is_encoded(
     assert answer.parts.keys() == {"json", "frame"}
 
 
+def still_waits(answer: Future[Latest], clock: Clock) -> bool:
+    """Whether the server, looking at ``clock`` as it stands, goes on waiting. Of three more looks
+    the first may have begun before this call, and the third shows what came of the second."""
+    looks = clock.looks
+    wait_for(lambda: answer.done() or clock.looks >= looks + 3)
+    return not answer.done()
+
+
 def test_after_returns_as_soon_as_a_newer_frame_exists(tmp_path: Path) -> None:
-    with live(folder_archive(tmp_path), after_wait=1) as service:
+    clock = Clock()
+    with live(folder_archive(tmp_path), clock=clock) as service, ThreadPoolExecutor() as pool:
         wait_until_served(service, service.source.show())
         seen = read_latest(service).fields["frame_id"]
-        newer: list[Frame] = []
-        timer = threading.Timer(0.2, lambda: newer.append(service.source.show()))
-        timer.start()
-        start = time.monotonic()
-        answer = read_latest(service, f"?after={seen}")
-        took = time.monotonic() - start
-        timer.join()
+        asked = pool.submit(read_latest, service, f"?after={seen}")
+        assert still_waits(asked, clock)
+        newer = service.source.show()
+        answer = asked.result()  # The clock stands still, so no wait has ended.
 
-    assert answer.parts["frame"].body == newer[0].jpeg
+    assert answer.parts["frame"].body == newer.jpeg
     assert answer.fields["frame_id"] != seen
-    assert 0.15 <= took < 0.8
 
 
 def test_after_answers_with_what_it_has_after_the_wait(tmp_path: Path) -> None:
-    with live(folder_archive(tmp_path), after_wait=0.2) as service:
+    clock = Clock()
+    with (
+        live(folder_archive(tmp_path), after_wait=1, clock=clock) as service,
+        ThreadPoolExecutor() as pool,
+    ):
         frame = service.source.show()
         wait_until_served(service, frame)
         seen = read_latest(service).fields["frame_id"]
-        start = time.monotonic()
-        answer = read_latest(service, f"?after={seen}&patches=1")
-        took = time.monotonic() - start
+        asked = pool.submit(read_latest, service, f"?after={seen}&patches=1")
+        assert still_waits(asked, clock)
+        clock.now += 0.9
+        assert still_waits(asked, clock)
+        clock.now += 0.2
+        answer = asked.result()
 
     assert ServerSettings().after_wait == 1
-    assert 0.2 <= took < 1
     assert answer.fields["frame_id"] == seen
     assert answer.parts["frame"].body == frame.jpeg
     assert answer.fields["patches"].keys() == {"s1"}
 
 
 def test_after_an_older_frame_answers_at_once(tmp_path: Path) -> None:
-    with live(folder_archive(tmp_path), after_wait=1) as service:
+    with live(folder_archive(tmp_path), clock=Clock()) as service:  # A wait would not end.
         wait_until_served(service, service.source.show())
         seen = read_latest(service).fields["frame_id"]
         newest = service.source.show()
         wait_until_served(service, newest)
-        start = time.monotonic()
         answer = read_latest(service, f"?after={seen}")
-        took = time.monotonic() - start
 
     assert answer.parts["frame"].body == newest.jpeg
-    assert took < 0.5
 
 
 @pytest.mark.parametrize("seen", ["from-another-run-1", "garbage", "1" * 5000])
 def test_after_an_id_this_run_did_not_give_answers_at_once(tmp_path: Path, seen: str) -> None:
-    with live(folder_archive(tmp_path), after_wait=1) as service:
+    with live(folder_archive(tmp_path), clock=Clock()) as service:  # A wait would not end.
         frame = service.source.show()
         wait_until_served(service, frame)
-        start = time.monotonic()
         answer = read_latest(service, f"?after={seen}")
-        took = time.monotonic() - start
 
     assert answer.parts["frame"].body == frame.jpeg
-    assert took < 0.5
 
 
 def test_after_with_the_camera_lost_is_only_the_json_part_after_the_wait(
     tmp_path: Path,
 ) -> None:
-    with live(folder_archive(tmp_path), after_wait=0.2) as service:
+    clock = Clock()
+    with (
+        live(folder_archive(tmp_path), after_wait=1, clock=clock) as service,
+        ThreadPoolExecutor() as pool,
+    ):
         wait_until_served(service, service.source.show())
         seen = read_latest(service).fields["frame_id"]
         service.source.state = "lost"
-        start = time.monotonic()
-        answer = read_latest(service, f"?after={seen}")
-        took = time.monotonic() - start
+        asked = pool.submit(read_latest, service, f"?after={seen}")
+        assert still_waits(asked, clock)
+        clock.now += 0.9
+        assert still_waits(asked, clock)
+        clock.now += 0.2
+        answer = asked.result()
 
-    assert 0.2 <= took < 1
     assert answer.parts.keys() == {"json"}
     assert answer.fields["frame_id"] is None
 
 
 def test_after_a_number_too_long_to_read_answers_at_once(tmp_path: Path) -> None:
-    with live(folder_archive(tmp_path), after_wait=1) as service:
+    with live(folder_archive(tmp_path), clock=Clock()) as service:  # A wait would not end.
         wait_until_served(service, service.source.show())
         run = read_latest(service).fields["frame_id"].rpartition("-")[0]
-        start = time.monotonic()
         answer = read_latest(service, f"?after={run}-{'1' * 5000}")
-        took = time.monotonic() - start
 
     assert "frame" in answer.parts
-    assert took < 0.5
 
 
 def test_events_sends_every_sensor_on_connect_as_messages(tmp_path: Path) -> None:
@@ -1817,40 +1858,51 @@ def test_comments_come_every_15_seconds_by_default() -> None:
     assert ServerSettings().comment_every == 15
 
 
-def test_a_stalled_client_is_dropped_without_holding_up_others_or_the_loop(tmp_path: Path) -> None:
-    # Long ids make each event big, so a client that does not read soon fills its socket.
-    ids = [f"{n}-{'x' * 16000}" for n in range(20)]
-    sensors = {id: (160.0, 120.0) for id in ids}
-    occupied = dict.fromkeys(ids, 0.9)
-    clear = dict.fromkeys(ids, 0.1)
-    archive = folder_archive(tmp_path, sensors)
-    with live(archive, occupied, write_timeout=0.2) as service:
-        wait_until_served(service, service.source.show())
-        stalled = socket.socket()
+@contextmanager
+def stalled_client(service: Live) -> Iterator[tuple[socket.socket, threading.Thread]]:
+    """A client of ``events`` that reads nothing, and the server's thread that writes to it."""
+    before = set(threading.enumerate())
+    with socket.socket() as stalled:
         stalled.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
         stalled.connect(("127.0.0.1", service.server.port))
         stalled.sendall(b"GET /live/events HTTP/1.1\r\nHost: test\r\n\r\n")
-        with event_stream(service) as reader:
-            for _ in ids:
+        (writer,) = wait_for(lambda: set(threading.enumerate()) - before)
+        yield stalled, writer
+
+
+# Long ids make each event 16 kB, so 100 of them are far more than any socket holds.
+LONG_IDS = [f"{n}-{'x' * 16000}" for n in range(100)]
+
+
+def test_a_stalled_client_holds_up_neither_the_others_nor_the_loop(tmp_path: Path) -> None:
+    archive = folder_archive(tmp_path, dict.fromkeys(LONG_IDS, (160.0, 120.0)))
+    scores = {"occupied": dict.fromkeys(LONG_IDS, 0.9), "clear": dict.fromkeys(LONG_IDS, 0.1)}
+    with live(archive, scores["occupied"], write_timeout=60) as service:
+        wait_until_served(service, service.source.show())
+        with stalled_client(service) as (_, writer), event_stream(service) as reader:
+            for _ in LONG_IDS:
                 reader.next_event()
-            # Each flip is 20 events of 16 kB, so 50 flips are far more than any socket holds.
-            for flip in range(50):
-                service.scorer.scores = clear if flip % 2 == 0 else occupied
-                start = time.monotonic()
+            for state in ["clear", "occupied"] * 5:
+                service.scorer.scores = scores[state]
                 wait_until_served(service, service.source.show())
-                assert time.monotonic() - start < 1, "the scoring loop was held up"
-                expected = "clear" if flip % 2 == 0 else "occupied"
-                states = [reader.next_event()["state"] for _ in ids]
-                assert states == [expected] * len(ids), "the other client was held up"
+                assert [reader.next_event()["state"] for _ in LONG_IDS] == [state] * len(LONG_IDS)
+            assert writer.is_alive()  # The stalled client was there all along.
 
-        # What the server had sent is still there to read, and then the stream ends.
-        stalled.settimeout(5)
-        received = 0
-        while chunk := read_or_reset(stalled):
-            received += len(chunk)
-        stalled.close()
 
-    assert received < 50 * 20 * 16000
+def test_a_stalled_client_is_dropped(tmp_path: Path) -> None:
+    archive = folder_archive(tmp_path, dict.fromkeys(LONG_IDS, (160.0, 120.0)))
+    with live(archive, dict.fromkeys(LONG_IDS, 0.9), write_timeout=0.2) as service:
+        wait_until_served(service, service.source.show())
+        with stalled_client(service) as (stalled, writer):
+            writer.join(5)
+            assert not writer.is_alive()
+            # What the server had sent is still there to read, and then the stream ends.
+            stalled.settimeout(5)
+            received = 0
+            while chunk := read_or_reset(stalled):
+                received += len(chunk)
+
+    assert received < len(LONG_IDS) * 16000
 
 
 def read_or_reset(connection: socket.socket) -> bytes:

@@ -97,6 +97,19 @@ def write_archive(
     return folder
 
 
+class Clock:
+    """A clock a test sets. ``looks`` counts its readings."""
+
+    def __init__(self) -> None:
+        self.now = 1000.0
+        self.looks = 0
+
+    def __call__(self) -> float:
+        now = self.now
+        self.looks += 1
+        return now
+
+
 class FakeSource:
     """A capture source a test drives by hand. Each frame it is shown gets the next id, and reached
     the service ``age_ms`` before it is shown. ``queues`` holds one queue per reader inside
