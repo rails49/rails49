@@ -169,7 +169,12 @@ jobs:
         with:
           node-version: 24
       - run: corepack enable
-      # The runner's image has the system packages chromium needs.
+      # The check script downloads the browser that playwright's version, in the
+      # lock file, asks for. The runner's image has the system packages it needs.
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ hashFiles('control/ui/pnpm-lock.yaml') }}
       - run: scripts/check.sh --vitest
         working-directory: control
 
