@@ -1,5 +1,5 @@
-# The checks no gate runs, once a day and on request. It is not a required
-# check. A red scheduled run opens an issue or comments on the open one.
+# The checks no gate runs. It is not a required check. The root AGENTS.md, The
+# gate, says when it runs and what a red run files.
 name: daily
 
 on:

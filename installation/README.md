@@ -864,10 +864,10 @@ which a box sums to count the bytes an update pulls
 `image:` pinned to its digest in the manifest. A box needs no clone and no git
 to run them.
 
-Beside the builds it runs on that commit every job the root `ci` workflow runs
-once a day ([AGENTS.md](../AGENTS.md#the-gate)). It makes no tag unless all of
-them pass, and a failing one files no issue. The checks of the `daily` workflow
-are not run.
+Beside the builds it runs every job of the root `ci` workflow on that commit
+([AGENTS.md](../AGENTS.md#the-gate)). It makes no tag unless all of them pass,
+and a failing one files no issue. The checks of the `daily` workflow are not
+run.
 
 Then it checks the release on an amd64 and an arm64 runner. Each upgrades
 its Docker Engine from Docker's apt repository, with the packages the install

@@ -7,9 +7,9 @@ one, and `tests/startup.py`, the retained window they come up through —
 imported like any other module, except a fixture, which pytest resolves by
 name and no test imports. Registering the four as plugins is what puts their
 fixtures in every suite's reach without a second declaration of one.
-`tests/choice.py`, a plugin too, leaves out the tests that run by hand or once
-a day, `tests/part.py` runs one part of the rest under `PYTEST_PART`, and
-`tests/slow.py` lists the tests that became slow.
+`tests/choice.py`, a plugin too, chooses which tests run, `tests/part.py` runs
+one part of them under `PYTEST_PART`, and `tests/slow.py` lists the tests that
+became slow.
 
 The two stateful tests take their example count from the Hypothesis profile:
 `gate` unless pytest is given `--hypothesis-profile`, and `daily-layout` and
