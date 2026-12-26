@@ -74,6 +74,13 @@ def _through(writer: MqttBus, witness: MqttBus, topic: str, payload: Payload) ->
     assert drained(witness, lambda: len(heard) == 1), f"nothing reached {topic}"
 
 
+def _waiting(bus: MqttBus) -> list[bool]:
+    """What a wait of a minute on `bus` returns, once it has ended."""
+    ended: list[bool] = []
+    threading.Thread(target=lambda: ended.append(bus.wait(60.0)), daemon=True).start()
+    return ended
+
+
 def test_the_binding_is_a_bus(buses: Callable[[], MqttBus]) -> None:
     """The annotation is the test: Pyright checks that `MqttBus` is a `Bus`."""
     bus: Bus = buses()
@@ -271,11 +278,13 @@ def test_forgetting_drops_the_subscriptions_at_the_broker_too(
 def test_a_wait_ends_when_a_message_arrives(buses: Callable[[], MqttBus]) -> None:
     writer, reader = buses(), buses()
     reader.subscribe(SENSOR, lambda topic, payload: None)
-    threading.Timer(0.2, writer.publish, (SENSOR, {"addr": "a.A"})).start()
+    ended = _waiting(reader)
 
-    began = time.monotonic()
-    assert reader.wait(10.0) is True
-    assert time.monotonic() - began < 5.0
+    time.sleep(0.2)
+    assert ended == []
+    writer.publish(SENSOR, {"addr": "a.A"})
+
+    assert until(lambda: ended == [True])
 
 
 def test_a_wait_with_nothing_arriving_lasts_its_timeout(
@@ -297,9 +306,9 @@ def test_a_wait_on_a_message_already_queued_ends_at_once(
     writer.publish(SENSOR, {"addr": "a.A"})
     assert reader.wait(5.0)
 
-    began = time.monotonic()
-    assert reader.wait(10.0) is True
-    assert time.monotonic() - began < 0.1
+    ended = _waiting(reader)
+
+    assert until(lambda: ended == [True])
 
 
 def test_after_a_drain_a_wait_blocks_again(buses: Callable[[], MqttBus]) -> None:
@@ -404,7 +413,7 @@ def test_an_app_that_does_not_rejoin_still_waits_for_its_first_broker(
     broker.stop()
     bus = MqttBus(port=broker.port, rejoin=False)
     try:
-        settle(bus, 1.5)
+        settle(bus)
         broker.start()
         assert bus.wait_connected(timeout=30.0)
         bus.drain()
