@@ -21,7 +21,7 @@ from fake_l1 import (
     FakeDetector,
     FakeScorer,
     FakeSource,
-    L1Settings,
+    UnstalledSettings,
     aligned,
     detection,
     picture,
@@ -246,7 +246,7 @@ def test_the_control_profile_publishes_each_listed_blocks_length_retained(
     archive = write_archive(
         tmp_path / "archive", sensors, blocks=["Main", "Cross"], tracks=[TRACK, SECOND_TRACK]
     )
-    loop = L1Loop(L1Settings(archive), FakeSource(), FakeScorer({}))
+    loop = L1Loop(UnstalledSettings(archive), FakeSource(), FakeScorer({}))
     with subscribed(fresh_broker) as live, publishing(loop, settings_for(fresh_broker, "control")):
         assert retained_lengths(fresh_broker, live, {"Main": 100}) == {"lengths": {"Main": 100}}
 
@@ -258,7 +258,7 @@ def test_another_archive_replaces_the_block_lengths_and_no_archive_has_none(
     first = write_archive(tmp_path / "first", main, blocks=["Main"])
     other = {"Siding.A": (10.0, 120.0), "Siding.B": (260.0, 120.0)}
     second = write_archive(tmp_path / "second", other, blocks=["Siding"])
-    loop = L1Loop(L1Settings(first), FakeSource(), FakeScorer({}))
+    loop = L1Loop(UnstalledSettings(first), FakeSource(), FakeScorer({}))
     with subscribed(fresh_broker) as live, publishing(loop, settings_for(fresh_broker, "control")):
         assert retained_lengths(fresh_broker, live, {"Main": 100}) == {"lengths": {"Main": 100}}
         loop.open(second)
@@ -311,7 +311,7 @@ def test_every_sensor_is_unknown_at_startup_on_the_real_loop(
     broker: Broker, tmp_path: Path
 ) -> None:
     archive = write_archive(tmp_path / "archive", {"s1": (160.0, 120.0), "s2": (170.0, 120.0)})
-    loop = L1Loop(L1Settings(archive), FakeSource(), FakeScorer({}))
+    loop = L1Loop(UnstalledSettings(archive), FakeSource(), FakeScorer({}))
     with subscribed(broker) as subscriber, publishing(loop, settings_for(broker)):
         wait_for(lambda: subscriber.on(OWN + "s1") and subscriber.on(OWN + "s2"))
     for id in ("s1", "s2"):
@@ -324,7 +324,7 @@ def test_scoring_stalled_goes_out_when_results_stop_and_the_publisher_keeps_runn
     archive = write_archive(tmp_path / "archive", {"s1": (160.0, 120.0)})
     source = FakeSource()
     clock = Clock()
-    settings = L1Settings(archive, stalled_after=5)
+    settings = UnstalledSettings(archive, stalled_after=5)
     loop = L1Loop(settings, source, FakeScorer({"s1": 0.9}), clock=clock)
     path = profile_file(tmp_path, topic="own/{sensor}", repeat=0.1)
     with (
@@ -351,7 +351,7 @@ def test_every_profile_carries_a_drift_refusal_as_any_unknown(
     (archive / "first.png").write_bytes(picture())
     source = FakeSource()
     checks = FakeChecks()
-    settings = L1Settings(archive, drift_every=0.01)
+    settings = UnstalledSettings(archive, drift_every=0.01)
     loop = L1Loop(settings, source, FakeScorer({"s1": 0.9}), make_drift_check=checks)
     with (
         running(loop),
@@ -477,7 +477,7 @@ def test_last_messages_hold_the_newest_per_sensor_and_profile(
 def test_the_real_service_reports_what_it_sent_in_latest(broker: Broker, tmp_path: Path) -> None:
     archive = write_archive(tmp_path / "archive", {"s1": (160.0, 120.0)})
     source = FakeSource()
-    loop = L1Loop(L1Settings(archive), source, FakeScorer({"s1": 0.9}))
+    loop = L1Loop(UnstalledSettings(archive), source, FakeScorer({"s1": 0.9}))
     with (
         running(loop),
         subscribed(broker) as subscriber,
@@ -580,7 +580,7 @@ def test_one_l0_message_per_detector_run_on_the_real_loop(broker: Broker, tmp_pa
     archive = write_archive(tmp_path / "a", {"a": (160, 120)})
     source = FakeSource()
     detector = FakeDetector([detection(160, 120)])
-    settings = L1Settings(archive, detect_every=0, combine_l0=True)
+    settings = UnstalledSettings(archive, detect_every=0, combine_l0=True)
     loop = L1Loop(settings, source, FakeScorer({"a": 0.1}), detector=detector)
     with (
         subscribed(broker) as subscriber,

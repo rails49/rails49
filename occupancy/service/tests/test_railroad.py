@@ -9,7 +9,7 @@ import pytest
 from fake_l1 import (
     FakeScorer,
     FakeSource,
-    L1Settings,
+    UnstalledSettings,
     running,
     wait_for,
     write_archive,
@@ -98,7 +98,7 @@ def source() -> FakeSource:
 
 @pytest.fixture
 def loop(source: FakeSource) -> Iterator[L1Loop]:
-    with running(L1Loop(L1Settings(None), source, FakeScorer({"a1": 0.9}))) as loop:
+    with running(L1Loop(UnstalledSettings(None), source, FakeScorer({"a1": 0.9}))) as loop:
         yield loop
 
 

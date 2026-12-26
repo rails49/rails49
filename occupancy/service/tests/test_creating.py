@@ -16,7 +16,7 @@ import pytest
 from fake_l1 import (
     FakeScorer,
     FakeSource,
-    L1Settings,
+    UnstalledSettings,
     running,
     wait_for,
     write_archive,
@@ -80,7 +80,7 @@ def serving(
     started on the archive at ``folder / opened``, with ``server_settings`` for its server."""
     source = FakeSource()
     railroad: list[str | None] = [None]
-    settings = L1Settings(None if opened is None else folder / opened)
+    settings = UnstalledSettings(None if opened is None else folder / opened)
     with running(L1Loop(settings, source, FakeScorer({"s1": 0.9}))) as loop:
         server = LiveServer(
             ServerSettings(port=0, **server_settings),
@@ -291,7 +291,7 @@ def test_with_no_folder_a_create_is_405(tmp_path: Path) -> None:
 
 
 def test_a_service_given_no_archive_path_offers_no_create(tmp_path: Path) -> None:
-    with running(L1Loop(L1Settings(None), FakeSource(), FakeScorer({}))) as loop:
+    with running(L1Loop(UnstalledSettings(None), FakeSource(), FakeScorer({}))) as loop:
         server = LiveServer(ServerSettings(port=0), loop)
         server.start()
         try:

@@ -17,7 +17,7 @@ import r49
 from fake_l1 import (
     FakeScorer,
     FakeSource,
-    L1Settings,
+    UnstalledSettings,
     picture,
     running,
     wait_for,
@@ -89,7 +89,7 @@ def serving(
 ) -> Iterator[Service]:
     source = FakeSource()
     scorer = FakeScorer(scores if scores is not None else {"s1": 0.9})
-    with running(L1Loop(L1Settings(archive, **settings), source, scorer)) as loop:
+    with running(L1Loop(UnstalledSettings(archive, **settings), source, scorer)) as loop:
         server = LiveServer(ServerSettings(port=0), loop)
         server.start()
         try:
