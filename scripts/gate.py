@@ -12,7 +12,9 @@ Usage, from anywhere in the checkout:
                                           (default main) and the work tree
     uv run scripts/gate.py --root         run the root checks only
     uv run scripts/gate.py --select       read changed paths on stdin, print
-                                          the folders to gate as JSON
+                                          `folders=`, the folders to gate as
+                                          JSON, and `daily=`, the value of
+                                          PYTEST_DAILY for them
     uv run scripts/gate.py --folder F     run folder F's gate
     --rerun                               run each folder's gate even if it
                                           passed before on the same files
@@ -22,15 +24,26 @@ says what `image_from` selects. A folder's gate is the `gate:` line of its
 AGENTS.md, else its `scripts/check.sh`; a folder with neither has no gate.
 A gate runs with bash from its folder, and the seconds it took are printed.
 
+control's tests marked `daily` run once a day, and in its gate only where a
+changed path needs them:
+
+- a changed test file needs its own;
+- the dispatcher's rules module needs those of the search.
+
+The gate gives control's check script the test files in PYTEST_DAILY. Where that
+is set already, the gate takes it as it is: `all` asks for every `daily` test,
+and an empty value for none.
+
 A folder gate that passes is recorded with a hash of the files it reads: every
 file of the folder and of each folder it takes, not of its `image_from`, that
 git tracks or that is untracked and not ignored, the root files that select
 every folder, r49.toml, and the workflows that select the folder. A folder
 whose hash matches a recorded pass prints "passed before, not run" and counts
 as passed. The record is in the git common directory, shared by every
-worktree, and keeps the last few passes of each folder. The hash covers files,
-not installed packages: after changing those, run with --rerun. The root
-checks run every time.
+worktree, and keeps the last few passes of each folder. It names the `daily`
+tests a pass ran, and a pass counts only where they include the ones now asked
+for. The hash covers files, not installed packages: after changing those, run
+with --rerun. The root checks run every time.
 """
 
 import argparse
@@ -55,10 +68,16 @@ RELEASE = ".github/workflows/release.yml"
 IMAGES = re.compile(r"^\.github/workflows/images-(.+)\.yml$")
 # The folder of a stack whose name is not a folder's.
 STACK_FOLDER = {"occupancy-service": "occupancy"}
+# The variable that names the `daily` tests control's gate runs.
+DAILY = "PYTEST_DAILY"
+TEST_FILE = re.compile(r"^control/(tests/(?:.+/)?test_[^/]+\.py)$")
+# The dispatcher's rules, and the search that checks them.
+RULES = "control/src/tc49/dispatcher/rules.py"
+SEARCH = "tests/dispatcher/test_search.py"
 GATE_LINE = re.compile(r"^gate:\s*(.+)$", re.MULTILINE)
 R49_PIN = "r49.toml"
 # The record of passes, in the git common directory, and how many it keeps of
-# each folder.
+# each folder. A pass is the hash of the files, then the `daily` tests it ran.
 RECORD = "gate-passes.json"
 KEPT = 8
 # What scripts/comments_only.py depends on, as its header names it.
@@ -101,6 +120,25 @@ def select(paths: Iterable[str], root: Path) -> list[str]:
                 touched.add(stack)
     takers = {name for name, entry in table.items() if touched & set(entry.get("takes", []))}
     return sorted(touched | takers)
+
+
+def daily(paths: Iterable[str]) -> str:
+    """The test files of control whose `daily` tests these changed paths need,
+    relative to its folder, with a space between two."""
+    paths = set(paths)
+    files = {found[1] for path in paths if (found := TEST_FILE.match(path))}
+    if RULES in paths:
+        files.add(SEARCH)
+    return " ".join(sorted(files))
+
+
+def asked(name: str, base: str, root: Path) -> str:
+    """The `daily` tests folder NAME's gate runs: those PYTEST_DAILY names, and
+    those of the changed paths where it is not set. No folder but control has any."""
+    if name != "control":
+        return ""
+    given = os.environ.get(DAILY)
+    return daily(changed(base, root)) if given is None else given
 
 
 def gate_command(folder: Path) -> str | None:
@@ -149,18 +187,30 @@ def passes(root: Path) -> dict[str, list[str]]:
     return json.loads(path.read_text()) if path.exists() else {}
 
 
-def remember(name: str, digest: str, root: Path) -> None:
+def passed_before(name: str, digest: str, tests: str, root: Path) -> bool:
+    """Whether a recorded pass on these files ran the `daily` tests in TESTS."""
+    for entry in passes(root).get(name, []):
+        files, *ran = entry.split()
+        if files == digest and ("all" in ran or set(tests.split()) <= set(ran)):
+            return True
+    return False
+
+
+def remember(name: str, digest: str, tests: str, root: Path) -> None:
     record = passes(root)
-    record[name] = [d for d in record.get(name, []) if d != digest][1 - KEPT :] + [digest]
+    entry = f"{digest} {tests}"
+    record[name] = [e for e in record.get(name, []) if e != entry][1 - KEPT :] + [entry]
     path = record_file(root)
     temp = path.with_name(f"{RECORD}.{os.getpid()}")
     temp.write_text(json.dumps(record))
     temp.replace(path)
 
 
-def run_gates(names: Iterable[str], root: Path, rerun: bool = False) -> list[str]:
+def run_gates(
+    names: Iterable[str], root: Path, base: str = "main", rerun: bool = False
+) -> list[str]:
     """Run each folder's gate from its folder, unless it passed before on the
-    same files; return the folders that failed."""
+    same files with the `daily` tests now asked for; return the folders that failed."""
     failed = []
     # `uv run scripts/gate.py` points VIRTUAL_ENV at the script's environment;
     # a gate's own `uv run` targets its folder's `.venv` and would warn.
@@ -171,15 +221,18 @@ def run_gates(names: Iterable[str], root: Path, rerun: bool = False) -> list[str
             print(f"== {name}: no gate", flush=True)
             continue
         digest = fingerprint(name, root)
-        if not rerun and digest in passes(root).get(name, []):
+        tests = asked(name, base, root)
+        if not rerun and passed_before(name, digest, tests, root):
             print(f"== {name}: passed before, not run", flush=True)
             continue
         print(f"== {name}: {command}", flush=True)
         start = time.monotonic()
-        done = subprocess.run(["bash", "-c", command], cwd=root / name, env=env, check=False)
+        done = subprocess.run(
+            ["bash", "-c", command], cwd=root / name, env=env | {DAILY: tests}, check=False
+        )
         seconds = time.monotonic() - start
         if done.returncode == 0:
-            remember(name, digest, root)
+            remember(name, digest, tests, root)
             print(f"== {name}: passed in {seconds:.0f} s", flush=True)
         else:
             failed.append(name)
@@ -202,10 +255,12 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
     args = parser.parse_args(argv)
 
     if args.select:
-        print(json.dumps(select(sys.stdin.read().split(), root)))
+        paths = sys.stdin.read().split()
+        print(f"folders={json.dumps(select(paths, root))}")
+        print(f"daily={daily(paths)}")
         return 0
     if args.folder:
-        failed = run_gates([args.folder], root, args.rerun)
+        failed = run_gates([args.folder], root, args.base, args.rerun)
     else:
         print(f"== root: {ROOT_TESTS}", flush=True)
         tests = subprocess.run(["bash", "-c", ROOT_TESTS], cwd=root, check=False)
@@ -213,7 +268,7 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
         if not args.root:
             names = select(changed(args.base, root), root)
             print(f"Folders to gate: {' '.join(names) or 'none'}", flush=True)
-            failed += run_gates(names, root, args.rerun)
+            failed += run_gates(names, root, args.base, args.rerun)
     if failed:
         print(f"Gates failed: {' '.join(failed)}", file=sys.stderr)
         return 1

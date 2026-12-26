@@ -105,6 +105,22 @@ def test_images_are_built_and_tested_on_a_full_run_alone() -> None:
     assert docker == [f"${{{{ !cancelled() && {full} }}}}"]
 
 
+def test_control_s_jobs_run_the_daily_tests_a_change_needs_and_every_one_on_a_full_run() -> None:
+    text = CI.read_text()
+    outputs = text.split("\n    outputs:\n")[1].split("\n    steps:")[0]
+    full = "steps.changed.outputs.full == 'true' && 'all'"
+    assert f"      daily: ${{{{ {full} || steps.select.outputs.daily }}}}\n" in outputs + "\n"
+    jobs = re.split(r"^  ([a-z0-9-]+):\n", text.split("\njobs:\n")[1], flags=re.MULTILINE)
+    running = {
+        name: body
+        for name, body in zip(jobs[1::2], jobs[2::2])
+        if "scripts/check.sh --pytest" in body or "scripts/gate.py --folder control\n" in body
+    }
+    assert running
+    for name, body in running.items():
+        assert "      PYTEST_DAILY: ${{ needs.select.outputs.daily }}\n" in body, name
+
+
 def test_ci_runs_on_the_schedule_by_hand_and_in_a_release() -> None:
     triggers = CI.read_text().split("\non:\n")[1].split("\npermissions:")[0]
     assert re.findall(r"^  (\w+):", triggers, re.MULTILINE) == [

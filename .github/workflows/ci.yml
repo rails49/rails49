@@ -2,11 +2,12 @@
 # root checks and picks the folders to gate with `scripts/gate.py`, as the root
 # gate does. One job per folder with a gate runs that folder's gate after the
 # setup its CI had before the move. control's Python tests run in two halves:
-# `control` runs the gate with the first, `control-part-2` the second.
-# `occupancy-service-images` builds and tests occupancy's images, and a step of
-# `dccex` builds and tests dccex's. The job `gate` always runs, fails if any
-# job before it failed, and is the one required check. Each job stops after
-# 8 min, `occupancy-service-images` after 16 min.
+# `control` runs the gate with the first, `control-part-2` the second. Both take
+# the `daily` tests to run from `select`: those the change needs, and every one
+# on a full run. `occupancy-service-images` builds and tests occupancy's images,
+# and a step of `dccex` builds and tests dccex's. The job `gate` always runs,
+# fails if any job before it failed, and is the one required check. Each job
+# stops after 8 min, `occupancy-service-images` after 16 min.
 #
 # On the schedule, when started by hand and in a release, every job runs: a
 # full run, for which `select` sets its output `full` to 'true'. No other run
@@ -48,6 +49,7 @@ jobs:
     outputs:
       full: ${{ steps.changed.outputs.full }}
       folders: ${{ steps.select.outputs.folders }}
+      daily: ${{ steps.changed.outputs.full == 'true' && 'all' || steps.select.outputs.daily }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -75,9 +77,8 @@ jobs:
           fi > "$RUNNER_TEMP/changed"
       - id: select
         run: |
-          folders=$(uv run scripts/gate.py --select < "$RUNNER_TEMP/changed")
-          echo "$folders"
-          echo "folders=$folders" >> "$GITHUB_OUTPUT"
+          selection=$(uv run scripts/gate.py --select < "$RUNNER_TEMP/changed")
+          echo "$selection" | tee -a "$GITHUB_OUTPUT"
 
   bus:
     needs: select
@@ -146,6 +147,7 @@ jobs:
     env:
       CI: "true"
       PYTEST_PART: 1/2
+      PYTEST_DAILY: ${{ needs.select.outputs.daily }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -207,6 +209,7 @@ jobs:
     env:
       CI: "true"
       PYTEST_PART: 2/2
+      PYTEST_DAILY: ${{ needs.select.outputs.daily }}
     steps:
       - uses: actions/checkout@v7
         with:

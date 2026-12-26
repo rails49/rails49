@@ -4,6 +4,7 @@ Run from the repository root:
     uv run --no-project --with pytest pytest -p no:cacheprovider scripts/test_gate.py
 """
 
+import io
 import re
 import subprocess
 from pathlib import Path
@@ -27,6 +28,14 @@ EVERY_FOLDER = [
     "rails49.org",
     "testing",
 ]
+
+# Paths in control: the dispatcher's rules, another source file, the suite's
+# shared scaffolding, the test file of the search and another test file.
+RULES = "src/tc49/dispatcher/rules.py"
+ROUTING = "src/tc49/dispatcher/routing.py"
+HARNESS = "tests/harness.py"
+SEARCH = "tests/dispatcher/test_search.py"
+RELOAD = "tests/system/test_reload.py"
 
 
 @pytest.mark.parametrize(
@@ -133,12 +142,14 @@ def test_a_gate_does_not_inherit_the_gate_scripts_virtual_env(
 
 @pytest.fixture
 def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """A git repository on branch `work` off `main`. Folder `a` takes `c`; `b` takes nothing.
-    Each folder's gate, and the root checks, add a line to `<name>.runs` beside it."""
+    """A git repository on branch `work` off `main`. Folder `a` takes `c`; `b` and `control`
+    take nothing. Each folder's gate, and the root checks, add a line to `<name>.runs` beside
+    it. The line of `control`'s check script is the PYTEST_DAILY it got."""
+    monkeypatch.delenv("PYTEST_DAILY", raising=False)
     monkeypatch.setattr(gate, "ROOT_TESTS", f"echo ran >> {tmp_path}/root.runs")
     root = tmp_path / "repo"
     files = {
-        ALLOWED: '[a]\ntakes = ["c"]\n\n[b]\n\n[c]\n',
+        ALLOWED: '[a]\ntakes = ["c"]\n\n[b]\n\n[c]\n\n[control]\n',
         "scripts/gate.py": "# the gate\n",
         ".github/workflows/ci.yml": "# ci\n",
         ".github/workflows/images-a.yml": "# a\n",
@@ -146,12 +157,19 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         "r49.toml": "# pin\n",
         "README.md": "# readme\n",
         ".gitignore": "*.log\n",
+        "control/scripts/check.sh": f'#!/bin/sh\necho "$PYTEST_DAILY" >> {tmp_path}/control.runs\n',
+        f"control/{RULES}": "# rules\n",
+        f"control/{ROUTING}": "# routing\n",
+        f"control/{HARNESS}": "# harness\n",
+        f"control/{SEARCH}": "# search\n",
+        f"control/{RELOAD}": "# reload\n",
     }
     for name in "abc":
         files[f"{name}/AGENTS.md"] = f"gate: echo ran >> {tmp_path}/{name}.runs\n"
         files[f"{name}/src.txt"] = "1\n"
     for path, text in files.items():
         write(root / path, text)
+    (root / "control" / "scripts" / "check.sh").chmod(0o755)
     git(root, "init", "-q", "-b", "main")
     git(root, "add", ".")
     git(root, "commit", "-q", "-m", "start")
@@ -286,6 +304,104 @@ def test_the_record_keeps_the_latest_passes_of_a_folder(repo: Path) -> None:
     (repo / "a" / "src.txt").write_text("0\n")
     main(["--folder", "a"], repo)
     assert runs(repo, "a") == KEPT + 2
+
+
+def daily_runs(repo: Path) -> list[str]:
+    """The PYTEST_DAILY of each run of control's check script."""
+    log = repo.parent / "control.runs"
+    return log.read_text().splitlines() if log.exists() else []
+
+
+@pytest.mark.parametrize(
+    ("changed", "daily"),
+    [
+        ([RULES], SEARCH),
+        ([SEARCH], SEARCH),
+        ([RELOAD], RELOAD),
+        ([RELOAD, RULES], f"{SEARCH} {RELOAD}"),
+        ([ROUTING], ""),
+        ([HARNESS], ""),
+    ],
+)
+def test_a_change_runs_the_daily_tests_it_needs(repo: Path, changed: list[str], daily: str) -> None:
+    for path in changed:
+        commit(repo, f"control/{path}")
+
+    assert main(["--base", "main"], repo) == 0
+
+    assert daily_runs(repo) == [daily]
+
+
+def test_select_prints_the_folders_and_the_daily_tests_as_outputs_of_ci_s_job(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    paths = ["c/src.txt", f"control/{RELOAD}", f"control/{RULES}"]
+    monkeypatch.setattr("sys.stdin", io.StringIO("\n".join(paths)))
+
+    assert main(["--select"], repo) == 0
+
+    assert capsys.readouterr().out == f'folders=["a", "c", "control"]\ndaily={SEARCH} {RELOAD}\n'
+
+
+def test_the_rules_and_the_search_are_where_the_gate_looks_for_them() -> None:
+    assert (ROOT / gate.RULES).is_file()
+    assert (ROOT / "control" / gate.SEARCH).is_file()
+
+
+def test_control_s_gate_by_name_runs_the_daily_tests_the_branch_needs(repo: Path) -> None:
+    commit(repo, f"control/{RULES}")
+
+    main(["--folder", "control"], repo)
+
+    assert daily_runs(repo) == [SEARCH]
+
+
+@pytest.mark.parametrize("given", ["all", RELOAD, ""])
+def test_a_run_that_is_given_its_daily_tests_runs_those(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, given: str
+) -> None:
+    commit(repo, f"control/{RULES}")
+    # A job's checkout in CI has no branch `main` to compare with.
+    git(repo, "branch", "-D", "main")
+    monkeypatch.setenv("PYTEST_DAILY", given)
+
+    assert main(["--folder", "control"], repo) == 0
+
+    assert daily_runs(repo) == [given]
+
+
+@pytest.mark.parametrize(
+    ("ran", "asked", "runs_again"),
+    [
+        ("", RELOAD, True),
+        ("", "all", True),
+        (SEARCH, RELOAD, True),
+        (SEARCH, f"{SEARCH} {RELOAD}", True),
+        (SEARCH, "all", True),
+        (SEARCH, "", False),
+        (f"{SEARCH} {RELOAD}", RELOAD, False),
+        ("all", RELOAD, False),
+        ("all", "all", False),
+    ],
+)
+def test_a_pass_counts_where_it_ran_the_daily_tests_asked_for(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, ran: str, asked: str, runs_again: bool
+) -> None:
+    for given in (ran, asked):
+        monkeypatch.setenv("PYTEST_DAILY", given)
+        main(["--folder", "control"], repo)
+
+    assert daily_runs(repo) == ([ran, asked] if runs_again else [ran])
+
+
+def test_a_pass_of_a_folder_that_leaves_no_test_out_counts_for_every_run(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    main(["--folder", "b"], repo)
+    monkeypatch.setenv("PYTEST_DAILY", "all")
+    main(["--folder", "b"], repo)
+
+    assert runs(repo, "b") == 1
 
 
 def test_the_root_checks_run_every_time(repo: Path) -> None:
