@@ -5,6 +5,8 @@ is under test — an app started against nothing, in whatever order the machine
 brings the two up (ADR-0059, decision 5). The loop itself runs on a thread
 here and is ended with the event `serve` takes; in the deployment it is the
 main thread and a signal ends it.
+
+A test that calls `served` runs on the in-process bus instead.
 """
 
 import shutil
@@ -28,9 +30,12 @@ from tc49.store.server import make_server
 from tests import apps
 from tests.brokers import BEAT_S, a_beat_apart, beats, drained, settle
 from tests.harness import ASSETS, catalogued, kept_pieces
+from tests.served import served
 from tests.startup import WINDOW_S, a_stop_in_the_window_is_acted_on_there
 
 RAILROAD = "crossover-yard"
+OTHER = "single-track-meet"
+RAILROAD_ROW = "tc49/layout/state/railroad"
 MOVING = "tc49/dispatch/state/moving"
 DISPUTED = "tc49/dispatch/state/disputed"
 KEPT = "tc49/dispatch/track_kept"
@@ -343,6 +348,21 @@ def test_a_train_made_after_it_came_up_is_placed(
     assert rows(heard, PLACED)[-1] == {"train": "railcar", "block": "yard_e"}
     hand.close()
     witness.close()
+
+
+def test_it_places_a_train_on_the_railroad_loaded_while_it_runs() -> None:
+    """Only the railroad the row moves to has this train and this block, so
+    the dispatcher places it on that drawing or not at all."""
+    placement = {"train": "runner", "block": "west_1"}
+
+    heard = served(
+        serve,
+        RAILROAD,
+        (RAILROAD_ROW, {"name": OTHER, "built": True}),
+        (PLACEMENT_WANTED, placement),
+    )
+
+    assert rows(heard, PLACED) == [placement]
 
 
 @pytest.fixture
