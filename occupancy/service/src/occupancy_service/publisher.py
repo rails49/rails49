@@ -218,7 +218,7 @@ class Sender:
             active.stop(newest)
 
     def next_due(self) -> float:
-        """The ``time.monotonic()`` of the next repeat of any profile: infinity with none."""
+        """When the next repeat of any profile is due, on ``now``'s clock: infinity with none."""
         return min((active.next_due() for active in self._active.values()), default=math.inf)
 
     def last_messages(self) -> dict[str, dict[str, LastMessage]]:
@@ -277,12 +277,17 @@ class Publisher:
     """
 
     def __init__(
-        self, settings: PublisherSettings, source: ResultSource, connect: Connect | None = None
+        self,
+        settings: PublisherSettings,
+        source: ResultSource,
+        connect: Connect | None = None,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         """``connect`` stands in for paho, to the broker the settings name. Raises
         ``ProfileError`` for an active profile that is wrong."""
         self._connect = paho_connect(settings) if connect is None else connect
         self._source = source
+        self._clock = clock
         self._profiles = [load_profile(name) for name in settings.profiles]
         names = [profile.name for profile in self._profiles]
         for name in {name for name in names if names.count(name) > 1}:
@@ -338,11 +343,11 @@ class Publisher:
     def _serve_once(self, subscription: L1Subscription, sender: Sender) -> None:
         """Waits for the first change or the next repeat, then hands every change and the newest
         result to ``sender``."""
-        first = subscription.get(max(min(_WAKE, sender.next_due() - time.monotonic()), 0))
+        first = subscription.get(max(min(_WAKE, sender.next_due() - self._clock()), 0))
         newest = self._source.latest()
         # latest() queues each change up to its result before it returns, so after this no
         # change up to that result is still unread.
         changes = [] if first is None else [first]
         while (change := subscription.get(0)) is not None:
             changes.append(change)
-        sender.step(changes, newest, time.monotonic())
+        sender.step(changes, newest, self._clock())
