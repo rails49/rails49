@@ -13,9 +13,16 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fake_l1 import FakeScorer, FakeSource, running, wait_for, write_archive
+from fake_l1 import (
+    FakeScorer,
+    FakeSource,
+    L1Settings,
+    running,
+    wait_for,
+    write_archive,
+)
 
-from occupancy_service.l1 import L1Loop, L1Settings
+from occupancy_service.l1 import L1Loop
 from occupancy_service.live_check import Failure, check
 from occupancy_service.server import LiveServer, ServerSettings
 

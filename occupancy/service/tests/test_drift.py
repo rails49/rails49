@@ -440,13 +440,14 @@ def test_the_tolerance_is_a_setting(tmp_path: Path) -> None:
 
 def test_the_check_samples_the_newest_frame_at_the_interval(tmp_path: Path) -> None:
     source = FakeSource()
-    checks = FakeChecks()
-    with running(_loop(_archive(tmp_path), source, checks, drift_every=0.2)):
-        source.show()
-        wait_for(lambda: checks.reads == 1)
-        time.sleep(0.05)
-        assert checks.reads == 1
-        wait_for(lambda: checks.reads >= 2)
+    source.show()
+    rarely, often = FakeChecks(), FakeChecks()
+    with running(_loop(_archive(tmp_path), source, rarely, drift_every=60)):
+        wait_for(lambda: rarely.reads)
+        time.sleep(0.2)
+        assert rarely.reads == 1
+    with running(_loop(tmp_path / "archive", source, often, drift_every=0.01)):
+        wait_for(lambda: often.reads >= 3)
 
 
 def test_before_any_reading_l1_reports_and_drift_says_so(tmp_path: Path) -> None:
