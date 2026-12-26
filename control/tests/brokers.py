@@ -8,7 +8,6 @@ nothing else: the apps that come up alone against a broker (ADR-0059,
 decision 5) each want the same helpers.
 """
 
-import threading
 import time
 from collections.abc import Callable, Iterator
 
@@ -38,23 +37,6 @@ def settle(bus: MqttBus, seconds: float = 0.5) -> None:
     while time.monotonic() < deadline:
         bus.drain()
         time.sleep(0.01)
-
-
-def stopped_in_a_wait(
-    bus: MqttBus, stopping: threading.Event, monkeypatch: pytest.MonkeyPatch
-) -> list[float]:
-    """Set an app's stop in the next wait its loop begins on `bus`, and end
-    that wait. The timeout of every wait begun from here on: one, where the
-    app sees the stop within a period."""
-    waits: list[float] = []
-
-    def wait(timeout_s: float) -> bool:
-        waits.append(timeout_s)
-        stopping.set()
-        return False
-
-    monkeypatch.setattr(bus, "wait", wait)
-    return waits
 
 
 BEAT_S = 0.1

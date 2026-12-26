@@ -20,6 +20,7 @@ from bus.bus import Payload
 from bus.mqtt import MqttBus
 from rails49_testing.broker import Broker, until
 from rails49_testing.ports import free_port
+from rails49_testing.waits import stopped_in_a_wait
 
 from tc49.dispatcher.__main__ import ALIVE_CONFIRMED, serve
 from tc49.dispatcher.dispatch import ALLOCATION, ASPECTS
@@ -32,7 +33,6 @@ from tests.brokers import (
     drained,
     follows_the_beat,
     settle,
-    stopped_in_a_wait,
 )
 from tests.harness import ASSETS, catalogued, kept_pieces
 from tests.served import served

@@ -37,6 +37,7 @@ from bus.bus import Payload
 from bus.mqtt import MqttBus
 from rails49_testing.broker import Broker, until
 from rails49_testing.ports import free_port
+from rails49_testing.waits import stopped_in_a_wait
 
 from dccex import __main__ as dccex_main
 from dccex.__main__ import retained, serve
@@ -240,18 +241,8 @@ class App:
             self._bus.close()
 
     def stops_in_its_next_wait(self, monkeypatch: pytest.MonkeyPatch) -> list[float]:
-        """Set the stop in the next wait the loop begins, and end that wait.
-        The timeout of every wait begun from here on: one, where the stop is
-        seen within a period."""
-        waits: list[float] = []
-
-        def wait(timeout_s: float) -> bool:
-            waits.append(timeout_s)
-            self._stop.set()
-            return False
-
-        monkeypatch.setattr(self._bus, "wait", wait)
-        return waits
+        assert self._bus is not None, "it has not been started"
+        return stopped_in_a_wait(self._bus, self._stop, monkeypatch)
 
     def _log(self, line: str) -> None:
         """The app's log, dropped except for the two lines a test reads: the

@@ -11,6 +11,8 @@ their tests.
   `broker` fixture, a started `Broker`; `listening`, `until` and `no_broker`.
 - `rails49_testing.subscriber`: `Subscriber`, a client subscribed to every
   topic that records each `Received` message.
+- `rails49_testing.waits`: `stopped_in_a_wait`, which stops a loop while it
+  waits and gives the length of every wait it begins after that.
 
 Without `mosquitto` the `broker` fixture skips, except under `CI`, where it
 fails. A `mosquitto` that is installed but will not start is an error.
