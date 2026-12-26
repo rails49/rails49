@@ -63,6 +63,11 @@ What runs when:
   `ready-for-agent`, with the failing tests, the commit it failed on and the
   last one a scheduled run passed on. While that issue is open, a later red run
   comments on it.
+- A scheduled run of `ci`, green or red, lists the Python tests of control that
+  took over 2 s on the runner without the marker `daily`, in one open issue
+  whose text it replaces. It opens none while the list is empty. Whoever takes
+  the issue makes the test faster or marks it `daily`. A run started by hand
+  shows the list at the end of pytest's output in the logs of control's jobs.
 
 Targets. The development machine has 12 cores and 64 GB of memory:
 

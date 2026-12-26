@@ -13,7 +13,9 @@
 # full run, for which `select` sets its output `full` to 'true'. No other run
 # builds an image. A scheduled run on a commit that an earlier one passed runs
 # the root checks alone and is not full. A red scheduled run opens an issue or
-# comments on the open one; a run started by hand and a release file nothing.
+# comments on the open one. A full scheduled run, green or red, files the list
+# of control's slow tests (`control/tests/slow.py`), which every full run has in
+# the logs of control's jobs. A run started by hand and a release file nothing.
 #
 # `release.yml` calls this workflow with the release's commit. The `github`
 # context is then the release's: `github.event_name` is `workflow_dispatch`,
@@ -589,6 +591,24 @@ jobs:
           for result in $RESULTS; do
             case "$result" in success | skipped) ;; *) exit 1 ;; esac
           done
+
+  file-slow-tests:
+    needs: [select, gate]
+    if: ${{ !cancelled() && github.event_name == 'schedule' && needs.select.outputs.full == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+      - uses: astral-sh/setup-uv@v10.4.2
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: uv run scripts/file_issue.py --slow-tests
 
   file-red-run:
     needs: gate

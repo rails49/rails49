@@ -448,7 +448,7 @@ def test_the_gate_job_needs_every_job_before_it() -> None:
     names = jobs[1::2]
     gate = jobs[2::2][names.index("gate")]
     needs = re.findall(r"^      - ([a-z0-9-]+)$", gate.split("    needs:\n")[1], re.MULTILINE)
-    assert sorted(needs) == sorted(set(names) - {"gate", "file-red-run"})
+    assert sorted(needs) == sorted(set(names) - {"gate", "file-slow-tests", "file-red-run"})
 
 
 def test_ci_runs_the_root_checks_through_the_gate() -> None:

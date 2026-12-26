@@ -181,3 +181,13 @@ def test_a_red_scheduled_run_is_filed(workflow: str, last: str) -> None:
     assert f"    if: ${{{{ {condition} }}}}\n" in job
     assert "issues: write" in job
     assert "run: uv run scripts/file_issue.py\n" in job
+
+
+def test_a_full_scheduled_run_green_or_red_files_the_slow_tests() -> None:
+    job = CI.read_text().split("\n  file-slow-tests:\n")[1].split("\n  file-red-run:\n")[0]
+    assert "    needs: [select, gate]\n" in job
+    full = "needs.select.outputs.full == 'true'"
+    condition = f"!cancelled() && github.event_name == 'schedule' && {full}"
+    assert f"    if: ${{{{ {condition} }}}}\n" in job
+    assert "issues: write" in job
+    assert "run: uv run scripts/file_issue.py --slow-tests\n" in job
