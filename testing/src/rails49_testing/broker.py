@@ -111,10 +111,20 @@ class Broker:
 
     def stop(self) -> None:
         """End it, stalled or not, and close its log."""
-        if self.process is not None:
-            self.process.send_signal(signal.SIGCONT)  # A stalled one takes no SIGTERM.
-            self.process.terminate()
-            self.process.wait(10)
+        process = self.process
+        if process is not None:
+            process.send_signal(signal.SIGCONT)  # A stalled one takes no SIGTERM.
+
+            def ended() -> bool:
+                # Told again: one that has only just begun to listen can miss it.
+                process.terminate()
+                return process.poll() is not None
+
+            if not until(ended, 30):
+                process.kill()
+                raise RuntimeError(
+                    f"{self.binary} does not end:\n{self.log.read_text()}"
+                )
             self.process = None
         if self._log_file is not None:
             self._log_file.close()
