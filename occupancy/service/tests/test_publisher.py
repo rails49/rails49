@@ -6,7 +6,7 @@ import logging
 import re
 import threading
 import time
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -36,10 +36,10 @@ from rails49_testing.subscriber import Received, Subscriber
 
 from occupancy_service.capture import Frame
 from occupancy_service.l1 import L1Entry, L1Loop, L1Result
-from occupancy_service.l1_changes import L1Changes, L1Subscription
+from occupancy_service.l1_changes import L1Change, L1Changes, L1Subscription
 from occupancy_service.live_check import check
 from occupancy_service.profile import ProfileError
-from occupancy_service.publisher import Publisher, PublisherSettings, paho_connect
+from occupancy_service.publisher import Publisher, PublisherSettings, Sender, paho_connect
 from occupancy_service.server import LiveServer, ServerSettings
 
 CLEAR = L1Entry("clear")
@@ -165,11 +165,31 @@ def payload(message: Received) -> Any:
     return json.loads(message.payload)
 
 
-def whole_pass(clock: Clock) -> None:
-    """Wait until a publisher has made a pass that began after this call. A pass reads ``clock``
-    twice, for its wait and for its step, and the next reading shows that the step is over."""
-    looks = clock.looks
-    wait_for(lambda: clock.looks >= looks + 4)
+class Passes:
+    """The passes of a publisher, each counted as its ``Sender.step`` ends."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self._ended = 0
+        step = Sender.step
+
+        def counted(
+            sender: Sender, changes: Sequence[L1Change], newest: L1Result, now: float
+        ) -> None:
+            step(sender, changes, newest, now)
+            self._ended += 1
+
+        monkeypatch.setattr(Sender, "step", counted)
+
+    def whole(self) -> None:
+        """Wait until a pass that began after this call has ended. The first to end may have begun
+        before."""
+        ended = self._ended
+        wait_for(lambda: self._ended >= ended + 2)
+
+
+@pytest.fixture
+def passes(monkeypatch: pytest.MonkeyPatch) -> Passes:
+    return Passes(monkeypatch)
 
 
 def test_the_default_is_the_own_vocabulary_profile_only() -> None:
@@ -332,7 +352,7 @@ def test_every_profile_carries_a_drift_refusal_as_any_unknown(
 
 
 def test_a_restarted_broker_gets_every_sensor_with_no_restart_here(
-    fresh_broker: Broker, tmp_path: Path
+    fresh_broker: Broker, tmp_path: Path, passes: Passes
 ) -> None:
     source = FakeResults({"a": CLEAR, "b": CLEAR})
     settings = settings_for(fresh_broker, profile_file(tmp_path, repeat=60), retry_every=0.01)
@@ -346,11 +366,12 @@ def test_a_restarted_broker_gets_every_sensor_with_no_restart_here(
         wait_for(lambda: sent_since(datetime.min.replace(tzinfo=UTC)))
         fresh_broker.stop()
         source.show({"a": OCCUPIED, "b": CLEAR})  # Lost with the broker, and not lost after it.
-        whole_pass(clock)
+        passes.whole()
         down = datetime.now(UTC)
         fresh_broker.start()
         # The clock stands still, so no repeat comes: this is what the new connection carries.
         wait_for(lambda: sent_since(down))
+        assert publisher.last_messages()["a"]["fast"].message["state"] == "occupied"
         with subscribed(fresh_broker) as after:
             clock.now += 60
             wait_for(lambda: after.on("own/a") and after.on("own/b"))
@@ -527,16 +548,17 @@ def test_a_connection_that_cannot_be_made_is_logged_and_stop_returns(
     assert len(publisher_errors(caplog)) == 1
 
 
-def test_one_l0_message_per_detector_run_on_the_real_loop(broker: Broker, tmp_path: Path) -> None:
+def test_one_l0_message_per_detector_run_on_the_real_loop(
+    broker: Broker, tmp_path: Path, passes: Passes
+) -> None:
     archive = write_archive(tmp_path / "a", {"a": (160, 120)})
     source = FakeSource()
     detector = FakeDetector([detection(160, 120)])
     settings = UnstalledSettings(archive, detect_every=0, combine_l0=True)
     loop = L1Loop(settings, source, FakeScorer({"a": 0.1}), detector=detector)
-    clock = Clock()
     with (
         subscribed(broker) as subscriber,
-        publishing(loop, settings_for(broker, "occupancy", "control"), clock) as publisher,
+        publishing(loop, settings_for(broker, "occupancy", "control")) as publisher,
     ):
         wait_for(lambda: subscriber.on(OWN + "a"))  # Connected before the first run.
         with running(loop):
@@ -550,7 +572,7 @@ def test_one_l0_message_per_detector_run_on_the_real_loop(broker: Broker, tmp_pa
                     m.topic == OWN + "a" and payload(m) == {"state": "occupied", "confidence": 0.8}
                 )
             )
-            whole_pass(clock)
+            passes.whole()
             publisher.stop()
         # Its last message, behind any L0 too many.
         subscriber.wait_for(lambda m: payload(m).get("reason") == "service stopped")
@@ -579,7 +601,7 @@ def test_a_paho_connection_that_never_connected_ends_after_disconnect(
     nothing_listens = PublisherSettings(host="127.0.0.1", port=free_port(), retry_every=0.01)
     with caplog.at_level(logging.WARNING, "occupancy_service.publisher"):
         connection = paho_connect(nothing_listens)("occupancy-service-alone", "alone")
-        # Past its first connect attempt, in its wait to retry.
+        # Past its first connect attempt, and it goes on trying.
         wait_for(lambda: "cannot reach" in caplog.text)
     assert not connection.is_connected() and not connection.has_ended()
     connection.disconnect()
@@ -632,7 +654,9 @@ def test_one_connection_with_a_random_client_id_is_disconnected_and_joined_once_
     assert (shared.disconnects, shared.joins) == (1, 1)
 
 
-def test_every_sensor_goes_out_every_repeat_with_nothing_changing(tmp_path: Path) -> None:
+def test_every_sensor_goes_out_every_repeat_with_nothing_changing(
+    tmp_path: Path, passes: Passes
+) -> None:
     """On a topic per sensor and on one topic for all. The shipped profiles' repeats are
     ``test_profile``'s."""
     own = profile_file(tmp_path, repeat=60)
@@ -651,11 +675,11 @@ def test_every_sensor_goes_out_every_repeat_with_nothing_changing(tmp_path: Path
         for times in (2, 3):
             clock.now += 60
             wait_for(lambda times=times: counts() == [times] * 4)
-        whole_pass(clock)
+        passes.whole()
         assert counts() == [3] * 4
 
 
-def test_a_change_goes_out_at_once(tmp_path: Path) -> None:
+def test_a_change_goes_out_at_once_and_once(tmp_path: Path, passes: Passes) -> None:
     """Which sensors a change sends is ``test_active_profile``'s."""
     source = FakeResults({"a": CLEAR})
     # The clock stands still, so no repeat comes.
@@ -664,6 +688,8 @@ def test_a_change_goes_out_at_once(tmp_path: Path) -> None:
         wait_for(lambda: shared.on("own/a"))
         source.show({"a": OCCUPIED})
         wait_for(lambda: sent(shared.on("own/a")[-1])["state"] == "occupied")
+        passes.whole()
+        assert [sent(message)["state"] for message in shared.on("own/a")] == ["clear", "occupied"]
 
 
 def test_no_active_profile_makes_no_connection() -> None:

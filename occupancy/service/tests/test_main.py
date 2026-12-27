@@ -72,7 +72,7 @@ class Service:
 
 # ``python -m occupancy_service``, with the paths of ``occupancy_service.models`` that this
 # process has: the test's models. It tries the broker again every 0.1 s, starts the next
-# ``ffmpeg`` 0.1 s after one ends, and sends a comment line on ``events`` every 0.05 s.
+# ``ffmpeg`` 0.1 s after one ends, and sends comment lines on ``events`` with no wait between them.
 CHILD = """
 from functools import partial
 from pathlib import Path
@@ -81,7 +81,7 @@ models.CLASSIFIER = Path({classifier!r})
 models.DETECTOR = Path({detector!r})
 service.PublisherSettings = partial(service.PublisherSettings, retry_every=0.1)
 service.CaptureSettings = partial(service.CaptureSettings, retry_wait=0.1)
-service.ServerSettings = partial(service.ServerSettings, comment_every=0.05)
+service.ServerSettings = partial(service.ServerSettings, comment_every=0)
 {more}
 service.main()
 """
@@ -275,6 +275,13 @@ def is_alive(pid: int) -> bool:
     except ProcessLookupError:
         return False
     return True
+
+
+def kill_left(camera: FakeFfmpeg) -> None:
+    """Kills each ``ffmpeg`` still running."""
+    for start in camera.starts():
+        if is_alive(start.pid):
+            os.kill(start.pid, signal.SIGKILL)
 
 
 def test_no_frames_from_a_camera_that_never_gives_one(tmp_path: Path, archive: Path) -> None:
@@ -495,6 +502,7 @@ def manifest_answer(service: Service) -> tuple[int, dict[str, Any]]:
         return error.code, json.loads(error.read())
 
 
+@pytest.mark.usefixtures("a_second_a_line")
 def test_with_nothing_at_the_path_it_runs_with_no_archive_at_the_cameras_largest_size(
     tmp_path: Path,
 ) -> None:
@@ -505,7 +513,7 @@ def test_with_nothing_at_the_path_it_runs_with_no_archive_at_the_cameras_largest
         latest = wait_for(lambda: (answer := service.latest()).get("frame_id") and answer, 30)
         assert latest["l1"] == {}
         assert manifest_answer(service) == (404, {"error": "archive/none"})
-        assert check(service.base, timeout=5, events_for=0) == []
+        assert check(service.base, timeout=5, events_for=4) == []
     argv = camera.starts()[0].argv
     assert argv[argv.index("-video_size") + 1] == "3840x2160"
 
@@ -606,10 +614,13 @@ def test_a_signal_exits_0_with_no_ffmpeg_left(
 def test_a_second_signal_does_not_cut_the_stop_short(tmp_path: Path, archive: Path) -> None:
     (tmp_path / "bin").mkdir()
     camera = install(tmp_path / "bin", [HANG])  # Only the stop ends it: it writes to no pipe.
-    with started(tmp_path, camera, archive, more=SIGNALLED_IN_ITS_STOP) as service:
-        pids = [start.pid for start in wait_for(camera.starts)]
-        assert stop(service) == 0
-    assert not any(is_alive(pid) for pid in pids)
+    try:
+        with started(tmp_path, camera, archive, more=SIGNALLED_IN_ITS_STOP) as service:
+            wait_for(camera.starts)
+            assert stop(service) == 0
+        assert not any(is_alive(start.pid) for start in camera.starts())
+    finally:
+        kill_left(camera)
 
 
 @pytest.fixture
@@ -700,7 +711,7 @@ def killed(service: Service, camera: FakeFfmpeg, subscriber: Subscriber) -> int:
     """Kills the child with SIGKILL, and the ``ffmpeg`` it can no longer stop. It is frozen first
     until what it sent has arrived. Returns how many messages have: any after them is the
     broker's."""
-    pids = [start.pid for start in wait_for(camera.starts)]
+    wait_for(camera.starts)
     service.process.send_signal(signal.SIGSTOP)
     arrived = -1
     while arrived != len(subscriber.messages):
@@ -708,9 +719,7 @@ def killed(service: Service, camera: FakeFfmpeg, subscriber: Subscriber) -> int:
         arrived = len(subscriber.messages) + 1
         caught_up(subscriber)
     assert stop(service, signal.SIGKILL) == -signal.SIGKILL
-    for pid in pids:
-        if is_alive(pid):
-            os.kill(pid, signal.SIGKILL)
+    kill_left(camera)
     return arrived
 
 

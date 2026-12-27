@@ -1,11 +1,13 @@
 import fcntl
 import hashlib
+import itertools
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from pins import fetch, model_pins
 
-from occupancy_service import models
+from occupancy_service import live_check, models
 
 pytest_plugins = ["rails49_testing.broker"]
 
@@ -41,3 +43,10 @@ def classifier_and_detector_paths(
     the detector's to a path in ``tmp_path`` that holds no model, where a test may put one."""
     monkeypatch.setattr(models, "CLASSIFIER", classifier_model)
     monkeypatch.setattr(models, "DETECTOR", tmp_path / "models" / "detector.onnx")
+
+
+@pytest.fixture
+def a_second_a_line(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``live_check``'s clock goes on a second at each line of ``events`` it reads, so
+    ``events_for`` is how many lines it takes in before it stops."""
+    monkeypatch.setattr(live_check, "time", SimpleNamespace(monotonic=itertools.count().__next__))

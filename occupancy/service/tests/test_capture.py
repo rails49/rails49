@@ -490,7 +490,7 @@ def test_with_no_resolution_and_no_size_listed_capture_waits_for_the_camera(
     tmp_path: Path,
 ) -> None:
     fake = install(tmp_path, [stream(noise_jpeg())], listed=formats())
-    capture = Capture(CaptureSettings(resolution=None, ffmpeg=fake.path, retry_wait=0.1))
+    capture = Capture(CaptureSettings(resolution=None, ffmpeg=fake.path, retry_wait=0))
     capture.start()
     try:
         wait_for(lambda: fake.listings() >= 2)  # It is past what the first listing gave.
