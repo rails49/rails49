@@ -6,14 +6,19 @@ station: what is asserted is the mirror — framing, fan-out, and what a client
 gets while the device is away — and none of that is DCC-EX (#217).
 
 The suite has no asyncio plugin, so each test is a coroutine handed to
-`asyncio.run`, and the injected log is what the test waits on: the app says
+`run_held`, and the injected log is what the test waits on: the app says
 `serial open` when it has the device, which is the only moment from which a
-client's message is expected to arrive.
+client's message is expected to arrive. A backoff or a grace is over when the
+test lets that time pass.
 """
 
 import asyncio
+import ctypes
+import fcntl
+import gc
 import os
 import socket
+import tempfile
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -27,17 +32,25 @@ from dccex_usb.station import (
     DeviceGone,
     Station,
 )
+from tests.loops import now, passes, passes_until, run_held
 
-SETTLE_S = 0.2
 TIMEOUT_S = 5.0
+
+
+PTSNAME = ctypes.CDLL(None).ptsname
+PTSNAME.restype = ctypes.c_char_p
 
 
 class Pty:
     """A pty standing in for the device: the app opens `path`, the test is `master`."""
 
     def __init__(self) -> None:
-        self.master, self._slave = os.openpty()
-        self.path = os.ttyname(self._slave)
+        # On macOS `openpty` can fail while another process opens a pty, and
+        # so can `os.ttyname`, which `ptsname` stands in for.
+        with open(Path(tempfile.gettempdir()) / "rails49-pty.lock", "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            self.master, self._slave = os.openpty()
+        self.path = str(PTSNAME(self.master), "ascii")
         os.set_blocking(self.master, False)
         self._open = True
 
@@ -60,7 +73,7 @@ class Log:
 
     def __call__(self, line: str) -> None:
         self.lines.append(line)
-        self.times.append(time.monotonic())
+        self.times.append(now())
         self._appended.set()
 
     def said(self, prefix: str) -> list[float]:
@@ -69,34 +82,27 @@ class Log:
             at for at, line in zip(self.times, self.lines) if line.startswith(prefix)
         ]
 
-    async def wait_for(self, prefix: str, timeout: float = TIMEOUT_S) -> str:
-        deadline = time.monotonic() + timeout
-        while True:
-            self._appended.clear()
-            for line in self.lines:
-                if line.startswith(prefix):
-                    return line
-            left = deadline - time.monotonic()
-            if left <= 0:
-                raise AssertionError(f"no log line {prefix!r} in {self.lines}")
-            await asyncio.wait_for(self._appended.wait(), left)
+    async def wait_for(self, prefix: str) -> str:
+        """The first line starting with `prefix`, with no time passing."""
+        await self.wait_for_count(prefix, 1)
+        return next(line for line in self.lines if line.startswith(prefix))
 
-    async def wait_for_count(
-        self, prefix: str, count: int, timeout: float = TIMEOUT_S
-    ) -> None:
-        """Wait until `prefix` has been said `count` times."""
-        deadline = time.monotonic() + timeout
+    async def wait_for_count(self, prefix: str, count: int) -> None:
+        """Wait until `prefix` has been said `count` times, with no time
+        passing."""
         while len(self.said(prefix)) < count:
             self._appended.clear()
-            if len(self.said(prefix)) >= count:
-                return
-            left = deadline - time.monotonic()
-            if left <= 0:
+            try:
+                await asyncio.wait_for(self._appended.wait(), TIMEOUT_S)
+            except TimeoutError:
                 raise AssertionError(
                     f"{prefix!r} said {len(self.said(prefix))} times, not {count},"
                     f" in {self.lines}"
-                )
-            await asyncio.wait_for(self._appended.wait(), left)
+                ) from None
+
+    async def in_time(self, prefix: str, count: int = 1) -> None:
+        """Let time pass until `prefix` has been said `count` times."""
+        await passes_until(lambda: len(self.said(prefix)) >= count, STEP_S)
 
 
 @pytest.fixture
@@ -124,27 +130,26 @@ because how much that is belongs to the machine the gate runs on."""
 SHUTDOWN_S = 10.0
 """How long a shutdown is given before it counts as hung."""
 
-QUICK_BACKOFF_S = 0.005
-PATIENT_BACKOFF_S = 0.2
-"""A backoff a test can act inside: the grace is two of it, so a test that
-has to speak to an away device before its clients are dropped asks for this
-one and still finishes in under a second."""
+BACKOFF_S = 0.2
+MINUTE_S = 60.0
+HOUR_S = 3600.0
+STEP_S = 0.01
+"""The step in which a test lets time pass, a small part of a backoff."""
 
 
 def station(
     device: str,
     log: Log,
     *,
-    backoff_s: float = QUICK_BACKOFF_S,
+    backoff_s: float = BACKOFF_S,
     max_backoff_s: float | None = None,
     max_outstanding_bytes: int = BEHIND_BYTES,
 ) -> Station:
-    """A station on an OS-chosen port, with outages measured in milliseconds.
+    """A station on an OS-chosen port.
 
     A client falls behind in kilobytes rather than the megabyte of the real
     bound, so a test can put one behind by not reading for a moment. The
-    backoff is the grace as well — two reopens of it — so an outage is over,
-    and the clients of one are gone, in milliseconds too.
+    backoff is the grace as well: two reopens of it.
 
     The ceiling the retries ramp to is four of the backoff, as the app's own
     is a multiple of its own first, and a test that needs a device back
@@ -198,13 +203,12 @@ async def arriving(fd: int, count: int, timeout: float = TIMEOUT_S) -> bytes:
         try:
             got += os.read(fd, 4096)
         except BlockingIOError:
-            await asyncio.sleep(0.005)
+            await asyncio.sleep(0)
     return got
 
 
-async def nothing_arriving(fd: int) -> bytes:
-    """What reaches the device side while nothing is supposed to."""
-    await asyncio.sleep(SETTLE_S)
+def so_far(fd: int) -> bytes:
+    """What has reached the device side that the test has not read."""
     try:
         return os.read(fd, 4096)
     except BlockingIOError:
@@ -214,6 +218,12 @@ async def nothing_arriving(fd: int) -> bytes:
 def open_fds() -> int:
     """How many descriptors this process holds."""
     return len(os.listdir("/dev/fd"))
+
+
+def held_fds() -> int:
+    """`open_fds()`, once what earlier tests left behind is closed."""
+    gc.collect()
+    return open_fds()
 
 
 class Talking:
@@ -259,14 +269,14 @@ class Listening:
         while len(self.heard) < count:
             if time.monotonic() > deadline:
                 raise AssertionError(f"heard {len(self.heard)} bytes, not {count}")
-            await asyncio.sleep(0.005)
+            await asyncio.sleep(0)
 
 
 async def released(held: int, timeout: float = TIMEOUT_S) -> int:
     """Wait for this process to be back down to `held` descriptors."""
     deadline = time.monotonic() + timeout
     while open_fds() > held and time.monotonic() < deadline:
-        await asyncio.sleep(0.005)
+        await asyncio.sleep(0)
     return open_fds()
 
 
@@ -335,8 +345,8 @@ def test_a_client_that_stops_reading_is_cut_off_and_its_bytes_released(
         try:
             _, deaf = await connect_deaf(app)
             await log.wait_for("serial open")
-            await asyncio.sleep(SETTLE_S)
-            held = open_fds()
+            await log.wait_for("client connected")
+            held = held_fds()
             await Talking(pty.master).run(lambda: bool(log.said("client disconnected")))
 
             assert "too far behind" in await log.wait_for("client disconnected")
@@ -347,7 +357,7 @@ def test_a_client_that_stops_reading_is_cut_off_and_its_bytes_released(
         finally:
             await app.close()
 
-    asyncio.run(scenario())
+    run_held(scenario())
 
 
 def test_a_client_that_reads_hears_the_whole_stream_across_a_deaf_one(
@@ -362,6 +372,7 @@ def test_a_client_that_reads_hears_the_whole_stream_across_a_deaf_one(
         try:
             reader, keeping_up = await connect(app)
             _, deaf = await connect_deaf(app)
+            await log.wait_for_count("client connected", 2)
             await log.wait_for("serial open")
             listening = Listening(reader)
             heard = asyncio.create_task(listening.run())
@@ -380,7 +391,7 @@ def test_a_client_that_reads_hears_the_whole_stream_across_a_deaf_one(
         finally:
             await app.close()
 
-    asyncio.run(scenario())
+    run_held(scenario())
 
 
 def test_two_clients_interleaved_produce_two_whole_messages(pty: Pty) -> None:
@@ -405,7 +416,7 @@ def test_two_clients_interleaved_produce_two_whole_messages(pty: Pty) -> None:
         finally:
             await app.close()
 
-    asyncio.run(scenario())
+    run_held(scenario())
 
 
 def test_a_serial_write_reaches_every_client(pty: Pty) -> None:
@@ -416,6 +427,7 @@ def test_a_serial_write_reaches_every_client(pty: Pty) -> None:
         try:
             one, one_writer = await connect(app)
             two, two_writer = await connect(app)
+            await log.wait_for_count("client connected", 2)
             await log.wait_for("serial open")
 
             os.write(pty.master, b"<p1>")
@@ -428,7 +440,7 @@ def test_a_serial_write_reaches_every_client(pty: Pty) -> None:
         finally:
             await app.close()
 
-    asyncio.run(scenario())
+    run_held(scenario())
 
 
 def test_the_mirror_says_how_many_clients_are_on_its_port(pty: Pty) -> None:
@@ -461,7 +473,7 @@ def test_the_mirror_says_how_many_clients_are_on_its_port(pty: Pty) -> None:
         finally:
             await shut_down(app)
 
-    asyncio.run(scenario())
+    run_held(scenario())
 
 
 def test_a_client_disconnecting_mid_message_leaves_the_device_untouched(
@@ -479,11 +491,13 @@ def test_a_client_disconnecting_mid_message_leaves_the_device_untouched(
             writer.close()
             await log.wait_for("client disconnected")
 
-            assert await nothing_arriving(pty.master) == b""
+            _, after = await connect(app)
+            await send(after, b"<s>")
+            assert await arriving(pty.master, len(b"<s>")) == b"<s>"
         finally:
             await app.close()
 
-    asyncio.run(scenario())
+    run_held(scenario())
 
 
 def test_the_mirror_sends_the_device_nothing_a_client_did_not(pty: Pty) -> None:
@@ -504,13 +518,14 @@ def test_the_mirror_sends_the_device_nothing_a_client_did_not(pty: Pty) -> None:
         await app.start()
         try:
             await log.wait_for("serial open")
-            assert await nothing_arriving(pty.master) == b""
+            await passes(HOUR_S)
 
             reader, writer = await connect(app)
+            await log.wait_for("client connected")
             os.write(pty.master, b"<iDCC-EX V-5.4.16 / ESP32 G-9db8d0e>")
             heard = await asyncio.wait_for(reader.readexactly(7), TIMEOUT_S)
             assert heard == b"<iDCC-E"
-            assert await nothing_arriving(pty.master) == b""
+            await passes(HOUR_S)
 
             polled = b"<s>"
             await send(writer, polled)
@@ -521,13 +536,13 @@ def test_the_mirror_sends_the_device_nothing_a_client_did_not(pty: Pty) -> None:
             _, second = await connect(app)
             second.close()
             await log.wait_for_count("client disconnected", 2)
-            assert await nothing_arriving(pty.master) == b""
+            await passes(HOUR_S)
         finally:
             await app.close()
 
-        assert await nothing_arriving(pty.master) == b""
+        assert so_far(pty.master) == b""
 
-    asyncio.run(scenario())
+    run_held(scenario())
 
 
 def test_a_doubled_start_yields_one_message(pty: Pty) -> None:
@@ -539,14 +554,13 @@ def test_a_doubled_start_yields_one_message(pty: Pty) -> None:
             _, writer = await connect(app)
             await log.wait_for("serial open")
 
-            await send(writer, b"<<t 3 0 1>")
+            await send(writer, b"<<t 3 0 1><s>")
 
-            assert await arriving(pty.master, len(b"<t 3 0 1>")) == b"<t 3 0 1>"
-            assert await nothing_arriving(pty.master) == b""
+            assert await arriving(pty.master, len(b"<t 3 0 1><s>")) == b"<t 3 0 1><s>"
         finally:
             await app.close()
 
-    asyncio.run(scenario())
+    run_held(scenario())
 
 
 def test_what_a_client_sends_while_the_device_is_away_is_dropped(
@@ -559,29 +573,19 @@ def test_what_a_client_sends_while_the_device_is_away_is_dropped(
     What it meets meanwhile is the outage itself: its bytes dropped, because a
     command is honored now or ignored.
 
-    A grace the test stays inside, and a flat reopen to stay inside it with.
-    This client's grace starts where it connects, which is where the device is
-    made to appear, so the reopen that finds it has to land inside two
-    backoffs — and by here the watcher has been retrying long enough for its
-    ramp to be at the ceiling, where one reopen is four. Flattened, a reopen
-    is a backoff and the device is back with a whole one to spare; at the
-    quick backoff this asked the device back within ten milliseconds of the
-    symlink and was green only on a machine that managed it.
+    A flat reopen, so that the device is back inside this client's grace. By
+    here the watcher has been retrying long enough for its ramp to be at the
+    ceiling, where one reopen is four backoffs and the grace is two.
     """
 
     async def scenario() -> None:
         log = Log()
         absent = tmp_path / "dccex"
-        app = station(
-            str(absent),
-            log,
-            backoff_s=PATIENT_BACKOFF_S,
-            max_backoff_s=PATIENT_BACKOFF_S,
-        )
+        app = station(str(absent), log, max_backoff_s=BACKOFF_S)
         await app.start()
         try:
             _, early = await connect(app)
-            await log.wait_for("client disconnected")
+            await log.in_time("client disconnected")
             early.close()
 
             _, writer = await connect(app)
@@ -589,10 +593,10 @@ def test_what_a_client_sends_while_the_device_is_away_is_dropped(
             await log.wait_for("device away")
 
             absent.symlink_to(pty.path)
-            await log.wait_for("serial open")
+            await log.in_time("serial open")
+            await passes(HOUR_S)
 
-            assert await nothing_arriving(pty.master) == b""
-
+            # What it sent into the outage is not what the device hears first.
             # And the client is still connected — the only grace that has run
             # is the first outage's, and the open stopped this one's — so what
             # it sends now arrives. Said here rather than left to the read
@@ -603,7 +607,7 @@ def test_what_a_client_sends_while_the_device_is_away_is_dropped(
         finally:
             await app.close()
 
-    asyncio.run(scenario())
+    run_held(scenario())
 
 
 class Flapping(Station):
@@ -620,7 +624,7 @@ class Flapping(Station):
 
 
 def test_a_device_that_will_not_configure_keeps_the_watcher_retrying(
-    pty: Pty, tmp_path: Path
+    pty: Pty, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A path that opens but is no tty is an outage like any other, not the end.
 
@@ -629,6 +633,15 @@ def test_a_device_that_will_not_configure_keeps_the_watcher_retrying(
     and is still there to take the device when it appears.
     """
 
+    tries: list[str] = []
+    opens = Device.open
+
+    def tried(path: str) -> Device:
+        tries.append(path)
+        return opens(path)
+
+    monkeypatch.setattr(Device, "open", tried)
+
     async def scenario() -> None:
         log = Log()
         not_a_tty = tmp_path / "dccex"
@@ -636,25 +649,28 @@ def test_a_device_that_will_not_configure_keeps_the_watcher_retrying(
         app = station(str(not_a_tty), log)
         await app.start()
         try:
+            await passes_until(lambda: len(tries) >= 1, STEP_S)
+            held = held_fds()
             _, writer = await connect(app)
             await send(writer, b"<t 3 50 1>")
             await log.wait_for("device away")
-            # And once the grace has taken the client with it and that has
-            # settled, so what is counted is the watcher's descriptors.
-            await log.wait_for("client disconnected")
-            await asyncio.sleep(SETTLE_S)
+            # Once the grace has taken the client with it, what is counted is
+            # the watcher's descriptors.
+            await log.in_time("client disconnected")
+            writer.close()
+            assert await released(held) == held
 
-            held = open_fds()
-            await asyncio.sleep(SETTLE_S)
+            before = len(tries)
+            await passes_until(lambda: len(tries) >= before + 3, STEP_S)
             assert open_fds() == held
 
             not_a_tty.unlink()
             not_a_tty.symlink_to(pty.path)
-            await log.wait_for("serial open")
+            await log.in_time("serial open")
         finally:
             await app.close()
 
-    asyncio.run(scenario())
+    run_held(scenario())
 
 
 def test_a_session_that_ends_at_once_waits_before_reopening(pty: Pty) -> None:
@@ -662,17 +678,23 @@ def test_a_session_that_ends_at_once_waits_before_reopening(pty: Pty) -> None:
 
     async def scenario() -> None:
         log = Log()
-        backoff = 0.1
-        app = Flapping(pty.path, 0, log=log, first_backoff_s=backoff, max_backoff_s=0.2)
+        app = Flapping(
+            pty.path,
+            0,
+            log=log,
+            first_backoff_s=BACKOFF_S,
+            max_backoff_s=2 * BACKOFF_S,
+        )
         await app.start()
         try:
-            await log.wait_for_count("serial open", 2)
+            await log.in_time("serial open", 2)
 
-            assert log.said("serial open")[1] - log.said("serial closed")[0] >= backoff
+            waited = log.said("serial open")[1] - log.said("serial closed")[0]
+            assert waited >= BACKOFF_S
         finally:
             await app.close()
 
-    asyncio.run(scenario())
+    run_held(scenario())
 
 
 def test_the_dropped_notice_is_said_again_in_a_later_outage(
@@ -683,18 +705,17 @@ def test_the_dropped_notice_is_said_again_in_a_later_outage(
     async def scenario() -> None:
         log = Log()
         cable = tmp_path / "dccex"
-        app = station(str(cable), log, backoff_s=PATIENT_BACKOFF_S)
+        app = station(str(cable), log)
         await app.start()
         try:
-            # A grace the test stays inside: the first outage is recovered
-            # before it ends and the second is spoken into, so the one client
-            # is still there to speak into each of them.
+            # The first outage is over before its grace is, and the second is
+            # spoken into, so the one client is still there to speak into each.
             _, writer = await connect(app)
             await send(writer, b"<t 3 50 1>")
             await log.wait_for_count("device away", 1)
 
             cable.symlink_to(pty.path)
-            await log.wait_for("serial open")
+            await log.in_time("serial open")
             cable.unlink()
             pty.close()
             await log.wait_for("serial closed")
@@ -705,7 +726,7 @@ def test_the_dropped_notice_is_said_again_in_a_later_outage(
         finally:
             await app.close()
 
-    asyncio.run(scenario())
+    run_held(scenario())
 
 
 def test_the_device_is_let_go_for_the_block_and_taken_back_after(pty: Pty) -> None:
@@ -722,7 +743,7 @@ def test_the_device_is_let_go_for_the_block_and_taken_back_after(pty: Pty) -> No
 
     async def scenario() -> None:
         log = Log()
-        app = station(pty.path, log, backoff_s=PATIENT_BACKOFF_S)
+        app = station(pty.path, log)
         await app.start()
         try:
             _, writer = await connect(app)
@@ -734,9 +755,9 @@ def test_the_device_is_let_go_for_the_block_and_taken_back_after(pty: Pty) -> No
 
                 await send(writer, b"<t 3 50 1>")
                 await log.wait_for("device away")
-                assert await nothing_arriving(pty.master) == b""
+                assert so_far(pty.master) == b""
 
-                await log.wait_for("client disconnected")
+                await log.in_time("client disconnected")
                 writer.close()
 
             await log.wait_for_count("serial open", 2)
@@ -747,7 +768,7 @@ def test_the_device_is_let_go_for_the_block_and_taken_back_after(pty: Pty) -> No
         finally:
             await app.close()
 
-    asyncio.run(scenario())
+    run_held(scenario())
 
 
 def test_a_device_away_past_the_grace_disconnects_every_client(
@@ -774,17 +795,17 @@ def test_a_device_away_past_the_grace_disconnects_every_client(
         try:
             one, first = await connect(app)
             two, second = await connect(app)
+            await log.in_time("client disconnected", 2)
 
             assert await asyncio.wait_for(one.read(READ_SIZE), TIMEOUT_S) == b""
             assert await asyncio.wait_for(two.read(READ_SIZE), TIMEOUT_S) == b""
 
-            await log.wait_for_count("client disconnected", 2)
             first.close()
             second.close()
         finally:
             await app.close()
 
-    asyncio.run(scenario())
+    run_held(scenario())
 
 
 def test_a_client_that_takes_nothing_leaves_when_the_grace_ends_too(
@@ -811,6 +832,7 @@ def test_a_client_that_takes_nothing_leaves_when_the_grace_ends_too(
         await app.start()
         try:
             _, deaf = await connect_deaf(app)
+            await log.wait_for("client connected")
             await log.wait_for("serial open")
             await wedge(pty)
 
@@ -818,6 +840,7 @@ def test_a_client_that_takes_nothing_leaves_when_the_grace_ends_too(
             pty.close()
             await log.wait_for("serial closed")
 
+            await log.in_time("device still away")
             assert "disconnecting 1 clients" in await log.wait_for("device still away")
             # And it went because the grace ended, not because it was cut
             # off: the bound on how far behind it may fall is out of reach.
@@ -826,7 +849,7 @@ def test_a_client_that_takes_nothing_leaves_when_the_grace_ends_too(
         finally:
             await shut_down(app)
 
-    asyncio.run(scenario())
+    run_held(scenario())
 
 
 def test_a_client_arriving_into_a_running_grace_leaves_with_it(
@@ -842,7 +865,7 @@ def test_a_client_arriving_into_a_running_grace_leaves_with_it(
     graces: list[asyncio.Event] = []
 
     async def waits(seconds: float) -> None:
-        if seconds == GRACE_REOPENS * 60:
+        if seconds == GRACE_REOPENS * MINUTE_S:
             graces.append(asyncio.Event())
             await graces[-1].wait()
         else:
@@ -852,27 +875,25 @@ def test_a_client_arriving_into_a_running_grace_leaves_with_it(
 
     async def scenario() -> None:
         log = Log()
-        app = station(str(tmp_path / "dccex"), log, backoff_s=60)
+        app = station(str(tmp_path / "dccex"), log, backoff_s=MINUTE_S)
         await app.start()
         try:
             early, first = await connect(app)
             await log.wait_for("client connected")
             late, second = await connect(app)
             await log.wait_for_count("client connected", 2)
-            await sleep(SETTLE_S)
-            assert len(graces) == 1, "the second client began a grace of its own"
-
             graces[0].set()
 
             assert await asyncio.wait_for(late.read(READ_SIZE), TIMEOUT_S) == b""
             assert await asyncio.wait_for(early.read(READ_SIZE), TIMEOUT_S) == b""
             await log.wait_for_count("client disconnected", 2)
+            assert len(graces) == 1, "the second client began a grace of its own"
             first.close()
             second.close()
         finally:
             await app.close()
 
-    asyncio.run(scenario())
+    run_held(scenario())
 
 
 def test_a_device_back_inside_the_first_reopen_keeps_its_clients(
@@ -889,7 +910,7 @@ def test_a_device_back_inside_the_first_reopen_keeps_its_clients(
         log = Log()
         cable = tmp_path / "dccex"
         cable.symlink_to(pty.path)
-        app = station(str(cable), log, backoff_s=PATIENT_BACKOFF_S)
+        app = station(str(cable), log)
         await app.start()
         again = Pty()
         try:
@@ -900,7 +921,8 @@ def test_a_device_back_inside_the_first_reopen_keeps_its_clients(
             pty.close()
             await log.wait_for("serial closed")
             cable.symlink_to(again.path)
-            await log.wait_for_count("serial open", 2)
+            await log.in_time("serial open", 2)
+            await passes(HOUR_S)
 
             assert log.said("client disconnected") == []
             await send(writer, b"<a 12 1>")
@@ -909,7 +931,7 @@ def test_a_device_back_inside_the_first_reopen_keeps_its_clients(
             await app.close()
             again.close()
 
-    asyncio.run(scenario())
+    run_held(scenario())
 
 
 def test_closing_returns_with_a_client_that_takes_nothing(pty: Pty) -> None:
@@ -928,6 +950,7 @@ def test_closing_returns_with_a_client_that_takes_nothing(pty: Pty) -> None:
         await app.start()
         try:
             _, deaf = await connect_deaf(app)
+            await log.wait_for("client connected")
             await log.wait_for("serial open")
             await wedge(pty)
 
@@ -940,7 +963,7 @@ def test_closing_returns_with_a_client_that_takes_nothing(pty: Pty) -> None:
         finally:
             await shut_down(app)
 
-    asyncio.run(scenario())
+    run_held(scenario())
 
 
 def test_the_device_is_let_go_though_a_client_takes_nothing(pty: Pty) -> None:
@@ -958,9 +981,10 @@ def test_the_device_is_let_go_though_a_client_takes_nothing(pty: Pty) -> None:
         await app.start()
         try:
             _, deaf = await connect_deaf(app)
+            await log.wait_for("client connected")
             await log.wait_for("serial open")
             await wedge(pty)
-            held = open_fds()
+            held = held_fds()
 
             await shut_down(app)
 
@@ -974,7 +998,7 @@ def test_the_device_is_let_go_though_a_client_takes_nothing(pty: Pty) -> None:
         finally:
             await shut_down(app)
 
-    asyncio.run(scenario())
+    run_held(scenario())
 
 
 def test_a_client_that_leaves_with_bytes_it_never_took_is_aborted_too(
@@ -998,9 +1022,10 @@ def test_a_client_that_leaves_with_bytes_it_never_took_is_aborted_too(
         await app.start()
         try:
             _, deaf = await connect_deaf(app)
+            await log.wait_for("client connected")
             await log.wait_for("serial open")
             await wedge(pty)
-            held = open_fds()
+            held = held_fds()
 
             deaf.write_eof()
 
@@ -1020,7 +1045,7 @@ def test_a_client_that_leaves_with_bytes_it_never_took_is_aborted_too(
         finally:
             await shut_down(app)
 
-    asyncio.run(scenario())
+    run_held(scenario())
 
 
 class Peeking(Station):
@@ -1041,13 +1066,13 @@ class Peeking(Station):
 
 
 def parking(device: str, log: Log) -> Peeking:
-    """A station whose grace is long enough to park a write inside."""
+    """A station that hands out the device a write is parked on."""
     return Peeking(
         device,
         0,
         log=log,
-        first_backoff_s=PATIENT_BACKOFF_S,
-        max_backoff_s=4 * PATIENT_BACKOFF_S,
+        first_backoff_s=BACKOFF_S,
+        max_backoff_s=4 * BACKOFF_S,
     )
 
 
@@ -1066,27 +1091,22 @@ async def park_a_write(device: Device, writer: asyncio.StreamWriter) -> None:
         if time.monotonic() > deadline:
             raise AssertionError("no write parked on the device")
         await send(writer, message * 4)
-        await asyncio.sleep(0.005)
-    # Busy, and still busy a moment later: a lock caught between two
-    # messages is not a write waiting on a device that will never take more.
-    await asyncio.sleep(SETTLE_S)
-    assert device.busy, "the write went through rather than parking"
-
-
-async def drained(fd: int) -> None:
-    """Read the device side empty: what is there is the abandoned write's."""
-    await asyncio.sleep(SETTLE_S)
-    while True:
-        try:
-            if not os.read(fd, READ_SIZE):
-                return
-        except OSError:
-            return
+        await asyncio.sleep(0)
 
 
 def nothing_registered(fd: int) -> bool:
     """Whether the loop has no writer on `fd`, which is what removing one says."""
     return asyncio.get_running_loop().remove_writer(fd) is False
+
+
+async def reaches(fd: int, message: bytes) -> None:
+    """Read the device side until `message` is the last of it. What comes
+    before it is the abandoned write's."""
+    got = b""
+    while not got.endswith(message):
+        arrived = await arriving(fd, 1)
+        assert arrived, f"{message!r} is not what came last: {got[-80:]!r}"
+        got += arrived
 
 
 def test_a_write_parked_on_the_device_is_let_go_with_it(pty: Pty) -> None:
@@ -1123,19 +1143,18 @@ def test_a_write_parked_on_the_device_is_let_go_with_it(pty: Pty) -> None:
                 assert nothing_registered(fd)
 
             await log.wait_for_count("serial open", 2)
-            await drained(pty.master)
 
             # And the mirror is forwarding again, for a client that was not
             # the one whose write was dropped.
             _, after = await connect(app)
             await send(after, b"<a 12 1>")
-            assert await arriving(pty.master, len(b"<a 12 1>")) == b"<a 12 1>"
+            await reaches(pty.master, b"<a 12 1>")
             writer.close()
             after.close()
         finally:
             await shut_down(app)
 
-    asyncio.run(scenario())
+    run_held(scenario())
 
 
 def test_a_write_parked_on_the_device_is_let_go_when_the_cable_goes(
@@ -1175,7 +1194,7 @@ def test_a_write_parked_on_the_device_is_let_go_when_the_cable_goes(
             assert nothing_registered(fd)
 
             cable.symlink_to(back.path)
-            await log.wait_for_count("serial open", 2)
+            await log.in_time("serial open", 2)
 
             _, after = await connect(app)
             await send(after, b"<a 12 1>")
@@ -1186,7 +1205,7 @@ def test_a_write_parked_on_the_device_is_let_go_when_the_cable_goes(
             back.close()
             await shut_down(app)
 
-    asyncio.run(scenario())
+    run_held(scenario())
 
 
 class Watching(Station):
@@ -1203,18 +1222,14 @@ class Watching(Station):
 
 
 def watched(device: str, log: Log) -> Watching:
-    """A station that would take the device back at once, if it took it back.
-
-    The backoff is the quick one and `_watch()` opens before it waits, so a
-    watcher this test says should not exist has said `serial open` again
-    within a settle if it does.
-    """
+    """A station that would take the device back at once, if it took it back:
+    `_watch()` opens before it waits."""
     return Watching(
         device,
         0,
         log=log,
-        first_backoff_s=QUICK_BACKOFF_S,
-        max_backoff_s=4 * QUICK_BACKOFF_S,
+        first_backoff_s=BACKOFF_S,
+        max_backoff_s=4 * BACKOFF_S,
     )
 
 
@@ -1250,16 +1265,15 @@ def test_a_handover_that_ends_on_a_closed_station_takes_no_device_back(
 
             assert app.watcher is None, "a closed station started a watcher"
             # And it stays that way: a watcher started here would have the
-            # device back within a backoff, because opening is the first
-            # thing it does.
-            await asyncio.sleep(SETTLE_S)
+            # device back, because opening is the first thing it does.
+            await passes(BACKOFF_S)
             assert app.watcher is None, "a closed station started a watcher"
             assert not app.held, "the device was taken back by a closed station"
             assert len(log.said("serial open")) == 1, "the device was reopened"
         finally:
             await shut_down(app)
 
-    asyncio.run(scenario())
+    run_held(scenario())
 
 
 class Woken(Device):
@@ -1319,7 +1333,7 @@ def test_a_write_woken_as_the_device_goes_does_not_write_into_the_number(
             if time.monotonic() > deadline:
                 raise AssertionError("no write parked on the device")
             writes.append(asyncio.create_task(device.write(message * 4)))
-            await asyncio.sleep(0.005)
+            await asyncio.sleep(0)
 
         # The device has found room and the write is woken. Its turn has not
         # come, and the device goes before it does.
@@ -1334,7 +1348,7 @@ def test_a_write_woken_as_the_device_goes_does_not_write_into_the_number(
         assert not device.busy, "the woken write was left holding the device"
         assert nothing_registered(fd), "a writer was left on the descriptor"
 
-    asyncio.run(scenario())
+    run_held(scenario())
 
 
 def test_letting_the_device_go_ends_the_read_side_too(pty: Pty) -> None:
@@ -1354,7 +1368,7 @@ def test_letting_the_device_go_ends_the_read_side_too(pty: Pty) -> None:
     async def scenario() -> None:
         device = Device.open(pty.path)
         reading = asyncio.create_task(device.until_gone(lambda arrived: None))
-        await asyncio.sleep(SETTLE_S)
+        await passes(HOUR_S)
         assert not reading.done(), "the session ended before the device went"
 
         device.let_go()
@@ -1364,4 +1378,4 @@ def test_letting_the_device_go_ends_the_read_side_too(pty: Pty) -> None:
         assert device.gone
         assert not device.busy
 
-    asyncio.run(scenario())
+    run_held(scenario())

@@ -70,13 +70,14 @@ from tests.dccex_usb.test_station import (
     Pty,
     arriving,
     connect,
-    open_fds,
+    held_fds,
     released,
     send,
     station,
     wedge,
 )
 from tests.dccex_usb.test_stream import masked
+from tests.loops import now, passes, passes_until, run_held
 from tests.stores import Store as Fake
 
 RELEASES = "https://api.example.invalid/repos/rails49/CommandStation-EX/releases"
@@ -1301,7 +1302,7 @@ def test_the_prefix_is_stripped_before_the_face_sees_it() -> None:
 
 
 PATIENCE_S = 60.0
-"""A patience no caller here runs out of, however busy the machine."""
+"""The patience a caller is given, where time passes only if the test says."""
 
 TIMEOUT_S = 20.0
 """How long a scenario is given before it counts as hung."""
@@ -1513,31 +1514,18 @@ def test_the_page_s_own_origin_arrives_on_the_head_and_is_answered() -> None:
     assert body == {"releases": CARRIED}
 
 
-IMPATIENT_S = 0.05
-"""A patience a test waits out."""
-
-
 class Slow:
     """A flasher that takes longer than the caller's patience, which every
-    real one does: esptool is a minute or two. The loop's clock goes on and the
-    test does not wait."""
+    real one does: esptool is a minute or two."""
 
     doing: Doing | None = None
 
-    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        self._monkeypatch = monkeypatch
-
     async def wanted(self, tag: str) -> Wrote:
-        loop = asyncio.get_running_loop()
-        now = loop.time
-        self._monkeypatch.setattr(loop, "time", lambda: now() + 2 * PATIENCE_S)
-        await asyncio.sleep(0.05)  # Whatever ran out of time ends here.
+        await passes(2 * PATIENCE_S)
         return Wrote(None, f"flashed '{tag}'")
 
 
-def test_a_flash_is_answered_however_long_the_station_takes(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_a_flash_is_answered_however_long_the_station_takes() -> None:
     """What a request is given is the caller's time and not the station's. A
     flash is minutes of esptool with a timeout of its own (firmware.py), and a
     face that timed its own answer out would leave the page that asked with a
@@ -1545,7 +1533,7 @@ def test_a_flash_is_answered_however_long_the_station_takes(
     nobody can say anything about afterwards."""
 
     async def asked() -> tuple[int, object]:
-        server = served(face(flasher=Slow(monkeypatch)))
+        server = served(face(flasher=Slow()))
         await server.start()
         try:
             return await ask(
@@ -1554,8 +1542,7 @@ def test_a_flash_is_answered_however_long_the_station_takes(
         finally:
             await server.close()
 
-    limit = 2 * PATIENCE_S + TIMEOUT_S  # On the clock the flash puts forward.
-    status, body = asyncio.run(asyncio.wait_for(asked(), limit))
+    status, body = run_held(asked())
 
     assert status == HTTPStatus.OK
     assert body == {"flashed": TAG}
@@ -1567,12 +1554,15 @@ def test_a_caller_that_says_nothing_is_let_go_of() -> None:
     the command station does not wait on for as long as the railroad runs."""
 
     async def waited() -> bytes:
-        server = served(patience_s=IMPATIENT_S)
+        server = served()
         await server.start()
         try:
             reader, writer = await asyncio.open_connection("127.0.0.1", server.port)
+            hearing = asyncio.create_task(reader.read())
             try:
-                return await reader.read()
+                await passes_until(hearing.done, PATIENCE_S / 10)
+                assert now() >= PATIENCE_S
+                return await hearing
             finally:
                 writer.close()
                 with contextlib.suppress(ConnectionResetError):
@@ -1580,7 +1570,7 @@ def test_a_caller_that_says_nothing_is_let_go_of() -> None:
         finally:
             await server.close()
 
-    assert asyncio.run(asyncio.wait_for(waited(), TIMEOUT_S)) == b""
+    assert run_held(waited()) == b""
 
 
 def test_a_source_that_cannot_be_reached_is_said_on_the_box_as_well() -> None:
@@ -2246,7 +2236,7 @@ def test_a_stream_that_ends_with_bytes_the_mirror_never_took_is_aborted_too() ->
             watching = asyncio.create_task(page.run())
 
             await page.types(b"t" * UNTAKEN_BYTES)
-            held = open_fds()
+            held = held_fds()
 
             await page.goes()
             await asyncio.wait_for(watching, TIMEOUT_S)
@@ -2263,25 +2253,6 @@ def test_a_stream_that_ends_with_bytes_the_mirror_never_took_is_aborted_too() ->
             mirror.close()
 
     asyncio.run(asyncio.wait_for(scenario(), TIMEOUT_S))
-
-
-RESET_S = 0.05
-"""How long the loop is given to see a connection the browser reset.
-
-The browser goes in the middle of the one `await` the face spends joining the
-mirror, and what makes the write after it fail is the reset having been read
-off the socket by then rather than the socket having been closed. A hand-back
-to the loop and a moment on a loopback connection is that, with room to spare.
-"""
-
-WRITING_S = 0.1
-"""The patience an upgrade that is never written runs out of. Short, because
-the test waits it out, and set once the request is read, so that nothing before
-the write runs out of it."""
-
-FOREVER_S = 60.0
-"""A write that does not come back inside any patience here, and inside the
-timeout the scenario runs under either way."""
 
 
 class Joined:
@@ -2360,11 +2331,19 @@ class Unwritten(Server):
     the write is given, and the handler a timeout leaves through.
     """
 
-    async def runs_short(self) -> None:
-        self._patience_s = WRITING_S
+    async def _handed(self, writer: asyncio.StreamWriter, answered: Answered) -> None:
+        await passes(self._patience_s)
+        await asyncio.Event().wait()
+
+
+class Reset(Server):
+    """A face that writes its upgrade once the loop has read the browser's
+    reset, which is what makes the write fail."""
 
     async def _handed(self, writer: asyncio.StreamWriter, answered: Answered) -> None:
-        await asyncio.sleep(FOREVER_S)
+        while not writer.transport.is_closing():
+            await asyncio.sleep(0)
+        await super()._handed(writer, answered)
 
 
 async def dialled(port: int) -> socket.socket:
@@ -2398,7 +2377,6 @@ def resetting(browser: socket.socket) -> Callable[[], Awaitable[None]]:
     async def gone() -> None:
         browser.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, LINGER_OFF)
         browser.close()
-        await asyncio.sleep(RESET_S)
 
     return gone
 
@@ -2458,7 +2436,7 @@ def test_an_upgrade_that_cannot_be_written_lets_go_of_the_client_it_joined() -> 
 
     async def scenario() -> None:
         mirror = Joined()
-        streamed = served(joins=mirror)
+        streamed = Reset(face(), 0, joins=mirror, patience_s=PATIENCE_S)
         await streamed.start()
         browser = None
         try:
@@ -2492,7 +2470,6 @@ def test_an_upgrade_that_is_never_written_lets_go_of_the_client_it_joined() -> N
     async def scenario() -> None:
         mirror = Joined()
         streamed = Unwritten(face(), 0, joins=mirror, patience_s=PATIENCE_S)
-        mirror.while_joining = streamed.runs_short
         await streamed.start()
         browser = None
         try:
@@ -2510,7 +2487,7 @@ def test_an_upgrade_that_is_never_written_lets_go_of_the_client_it_joined() -> N
             mirror.close()
 
     with forgotten() as left:
-        asyncio.run(asyncio.wait_for(scenario(), TIMEOUT_S))
+        run_held(scenario())
 
     assert left == [], left
 

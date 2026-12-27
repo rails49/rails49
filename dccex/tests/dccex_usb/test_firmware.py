@@ -52,6 +52,7 @@ from dccex_usb.firmware import (
     run,
 )
 from tests.dccex_usb.test_station import Log, Pty, station
+from tests.loops import passes, run_held
 
 RELEASES = "https://api.example.invalid/repos/rails49/CommandStation-EX/releases"
 TAG = "v5.6.4-rails49.1"
@@ -478,13 +479,22 @@ def test_a_command_that_outlives_its_timeout_is_killed(tmp_path: Path) -> None:
     lasts. Killed and said to have come to nothing, and the reading a page had
     is the last one the tool printed."""
     said = SAYING.format(writes=WRITES, wrote=WROTE)
+    command = [sys.executable, "-c", said, str(tmp_path / "never")]
     lines: list[str] = []
 
-    ran = asyncio.run(
-        run([sys.executable, "-c", said, str(tmp_path / "never")], 0.25, lines.append)
-    )
+    async def scenario() -> Ran:
+        printed = asyncio.Event()
 
-    assert ran == Ran(None, "")
+        def saw(line: str) -> None:
+            lines.append(line)
+            printed.set()
+
+        running = asyncio.create_task(run(command, TIMEOUT_S, saw))
+        await printed.wait()
+        await passes(TIMEOUT_S)
+        return await running
+
+    assert run_held(scenario()) == Ran(None, "")
     assert lines == [WRITES], "the line it did print was not read"
 
 
