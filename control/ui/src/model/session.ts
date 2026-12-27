@@ -904,12 +904,9 @@ export class Session {
    * page on the railroad that is still running rather than on the one nobody
    * loaded (ADR-0035).
    *
-   * The one press not dropped while the broker is not answering: a Save that
-   * lands after it has gone, and a restore the page before this one made,
-   * name the railroad nowhere else, the row coming back naming the same
-   * one. So the request is owed and `settle` sends it once the row names that
-   * railroad and power reads off, the only power `layout` builds under.
-   * A row naming another railroad, or none, drops it (#803).
+   * The one press not dropped while the broker is not answering: it is owed,
+   * and sent once the row names that railroad with power off, or dropped once
+   * the row names another or none (`repay`, #803).
    */
   pressRailroad(railroad: string): void {
     if (this.client === null || !this.connected) {

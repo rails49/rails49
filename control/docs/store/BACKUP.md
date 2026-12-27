@@ -324,11 +324,12 @@ waits for the broker, the row and power, or is dropped, as
 [one owed after a save](../ui/EDITOR.md#track-power-freezes-the-drawing) is.
 Until then the tab's `sessionStorage` keeps the name under `tc49.restored`, so
 another reload does not lose it
-([#2268](https://github.com/rails49/rails49/issues/2268)). With no railroad
-loaded the page only reloads. A refused restore changed nothing, so it names
-nothing and reloads nothing. The tab says so above the backups: *Restore puts
-the store back as the picked backup held it; the apps and this page then
-reload*
+([#2268](https://github.com/rails49/rails49/issues/2268)). Where the browser
+refuses `sessionStorage`, the page reloads and nothing names the railroad.
+With no railroad loaded the page only reloads. A refused restore changed
+nothing, so it names nothing and reloads nothing. The tab says so above the
+backups: *Restore puts the store back as the picked backup held it; the apps
+and this page then reload*
 ([#699](https://github.com/rails49/control/issues/699)). With drawing or
 roster edits not yet saved, Restore asks first — *Discard and restore* or
 *Keep the edits* — since the reload discards them, and the store, which

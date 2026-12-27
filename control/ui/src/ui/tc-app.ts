@@ -217,9 +217,9 @@ export class TcApp extends LitElement {
       rebuilt: () => void this.railroad.reread(),
       allocated: (trains) => this.railroad.lacking(trains),
       joined: () => void this.railroad.reread(),
-      repaid: () => void stored((tab) => tab.removeItem(RESTORED)),
+      repaid: () => void tabStorage((tab) => tab.removeItem(RESTORED)),
     });
-    const restored = stored((tab) => tab.getItem(RESTORED));
+    const restored = tabStorage((tab) => tab.getItem(RESTORED));
     if (restored !== null) this.session.pressRailroad(restored);
     this.wake = new Wake(navigator.wakeLock as WakeLock | undefined, document);
     void this.filing.load();
@@ -758,20 +758,14 @@ export class TcApp extends LitElement {
     return says === null ? null : { says, why: this.backing.why ?? says };
   }
 
-  /**
-   * A restore worked, and everything that read the store before it reads it
-   * again (#688). The page saves nothing more and reloads, with no railroad
-   * loaded too, so every document is read fresh. The page that comes up asks
-   * for the loaded railroad by name (`connectedCallback`), which the binding
-   * of the layout interface answers by building it again from the store, and
-   * every app following its row rebuilds on that. The name is the one the
-   * page holds, which stays when the broker goes.
-   */
+  /** A restore worked (store/BACKUP.md, Restoring). The name left for the
+   *  next page is the one this page holds, which stays when the broker goes.
+   *  The press owed is dropped first: `repaid` removes the name. */
   private restored(): void {
     this.railroad.restored();
     this.session?.dropOwed();
     const { name } = this.railroad;
-    if (name !== "") stored((tab) => tab.setItem(RESTORED, name));
+    if (name !== "") tabStorage((tab) => tab.setItem(RESTORED, name));
     this.reload();
   }
 
@@ -1118,9 +1112,9 @@ export class TcApp extends LitElement {
   };
 }
 
-/** What `use` answers of the tab's storage, `null` where the browser refuses
- *  it. */
-function stored<T>(use: (tab: Storage) => T): T | null {
+/** What `use` answers of the tab's `sessionStorage`, `null` where the browser
+ *  refuses it. */
+function tabStorage<T>(use: (tab: Storage) => T): T | null {
   try {
     return use(sessionStorage);
   } catch {
