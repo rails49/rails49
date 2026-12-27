@@ -12,14 +12,14 @@ process reads the documents an installation holds. Its drawing is the only
 file the store is given — this app reads one document, and a store with no
 roster on it is enough to bring it up.
 
-Time is not driven either, where every other test of this app injects the
-wait: the loop is the app's own and the seconds really pass, so the two delays
-are shortened to milliseconds and a transit is watched rather than stepped.
+The loop is the app's own, where every other test of this app injects the
+wait. A test of time sets the clock the loop reads (`held`).
 """
 
 import shutil
 import threading
 from collections.abc import Callable, Iterator
+from functools import partial
 from http.server import HTTPServer
 from pathlib import Path
 
@@ -29,7 +29,6 @@ from bus.mqtt import MqttBus
 from rails49_testing.broker import Broker, until
 from rails49_testing.ports import free_port
 
-from tc49.lib import startup
 from tc49.lib.clock_row import CLOCK, CLOCK_WANTED
 from tc49.lib.documents import Documents
 from tc49.lib.settings import (
@@ -42,16 +41,18 @@ from tc49.lib.settings import (
     SENSOR_SILENCE_S,
     THROTTLE_SILENCE_S,
 )
-from tc49.simulator import sim
+from tc49.lib.startup import Alive
+from tc49.simulator import __main__ as simulator_main
 from tc49.simulator.__main__ import OWNED, serve
 from tc49.store import AssetStore
 from tc49.store.server import make_server
 from tests.brokers import (
-    BEAT_S,
+    Held,
+    Turns,
     drained,
-    follows_the_beat,
+    passed_on,
     picture,
-    settle,
+    says_it_each_second,
     taken_off,
 )
 from tests.harness import ASSETS
@@ -73,11 +74,9 @@ SET = "tc49/layout/state/set"
 END = "up_w.A"
 SETTLED = f"{SETTLED_SENSOR}/{END}"
 
-TRANSIT_S = 0.05
-CLEAR_S = 0.1
-"""The two delays, deliberately unequal and both short: what the deployment
-spends half a minute on is the same queue, and the suite has no reason to
-wait for it."""
+TRANSIT_S = 0.5
+CLEAR_S = 1.0
+"""The two delays, deliberately unequal."""
 
 
 @pytest.fixture
@@ -137,9 +136,19 @@ def store(root: Path) -> Iterator[Store]:
         serving.stop()
 
 
+class Stop(threading.Event):
+    """The app's stop. Its loop waits on it, for 10 ms a turn here."""
+
+    def wait(self, timeout: float | None = None) -> bool:
+        return super().wait(0.01)
+
+
 class App:
     """The simulator running as `python -m tc49.simulator` runs it, on a
-    thread so the test can watch the bus while it is up."""
+    thread so the test can watch the bus while it is up.
+
+    Its period is 0: the run clock goes on by what the loop waits and by the
+    monotonic clock, and here by the monotonic clock alone."""
 
     def __init__(
         self,
@@ -149,13 +158,16 @@ class App:
         log: Callable[[str], None] | None = None,
     ) -> None:
         self.bus = MqttBus(port=broker.port)
+        self.retried: list[str] = []
+        """What the store client has said: a line for each request the store
+        did not answer."""
         self._documents = Documents(
-            store.url, log=quiet, first_backoff_s=0.01, max_backoff_s=0.05
+            store.url, log=self.retried.append, first_backoff_s=0.01, max_backoff_s=0.05
         )
-        self._stop = threading.Event()
+        self.stopping = Stop()
         self._thread = threading.Thread(
             target=serve,
-            args=(self.bus, self._documents, railroad, self._stop, 0.01),
+            args=(self.bus, self._documents, railroad, self.stopping, 0.0),
             kwargs={
                 "transit_s": TRANSIT_S,
                 "clear_s": CLEAR_S,
@@ -172,7 +184,7 @@ class App:
         return self._thread.is_alive()
 
     def stop(self) -> None:
-        self._stop.set()
+        self.stopping.set()
         if self._thread.ident is not None:  # started, and so joinable (#560)
             self._thread.join(timeout=10)
         self.bus.close()
@@ -188,14 +200,19 @@ def app(broker: Broker, store: Store) -> Iterator[App]:
 
 
 @pytest.fixture
-def clock_beat(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The run clock's `CLOCK_S` at `BEAT_S` for the test."""
-    monkeypatch.setattr(sim, "CLOCK_S", BEAT_S)
+def held(monkeypatch: pytest.MonkeyPatch) -> Held:
+    """The app's own clock."""
+    clock = Held()
+    monkeypatch.setattr(simulator_main, "time", clock)
+    monkeypatch.setattr(
+        simulator_main, "Alive", partial(Alive, monotonic=clock.monotonic)
+    )
+    return clock
 
 
 def quiet(line: str) -> None:
-    """The app's log and the store client's, dropped: what they say is for a
-    person watching a container, and the suite asserts on the bus."""
+    """The app's log, dropped: what it says is for a person watching a
+    container, and the suite asserts on the bus."""
 
 
 def watching(broker: Broker) -> tuple[MqttBus, list[tuple[str, Payload]]]:
@@ -239,24 +256,26 @@ def test_built_it_says_once_a_second_that_the_layout_is_up(
     broker: Broker,
     store: Store,
     app: App,
-    alive_beat: None,
+    held: Held,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """`alive_confirmed` in `layout`'s place: a page names the layout
     interface when it goes quiet, on a simulated railroad as on steel
     (#1113). Said over and over while it is built, at the beat and not once a
-    turn; the beat is `BEAT_S` here and a second deployed. What cuts track
-    power on it is on steel boxes only, so here it cuts nothing (#716)."""
+    turn. What cuts track power on it is on steel boxes only, so here it cuts
+    nothing (#716)."""
     store.start()
     witness, heard = watching(broker)
     app.start()
-    assert drained(witness, lambda: rows(heard, POWER) != []), "it never came up"
+    assert drained(witness, lambda: rows(heard, ALIVE) != []), "not said"
 
-    assert follows_the_beat(
+    says_it_each_second(
+        app.bus,
         witness,
         lambda: rows(heard, ALIVE),
-        lambda: monkeypatch.setattr(startup, "ALIVE_S", 3600.0),
-    ), f"heard {rows(heard, ALIVE)}"
+        Turns(app.stopping, monkeypatch),
+        held,
+    )
     assert all(payload == {} for payload in rows(heard, ALIVE))
     assert app.running, "the app stopped on its own"
     witness.close()
@@ -269,9 +288,10 @@ def test_it_comes_up_against_a_store_that_is_not_there_yet(
     started before the store it reads and waits rather than exiting."""
     witness, heard = watching(broker)
     app.start()
-    settle(witness)
+    assert until(lambda: app.retried != []), "it never asked the store"
+    passed_on(app.bus, witness)
+    witness.drain()
     assert heard == [], "the app published before it had a railroad"
-    assert app.running, "the app gave up on a store that was not up yet"
 
     store.start()
 
@@ -280,12 +300,16 @@ def test_it_comes_up_against_a_store_that_is_not_there_yet(
 
 
 def test_it_carries_a_train_across_a_transit_it_finds_on_the_broker(
-    broker: Broker, store: Store, app: App
+    broker: Broker,
+    store: Store,
+    app: App,
+    held: Held,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The loop is what makes the app an app, and this one is both halves of
     it at once: a press of ON, a hand's placement and a granted move are
     drained, its readings are scheduled on the delays, and the
-    seconds pass on a wall clock until each fires — the head into the
+    seconds pass on the app's clock until each fires — the head into the
     destination first and the tail off the origin after it, the only order
     the physical railroad can produce (ADR-0047).
 
@@ -323,13 +347,19 @@ def test_it_carries_a_train_across_a_transit_it_finds_on_the_broker(
         },
     )
 
+    passed_on(hand, app.bus)
+    Turns(app.stopping, monkeypatch).whole()
+
+    def tail() -> object:
+        return rows(heard, f"{SETTLED_SENSOR}/yard_w.B")[-1]["occupancy"]
+
+    held.now += TRANSIT_S
     head = f"{SETTLED_SENSOR}/dn_w.A"
-    tail = f"{SETTLED_SENSOR}/yard_w.B"
-    assert drained(
-        witness,
-        lambda: [row["occupancy"] for row in rows(heard, tail)][-1:] == ["clear"],
-    ), "nothing moved"
+    assert drained(witness, lambda: rows(heard, head) != []), "nothing moved"
     assert rows(heard, head)[0]["occupancy"] == "occupied"
+    assert tail() == "occupied"
+    held.now += CLEAR_S
+    assert drained(witness, lambda: tail() == "clear"), "the tail never cleared"
     assert app.running, "the app stopped on its own"
     hand.close()
     witness.close()
@@ -339,22 +369,24 @@ def test_it_says_the_fast_clock_once_a_second(
     broker: Broker,
     store: Store,
     app: App,
-    clock_beat: None,
+    held: Held,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """As `layout` says it (ADR-0090, decision 1), timed off the run clock,
-    which live is a real second, `BEAT_S` here: a railroad that keeps no
-    start time of its own runs at a speed-up of 1."""
+    which live is a real second: a railroad that keeps no start time of its
+    own runs at a speed-up of 1."""
     store.start()
     witness, heard = watching(broker)
     app.start()
     assert drained(witness, lambda: rows(heard, CLOCK) != []), "no clock came"
 
-    assert follows_the_beat(
+    says_it_each_second(
+        app.bus,
         witness,
         lambda: rows(heard, CLOCK),
-        lambda: monkeypatch.setattr(sim, "CLOCK_S", 3600.0),
-    ), f"heard {rows(heard, CLOCK)}"
+        Turns(app.stopping, monkeypatch),
+        held,
+    )
     said = rows(heard, CLOCK)
     assert all(set(payload) == {"at", "time", "speed_up"} for payload in said)
     assert all(payload["speed_up"] == 1 for payload in said)
@@ -402,7 +434,7 @@ def test_a_rebuild_keeps_the_fast_clock_and_another_railroad_starts_on_day_0(
     store: Store,
     app: App,
     root: Path,
-    clock_beat: None,
+    held: Held,
 ) -> None:
     """As `layout` does: a rebuild under the same name starts the clock where
     the last build's stood, day included, at its speed-up (#1372), and a
@@ -423,8 +455,12 @@ def test_a_rebuild_keeps_the_fast_clock_and_another_railroad_starts_on_day_0(
 
     witness.publish(RAILROAD_WANTED, {"railroad": RAILROAD_NAME})
     assert drained(
-        witness, lambda: len(built_clock(heard, 2)) >= 2
+        witness, lambda: built_clock(heard, 2) != []
     ), "the rebuild said no clock"
+    held.now += 1.0
+    assert drained(
+        witness, lambda: len(built_clock(heard, 2)) == 2
+    ), "the rebuild said its clock only once"
     assert {(row["time"], row["speed_up"]) for row in built_clock(heard, 2)} == {
         (DAY_3_10, 8)
     }
@@ -438,17 +474,27 @@ def test_a_rebuild_keeps_the_fast_clock_and_another_railroad_starts_on_day_0(
     witness.close()
 
 
+class Going(Held):
+    """A clock that goes on by a quarter of a second each time it is read,
+    which the app does once a turn."""
+
+    def monotonic(self) -> float:
+        self.now += 0.25
+        return self.now
+
+
 def test_a_power_row_a_dead_process_left_does_not_run_the_clock(
     broker: Broker,
     store: Store,
     app: App,
     root: Path,
-    clock_beat: None,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The broker still holds `state/power: on` from a process that died.
     The clock stands at its start while this process states `off`, as
-    `layout`'s does (#1350). At this speed-up one turn of the loop is 36
-    seconds of fast clock."""
+    `layout`'s does (#1350). At this speed-up one turn of the loop is 15
+    minutes of fast clock."""
+    monkeypatch.setattr(simulator_main, "time", Going())
     (root / "layouts" / f"{RAILROAD_NAME}.clock.yaml").write_text(
         "start: '03:15'\nspeed_up: 3600\n"
     )
@@ -595,7 +641,12 @@ def test_a_settled_reading_the_last_process_left_is_gone_coming_up(
 
 
 def test_a_load_of_another_railroad_clears_the_settled_readings(
-    broker: Broker, store: Store, app: App, root: Path
+    broker: Broker,
+    store: Store,
+    app: App,
+    root: Path,
+    held: Held,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Another railroad's name for a sensor says nothing here (#1170). The train
     leaves a row behind by moving, as on any run of this binding."""
@@ -619,6 +670,9 @@ def test_a_load_of_another_railroad_clears_the_settled_readings(
             "last": True,
         },
     )
+    passed_on(witness, app.bus)
+    Turns(app.stopping, monkeypatch).whole()
+    held.now += TRANSIT_S + 2 * CLEAR_S
     far = f"{SETTLED_SENSOR}/dn_w.B"
     assert drained(witness, lambda: far in witness.last_values), "it never arrived"
 

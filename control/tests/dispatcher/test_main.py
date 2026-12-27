@@ -10,6 +10,7 @@ main thread and a signal ends it.
 import shutil
 import threading
 from collections.abc import Iterator
+from functools import partial
 from http.server import HTTPServer
 from pathlib import Path
 
@@ -20,17 +21,14 @@ from rails49_testing.broker import Broker, until
 from rails49_testing.ports import free_port
 from rails49_testing.waits import stopped_in_a_wait
 
+from tc49.dispatcher import __main__ as dispatcher_main
 from tc49.dispatcher.__main__ import ALIVE_CONFIRMED, serve
 from tc49.dispatcher.dispatch import ALLOCATION, ASPECTS
-from tc49.lib import startup
 from tc49.lib.documents import Documents
 from tc49.lib.loading import NO_RAILROAD
+from tc49.lib.startup import Alive
 from tc49.store.server import make_server
-from tests.brokers import (
-    drained,
-    follows_the_beat,
-    settle,
-)
+from tests.brokers import Held, Turns, drained, passed_on, says_it_each_second
 from tests.harness import ASSETS, catalogued, kept_pieces
 
 RAILROAD = "crossover-yard"
@@ -39,6 +37,7 @@ DISPUTED = "tc49/dispatch/state/disputed"
 KEPT = "tc49/dispatch/track_kept"
 PLACEMENT_WANTED = "tc49/dispatch/placement_wanted"
 PLACED = "tc49/dispatch/train_placed"
+RAILROAD_ROW = "tc49/layout/state/railroad"
 
 
 @pytest.fixture
@@ -104,8 +103,11 @@ class App:
         period_s: float = 0.01,
     ) -> None:
         self.bus = MqttBus(port=broker.port)
+        self.retried: list[str] = []
+        """What the store client has said: a line for each request the store
+        did not answer."""
         self._documents = Documents(
-            store.url, log=quiet, first_backoff_s=0.01, max_backoff_s=0.05
+            store.url, log=self.retried.append, first_backoff_s=0.01, max_backoff_s=0.05
         )
         self.period_s = period_s
         self.stopping = threading.Event()
@@ -205,9 +207,10 @@ def test_it_comes_up_against_a_store_that_is_not_there_yet(
     started before the store it reads and waits rather than exiting."""
     witness, heard = watching(broker)
     app.start()
-    settle(witness)
+    assert until(lambda: app.retried != []), "it never asked the store"
+    passed_on(app.bus, witness)
+    witness.drain()
     assert heard == [], "the app published before it had a railroad"
-    assert app.running, "the app gave up on a store that was not up yet"
 
     store.start()
 
@@ -352,31 +355,34 @@ def test_built_on_a_railroad_it_says_once_a_second_that_it_is_up(
     broker: Broker,
     store: Store,
     app: App,
-    alive_beat: None,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """What a page names the dispatcher on when it goes quiet (#1113): said
     over and over while it is built, at the beat of the monotonic clock rather
-    than once a turn of a loop turning every 10 ms. The beat is `BEAT_S` here
-    and a second deployed; `Alive` is held to the second on a clock the test
-    turns (`tests/lib/test_startup.py`). Not retained, so a late subscriber is
-    not told it is up after it has died."""
+    than once a turn of a loop turning every 10 ms. Not retained, so a late
+    subscriber is not told it is up after it has died."""
+    held = Held()
+    monkeypatch.setattr(
+        dispatcher_main, "Alive", partial(Alive, monotonic=held.monotonic)
+    )
     store.start()
     witness, heard = watching(broker)
     app.start()
-    assert drained(witness, lambda: rows(heard, DISPUTED) != []), "it never came up"
+    assert drained(witness, lambda: rows(heard, ALIVE_CONFIRMED) != []), "not said"
 
-    assert follows_the_beat(
+    says_it_each_second(
+        app.bus,
         witness,
         lambda: rows(heard, ALIVE_CONFIRMED),
-        lambda: monkeypatch.setattr(startup, "ALIVE_S", 3600.0),
-    ), f"heard {rows(heard, ALIVE_CONFIRMED)}"
+        Turns(app.bus, monkeypatch),
+        held,
+    )
     assert all(payload == {} for payload in rows(heard, ALIVE_CONFIRMED))
     witness.close()
 
 
 def test_standing_with_no_railroad_it_says_nothing(
-    broker: Broker, store: Store, alive_beat: None
+    broker: Broker, store: Store
 ) -> None:
     """An app built on nothing is not judged, and says nothing: the band
     already says no railroad is loaded (#1113)."""
@@ -385,11 +391,15 @@ def test_standing_with_no_railroad_it_says_nothing(
     witness, heard = watching(broker)
     try:
         standing.start()
-        assert until(lambda: standing.bus.wait_connected(0.1)), "it never connected"
-        settle(witness)
-        said = rows(heard, ALIVE_CONFIRMED)
-        assert said == [], f"a dispatcher with no railroad said it was up: {said}"
-        assert standing.running, "the app stopped on its own"
+        assert until(
+            lambda: any(line.startswith("standing") for line in standing.said)
+        ), "it never stood"
+        witness.publish(RAILROAD_ROW, {"name": RAILROAD, "built": True})
+        assert drained(witness, lambda: rows(heard, DISPUTED) != []), "it never came up"
+        said = [topic for topic, _ in heard]
+        assert (
+            ALIVE_CONFIRMED not in said[: said.index(DISPUTED)]
+        ), "a dispatcher with no railroad said it was up"
     finally:
         standing.stop()
         witness.close()
