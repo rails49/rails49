@@ -33,14 +33,12 @@ from fake_l1 import (
     jpeg,
     loaded,
     picture,
-    running,
     step,
-    wait_for,
     write_archive,
 )
 
 from occupancy_service import l1
-from occupancy_service.capture import Capture, CaptureSettings, Frame, decode
+from occupancy_service.capture import Capture, CaptureSettings, CaptureStatus, Frame, decode
 from occupancy_service.delays import Load
 from occupancy_service.engine_choice import Choice
 from occupancy_service.l1 import L1Entry, L1Loop, L1Result, L1Settings, Scoring
@@ -984,6 +982,34 @@ def test_the_stages_of_a_result_add_up_to_its_service_delay(
     assert stats.service_ms == (937.5,)
 
 
+def test_a_service_delay_runs_until_the_result_can_be_read(tmp_path: Path) -> None:
+    archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
+    clock = Clock()
+
+    class Source(FakeSource):
+        """Takes 125 ms to give its state, once ``slow`` is set, and once."""
+
+        slow = False
+
+        def status(self) -> CaptureStatus:
+            if self.slow:
+                self.slow = False
+                clock.now += 0.125
+            return super().status()
+
+    source = Source(clock)
+    scorer = FakeScorer({"s1": 0.9})
+    loop = loaded(L1Loop(L1Settings(archive), source, scorer, clock=clock))
+
+    def make_it_slow() -> None:
+        source.slow = True
+
+    scorer.meanwhile = make_it_slow  # The loop asks for the state as it puts the result in place.
+    served(loop, source.show(age_ms=250))
+
+    assert loop.stats().service_ms == (375,)
+
+
 def test_stats_before_any_frame(tmp_path: Path) -> None:
     archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
     source = FakeSource()
@@ -1014,16 +1040,14 @@ def test_frames_from_a_real_capture_become_l1(tmp_path: Path) -> None:
     text["camera"]["resolution"] = {"width": FAKE_WIDTH, "height": FAKE_HEIGHT}
     (manifest / "manifest.json").write_text(json.dumps(text))
     resolution = r49.load(manifest).manifest.camera.resolution
-    capture = Capture(CaptureSettings(resolution=resolution, ffmpeg=fake.path))
+    settings = CaptureSettings(resolution=resolution, ffmpeg=fake.path, lost_after=60)
+    capture = Capture(settings)
     capture.start()
-
-    def scored(loop: L1Loop) -> L1Result | None:
-        result = loop.latest()
-        return result if result.frame is not None else None
-
     try:
-        with running(L1Loop(UnstalledSettings(manifest), capture)) as loop:
-            result = wait_for(lambda: scored(loop))
+        capture.wakes.wait(0, 5)  # 0 is the count before any frame.
+        loop = loaded(L1Loop(UnstalledSettings(manifest), capture))
+        step(loop)
+        result = loop.latest()
     finally:
         capture.stop()
 
