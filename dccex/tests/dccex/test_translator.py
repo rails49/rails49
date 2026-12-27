@@ -8,7 +8,7 @@ of them sit under (control#289). What is asserted is the seam — the bytes
 that go out, and the two rows that come back on the bus.
 
 The suite has no asyncio plugin, so each test is a coroutine handed to
-`asyncio.run`, and what a test waits on is the station's end of the wire: a
+`run_idle`, and what a test waits on is the station's end of the wire: a
 message arriving there is the app having acted.
 """
 
@@ -17,7 +17,6 @@ import contextlib
 import json
 import logging
 import socket
-import time
 from collections.abc import AsyncGenerator, Callable
 from pathlib import Path
 
@@ -30,6 +29,7 @@ from dccex import sample, translator
 from dccex.journal import Journal
 from dccex.store import Scripts
 from dccex.translator import RAILROAD, DccEx
+from tests.loops import run_idle
 from tests.stores import Store
 
 TIMEOUT_S = 5.0
@@ -174,7 +174,7 @@ async def running(
     backoff_s: float = 0.005,
     text: str = "",
     no_script: bool = False,
-    now: Callable[[], float] = time.monotonic,
+    now: Callable[[], float] = lambda: 0.0,
     journal: Journal | None = None,
     scripts: Scripts | None = None,
     cv_limit_s: float = translator.CV_LIMIT_S,
@@ -227,7 +227,7 @@ def wanted(bus: InProcessBus, topic: str, address: str, payload: Payload) -> Non
 
 
 def test_the_retained_desired_state_is_applied_on_connect() -> None:
-    asyncio.run(_retained_desired_state_is_applied_on_connect())
+    run_idle(_retained_desired_state_is_applied_on_connect())
 
 
 async def _retained_desired_state_is_applied_on_connect() -> None:
@@ -246,7 +246,7 @@ async def _retained_desired_state_is_applied_on_connect() -> None:
 
 
 def test_the_power_is_not_in_what_a_connection_is_handed() -> None:
-    asyncio.run(_power_is_not_in_what_a_connection_is_handed())
+    run_idle(_power_is_not_in_what_a_connection_is_handed())
 
 
 async def _power_is_not_in_what_a_connection_is_handed() -> None:
@@ -264,7 +264,7 @@ async def _power_is_not_in_what_a_connection_is_handed() -> None:
 
 
 def test_a_value_that_arrives_while_the_link_is_down_waits_for_it() -> None:
-    asyncio.run(_value_that_arrives_while_the_link_is_down_waits_for_it())
+    run_idle(_value_that_arrives_while_the_link_is_down_waits_for_it())
 
 
 async def _value_that_arrives_while_the_link_is_down_waits_for_it() -> None:
@@ -291,7 +291,7 @@ async def _value_that_arrives_while_the_link_is_down_waits_for_it() -> None:
 
 
 def test_every_point_address_is_acted_on() -> None:
-    asyncio.run(_every_point_address_is_acted_on())
+    run_idle(_every_point_address_is_acted_on())
 
 
 async def _every_point_address_is_acted_on() -> None:
@@ -309,7 +309,7 @@ async def _every_point_address_is_acted_on() -> None:
 
 
 def test_an_address_this_station_has_no_packet_for_sends_nothing() -> None:
-    asyncio.run(_address_this_station_has_no_packet_for_sends_nothing())
+    run_idle(_address_this_station_has_no_packet_for_sends_nothing())
 
 
 async def _address_this_station_has_no_packet_for_sends_nothing() -> None:
@@ -325,7 +325,7 @@ async def _address_this_station_has_no_packet_for_sends_nothing() -> None:
 
 
 def test_a_traction_address_is_bare_and_is_this_apps() -> None:
-    asyncio.run(_traction_address_is_bare_and_is_this_apps())
+    run_idle(_traction_address_is_bare_and_is_this_apps())
 
 
 async def _traction_address_is_bare_and_is_this_apps() -> None:
@@ -344,7 +344,7 @@ async def _traction_address_is_bare_and_is_this_apps() -> None:
 
 
 def test_a_frame_that_cannot_be_read_is_dropped() -> None:
-    asyncio.run(_frame_that_cannot_be_read_is_dropped())
+    run_idle(_frame_that_cannot_be_read_is_dropped())
 
 
 async def _frame_that_cannot_be_read_is_dropped() -> None:
@@ -367,7 +367,7 @@ async def _frame_that_cannot_be_read_is_dropped() -> None:
 
 
 def test_a_stop_asked_for_on_the_bus_sends_nothing() -> None:
-    asyncio.run(_stop_asked_for_on_the_bus_sends_nothing())
+    run_idle(_stop_asked_for_on_the_bus_sends_nothing())
 
 
 async def _stop_asked_for_on_the_bus_sends_nothing() -> None:
@@ -388,7 +388,7 @@ async def _stop_asked_for_on_the_bus_sends_nothing() -> None:
 
 
 def test_an_on_does_not_lift_a_lock_the_station_reports() -> None:
-    asyncio.run(_an_on_does_not_lift_a_lock_the_station_reports())
+    run_idle(_an_on_does_not_lift_a_lock_the_station_reports())
 
 
 async def _an_on_does_not_lift_a_lock_the_station_reports() -> None:
@@ -469,7 +469,7 @@ def thrown_by_hand(t):
 
 
 def test_a_handler_sends_the_railroads_own_commands_after_the_default() -> None:
-    asyncio.run(_handler_sends_the_railroads_own_commands_after_the_default())
+    run_idle(_handler_sends_the_railroads_own_commands_after_the_default())
 
 
 async def _handler_sends_the_railroads_own_commands_after_the_default() -> None:
@@ -487,7 +487,7 @@ async def _handler_sends_the_railroads_own_commands_after_the_default() -> None:
 
 
 def test_every_on_runs_the_power_handler() -> None:
-    asyncio.run(_every_on_runs_the_power_handler())
+    run_idle(_every_on_runs_the_power_handler())
 
 
 async def _every_on_runs_the_power_handler() -> None:
@@ -509,7 +509,7 @@ async def _every_on_runs_the_power_handler() -> None:
 
 
 def test_the_power_handler_runs_on_the_off_as_well() -> None:
-    asyncio.run(_power_handler_runs_on_the_off_as_well())
+    run_idle(_power_handler_runs_on_the_off_as_well())
 
 
 async def _power_handler_runs_on_the_off_as_well() -> None:
@@ -527,7 +527,7 @@ async def _power_handler_runs_on_the_off_as_well() -> None:
 
 
 def test_a_handler_replaces_the_command_it_stands_in_for() -> None:
-    asyncio.run(_handler_replaces_the_command_it_stands_in_for())
+    run_idle(_handler_replaces_the_command_it_stands_in_for())
 
 
 async def _handler_replaces_the_command_it_stands_in_for() -> None:
@@ -545,7 +545,7 @@ async def _handler_replaces_the_command_it_stands_in_for() -> None:
 
 
 def test_a_handler_reads_the_desired_picture() -> None:
-    asyncio.run(_handler_reads_the_desired_picture())
+    run_idle(_handler_reads_the_desired_picture())
 
 
 async def _handler_reads_the_desired_picture() -> None:
@@ -567,7 +567,7 @@ async def _handler_reads_the_desired_picture() -> None:
 
 
 def test_a_desired_value_the_bus_has_not_given_reads_none() -> None:
-    asyncio.run(_desired_value_the_bus_has_not_given_reads_none())
+    run_idle(_desired_value_the_bus_has_not_given_reads_none())
 
 
 async def _desired_value_the_bus_has_not_given_reads_none() -> None:
@@ -583,7 +583,7 @@ async def _desired_value_the_bus_has_not_given_reads_none() -> None:
 
 
 def test_with_no_script_the_byte_stream_is_what_it_was() -> None:
-    asyncio.run(_with_no_script_the_byte_stream_is_what_it_was())
+    run_idle(_with_no_script_the_byte_stream_is_what_it_was())
 
 
 async def _with_no_script_the_byte_stream_is_what_it_was() -> None:
@@ -603,7 +603,7 @@ async def _with_no_script_the_byte_stream_is_what_it_was() -> None:
 def test_a_handler_that_raises_is_logged_and_the_default_sent(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    asyncio.run(_handler_that_raises_is_logged_and_the_default_sent(caplog))
+    run_idle(_handler_that_raises_is_logged_and_the_default_sent(caplog))
 
 
 async def _handler_that_raises_is_logged_and_the_default_sent(
@@ -628,7 +628,7 @@ async def _handler_that_raises_is_logged_and_the_default_sent(
 def test_a_handler_that_raises_after_the_default_does_not_send_it_twice(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    asyncio.run(_handler_that_raises_after_the_default_does_not_send_it_twice(caplog))
+    run_idle(_handler_that_raises_after_the_default_does_not_send_it_twice(caplog))
 
 
 async def _handler_that_raises_after_the_default_does_not_send_it_twice(
@@ -649,7 +649,7 @@ async def _handler_that_raises_after_the_default_does_not_send_it_twice(
 
 
 def test_a_connect_replays_every_other_value_through_its_handler() -> None:
-    asyncio.run(_connect_replays_every_other_value_through_its_handler())
+    run_idle(_connect_replays_every_other_value_through_its_handler())
 
 
 async def _connect_replays_every_other_value_through_its_handler() -> None:
@@ -667,7 +667,7 @@ async def _connect_replays_every_other_value_through_its_handler() -> None:
 
 
 def test_a_report_handler_runs_after_the_fact_and_only_on_a_change() -> None:
-    asyncio.run(_report_handler_runs_after_the_fact_and_only_on_a_change())
+    run_idle(_report_handler_runs_after_the_fact_and_only_on_a_change())
 
 
 async def _report_handler_runs_after_the_fact_and_only_on_a_change() -> None:
@@ -691,7 +691,7 @@ async def _report_handler_runs_after_the_fact_and_only_on_a_change() -> None:
 
 
 def test_a_turnout_the_station_reports_is_an_event() -> None:
-    asyncio.run(_turnout_the_station_reports_is_an_event())
+    run_idle(_turnout_the_station_reports_is_an_event())
 
 
 async def _turnout_the_station_reports_is_an_event() -> None:
@@ -713,7 +713,7 @@ async def _turnout_the_station_reports_is_an_event() -> None:
 
 
 def test_a_report_this_app_does_not_read_fires_nothing() -> None:
-    asyncio.run(_report_this_app_does_not_read_fires_nothing())
+    run_idle(_report_this_app_does_not_read_fires_nothing())
 
 
 async def _report_this_app_does_not_read_fires_nothing() -> None:
@@ -729,7 +729,7 @@ async def _report_this_app_does_not_read_fires_nothing() -> None:
 
 
 def test_the_reports_a_script_reads_go_with_the_link() -> None:
-    asyncio.run(_reports_a_script_reads_go_with_the_link())
+    run_idle(_reports_a_script_reads_go_with_the_link())
 
 
 async def _reports_a_script_reads_go_with_the_link() -> None:
@@ -805,7 +805,7 @@ async def hears(station: Station, *said: bytes) -> None:
 
 
 def test_a_districts_record_is_posted_as_each_part_arrives() -> None:
-    asyncio.run(_districts_record_is_posted_as_each_part_arrives())
+    run_idle(_districts_record_is_posted_as_each_part_arrives())
 
 
 async def _districts_record_is_posted_as_each_part_arrives() -> None:
@@ -830,7 +830,7 @@ async def _districts_record_is_posted_as_each_part_arrives() -> None:
 
 
 def test_a_trip_and_an_alert_are_a_districts_state() -> None:
-    asyncio.run(_trip_and_an_alert_are_a_districts_state())
+    run_idle(_trip_and_an_alert_are_a_districts_state())
 
 
 async def _trip_and_an_alert_are_a_districts_state() -> None:
@@ -846,7 +846,7 @@ async def _trip_and_an_alert_are_a_districts_state() -> None:
 
 
 def test_a_district_reads_unknown_while_the_link_is_gone() -> None:
-    asyncio.run(_district_reads_unknown_while_the_link_is_gone())
+    run_idle(_district_reads_unknown_while_the_link_is_gone())
 
 
 async def _district_reads_unknown_while_the_link_is_gone() -> None:
@@ -864,7 +864,7 @@ async def _district_reads_unknown_while_the_link_is_gone() -> None:
 
 
 def test_standing_down_says_every_district_is_unknown() -> None:
-    asyncio.run(_standing_down_says_every_district_is_unknown())
+    run_idle(_standing_down_says_every_district_is_unknown())
 
 
 async def _standing_down_says_every_district_is_unknown() -> None:
@@ -879,7 +879,7 @@ async def _standing_down_says_every_district_is_unknown() -> None:
 
 
 def test_every_message_the_station_sends_is_an_event() -> None:
-    asyncio.run(_every_message_the_station_sends_is_an_event())
+    run_idle(_every_message_the_station_sends_is_an_event())
 
 
 async def _every_message_the_station_sends_is_an_event() -> None:
@@ -898,7 +898,7 @@ async def _every_message_the_station_sends_is_an_event() -> None:
 def test_a_widget_name_that_reaches_another_topic_raises(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    asyncio.run(_widget_name_that_reaches_another_topic_raises(caplog))
+    run_idle(_widget_name_that_reaches_another_topic_raises(caplog))
 
 
 async def _widget_name_that_reaches_another_topic_raises(
@@ -933,7 +933,7 @@ def positions(tap: Tap, address: str) -> list[object]:
 
 
 def test_a_handler_reports_where_a_point_lies() -> None:
-    asyncio.run(_handler_reports_where_a_point_lies())
+    run_idle(_handler_reports_where_a_point_lies())
 
 
 async def _handler_reports_where_a_point_lies() -> None:
@@ -953,7 +953,7 @@ async def _handler_reports_where_a_point_lies() -> None:
 
 
 def test_a_position_that_repeats_the_last_is_not_published() -> None:
-    asyncio.run(_position_that_repeats_the_last_is_not_published())
+    run_idle(_position_that_repeats_the_last_is_not_published())
 
 
 async def _position_that_repeats_the_last_is_not_published() -> None:
@@ -993,7 +993,7 @@ async def _position_that_repeats_the_last_is_not_published() -> None:
 def test_a_report_a_point_cannot_take_raises(
     caplog: pytest.LogCaptureFixture, call: str, says: str
 ) -> None:
-    asyncio.run(_report_a_point_cannot_take_raises(caplog, call, says))
+    run_idle(_report_a_point_cannot_take_raises(caplog, call, says))
 
 
 async def _report_a_point_cannot_take_raises(
@@ -1023,7 +1023,7 @@ READY = b'<@ 0 3 "Ready">'
 
 
 def test_the_mark_goes_out_before_start_and_the_replay() -> None:
-    asyncio.run(_mark_goes_out_before_start_and_the_replay())
+    run_idle(_mark_goes_out_before_start_and_the_replay())
 
 
 async def _mark_goes_out_before_start_and_the_replay() -> None:
@@ -1054,7 +1054,7 @@ async def _mark_goes_out_before_start_and_the_replay() -> None:
 
 
 def test_an_empty_stash_runs_start_and_the_replay_again() -> None:
-    asyncio.run(_empty_stash_runs_start_and_the_replay_again())
+    run_idle(_empty_stash_runs_start_and_the_replay_again())
 
 
 async def _empty_stash_runs_start_and_the_replay_again() -> None:
@@ -1085,7 +1085,7 @@ async def _empty_stash_runs_start_and_the_replay_again() -> None:
 def test_a_first_script_after_the_connect_runs_start_and_the_replay(
     store: Store,
 ) -> None:
-    asyncio.run(_first_script_after_the_connect_runs_start_and_the_replay(store))
+    run_idle(_first_script_after_the_connect_runs_start_and_the_replay(store))
 
 
 async def _first_script_after_the_connect_runs_start_and_the_replay(
@@ -1117,7 +1117,7 @@ async def _first_script_after_the_connect_runs_start_and_the_replay(
 
 
 def test_a_stash_the_station_still_holds_changes_nothing() -> None:
-    asyncio.run(_stash_the_station_still_holds_changes_nothing())
+    run_idle(_stash_the_station_still_holds_changes_nothing())
 
 
 async def _stash_the_station_still_holds_changes_nothing() -> None:
@@ -1141,7 +1141,7 @@ async def _stash_the_station_still_holds_changes_nothing() -> None:
 
 
 def test_the_boot_line_changes_nothing() -> None:
-    asyncio.run(_boot_line_changes_nothing())
+    run_idle(_boot_line_changes_nothing())
 
 
 async def _boot_line_changes_nothing() -> None:
@@ -1164,7 +1164,7 @@ async def _boot_line_changes_nothing() -> None:
 
 
 def test_a_restart_forgets_what_the_station_reported() -> None:
-    asyncio.run(_restart_forgets_what_the_station_reported())
+    run_idle(_restart_forgets_what_the_station_reported())
 
 
 async def _restart_forgets_what_the_station_reported() -> None:
@@ -1211,7 +1211,7 @@ SAMPLE_START = [
 
 
 def test_the_sample_sets_the_tracks_up_and_power_on_is_the_default() -> None:
-    asyncio.run(_sample_sets_the_tracks_up_and_power_on_is_the_default())
+    run_idle(_sample_sets_the_tracks_up_and_power_on_is_the_default())
 
 
 async def _sample_sets_the_tracks_up_and_power_on_is_the_default() -> None:
@@ -1233,7 +1233,7 @@ async def _sample_sets_the_tracks_up_and_power_on_is_the_default() -> None:
 
 
 def test_the_sample_reverses_the_district_behind_point_12() -> None:
-    asyncio.run(_sample_reverses_the_district_behind_point_12())
+    run_idle(_sample_reverses_the_district_behind_point_12())
 
 
 async def _sample_reverses_the_district_behind_point_12() -> None:
@@ -1266,7 +1266,7 @@ async def _sample_reverses_the_district_behind_point_12() -> None:
 
 
 def test_the_sample_shows_each_district_on_its_widget() -> None:
-    asyncio.run(_sample_shows_each_district_on_its_widget())
+    run_idle(_sample_shows_each_district_on_its_widget())
 
 
 async def _sample_shows_each_district_on_its_widget() -> None:
@@ -1302,7 +1302,7 @@ async def _sample_shows_each_district_on_its_widget() -> None:
 def test_with_no_script_loaded_power_on_is_refused(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    asyncio.run(_with_no_script_loaded_power_on_is_refused(caplog))
+    run_idle(_with_no_script_loaded_power_on_is_refused(caplog))
 
 
 async def _with_no_script_loaded_power_on_is_refused(
@@ -1569,7 +1569,7 @@ def test_the_link_row_is_keyed_by_the_id_the_app_is_started_with() -> None:
 
 
 def test_the_supply_says_why_it_is_off_while_the_station_is_unreachable() -> None:
-    asyncio.run(_supply_says_why_it_is_off_while_the_station_is_unreachable())
+    run_idle(_supply_says_why_it_is_off_while_the_station_is_unreachable())
 
 
 async def _supply_says_why_it_is_off_while_the_station_is_unreachable() -> None:
@@ -1600,7 +1600,7 @@ async def _supply_says_why_it_is_off_while_the_station_is_unreachable() -> None:
 
 
 def test_a_dropped_link_is_published_and_so_is_the_reconnect() -> None:
-    asyncio.run(_dropped_link_is_published_and_so_is_the_reconnect())
+    run_idle(_dropped_link_is_published_and_so_is_the_reconnect())
 
 
 async def _dropped_link_is_published_and_so_is_the_reconnect() -> None:
@@ -1629,7 +1629,7 @@ async def _dropped_link_is_published_and_so_is_the_reconnect() -> None:
 
 
 def test_the_link_is_up_only_once_the_station_has_answered() -> None:
-    asyncio.run(_link_is_up_only_once_the_station_has_answered())
+    run_idle(_link_is_up_only_once_the_station_has_answered())
 
 
 async def _link_is_up_only_once_the_station_has_answered() -> None:
@@ -1646,7 +1646,7 @@ async def _link_is_up_only_once_the_station_has_answered() -> None:
 
 
 def test_the_banner_raises_the_link_and_rides_on_it_no_further() -> None:
-    asyncio.run(_banner_raises_the_link_and_rides_on_it_no_further())
+    run_idle(_banner_raises_the_link_and_rides_on_it_no_further())
 
 
 async def _banner_raises_the_link_and_rides_on_it_no_further() -> None:
@@ -1671,7 +1671,7 @@ async def _banner_raises_the_link_and_rides_on_it_no_further() -> None:
 
 
 def test_an_answer_this_app_cannot_parse_is_still_the_station_answering() -> None:
-    asyncio.run(_answer_this_app_cannot_parse_is_still_the_station_answering())
+    run_idle(_answer_this_app_cannot_parse_is_still_the_station_answering())
 
 
 async def _answer_this_app_cannot_parse_is_still_the_station_answering() -> None:
@@ -1719,7 +1719,7 @@ async def supply(
 
 
 def test_a_district_that_trips_leaves_the_others_on() -> None:
-    asyncio.run(_district_that_trips_leaves_the_others_on())
+    run_idle(_district_that_trips_leaves_the_others_on())
 
 
 async def _district_that_trips_leaves_the_others_on() -> None:
@@ -1733,7 +1733,7 @@ async def _district_that_trips_leaves_the_others_on() -> None:
 
 
 def test_every_district_tripped_reads_off() -> None:
-    asyncio.run(_every_district_tripped_reads_off())
+    run_idle(_every_district_tripped_reads_off())
 
 
 async def _every_district_tripped_reads_off() -> None:
@@ -1749,7 +1749,7 @@ async def _every_district_tripped_reads_off() -> None:
 
 
 def test_normal_ends_a_trip() -> None:
-    asyncio.run(_normal_ends_a_trip())
+    run_idle(_normal_ends_a_trip())
 
 
 async def _normal_ends_a_trip() -> None:
@@ -1763,7 +1763,7 @@ async def _normal_ends_a_trip() -> None:
 
 
 def test_a_district_the_station_says_is_on_is_no_longer_tripped() -> None:
-    asyncio.run(_district_the_station_says_is_on_is_no_longer_tripped())
+    run_idle(_district_the_station_says_is_on_is_no_longer_tripped())
 
 
 async def _district_the_station_says_is_on_is_no_longer_tripped() -> None:
@@ -1780,7 +1780,7 @@ async def _district_the_station_says_is_on_is_no_longer_tripped() -> None:
 
 
 def test_the_line_naming_no_track_ends_every_trip_when_on() -> None:
-    asyncio.run(_line_naming_no_track_ends_every_trip_when_on())
+    run_idle(_line_naming_no_track_ends_every_trip_when_on())
 
 
 async def _line_naming_no_track_ends_every_trip_when_on() -> None:
@@ -1794,7 +1794,7 @@ async def _line_naming_no_track_ends_every_trip_when_on() -> None:
 
 
 def test_a_commanded_off_ends_every_trip() -> None:
-    asyncio.run(_commanded_off_ends_every_trip())
+    run_idle(_commanded_off_ends_every_trip())
 
 
 async def _commanded_off_ends_every_trip() -> None:
@@ -1810,7 +1810,7 @@ async def _commanded_off_ends_every_trip() -> None:
 
 
 def test_a_lost_link_says_the_link_and_not_the_trip() -> None:
-    asyncio.run(_lost_link_says_the_link_and_not_the_trip())
+    run_idle(_lost_link_says_the_link_and_not_the_trip())
 
 
 async def _lost_link_says_the_link_and_not_the_trip() -> None:
@@ -1828,7 +1828,7 @@ async def _lost_link_says_the_link_and_not_the_trip() -> None:
 
 
 def test_a_dead_short_retrying_publishes_once() -> None:
-    asyncio.run(_dead_short_retrying_publishes_once())
+    run_idle(_dead_short_retrying_publishes_once())
 
 
 async def _dead_short_retrying_publishes_once() -> None:
@@ -1853,7 +1853,7 @@ async def _dead_short_retrying_publishes_once() -> None:
 
 
 def test_an_alert_district_reads_powered() -> None:
-    asyncio.run(_alert_district_reads_powered())
+    run_idle(_alert_district_reads_powered())
 
 
 async def _alert_district_reads_powered() -> None:
@@ -1869,7 +1869,7 @@ async def _alert_district_reads_powered() -> None:
 
 
 def test_districts_that_are_off_leave_the_supply_on() -> None:
-    asyncio.run(_districts_that_are_off_leave_the_supply_on())
+    run_idle(_districts_that_are_off_leave_the_supply_on())
 
 
 async def _districts_that_are_off_leave_the_supply_on() -> None:
@@ -1886,7 +1886,7 @@ async def _districts_that_are_off_leave_the_supply_on() -> None:
 
 
 def test_every_district_off_reads_off() -> None:
-    asyncio.run(_every_district_off_reads_off())
+    run_idle(_every_district_off_reads_off())
 
 
 async def _every_district_off_reads_off() -> None:
@@ -1900,7 +1900,7 @@ async def _every_district_off_reads_off() -> None:
 
 
 def test_a_trip_beside_an_unused_district_leaves_the_supply_on() -> None:
-    asyncio.run(_trip_beside_an_unused_district_leaves_the_supply_on())
+    run_idle(_trip_beside_an_unused_district_leaves_the_supply_on())
 
 
 async def _trip_beside_an_unused_district_leaves_the_supply_on() -> None:
@@ -1918,7 +1918,7 @@ LOCKED = "emergency stop locked at the station"
 
 
 def test_the_lock_the_station_reports_reads_on_with_a_reason() -> None:
-    asyncio.run(_lock_the_station_reports_reads_on_with_a_reason())
+    run_idle(_lock_the_station_reports_reads_on_with_a_reason())
 
 
 async def _lock_the_station_reports_reads_on_with_a_reason() -> None:
@@ -1941,7 +1941,7 @@ async def _lock_the_station_reports_reads_on_with_a_reason() -> None:
 
 
 def test_a_trip_and_a_lock_are_both_named() -> None:
-    asyncio.run(_trip_and_a_lock_are_both_named())
+    run_idle(_trip_and_a_lock_are_both_named())
 
 
 async def _trip_and_a_lock_are_both_named() -> None:
@@ -1958,7 +1958,7 @@ async def _trip_and_a_lock_are_both_named() -> None:
 
 
 def test_a_dropped_link_takes_the_power_reading_with_it() -> None:
-    asyncio.run(_dropped_link_takes_the_power_reading_with_it())
+    run_idle(_dropped_link_takes_the_power_reading_with_it())
 
 
 async def _dropped_link_takes_the_power_reading_with_it() -> None:
@@ -1981,7 +1981,7 @@ async def _dropped_link_takes_the_power_reading_with_it() -> None:
 
 
 def test_no_position_is_ever_observed() -> None:
-    asyncio.run(_no_position_is_ever_observed())
+    run_idle(_no_position_is_ever_observed())
 
 
 async def _no_position_is_ever_observed() -> None:
@@ -2007,7 +2007,7 @@ async def _no_position_is_ever_observed() -> None:
 
 
 def test_the_poll_asks_for_the_status_and_for_the_stash() -> None:
-    asyncio.run(_poll_asks_for_the_status_and_for_the_stash())
+    run_idle(_poll_asks_for_the_status_and_for_the_stash())
 
 
 async def _poll_asks_for_the_status_and_for_the_stash() -> None:
@@ -2040,7 +2040,7 @@ async def _poll_asks_for_the_status_and_for_the_stash() -> None:
 def test_a_station_that_never_answers_the_stash_is_logged_once(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    asyncio.run(_station_that_never_answers_the_stash_is_logged_once(caplog))
+    run_idle(_station_that_never_answers_the_stash_is_logged_once(caplog))
 
 
 async def _station_that_never_answers_the_stash_is_logged_once(
@@ -2066,7 +2066,7 @@ async def _station_that_never_answers_the_stash_is_logged_once(
 def test_a_station_that_answers_the_stash_is_not_logged(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    asyncio.run(_station_that_answers_the_stash_is_not_logged(caplog))
+    run_idle(_station_that_answers_the_stash_is_not_logged(caplog))
 
 
 async def _station_that_answers_the_stash_is_not_logged(
@@ -2086,7 +2086,7 @@ async def _station_that_answers_the_stash_is_not_logged(
 
 
 def test_a_station_that_stops_answering_lowers_the_link() -> None:
-    asyncio.run(_station_that_stops_answering_lowers_the_link())
+    run_idle(_station_that_stops_answering_lowers_the_link())
 
 
 async def _station_that_stops_answering_lowers_the_link() -> None:
@@ -2123,7 +2123,7 @@ async def _station_that_stops_answering_lowers_the_link() -> None:
 
 
 def test_a_station_answering_inside_the_window_keeps_the_link_up() -> None:
-    asyncio.run(_station_answering_inside_the_window_keeps_the_link_up())
+    run_idle(_station_answering_inside_the_window_keeps_the_link_up())
 
 
 async def _station_answering_inside_the_window_keeps_the_link_up() -> None:
@@ -2150,7 +2150,7 @@ async def _station_answering_inside_the_window_keeps_the_link_up() -> None:
 
 
 def test_a_station_that_answers_again_raises_the_link() -> None:
-    asyncio.run(_station_that_answers_again_raises_the_link())
+    run_idle(_station_that_answers_again_raises_the_link())
 
 
 async def _station_that_answers_again_raises_the_link() -> None:
@@ -2178,7 +2178,7 @@ async def _station_that_answers_again_raises_the_link() -> None:
 
 
 def test_a_station_that_has_never_answered_is_not_lowered_again() -> None:
-    asyncio.run(_station_that_has_never_answered_is_not_lowered_again())
+    run_idle(_station_that_has_never_answered_is_not_lowered_again())
 
 
 async def _station_that_has_never_answered_is_not_lowered_again() -> None:
@@ -2204,7 +2204,7 @@ HOST_TIMEOUT = b"<G 3>"
 
 
 def test_each_alive_confirmed_sends_the_host_timeout_once() -> None:
-    asyncio.run(_each_alive_confirmed_sends_the_host_timeout_once())
+    run_idle(_each_alive_confirmed_sends_the_host_timeout_once())
 
 
 async def _each_alive_confirmed_sends_the_host_timeout_once() -> None:
@@ -2222,7 +2222,7 @@ async def _each_alive_confirmed_sends_the_host_timeout_once() -> None:
 
 
 def test_alive_confirmed_with_no_link_is_not_held_for_the_connect() -> None:
-    asyncio.run(_alive_confirmed_with_no_link_is_not_held_for_the_connect())
+    run_idle(_alive_confirmed_with_no_link_is_not_held_for_the_connect())
 
 
 async def _alive_confirmed_with_no_link_is_not_held_for_the_connect() -> None:
@@ -2246,7 +2246,7 @@ async def _alive_confirmed_with_no_link_is_not_held_for_the_connect() -> None:
 
 
 def test_the_poll_does_not_send_the_host_timeout() -> None:
-    asyncio.run(_poll_does_not_send_the_host_timeout())
+    run_idle(_poll_does_not_send_the_host_timeout())
 
 
 async def _poll_does_not_send_the_host_timeout() -> None:
@@ -2272,7 +2272,7 @@ def test_the_clock_is_the_inventorys_topic() -> None:
 
 
 def test_a_clock_is_sent_once_a_fast_minute() -> None:
-    asyncio.run(_clock_is_sent_once_a_fast_minute())
+    run_idle(_clock_is_sent_once_a_fast_minute())
 
 
 async def _clock_is_sent_once_a_fast_minute() -> None:
@@ -2297,7 +2297,7 @@ async def _clock_is_sent_once_a_fast_minute() -> None:
 
 
 def test_a_clock_that_cannot_be_read_sends_nothing() -> None:
-    asyncio.run(_clock_that_cannot_be_read_sends_nothing())
+    run_idle(_clock_that_cannot_be_read_sends_nothing())
 
 
 async def _clock_that_cannot_be_read_sends_nothing() -> None:
@@ -2311,7 +2311,7 @@ async def _clock_that_cannot_be_read_sends_nothing() -> None:
 
 
 def test_a_clock_past_day_0_sends_its_time_of_day() -> None:
-    asyncio.run(_clock_past_day_0_sends_its_time_of_day())
+    run_idle(_clock_past_day_0_sends_its_time_of_day())
 
 
 async def _clock_past_day_0_sends_its_time_of_day() -> None:
@@ -2325,7 +2325,7 @@ async def _clock_past_day_0_sends_its_time_of_day() -> None:
 
 
 def test_the_held_clock_is_sent_on_connect_and_after_a_restart() -> None:
-    asyncio.run(_held_clock_is_sent_on_connect_and_after_a_restart())
+    run_idle(_held_clock_is_sent_on_connect_and_after_a_restart())
 
 
 async def _held_clock_is_sent_on_connect_and_after_a_restart() -> None:
@@ -2348,7 +2348,7 @@ async def _held_clock_is_sent_on_connect_and_after_a_restart() -> None:
 
 
 def test_a_cleared_clock_is_not_sent_on_the_next_connect() -> None:
-    asyncio.run(_cleared_clock_is_not_sent_on_the_next_connect())
+    run_idle(_cleared_clock_is_not_sent_on_the_next_connect())
 
 
 async def _cleared_clock_is_not_sent_on_the_next_connect() -> None:
@@ -2369,7 +2369,7 @@ async def _cleared_clock_is_not_sent_on_the_next_connect() -> None:
 
 
 def test_a_railroad_load_sends_the_next_clock_whatever_the_last_was() -> None:
-    asyncio.run(_railroad_load_sends_the_next_clock_whatever_the_last_was())
+    run_idle(_railroad_load_sends_the_next_clock_whatever_the_last_was())
 
 
 async def _railroad_load_sends_the_next_clock_whatever_the_last_was() -> None:
@@ -2390,7 +2390,7 @@ async def _railroad_load_sends_the_next_clock_whatever_the_last_was() -> None:
 
 
 def test_a_clock_the_station_says_is_not_published() -> None:
-    asyncio.run(_clock_the_station_says_is_not_published())
+    run_idle(_clock_the_station_says_is_not_published())
 
 
 async def _clock_the_station_says_is_not_published() -> None:
@@ -2440,7 +2440,7 @@ async def answered(bus: InProcessBus, tap: Tap) -> list[Payload]:
 
 
 def test_a_cv_request_becomes_a_command_and_its_reply_the_answer() -> None:
-    asyncio.run(_cv_request_becomes_a_command_and_its_reply_the_answer())
+    run_idle(_cv_request_becomes_a_command_and_its_reply_the_answer())
 
 
 async def _cv_request_becomes_a_command_and_its_reply_the_answer() -> None:
@@ -2457,7 +2457,7 @@ async def _cv_request_becomes_a_command_and_its_reply_the_answer() -> None:
 
 
 def test_a_write_on_the_programming_track_is_answered_by_its_reply() -> None:
-    asyncio.run(_write_on_the_programming_track_is_answered_by_its_reply())
+    run_idle(_write_on_the_programming_track_is_answered_by_its_reply())
 
 
 async def _write_on_the_programming_track_is_answered_by_its_reply() -> None:
@@ -2473,7 +2473,7 @@ async def _write_on_the_programming_track_is_answered_by_its_reply() -> None:
 
 
 def test_two_requests_go_one_after_the_other() -> None:
-    asyncio.run(_two_requests_go_one_after_the_other())
+    run_idle(_two_requests_go_one_after_the_other())
 
 
 async def _two_requests_go_one_after_the_other() -> None:
@@ -2497,7 +2497,7 @@ async def _two_requests_go_one_after_the_other() -> None:
 
 
 def test_a_negative_reply_is_answered_failed() -> None:
-    asyncio.run(_negative_reply_is_answered_failed())
+    run_idle(_negative_reply_is_answered_failed())
 
 
 async def _negative_reply_is_answered_failed() -> None:
@@ -2534,7 +2534,7 @@ async def _negative_reply_is_answered_failed() -> None:
 
 
 def test_a_refusal_fails_the_outstanding_command() -> None:
-    asyncio.run(_refusal_fails_the_outstanding_command())
+    run_idle(_refusal_fails_the_outstanding_command())
 
 
 async def _refusal_fails_the_outstanding_command() -> None:
@@ -2558,7 +2558,7 @@ async def _refusal_fails_the_outstanding_command() -> None:
 
 
 def test_another_clients_reply_is_not_taken() -> None:
-    asyncio.run(_another_clients_reply_is_not_taken())
+    run_idle(_another_clients_reply_is_not_taken())
 
 
 async def _another_clients_reply_is_not_taken() -> None:
@@ -2578,7 +2578,7 @@ async def _another_clients_reply_is_not_taken() -> None:
 
 
 def test_a_command_with_no_reply_is_answered_failed_at_the_limit() -> None:
-    asyncio.run(_command_with_no_reply_is_answered_failed_at_the_limit())
+    run_idle(_command_with_no_reply_is_answered_failed_at_the_limit())
 
 
 async def _command_with_no_reply_is_answered_failed_at_the_limit() -> None:
@@ -2623,7 +2623,7 @@ async def _command_with_no_reply_is_answered_failed_at_the_limit() -> None:
 
 
 def test_a_request_with_the_link_down_is_answered_failed() -> None:
-    asyncio.run(_request_with_the_link_down_is_answered_failed())
+    run_idle(_request_with_the_link_down_is_answered_failed())
 
 
 async def _request_with_the_link_down_is_answered_failed() -> None:
@@ -2650,7 +2650,7 @@ async def _request_with_the_link_down_is_answered_failed() -> None:
 
 
 def test_a_write_on_the_main_is_answered_as_sent() -> None:
-    asyncio.run(_write_on_the_main_is_answered_as_sent())
+    run_idle(_write_on_the_main_is_answered_as_sent())
 
 
 async def _write_on_the_main_is_answered_as_sent() -> None:
@@ -2673,7 +2673,7 @@ async def _write_on_the_main_is_answered_as_sent() -> None:
 
 
 def test_a_request_is_not_sent_again_after_a_reconnect() -> None:
-    asyncio.run(_request_is_not_sent_again_after_a_reconnect())
+    run_idle(_request_is_not_sent_again_after_a_reconnect())
 
 
 async def _request_is_not_sent_again_after_a_reconnect() -> None:
@@ -2693,7 +2693,7 @@ async def _request_is_not_sent_again_after_a_reconnect() -> None:
 
 
 def test_a_station_restart_fails_the_outstanding_command() -> None:
-    asyncio.run(_station_restart_fails_the_outstanding_command())
+    run_idle(_station_restart_fails_the_outstanding_command())
 
 
 async def _station_restart_fails_the_outstanding_command() -> None:
@@ -2712,7 +2712,7 @@ async def _station_restart_fails_the_outstanding_command() -> None:
 
 
 def test_a_request_that_cannot_be_read_is_answered_where_its_id_reads() -> None:
-    asyncio.run(_request_that_cannot_be_read_is_answered_where_its_id_reads())
+    run_idle(_request_that_cannot_be_read_is_answered_where_its_id_reads())
 
 
 async def _request_that_cannot_be_read_is_answered_where_its_id_reads() -> None:
@@ -2730,7 +2730,7 @@ async def _request_that_cannot_be_read_is_answered_where_its_id_reads() -> None:
 
 
 def test_a_request_the_station_cannot_serve_is_answered_failed() -> None:
-    asyncio.run(_request_the_station_cannot_serve_is_answered_failed())
+    run_idle(_request_the_station_cannot_serve_is_answered_failed())
 
 
 async def _request_the_station_cannot_serve_is_answered_failed() -> None:
@@ -2764,7 +2764,7 @@ async def _request_the_station_cannot_serve_is_answered_failed() -> None:
 
 
 def test_a_clean_exit_zeroes_every_locomotive_and_switches_the_track_off() -> None:
-    asyncio.run(_clean_exit_zeroes_every_locomotive_and_switches_the_track_off())
+    run_idle(_clean_exit_zeroes_every_locomotive_and_switches_the_track_off())
 
 
 async def _clean_exit_zeroes_every_locomotive_and_switches_the_track_off() -> None:
@@ -2788,7 +2788,7 @@ async def _clean_exit_zeroes_every_locomotive_and_switches_the_track_off() -> No
 
 
 def test_standing_down_a_railroad_that_was_never_reached_sends_nothing() -> None:
-    asyncio.run(_standing_down_a_railroad_that_was_never_reached_sends_nothing())
+    run_idle(_standing_down_a_railroad_that_was_never_reached_sends_nothing())
 
 
 async def _standing_down_a_railroad_that_was_never_reached_sends_nothing() -> None:
@@ -2833,7 +2833,7 @@ def journal(tmp_path: Path) -> tuple[Journal, Path]:
 def test_a_line_about_a_district_carries_its_mode_and_its_limit(
     tmp_path: Path,
 ) -> None:
-    asyncio.run(_line_about_a_district_carries_its_mode_and_its_limit(tmp_path))
+    run_idle(_line_about_a_district_carries_its_mode_and_its_limit(tmp_path))
 
 
 async def _line_about_a_district_carries_its_mode_and_its_limit(
@@ -2873,9 +2873,7 @@ async def _line_about_a_district_carries_its_mode_and_its_limit(
 def test_a_power_line_is_kept_and_the_lines_that_say_what_it_meant_are_not(
     tmp_path: Path,
 ) -> None:
-    asyncio.run(
-        _power_line_is_kept_and_the_lines_that_say_what_it_meant_are_not(tmp_path)
-    )
+    run_idle(_power_line_is_kept_and_the_lines_that_say_what_it_meant_are_not(tmp_path))
 
 
 async def _power_line_is_kept_and_the_lines_that_say_what_it_meant_are_not(
@@ -2913,7 +2911,7 @@ async def _power_line_is_kept_and_the_lines_that_say_what_it_meant_are_not(
 def test_a_district_the_station_has_said_nothing_about_carries_neither(
     tmp_path: Path,
 ) -> None:
-    asyncio.run(_district_the_station_has_said_nothing_about_carries_neither(tmp_path))
+    run_idle(_district_the_station_has_said_nothing_about_carries_neither(tmp_path))
 
 
 async def _district_the_station_has_said_nothing_about_carries_neither(
@@ -2934,7 +2932,7 @@ async def _district_the_station_has_said_nothing_about_carries_neither(
 
 
 def test_a_power_line_naming_no_district_is_no_line_at_all(tmp_path: Path) -> None:
-    asyncio.run(_power_line_naming_no_district_is_no_line_at_all(tmp_path))
+    run_idle(_power_line_naming_no_district_is_no_line_at_all(tmp_path))
 
 
 async def _power_line_naming_no_district_is_no_line_at_all(tmp_path: Path) -> None:
@@ -2959,7 +2957,7 @@ async def _power_line_naming_no_district_is_no_line_at_all(tmp_path: Path) -> No
 def test_a_power_line_saying_what_the_last_one_said_is_not_a_line(
     tmp_path: Path,
 ) -> None:
-    asyncio.run(_power_line_saying_what_the_last_one_said_is_not_a_line(tmp_path))
+    run_idle(_power_line_saying_what_the_last_one_said_is_not_a_line(tmp_path))
 
 
 async def _power_line_saying_what_the_last_one_said_is_not_a_line(
@@ -2988,7 +2986,7 @@ async def _power_line_saying_what_the_last_one_said_is_not_a_line(
 def test_a_power_line_is_held_against_the_last_one_about_its_district(
     tmp_path: Path,
 ) -> None:
-    asyncio.run(_power_line_is_held_against_the_last_one_about_its_district(tmp_path))
+    run_idle(_power_line_is_held_against_the_last_one_about_its_district(tmp_path))
 
 
 async def _power_line_is_held_against_the_last_one_about_its_district(
@@ -3014,7 +3012,7 @@ async def _power_line_is_held_against_the_last_one_about_its_district(
 def test_a_power_line_whose_district_was_set_to_another_mode_is_a_line(
     tmp_path: Path,
 ) -> None:
-    asyncio.run(_power_line_whose_district_was_set_to_another_mode_is_a_line(tmp_path))
+    run_idle(_power_line_whose_district_was_set_to_another_mode_is_a_line(tmp_path))
 
 
 async def _power_line_whose_district_was_set_to_another_mode_is_a_line(
@@ -3040,7 +3038,7 @@ async def _power_line_whose_district_was_set_to_another_mode_is_a_line(
 def test_a_track_diagnostic_is_a_line_every_time_the_station_says_it(
     tmp_path: Path,
 ) -> None:
-    asyncio.run(_track_diagnostic_is_a_line_every_time_the_station_says_it(tmp_path))
+    run_idle(_track_diagnostic_is_a_line_every_time_the_station_says_it(tmp_path))
 
 
 async def _track_diagnostic_is_a_line_every_time_the_station_says_it(
@@ -3065,7 +3063,7 @@ async def _track_diagnostic_is_a_line_every_time_the_station_says_it(
 def test_the_first_power_line_after_the_link_came_back_is_a_line(
     tmp_path: Path,
 ) -> None:
-    asyncio.run(_first_power_line_after_the_link_came_back_is_a_line(tmp_path))
+    run_idle(_first_power_line_after_the_link_came_back_is_a_line(tmp_path))
 
 
 async def _first_power_line_after_the_link_came_back_is_a_line(
@@ -3093,7 +3091,7 @@ async def _first_power_line_after_the_link_came_back_is_a_line(
 
 
 def test_the_first_power_line_after_a_restart_is_a_line(tmp_path: Path) -> None:
-    asyncio.run(_first_power_line_after_a_restart_is_a_line(tmp_path))
+    run_idle(_first_power_line_after_a_restart_is_a_line(tmp_path))
 
 
 async def _first_power_line_after_a_restart_is_a_line(tmp_path: Path) -> None:
@@ -3116,7 +3114,7 @@ async def _first_power_line_after_a_restart_is_a_line(tmp_path: Path) -> None:
 
 
 def test_the_link_going_down_and_up_is_a_line_each(tmp_path: Path) -> None:
-    asyncio.run(_link_going_down_and_up_is_a_line_each(tmp_path))
+    run_idle(_link_going_down_and_up_is_a_line_each(tmp_path))
 
 
 async def _link_going_down_and_up_is_a_line_each(tmp_path: Path) -> None:
@@ -3146,7 +3144,7 @@ async def _link_going_down_and_up_is_a_line_each(tmp_path: Path) -> None:
 
 
 def test_a_link_the_mirror_closed_says_so(tmp_path: Path) -> None:
-    asyncio.run(_link_the_mirror_closed_says_so(tmp_path))
+    run_idle(_link_the_mirror_closed_says_so(tmp_path))
 
 
 async def _link_the_mirror_closed_says_so(tmp_path: Path) -> None:
@@ -3171,7 +3169,7 @@ async def _link_the_mirror_closed_says_so(tmp_path: Path) -> None:
 
 
 def test_a_link_the_station_went_quiet_on_says_so(tmp_path: Path) -> None:
-    asyncio.run(_link_the_station_went_quiet_on_says_so(tmp_path))
+    run_idle(_link_the_station_went_quiet_on_says_so(tmp_path))
 
 
 async def _link_the_station_went_quiet_on_says_so(tmp_path: Path) -> None:
@@ -3195,7 +3193,7 @@ async def _link_the_station_went_quiet_on_says_so(tmp_path: Path) -> None:
 
 
 def test_a_link_this_app_let_go_of_says_so(tmp_path: Path) -> None:
-    asyncio.run(_link_this_app_let_go_of_says_so(tmp_path))
+    run_idle(_link_this_app_let_go_of_says_so(tmp_path))
 
 
 async def _link_this_app_let_go_of_says_so(tmp_path: Path) -> None:
@@ -3215,7 +3213,7 @@ async def _link_this_app_let_go_of_says_so(tmp_path: Path) -> None:
 
 
 def test_a_restart_is_a_line(tmp_path: Path) -> None:
-    asyncio.run(_restart_is_a_line(tmp_path))
+    run_idle(_restart_is_a_line(tmp_path))
 
 
 async def _restart_is_a_line(tmp_path: Path) -> None:
@@ -3237,7 +3235,7 @@ async def _restart_is_a_line(tmp_path: Path) -> None:
 
 
 def test_with_no_journal_nothing_is_written(tmp_path: Path) -> None:
-    asyncio.run(_with_no_journal_nothing_is_written(tmp_path))
+    run_idle(_with_no_journal_nothing_is_written(tmp_path))
 
 
 async def _with_no_journal_nothing_is_written(tmp_path: Path) -> None:
@@ -3259,7 +3257,7 @@ async def _with_no_journal_nothing_is_written(tmp_path: Path) -> None:
 def test_the_log_says_when_the_link_goes_and_comes_back(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    asyncio.run(_log_says_when_the_link_goes_and_comes_back(caplog))
+    run_idle(_log_says_when_the_link_goes_and_comes_back(caplog))
 
 
 async def _log_says_when_the_link_goes_and_comes_back(
@@ -3289,7 +3287,7 @@ async def _log_says_when_the_link_goes_and_comes_back(
 def test_the_log_says_when_the_station_restarts(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    asyncio.run(_log_says_when_the_station_restarts(caplog))
+    run_idle(_log_says_when_the_station_restarts(caplog))
 
 
 async def _log_says_when_the_station_restarts(

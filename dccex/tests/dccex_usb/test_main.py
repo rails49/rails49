@@ -43,14 +43,15 @@ from dccex_usb.face import PORT as FACE_PORT
 from dccex_usb.face import Ends, Face, Server
 from dccex_usb.firmware import RELEASES, Doing, Flasher, Wrote
 from dccex_usb.station import HOST, Station
+from tests.loops import passes, run_held
 
 DEVICE = "/dev/dccex-that-is-not-there"
 PORT = 2560
 PERIOD_S = 0.01
 TIMEOUT_S = 5.0
 TURNS = 3
-"""Turns of the loop a test waits out before it ends one: enough that the loop
-is going round rather than having gone once."""
+"""Turns of the loop before a test ends one: enough that the loop is going
+round rather than having gone once."""
 
 
 STARTED = ("--device", DEVICE, "--port", str(PORT))
@@ -309,6 +310,11 @@ def quiet(device: Station) -> Flasher:
     return Flasher(device, log=lambda line: None)
 
 
+async def turns() -> None:
+    for _ in range(TURNS):
+        await passes(PERIOD_S)
+
+
 def test_a_mirror_that_cannot_serve_ends_the_loop() -> None:
     """The port is taken, so `run()` raises at once and there is no mirror to
     watch. Before #526 the task's failure was never looked at and the loop
@@ -344,13 +350,14 @@ def test_a_mirror_that_serves_is_watched_until_stop() -> None:
         looping = asyncio.create_task(
             mirroring(station, quiet(station), served(), stop, PERIOD_S)
         )
-        await asyncio.sleep(TURNS * PERIOD_S)
+        await turns()
         assert not looping.done(), "the loop ended with the mirror still serving"
         stop.set()
+        await passes(PERIOD_S)
         await looping
         return station
 
-    station = asyncio.run(asyncio.wait_for(serving(), TIMEOUT_S))
+    station = run_held(asyncio.wait_for(serving(), TIMEOUT_S))
     assert station.cancelled, "the mirror was left running behind the loop"
 
 
@@ -366,15 +373,16 @@ def test_a_flash_in_flight_is_waited_out_before_the_mirror_is_cancelled() -> Non
         looping = asyncio.create_task(
             mirroring(station, flasher, served(), stop, PERIOD_S)
         )
-        await asyncio.sleep(TURNS * PERIOD_S)
+        await turns()
         stop.set()
+        await passes(PERIOD_S)
         await flasher.reached.wait()
         assert not station.cancelled, "the mirror went while the flash was writing"
         flasher.let_go.set()
         await looping
         return station
 
-    assert asyncio.run(asyncio.wait_for(flashing(), TIMEOUT_S)).cancelled
+    assert run_held(asyncio.wait_for(flashing(), TIMEOUT_S)).cancelled
 
 
 def test_a_port_already_in_use_exits_non_zero() -> None:
@@ -437,16 +445,17 @@ def test_the_face_is_served_while_the_mirror_is() -> None:
         looping = asyncio.create_task(
             mirroring(station, quiet(station), face, stop, PERIOD_S)
         )
-        await asyncio.sleep(TURNS * PERIOD_S)
+        await turns()
         port = face.port
         _, writer = await asyncio.open_connection("127.0.0.1", port)
         writer.close()
         await writer.wait_closed()
         stop.set()
+        await passes(PERIOD_S)
         await looping
         return port
 
-    port = asyncio.run(asyncio.wait_for(serving(), TIMEOUT_S))
+    port = run_held(asyncio.wait_for(serving(), TIMEOUT_S))
     with socket.socket() as free:
         free.bind((HOST, port))  # nothing holds it, so the next start gets it
 
