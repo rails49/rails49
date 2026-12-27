@@ -31,14 +31,17 @@ from typing import TextIO
 import pytest
 from bus.bus import Payload
 from bus.mqtt import MqttBus
+from paho.mqtt import client as paho
 from rails49_testing.broker import Broker, until
 from rails49_testing.ports import free_port
 
+from tc49.bench import detector
 from tc49.bench.cli import main
-from tc49.bench.detector import SENSOR, serve
+from tc49.bench.detector import REPORT_S, SENSOR, serve
+from tc49.lib import startup
 from tc49.lib.layout import Layout
 from tc49.store.server import make_server
-from tests.brokers import drained, settle
+from tests.brokers import Held, drained, passed_on
 from tests.harness import ASSETS, a_railroad, railroads
 
 PERIOD_S = 0.01
@@ -92,18 +95,19 @@ class Client:
         self._broker = broker
         self._layout = layout
         self._keyboard = keyboard
-        self._bus: MqttBus | None = None
+        self.bus: MqttBus | None = None
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self.said = io.StringIO()
+        self.logged: list[str] = []
         self.up = threading.Event()
 
     def start(self) -> None:
-        self._bus = MqttBus(port=self._broker.port)
+        self.bus = MqttBus(port=self._broker.port)
         self._thread = threading.Thread(
             target=serve,
             args=(
-                self._bus,
+                self.bus,
                 self._layout,
                 self._keyboard.lines,
                 self.said,
@@ -119,17 +123,19 @@ class Client:
     def running(self) -> bool:
         return self._thread is not None and self._thread.is_alive()
 
-    def stop(self) -> None:
+    def ends(self) -> None:
+        """The loop stopped, on a client still connected."""
         self._stop.set()
         if self._thread is not None:
             self._thread.join(timeout=10)
-        if self._bus is not None:
-            self._bus.close()
+
+    def stop(self) -> None:
+        self.ends()
+        if self.bus is not None:
+            self.bus.close()
 
     def _log(self, line: str) -> None:
-        """The log, dropped except for the one line that says it is on the
-        broker and reading. What it says is for a person watching the
-        terminal; the suite asserts on the bus."""
+        self.logged.append(line)
         if line.startswith("up on"):
             self.up.set()
 
@@ -199,11 +205,17 @@ def test_a_typed_line_reaches_the_broker_as_a_sensor_report(
 
 
 def test_a_typed_level_goes_on_reaching_the_broker(
-    broker: Broker, layout: Layout, keyboard: Keyboard, client: Client
+    broker: Broker,
+    layout: Layout,
+    keyboard: Keyboard,
+    client: Client,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Typed once and reported again without a keyboard: a client connecting
     after the line was typed is told the level by the next report, the topic
     being an event and the broker keeping nothing of it (#1147)."""
+    held = Held()
+    monkeypatch.setattr(detector, "time", held)
     client.start()
     assert client.up.wait(10), "it never came up"
     end = f"{a_block(layout)}.A"
@@ -214,6 +226,7 @@ def test_a_typed_level_goes_on_reaching_the_broker(
     ), "the typed line never reached the broker"
 
     later, kept = watching(broker)
+    held.now += REPORT_S
     assert drained(
         later, lambda: reports(kept, end) != []
     ), "nothing repeated the level for whoever came next"
@@ -223,7 +236,11 @@ def test_a_typed_level_goes_on_reaching_the_broker(
 
 
 def test_it_comes_up_against_a_broker_that_is_not_there_yet(
-    broker: Broker, layout: Layout, keyboard: Keyboard, client: Client
+    broker: Broker,
+    layout: Layout,
+    keyboard: Keyboard,
+    client: Client,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The order nothing forbids: no `depends_on` anywhere, so the keyboard is
     started before the broker and waits rather than exiting.
@@ -233,14 +250,21 @@ def test_it_comes_up_against_a_broker_that_is_not_there_yet(
     reading nobody ever hears about — and the person is told what is being
     waited for.
     """
+
+    def at_once(client: paho.Client) -> None:
+        """In place of the seconds between two tries to connect."""
+
+    monkeypatch.setattr(startup, "BROKER_S", 0.01)
+    monkeypatch.setattr(paho.Client, "_reconnect_wait", at_once)
     broker.stop()
     client.start()
-    assert not client.up.wait(0.3), "it said it was up with no broker to be up on"
-    assert client.running, "it gave up on a broker that was not up yet"
+    assert until(
+        lambda: client.logged.count("waiting for the broker") >= 2
+    ), "it did not go on waiting for the broker"
+    assert not client.up.is_set(), "it said it was up with no broker to be up on"
 
     broker.start()
 
-    # Reconnected on the client's own backoff, whose first step is a second.
     assert client.up.wait(30), "it never came up once the broker was there"
     witness, heard = watching(broker)
     end = f"{a_block(layout)}.B"
@@ -306,17 +330,24 @@ def test_a_stop_ends_it_with_nothing_published_after(
 ) -> None:
     """The other way it ends, which is the suite's and the deployment's
     signal: the loop stops, and a line typed at a process that is no longer
-    reading reaches nobody."""
+    reading reaches nobody, though the thread that reads the input takes it."""
     witness, heard = watching(broker)
     client.start()
     assert client.up.wait(10), "it never came up"
     end = f"{a_block(layout)}.A"
 
-    client.stop()
+    client.ends()
     keyboard.types(f"{end} occupied")
+    keyboard.leaves()
+    assert until(
+        lambda: all(one.name != "detector" for one in threading.enumerate())
+    ), "the line was never read"
 
-    settle(witness)
+    assert client.bus is not None
+    passed_on(client.bus, witness)
+    witness.drain()
     assert reports(heard, end) == []
+    witness.close()
 
 
 # -- the command a person types ----------------------------------------------
