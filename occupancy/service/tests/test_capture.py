@@ -340,7 +340,11 @@ def test_a_hung_fake_is_killed_at_the_hang_limit_and_frames_resume(tmp_path: Pat
 
 def test_a_fake_that_hangs_with_no_frame_at_all_is_killed_at_the_hang_limit(tmp_path: Path) -> None:
     fake = install(tmp_path, [HANG])
-    with capturing(fake, hang_limit=0.5):
+    clock = Clock()
+    with capturing(fake, clock, hang_limit=3):
+        wait_for(fake.starts)
+        looked_again(clock)  # The first of these looks may be the one that sets the limit's end.
+        clock.now += 3
         wait_for(lambda: len(fake.starts()) == 2)
 
 
@@ -356,10 +360,12 @@ def test_a_fake_that_exits_at_once_is_retried_until_the_camera_returns(tmp_path:
     assert status.state == "ok"
 
 
-def test_a_missing_ffmpeg_is_retried_until_it_is_there(tmp_path: Path) -> None:
+def test_a_missing_ffmpeg_is_retried_until_it_is_there(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
     jpeg = noise_jpeg()
     with capturing(FakeFfmpeg(tmp_path)) as capture:  # Nothing is at its path yet.
-        time.sleep(0.1)
+        wait_for(lambda: "cannot start ffmpeg" in caplog.text)
         assert capture.status().state == "lost"
         install(tmp_path, [stream(jpeg)])
         frame = wait_for(capture.latest)
@@ -487,7 +493,7 @@ def test_with_no_resolution_and_no_size_listed_capture_waits_for_the_camera(
     capture = Capture(CaptureSettings(resolution=None, ffmpeg=fake.path, retry_wait=0.1))
     capture.start()
     try:
-        time.sleep(0.3)  # Capture asks for the sizes again every 0.1 s.
+        wait_for(lambda: fake.listings() >= 2)  # It is past what the first listing gave.
         assert fake.starts() == []
         assert capture.status().state == "lost"
 
@@ -501,14 +507,23 @@ def test_a_new_size_starts_ffmpeg_again_at_it_and_the_same_size_does_not(tmp_pat
     listed = formats("1920x1080", "3840x2160")
     fake = install(tmp_path, [stream(noise_jpeg())], listed=listed)
     capture = Capture(CaptureSettings(resolution=None, ffmpeg=fake.path, retry_wait=0.1))
+
+    def goes_on() -> None:
+        """Wait for a third frame from now. A new size ends ``ffmpeg`` before that, so the third
+        would then be of the next one."""
+        frame = wait_for(capture.latest)
+        wait_for(lambda: capture.arrival_after(frame.id + 2) is not None)
+
     capture.use(r49.Resolution(width=1920, height=1080))  # Before the start, as L1Loop does.
     capture.start()
     try:
         wait_for(capture.latest)
         capture.use(r49.Resolution(width=1920, height=1080))
+        goes_on()
+        assert len(fake.starts()) == 1
         capture.use(None)
         wait_for(lambda: len(fake.starts()) == 2)
-        time.sleep(0.2)
+        goes_on()
     finally:
         capture.stop()
 
@@ -524,14 +539,10 @@ def real_ffmpeg() -> str:
 
 
 @contextmanager
-def reading(url: str) -> Iterator[Capture]:
-    """Capture from ``url`` with the real ``ffmpeg``, starting it again 0.1 s after it ends. The
-    camera is lost 0.2 s after its last frame."""
-    capture = Capture(
-        CaptureSettings(
-            resolution=None, device=url, ffmpeg=real_ffmpeg(), retry_wait=0.1, lost_after=0.2
-        )
-    )
+def reading(url: str, clock: Callable[[], float] = time.monotonic) -> Iterator[Capture]:
+    """Capture from ``url`` with the real ``ffmpeg``, starting it again 0.1 s after it ends."""
+    settings = CaptureSettings(resolution=None, device=url, ffmpeg=real_ffmpeg(), retry_wait=0.1)
+    capture = Capture(settings, clock)
     capture.start()
     try:
         yield capture
@@ -564,10 +575,14 @@ def test_the_real_ffmpeg_gives_no_frames_from_a_stream_that_is_not_mjpeg() -> No
 
 def test_the_real_ffmpeg_gives_frames_again_when_a_stream_comes_back() -> None:
     real_ffmpeg()
-    with serving(MjpegServer(noise_jpeg())) as server, reading(server.url) as capture:
+    clock = Clock()
+    with serving(MjpegServer(noise_jpeg())) as server, reading(server.url, clock) as capture:
         first = wait_for(capture.latest)
         server.serving.clear()
-        wait_for(lambda: capture.status().state == "lost")
+        # The next ``ffmpeg`` asks, so every frame of the one before has arrived.
+        wait_for(lambda: server.requests >= 2)
+        clock.now += 1.5
+        assert capture.status().state == "lost"
         server.serving.set()
         wait_for(lambda: capture.status().state == "ok")
         frame = capture.latest()
