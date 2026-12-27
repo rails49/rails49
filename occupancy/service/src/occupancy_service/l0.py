@@ -110,7 +110,7 @@ class L0Loop:
         self._runs = Rate(_RATE_WINDOW)
         self.runs = Runs(clock)
         self._seen: int | None = None  # The id of the newest frame a step took.
-        self._ran: float | None = None  # When the last run ended. None with no wait to count.
+        self._ended: float | None = None  # When the last run ended. None with no wait to count.
 
     def set_every(self, every: float) -> None:
         with self._lock:
@@ -121,7 +121,7 @@ class L0Loop:
         with self._lock:
             if paused == self._paused:
                 return
-            self._paused, self._switches, self._ran = paused, self._switches + 1, None
+            self._paused, self._switches, self._ended = paused, self._switches + 1, None
             if paused:
                 self._l0, self._clears = None, self._clears + 1
                 self._detect_ms, self._runs, self._stats_shown = None, Rate(_RATE_WINDOW), False
@@ -148,7 +148,7 @@ class L0Loop:
         with self._lock:
             if self._paused:
                 return None
-            if self._ran is not None and (left := self._ran + self._every - self._clock()) > 0:
+            if self._ended is not None and (left := self._ended + self._every - self._clock()) > 0:
                 return left
             switches = self._switches
         frame = self._source.latest()
@@ -158,7 +158,7 @@ class L0Loop:
         self._detect(frame, switches)
         with self._lock:
             if self._switches == switches:
-                self._ran = self._clock()
+                self._ended = self._clock()
         return 0.0
 
     def _detect(self, frame: Frame, switches: int) -> None:
