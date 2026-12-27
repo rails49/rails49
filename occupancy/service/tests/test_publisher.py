@@ -30,7 +30,7 @@ from fake_l1 import (
     wait_for,
     write_archive,
 )
-from rails49_testing.broker import Broker, mosquitto, no_broker
+from rails49_testing.broker import Broker
 from rails49_testing.ports import free_port
 from rails49_testing.subscriber import Received, Subscriber
 
@@ -81,35 +81,6 @@ class FakeResults:
                 self._manifest = object()
             self.l1, self.archive_id = dict(l1), archive_id
             self._changes.update(self.l1, self._manifest)
-
-
-@contextmanager
-def a_broker(folder: Path) -> Iterator[Broker]:
-    """A started ``Broker``, as the ``broker`` fixture of ``rails49_testing`` makes it."""
-    binary = mosquitto()
-    if binary is None:
-        no_broker("no mosquitto installed")
-    started = Broker(folder, binary)
-    try:
-        started.start()
-        yield started
-    finally:
-        started.stop()
-
-
-@pytest.fixture(scope="module")
-def broker(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Broker]:
-    """One broker for the tests that neither stop it, read its log nor have a message retained."""
-    with a_broker(tmp_path_factory.mktemp("broker")) as shared:
-        yield shared
-
-
-@pytest.fixture
-def fresh_broker(tmp_path: Path) -> Iterator[Broker]:
-    """A broker of the test's own, for a test that stops it, reads its log or has a message
-    retained, as the ``control`` profile's block lengths are."""
-    with a_broker(tmp_path) as fresh:
-        yield fresh
 
 
 @contextmanager
@@ -217,9 +188,8 @@ def test_own_vocabulary_topics_and_payloads(broker: Broker) -> None:
 
 
 def test_the_control_profile_has_exactly_its_keys_and_is_not_retained(
-    fresh_broker: Broker,
+    broker: Broker,
 ) -> None:
-    broker = fresh_broker
     source = FakeResults({"a": OCCUPIED, "b": CLEAR, "c": NO_FRAMES})
     with subscribed(broker) as subscriber, publishing(source, settings_for(broker, "control")):
         wait_for(lambda: {payload(m)["addr"] for m in subscriber.on(CONTROL)} == set("abc"))
@@ -249,7 +219,7 @@ def retained_lengths(broker: Broker, live: Subscriber, lengths: Mapping[str, int
 
 
 def test_the_control_profile_publishes_each_listed_blocks_length_retained(
-    fresh_broker: Broker, tmp_path: Path
+    broker: Broker, tmp_path: Path
 ) -> None:
     """``Main`` lies on one track, 100 mm long. ``Cross`` has an end on each track, and the
     sensors ``Lone.A`` and ``Lone.B`` are no listed block."""
@@ -265,24 +235,24 @@ def test_the_control_profile_publishes_each_listed_blocks_length_retained(
         tmp_path / "archive", sensors, blocks=["Main", "Cross"], tracks=[TRACK, SECOND_TRACK]
     )
     loop = L1Loop(UnstalledSettings(archive), FakeSource(), FakeScorer({}))
-    with subscribed(fresh_broker) as live, publishing(loop, settings_for(fresh_broker, "control")):
-        assert retained_lengths(fresh_broker, live, {"Main": 100}) == {"lengths": {"Main": 100}}
+    with subscribed(broker) as live, publishing(loop, settings_for(broker, "control")):
+        assert retained_lengths(broker, live, {"Main": 100}) == {"lengths": {"Main": 100}}
 
 
 def test_another_archive_replaces_the_block_lengths_and_no_archive_has_none(
-    fresh_broker: Broker, tmp_path: Path
+    broker: Broker, tmp_path: Path
 ) -> None:
     main = {"Main.A": (60.0, 120.0), "Main.B": (160.0, 120.0)}
     first = write_archive(tmp_path / "first", main, blocks=["Main"])
     other = {"Siding.A": (10.0, 120.0), "Siding.B": (260.0, 120.0)}
     second = write_archive(tmp_path / "second", other, blocks=["Siding"])
     loop = L1Loop(UnstalledSettings(first), FakeSource(), FakeScorer({}))
-    with subscribed(fresh_broker) as live, publishing(loop, settings_for(fresh_broker, "control")):
-        assert retained_lengths(fresh_broker, live, {"Main": 100}) == {"lengths": {"Main": 100}}
+    with subscribed(broker) as live, publishing(loop, settings_for(broker, "control")):
+        assert retained_lengths(broker, live, {"Main": 100}) == {"lengths": {"Main": 100}}
         loop.open(second)
-        assert retained_lengths(fresh_broker, live, {"Siding": 250}) == {"lengths": {"Siding": 250}}
+        assert retained_lengths(broker, live, {"Siding": 250}) == {"lengths": {"Siding": 250}}
         loop.open(None)
-        assert retained_lengths(fresh_broker, live, {}) == {"lengths": {}}
+        assert retained_lengths(broker, live, {}) == {"lengths": {}}
 
 
 def test_every_sensor_is_unknown_at_startup_on_the_real_loop(
@@ -324,9 +294,8 @@ def test_scoring_stalled_goes_out_when_results_stop_and_the_publisher_keeps_runn
 
 
 def test_every_profile_carries_a_drift_refusal_as_any_unknown(
-    fresh_broker: Broker, tmp_path: Path
+    broker: Broker, tmp_path: Path
 ) -> None:
-    broker = fresh_broker
     archive = write_archive(tmp_path / "archive", {"s1": (160.0, 120.0)})
     (archive / "first.png").write_bytes(picture())
     source = FakeSource()
@@ -352,10 +321,10 @@ def test_every_profile_carries_a_drift_refusal_as_any_unknown(
 
 
 def test_a_restarted_broker_gets_every_sensor_with_no_restart_here(
-    fresh_broker: Broker, tmp_path: Path, passes: Passes
+    broker: Broker, tmp_path: Path, passes: Passes
 ) -> None:
     source = FakeResults({"a": CLEAR, "b": CLEAR})
-    settings = settings_for(fresh_broker, profile_file(tmp_path, repeat=60), retry_every=0.01)
+    settings = settings_for(broker, profile_file(tmp_path, repeat=60), retry_every=0.01)
     clock = Clock()
     with publishing(source, settings, clock) as publisher:
 
@@ -364,40 +333,38 @@ def test_a_restarted_broker_gets_every_sensor_with_no_restart_here(
             return all(id in last and last[id]["fast"].time > time for id in "ab")
 
         wait_for(lambda: sent_since(datetime.min.replace(tzinfo=UTC)))
-        fresh_broker.stop()
+        broker.stop()
         source.show({"a": OCCUPIED, "b": CLEAR})  # Lost with the broker, and not lost after it.
         passes.whole()
         down = datetime.now(UTC)
-        fresh_broker.start()
+        broker.start()
         # The clock stands still, so no repeat comes: this is what the new connection carries.
         wait_for(lambda: sent_since(down))
         assert publisher.last_messages()["a"]["fast"].message["state"] == "occupied"
-        with subscribed(fresh_broker) as after:
+        with subscribed(broker) as after:
             clock.now += 60
             wait_for(lambda: after.on("own/a") and after.on("own/b"))
             assert payload(after.on("own/a")[-1])["state"] == "occupied"
 
 
 def test_it_connects_to_a_broker_that_starts_later(
-    fresh_broker: Broker, caplog: pytest.LogCaptureFixture
+    broker: Broker, caplog: pytest.LogCaptureFixture
 ) -> None:
-    fresh_broker.stop()
-    settings = settings_for(fresh_broker, retry_every=0.01)
+    broker.stop()
+    settings = settings_for(broker, retry_every=0.01)
     clock = Clock()
     with publishing(FakeResults({"a": CLEAR}), settings, clock) as publisher:
         wait_for(lambda: "cannot reach" in caplog.text)
-        fresh_broker.start()
+        broker.start()
         wait_for(publisher.last_messages)
-        with subscribed(fresh_broker) as subscriber:
+        with subscribed(broker) as subscriber:
             clock.now += 1  # The next repeat.
             wait_for(lambda: subscriber.on(OWN + "a"))
 
 
-def test_a_stop_with_no_broker_returns(
-    fresh_broker: Broker, caplog: pytest.LogCaptureFixture
-) -> None:
-    fresh_broker.stop()
-    publisher = Publisher(settings_for(fresh_broker, retry_every=0.01), FakeResults({"a": CLEAR}))
+def test_a_stop_with_no_broker_returns(broker: Broker, caplog: pytest.LogCaptureFixture) -> None:
+    broker.stop()
+    publisher = Publisher(settings_for(broker, retry_every=0.01), FakeResults({"a": CLEAR}))
     publisher.start()
     wait_for(lambda: "cannot reach" in caplog.text)
     thread = publisher._thread
@@ -579,10 +546,10 @@ def test_one_l0_message_per_detector_run_on_the_real_loop(
         assert len(subscriber.on(OWN_L0)) == detector.runs == 4
 
 
-def test_the_paho_connection_is_fresh_once_and_ends_with_a_disconnect(fresh_broker: Broker) -> None:
+def test_the_paho_connection_is_fresh_once_and_ends_with_a_disconnect(broker: Broker) -> None:
     """What the test connection stands in for, on the wire."""
-    connect = paho_connect(settings_for(fresh_broker))
-    with subscribed(fresh_broker) as subscriber:
+    connect = paho_connect(settings_for(broker))
+    with subscribed(broker) as subscriber:
         clean = connect("occupancy-service-clean", "clean")
         wait_for(clean.is_connected)
         assert clean.take_fresh() and not clean.take_fresh()
@@ -592,7 +559,7 @@ def test_the_paho_connection_is_fresh_once_and_ends_with_a_disconnect(fresh_brok
         clean.join()
         assert clean.has_ended() and not clean.publish("said/clean", b"again")
     # The broker logs the disconnect once it has read the packet.
-    assert wait_for(lambda: disconnected_clients(fresh_broker)) == ["occupancy-service-clean"]
+    assert wait_for(lambda: disconnected_clients(broker)) == ["occupancy-service-clean"]
 
 
 def test_a_paho_connection_that_never_connected_ends_after_disconnect(
