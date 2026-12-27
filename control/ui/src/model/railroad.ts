@@ -115,6 +115,8 @@ export class Railroad {
   /** Whether `lacking` is reading the trains or waiting to read them again. */
   private chasing = false;
   private chaseTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Whether a restore has worked since this page read the store. */
+  private stale = false;
 
   /** Names a railroad on the bus: the session's `pressRailroad`. */
   private readonly naming: (railroad: string) => void;
@@ -321,6 +323,7 @@ export class Railroad {
    * `keepalive`, the photos not, `keepalive` capping bodies at 64 KiB.
    */
   save(power: Power | null, heard: boolean = true, leaving = false): Promise<Landing> {
+    if (this.stale) return Promise.resolve(null);
     const stock = this.held;
     if (stock === null || !stock.edits) return Promise.resolve("landed");
     if (this.writing?.stock === stock) return this.writing.landing;
@@ -421,6 +424,7 @@ export class Railroad {
    * and names the railroad once.
    */
   saveDrawing(power: Power | null, leaving = false): Promise<boolean> {
+    if (this.stale) return Promise.resolve(false);
     if (this.drawing !== null) return this.drawing;
     const railroad = this.filing.opened;
     if (railroad === "" || railroad !== this.last) return Promise.resolve(false);
@@ -444,6 +448,12 @@ export class Railroad {
   private nameAgain(railroad: string): void {
     if (this.deferred === null) this.naming(railroad);
     else if (railroad === this.last) this.deferred = true;
+  }
+
+  /** A restore worked: what is held was read before it, so no save writes
+   *  anything from now on. */
+  restored(): void {
+    this.stale = true;
   }
 
   /** One of the three reads, for the railroad last named. */

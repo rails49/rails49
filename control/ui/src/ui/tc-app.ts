@@ -765,6 +765,7 @@ export class TcApp extends LitElement {
    * fresh. The reload waits a moment, so the press is on the wire first.
    */
   private restored(): void {
+    this.railroad.restored();
     const loaded = this.loadedRailroad;
     if (loaded !== null) this.session?.pressRailroad(loaded);
     setTimeout(() => this.reload(), RELOAD_MS);

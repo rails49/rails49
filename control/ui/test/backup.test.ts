@@ -34,9 +34,19 @@ import {
   settingsOpened,
   shows,
   settled,
+  stocking,
   UNBACKED,
 } from "./support/shell.js";
-import { brokering, joined, loads, said, unbrokered, written } from "./support/session.js";
+import {
+  brokering,
+  DERIVES,
+  joined,
+  loads,
+  said,
+  stored,
+  unbrokered,
+  written,
+} from "./support/session.js";
 
 /** A store that is a repository with one drawing waiting and one backup in
  *  it: the ordinary state, which is what most of these are about. */
@@ -1125,6 +1135,54 @@ describe("what follows a restore", () => {
     ]);
   });
 
+  /** Edits a person gave up are not written over what the restore wrote as
+   *  the page goes, which hides it too. */
+  describe("over edits that were discarded", () => {
+    async function restored(edit: (shell: TcApp) => void): Promise<string[]> {
+      const store = serving({
+        drawings: ["toy"],
+        backup: RESTORED,
+        read: stored,
+        review: () => Promise.resolve(DERIVES),
+      });
+      const shell = await joined("edit");
+      await said(shell, "tc49/layout/state/power", { power: "off" });
+      edit(shell);
+      await settled(shell);
+      shell.reload = () => {};
+      await chooseBackup(shell);
+      const surface = open(shell)!;
+      surface.renderRoot.querySelectorAll<HTMLButtonElement>("ul.backups button")[1]!.click();
+      await surface.updateComplete;
+      press(surface, "Restore");
+      await settled(shell);
+      const sent = requests();
+      press(surface, "Discard and restore");
+      await settled(shell);
+      expect(sent).toContain("POST /backup/restore");
+
+      await hides(shell);
+      return store.saved.map(({ path }) => path);
+    }
+
+    it("writes no drawing", async () => {
+      const saved = await restored((shell) => {
+        session(shell).place("block", [8, 0]);
+        edited(shell);
+      });
+      expect(saved).toEqual([]);
+    });
+
+    it("writes no roster", async () => {
+      const saved = await restored((shell) => {
+        const railroad = stocking(shell).railroad!;
+        railroad.stock!.addTrain("ore");
+        railroad.edited();
+      });
+      expect(saved).toEqual([]);
+    });
+  });
+
   /** The dialog is told the loaded railroad by the app (#697): a backup drawn
    *  before it is refused by name. */
   it("refuses a backup without the railroad the app has loaded", async () => {
@@ -1237,6 +1295,21 @@ describe("what follows a restore", () => {
     expect(wants()).toEqual([]);
   });
 });
+
+/** The page going, as a browser says it: `pagehide`, then hidden. */
+async function hides(shell: TcApp): Promise<void> {
+  window.dispatchEvent(new Event("pagehide"));
+  Object.defineProperty(document, "visibilityState", {
+    configurable: true,
+    get: () => "hidden",
+  });
+  try {
+    document.dispatchEvent(new Event("visibilitychange"));
+    await settled(shell);
+  } finally {
+    Reflect.deleteProperty(document, "visibilityState");
+  }
+}
 
 /** Every request the page sends from here, as `METHOD path`, through the
  *  store `serving` put behind `fetch`. */
