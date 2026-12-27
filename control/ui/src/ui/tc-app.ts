@@ -769,6 +769,7 @@ export class TcApp extends LitElement {
    */
   private restored(): void {
     this.railroad.restored();
+    this.session?.dropOwed();
     const { name } = this.railroad;
     if (name !== "") stored((tab) => tab.setItem(RESTORED, name));
     this.reload();

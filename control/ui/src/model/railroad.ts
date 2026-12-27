@@ -323,7 +323,6 @@ export class Railroad {
    * `keepalive`, the photos not, `keepalive` capping bodies at 64 KiB.
    */
   save(power: Power | null, heard: boolean = true, leaving = false): Promise<Landing> {
-    if (this.stale) return Promise.resolve(null);
     const stock = this.held;
     if (stock === null || !stock.edits) return Promise.resolve("landed");
     if (this.writing?.stock === stock) return this.writing.landing;
@@ -354,14 +353,17 @@ export class Railroad {
     let trouble: string | null = null;
     try {
       for (const model of stock.corrections) {
+        if (this.stale) return null;
         await this.store.saveModel(model, leaving);
         stock.landed(model);
         if (rebuild) reached = true;
       }
       for (const [model, picture] of stock.photos) {
+        if (this.stale) return null;
         await this.store.savePhoto(model, picture.jpeg);
         stock.photoLanded(model, picture);
       }
+      if (this.stale) return null;
       await this.store.saveRoster(written, leaving);
       stock.kept(written);
       if (rebuild) reached = true;
@@ -405,7 +407,7 @@ export class Railroad {
       if (owner) {
         const named = this.deferred === true;
         this.deferred = null;
-        if (named) this.naming(this.last);
+        if (named) this.nameAgain(this.last);
       }
       if (both.includes(null)) return null;
       return both.includes("named") ? "named" : "landed";
@@ -444,14 +446,15 @@ export class Railroad {
   }
 
   /** `railroad` named again on the bus, or held while `beforeOn` waits for
-   *  the other save. */
+   *  the other save. Nothing once a restore has worked. */
   private nameAgain(railroad: string): void {
+    if (this.stale) return;
     if (this.deferred === null) this.naming(railroad);
     else if (railroad === this.last) this.deferred = true;
   }
 
-  /** A restore worked: what is held was read before it, so no save writes
-   *  anything from now on. */
+  /** A restore worked: what is held was read before it. No save writes or
+   *  names anything from now on, one under way included. */
   restored(): void {
     this.stale = true;
   }

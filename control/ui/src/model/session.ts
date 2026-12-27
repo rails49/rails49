@@ -922,6 +922,13 @@ export class Session {
     if (owing) this.hooks.repaid();
   }
 
+  /** The press owed dropped, where one is. */
+  dropOwed(): void {
+    if (this.owed === null) return;
+    this.owed = null;
+    this.hooks.repaid();
+  }
+
   /** A setting committed in the Settings dialog — the point gap in its
    *  Points section, a speed in Driving, the throttle silence in Throttles,
    *  the sensor silence in Sensors, `short_blocks` in Driving: one

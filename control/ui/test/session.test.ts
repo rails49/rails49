@@ -286,6 +286,18 @@ describe("a railroad press made while the broker has gone", () => {
     expect(stood.repaid).toEqual([[later]]);
   });
 
+  it("is dropped where the app drops it", () => {
+    const stood = owing();
+    stood.session.dropOwed();
+    stood.session.dropOwed();
+    expect(stood.repaid).toEqual([[]]);
+
+    stood.broker.opens();
+
+    expect(written(stood)).toEqual([]);
+    expect(stood.repaid).toHaveLength(1);
+  });
+
   it("is not owed where the broker is there", () => {
     const stood = joined();
     stood.session.pressRailroad("toy");
