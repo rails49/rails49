@@ -14,14 +14,13 @@ import numpy.typing as npt
 import r49
 from r49.data import STANDARD_GAUGE
 
-from occupancy_service.capture import Frame, FrameSource, Rate, decode, each_new_frame
+from occupancy_service.capture import Frame, FrameSource, Rate, decode
 from occupancy_service.delays import Runs
 from occupancy_service.drift import inverse, point_and_angle_through
 
 _log = logging.getLogger(__name__)
 
 _RATE_WINDOW = 10.0  # Seconds of runs the rate is measured over: a run takes about a second.
-_JOIN_WAIT = 2.0  # Seconds stop() waits for the thread, which may be stuck in the detector.
 
 # The prototype's car width in mm, for the box's width: car width = DPT × this / standard gauge.
 # detector's SPEC sets it, and its models are trained with it.
@@ -75,18 +74,17 @@ class Detector(Protocol):
 
 
 class L0Loop:
-    """Runs the detector on its own thread: it takes the newest frame, runs the detector, and
-    waits ``every`` seconds. ``view`` gives the DPT and ``camera.resolution`` to use, the
+    """Runs the detector: each ``step`` takes the newest frame it has not had, and none for
+    ``every`` seconds after a run. ``view`` gives the DPT and ``camera.resolution`` to use, the
     homography from reference pixels to the frame's, None for none, and the archive's exclusion
     zones. With no DPT, or a frame of another size, there is no run. Each detection is kept in
     reference pixels: its centre goes through the homography's inverse, its angle through the
     inverse's local linear part, and its length and width are kept. A detection whose centre is
-    then in an exclusion zone is dropped. A run that raises leaves the newest L0 as it was, and
-    one that hangs holds up only this thread. ``clear`` drops the newest L0, and a run in
-    progress then keeps none. ``runs`` records each run. ``set_every`` changes the wait, the one
-    in progress included. ``set_paused(True)`` starts no run, clears, and drops the stats until
-    the first run after ``set_paused(False)``, which takes the newest frame at once. ``clock``
-    counts the seconds of the wait and of the rate."""
+    then in an exclusion zone is dropped. A run that raises leaves the newest L0 as it was.
+    ``clear`` drops the newest L0, and a run in progress then keeps none. ``runs`` records each
+    run. ``set_every`` changes the wait, the one in progress included. ``set_paused(True)`` starts
+    no run, clears, and drops the stats until the first run after ``set_paused(False)``, which
+    takes the newest frame at once. ``clock`` counts the seconds of the wait and of the rate."""
 
     def __init__(
         self,
@@ -110,42 +108,23 @@ class L0Loop:
         self._detect_ms: float | None = None
         self._runs = Rate(_RATE_WINDOW)
         self.runs = Runs()
-        self._stopping = threading.Event()
-        # Ends a wait, to look at ``_every`` and ``_paused`` again.
-        self._every_set = threading.Event()
-        self._thread: threading.Thread | None = None
-
-    def start(self) -> None:
-        self._stopping.clear()
-        self._thread = threading.Thread(
-            target=each_new_frame,
-            args=(self._source, self._stopping, self._detect_and_wait, 0.0),
-            name="l0",
-            daemon=True,
-        )
-        self._thread.start()
-
-    def stop(self) -> None:
-        self._stopping.set()
-        self._every_set.set()
-        if self._thread is not None:
-            self._thread.join(_JOIN_WAIT)
-            self._thread = None
+        self._seen: int | None = None  # The id of the newest frame a step took.
+        self._ran: float | None = None  # When the last run ended. None with no wait to count.
 
     def set_every(self, every: float) -> None:
         with self._lock:
             self._every = every
-            self._every_set.set()
+        self._source.wakes.wake()
 
     def set_paused(self, paused: bool) -> None:
         with self._lock:
             if paused == self._paused:
                 return
-            self._paused, self._switches = paused, self._switches + 1
+            self._paused, self._switches, self._ran = paused, self._switches + 1, None
             if paused:
                 self._l0, self._clears = None, self._clears + 1
                 self._detect_ms, self._runs, self._stats_shown = None, Rate(_RATE_WINDOW), False
-            self._every_set.set()
+        self._source.wakes.wake()
 
     def clear(self) -> None:
         with self._lock:
@@ -161,41 +140,24 @@ class L0Loop:
             age_ms = None if l0 is None else l0.frame.age_ms()
             return l0, L0Stats(self._detect_ms, rate, age_ms) if self._stats_shown else None
 
-    def _detect_and_wait(self, frame: Frame) -> None:
-        if self._wait_while_paused():
-            newest = self._source.latest()
-            if newest is None or self._stopping.is_set():
-                return
-            frame = newest
+    def step(self) -> float | None:
+        """Runs on the newest frame, unless a step has taken it, the loop is paused, or a wait is
+        not over. The seconds until the next look, as ``run_steps`` takes them."""
         with self._lock:
             if self._paused:
-                return
+                return None
+            if self._ran is not None and (left := self._ran + self._every - self._clock()) > 0:
+                return left
             switches = self._switches
+        frame = self._source.latest()
+        if frame is None or frame.id == self._seen:
+            return None
+        self._seen = frame.id
         self._detect(frame, switches)
-        ran = self._clock()
-        while not self._stopping.is_set():
-            with self._lock:
-                switched = self._switches != switches
-                left = ran + self._every - self._clock()
-                self._every_set.clear()
-            if switched:
-                self._wait_while_paused()
-                return
-            if left <= 0:
-                return
-            self._every_set.wait(min(left, threading.TIMEOUT_MAX))
-
-    def _wait_while_paused(self) -> bool:
-        """Wait until the loop is not paused, or stops. Whether it was paused."""
-        waited = False
-        while not self._stopping.is_set():
-            with self._lock:
-                if not self._paused:
-                    return waited
-                self._every_set.clear()
-            waited = True
-            self._every_set.wait()
-        return waited
+        with self._lock:
+            if self._switches == switches:
+                self._ran = self._clock()
+        return 0.0
 
     def _detect(self, frame: Frame, switches: int) -> None:
         """Run on ``frame``. Nothing is kept from a run that a pause or resume came during."""

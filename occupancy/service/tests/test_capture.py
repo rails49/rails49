@@ -3,6 +3,7 @@ real ``ffmpeg``, where there is one, against a file and a local HTTP stream."""
 
 import io
 import os
+import queue
 import shutil
 import time
 from collections.abc import Callable, Iterator
@@ -98,6 +99,23 @@ def test_a_frame_from_the_pipe_is_the_latest_frame(tmp_path: Path) -> None:
         frame = wait_for(capture.latest)
     assert frame.jpeg == first
     assert frame.arrived_at.tzinfo is not None
+
+
+def test_a_frame_wakes_those_that_wait_once_it_is_the_latest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first = noise_jpeg()
+    fake = install(tmp_path, [send(first), HANG])
+    woken: queue.SimpleQueue[Frame | None] = queue.SimpleQueue()
+    resolution = r49.Resolution(width=WIDTH, height=HEIGHT)
+    capture = Capture(CaptureSettings(resolution, ffmpeg=fake.path))
+    monkeypatch.setattr(capture.wakes, "wake", lambda: woken.put(capture.latest()))
+    capture.start()
+    try:
+        frame = woken.get(timeout=5)
+    finally:
+        capture.stop()
+    assert frame is not None and frame.jpeg == first
 
 
 def test_a_frame_cut_in_its_scan_is_dropped_and_does_not_count(tmp_path: Path) -> None:

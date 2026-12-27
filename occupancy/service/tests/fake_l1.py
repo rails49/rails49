@@ -23,7 +23,8 @@ from PIL import Image
 from occupancy_service.capture import CaptureStatus, Frame, Mode, jpeg_size
 from occupancy_service.drift import Alignment, FailedFit, Gray, Point
 from occupancy_service.l0 import Detection
-from occupancy_service.l1 import L1Loop, L1Settings, Scoring
+from occupancy_service.l1 import L1Loop, L1Result, L1Settings, Scoring
+from occupancy_service.wakes import Wakes
 
 WIDTH, HEIGHT = 320, 240
 # 100 pixels to 100 mm at HO, whose gauge is 1435 / 87 = 16.494 mm: a DPT of 16.494.
@@ -125,6 +126,7 @@ class FakeSource:
     ``every_frame()``, and ``frames`` every frame shown."""
 
     def __init__(self) -> None:
+        self.wakes = Wakes()
         self.state: Any = "ok"
         self.next_id = 1
         self.frame: Frame | None = None
@@ -141,6 +143,7 @@ class FakeSource:
         self.frames.append(self.frame)
         for frames in self.queues:
             frames.put(self.frame)
+        self.wakes.wake()
         return self.frame
 
     @contextmanager
@@ -180,6 +183,26 @@ def running(loop: L1Loop) -> Iterator[L1Loop]:
         loop.stop()
 
 
+def loaded(loop: L1Loop) -> L1Loop:
+    """``loop`` with what it runs, and with no thread: the test calls each step."""
+    loop.load()
+    return loop
+
+
+def step(loop: L1Loop, name: str = "l1") -> float | None:
+    """One step of the loop that the thread ``name`` runs, on this thread."""
+    return loop.steps()[name]()
+
+
+def step_each(loop: L1Loop) -> L1Result:
+    """The newest result after one step of each loop there is: the drift check's first, as the
+    others judge a frame through its alignment."""
+    for name in ("drift", "l0", "l1"):
+        if name in loop.steps():
+            step(loop, name)
+    return loop.latest()
+
+
 def wait_for[T](value: Callable[[], T | None], timeout: float = 5) -> T:
     """The first truthy ``value()``. A timeout fails the test."""
     deadline = time.monotonic() + timeout
@@ -200,11 +223,29 @@ def comes_true(condition: Callable[[], bool], clock: Clock) -> bool:
     return condition()
 
 
-class FakeScorer:
+class Call:
+    """What a fake does as it is called: it releases ``started``, calls ``meanwhile`` once, where a
+    test has set it, and with ``gate`` waits there before it answers."""
+
+    def __init__(self, gate: threading.Event | None = None) -> None:
+        self.gate = gate
+        self.started = threading.Semaphore(0)
+        self.meanwhile: Callable[[], object] | None = None
+
+    def begin(self) -> None:
+        self.started.release()
+        meanwhile, self.meanwhile = self.meanwhile, None
+        if meanwhile is not None:
+            meanwhile()
+        if self.gate is not None:
+            self.gate.wait()
+
+
+class FakeScorer(Call):
     """Scores each sensor from ``scores``, with None for a sensor it holds no number for or that is
     outside the frame, and logs the sensors and DPTs it is asked about. A patch is the frame's 2 × 2
-    pixels from the sensor's position. With ``gate`` it waits there before it answers. Its patch
-    shape is the pinned model's. It reports ``cut_ms`` and ``classify_ms`` as its stage times."""
+    pixels from the sensor's position. Its patch shape is the pinned model's. It reports ``cut_ms``
+    and ``classify_ms`` as its stage times."""
 
     threshold = 0.5
     shape = Shape(across_g=3.0, along_g=6.0, dpt=16.0)
@@ -212,9 +253,8 @@ class FakeScorer:
     classify_ms = 2.0
 
     def __init__(self, scores: Mapping[str, float], gate: threading.Event | None = None) -> None:
+        super().__init__(gate)
         self.scores = scores
-        self.gate = gate
-        self.started = threading.Semaphore(0)
         self.sensors: list[Sequence[classifier.Sensor]] = []
         self.dpts: list[float] = []
         self.calls = 0
@@ -225,9 +265,7 @@ class FakeScorer:
         self.calls += 1
         self.sensors.append(sensors)
         self.dpts.append(dpt)
-        self.started.release()
-        if self.gate is not None:
-            self.gate.wait()
+        self.begin()
         height, width = frame.shape[:2]
         results = {}
         for s in sensors:
@@ -269,16 +307,15 @@ def aligned(dx: float = 0.0, error_px: float = 0.0) -> Alignment:
     )
 
 
-class FakeChecks:
+class FakeChecks(Call):
     """Stands in for ``DriftCheck``: every check answers ``fit``, or raises it, and keeps the
-    sensors it was built with. With ``gate`` a reading waits there before it answers."""
+    sensors it was built with. A call is a reading of a frame."""
 
     def __init__(self, fit: Alignment | FailedFit | Exception | None = None) -> None:
+        super().__init__()
         self.fit = aligned() if fit is None else fit
-        self.gate: threading.Event | None = None
         self.built = 0
         self.reads = 0
-        self.reading = threading.Event()
         self.sensors: list[Point] = []
 
     def __call__(self, reference: Gray, sensors: Sequence[Point]) -> "FakeChecks":
@@ -288,9 +325,7 @@ class FakeChecks:
 
     def read(self, frame: Gray) -> Alignment | FailedFit:
         self.reads += 1
-        self.reading.set()
-        if self.gate is not None:
-            self.gate.wait()
+        self.begin()
         if isinstance(self.fit, Exception):
             raise self.fit
         return self.fit
@@ -303,19 +338,18 @@ def detection(
     return Detection(x, y, length, 30, angle, "passenger", confidence)
 
 
-class FakeDetector:
-    """Answers each frame with ``detections``, and logs the frames it is asked about. With ``gate``
-    it waits there before it answers. ``error`` it raises instead. Its target DPT is 16."""
+class FakeDetector(Call):
+    """Answers each frame with ``detections``, and logs the frames it is asked about. ``error`` it
+    raises instead. Its target DPT is 16."""
 
     dpt = 16.0
 
     def __init__(
         self, detections: Sequence[Detection] = (), gate: threading.Event | None = None
     ) -> None:
+        super().__init__(gate)
         self.detections = detections
-        self.gate = gate
         self.error: Exception | None = None
-        self.started = threading.Semaphore(0)
         self.dpts: list[float] = []
 
     @property
@@ -324,9 +358,7 @@ class FakeDetector:
 
     def detect(self, frame: npt.NDArray[np.uint8], dpt: float) -> Sequence[Detection]:
         self.dpts.append(dpt)
-        self.started.release()
-        if self.gate is not None:
-            self.gate.wait()
+        self.begin()
         if self.error is not None:
             raise self.error
         return list(self.detections)

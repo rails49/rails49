@@ -1,10 +1,10 @@
 """The L1 loop against a fake capture source, with the pinned model and with fake scorers."""
 
+import functools
 import json
 import math
 import sys
 import threading
-import time
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
@@ -31,28 +31,27 @@ from fake_l1 import (
     FakeSource,
     UnstalledSettings,
     jpeg,
+    loaded,
     picture,
     running,
+    step,
     wait_for,
     write_archive,
 )
 
 from occupancy_service.capture import Capture, CaptureSettings, Frame
 from occupancy_service.delays import Load
-from occupancy_service.drift import DriftReading
 from occupancy_service.engine_choice import Choice
 from occupancy_service.l1 import L1Entry, L1Loop, L1Result, L1Settings, Scoring
 from occupancy_service.l1_changes import L1Change
 
 
 def served(loop: L1Loop, frame: Frame) -> L1Result:
-    """Wait until ``frame`` is the frame of the newest result."""
-
-    def found() -> L1Result | None:
-        result = loop.latest()
-        return result if result.frame == frame else None
-
-    return wait_for(found)
+    """The newest result after one step, which has to be of ``frame``."""
+    step(loop)
+    result = loop.latest()
+    assert result.frame == frame
+    return result
 
 
 def reasons(result: L1Result) -> dict[str, str | None]:
@@ -65,12 +64,11 @@ def test_the_pinned_model_turns_a_frame_into_l1(tmp_path: Path, engine: Engine) 
     source = FakeSource()
     frame = source.show()
 
-    with running(L1Loop(UnstalledSettings(archive, engine=engine), source)) as loop:
-        result = wait_for(lambda: (r := loop.latest()).frame and r)
-        stats = loop.stats()
+    loop = loaded(L1Loop(UnstalledSettings(archive, engine=engine), source))
+    result = served(loop, frame)
+    stats = loop.stats()
 
     assert stats.classifier == Choice(engine, "CPU")
-    assert result.frame == frame
     assert result.archive_id == "archive-1"
     assert result.threshold is not None and 0 < result.threshold < 1
     score = result.scores["s1"]
@@ -83,8 +81,8 @@ def test_at_the_threshold_a_sensor_is_occupied_with_its_confidence(tmp_path: Pat
     source = FakeSource()
     frame = source.show()
 
-    with running(L1Loop(UnstalledSettings(archive), source, FakeScorer({"s1": 0.5}))) as loop:
-        result = served(loop, frame)
+    loop = loaded(L1Loop(UnstalledSettings(archive), source, FakeScorer({"s1": 0.5})))
+    result = served(loop, frame)
 
     assert result.l1["s1"] == L1Entry("occupied", confidence=0.5)
     assert result.scores == {"s1": 0.5}
@@ -98,8 +96,8 @@ def test_below_the_threshold_a_sensor_is_clear_with_a_score_and_no_confidence(
     source = FakeSource()
     frame = source.show()
 
-    with running(L1Loop(UnstalledSettings(archive), source, FakeScorer({"s1": 0.49}))) as loop:
-        result = served(loop, frame)
+    loop = loaded(L1Loop(UnstalledSettings(archive), source, FakeScorer({"s1": 0.49})))
+    result = served(loop, frame)
 
     assert result.l1["s1"] == L1Entry("clear")
     assert result.l1["s1"].confidence is None
@@ -118,8 +116,8 @@ def test_a_sensors_heading_is_the_nearest_tracks_and_its_position_its_own(tmp_pa
     frame = source.show()
     scorer = FakeScorer({"s1": 0.9})
 
-    with running(L1Loop(UnstalledSettings(archive), source, scorer)) as loop:
-        served(loop, frame)
+    loop = loaded(L1Loop(UnstalledSettings(archive), source, scorer))
+    served(loop, frame)
 
     # (162, 122) is 2 pixels from the horizontal track and 38 from the vertical one.
     sensor = scorer.sensors[0][0]
@@ -132,8 +130,8 @@ def test_the_loop_reads_no_image(tmp_path: Path) -> None:
     source = FakeSource()
     frame = source.show()
 
-    with running(L1Loop(UnstalledSettings(archive), source, FakeScorer({"s1": 0.9}))) as loop:
-        assert served(loop, frame).l1["s1"].state == "occupied"
+    loop = loaded(L1Loop(UnstalledSettings(archive), source, FakeScorer({"s1": 0.9})))
+    assert served(loop, frame).l1["s1"].state == "occupied"
 
 
 def test_no_frames_when_the_camera_is_lost(tmp_path: Path) -> None:
@@ -141,12 +139,10 @@ def test_no_frames_when_the_camera_is_lost(tmp_path: Path) -> None:
     source = FakeSource()
     frame = source.show()
 
-    with running(
-        L1Loop(UnstalledSettings(archive), source, FakeScorer({"s1": 0.9, "s2": 0.9}))
-    ) as loop:
-        served(loop, frame)
-        source.state = "lost"  # latest() goes on returning the last frame, as Capture's does.
-        result = loop.latest()
+    loop = loaded(L1Loop(UnstalledSettings(archive), source, FakeScorer({"s1": 0.9, "s2": 0.9})))
+    served(loop, frame)
+    source.state = "lost"  # latest() goes on returning the last frame, as Capture's does.
+    result = loop.latest()
 
     assert result.frame is None
     assert reasons(result) == {"s1": "no frames", "s2": "no frames"}
@@ -162,16 +158,16 @@ def test_a_result_from_before_the_loss_is_not_served_when_the_camera_returns(
     source = FakeSource()
     frame = source.show()
 
-    with running(L1Loop(UnstalledSettings(archive), source, FakeScorer({"s1": 0.9}))) as loop:
-        served(loop, frame)
-        source.state = "lost"
-        loop.latest()
-        source.state = "ok"
-        result = loop.latest()
+    loop = loaded(L1Loop(UnstalledSettings(archive), source, FakeScorer({"s1": 0.9})))
+    served(loop, frame)
+    source.state = "lost"
+    loop.latest()
+    source.state = "ok"
+    result = loop.latest()
 
-        assert result.frame is None
-        assert reasons(result) == {"s1": "no frames"}
-        served(loop, source.show())
+    assert result.frame is None
+    assert reasons(result) == {"s1": "no frames"}
+    served(loop, source.show())
 
 
 def test_no_frames_before_the_first_frame(tmp_path: Path) -> None:
@@ -179,8 +175,8 @@ def test_no_frames_before_the_first_frame(tmp_path: Path) -> None:
     source = FakeSource()
     source.state = "lost"
 
-    with running(L1Loop(UnstalledSettings(archive), source, FakeScorer({"s1": 0.9}))) as loop:
-        result = loop.latest()
+    loop = loaded(L1Loop(UnstalledSettings(archive), source, FakeScorer({"s1": 0.9})))
+    result = loop.latest()
 
     assert result.frame is None
     assert reasons(result) == {"s1": "no frames"}
@@ -190,50 +186,46 @@ def test_scoring_stalled_with_a_scorer_that_hangs_while_frames_keep_arriving(
     tmp_path: Path,
 ) -> None:
     archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
-    source = FakeSource()
-    frame = source.show()
-    release = threading.Event()
-    scorer = FakeScorer({"s1": 0.9})
     clock = Clock()
+    source = FakeSource()
+    scorer = FakeScorer({"s1": 0.9})
+    loop = loaded(L1Loop(L1Settings(archive), source, scorer, clock=clock))
+    frame = source.show()
+    served(loop, frame)
+    read: list[L1Result] = []
 
-    try:
-        with running(L1Loop(L1Settings(archive), source, scorer, clock=clock)) as loop:
-            served(loop, frame)
-            scorer.gate = release
+    def hang() -> None:
+        for seconds in (1, 0.001):
+            clock.now += seconds
             source.show()
-            assert scorer.started.acquire(timeout=5)  # For the first frame.
-            assert scorer.started.acquire(timeout=5)  # It now hangs on the second.
+            read.append(loop.latest())
 
-            clock.now += 1
-            source.show()
-            after_1_s = loop.latest()
-            clock.now += 0.01
-            source.show()
-            result = loop.latest()
-    finally:
-        release.set()
+    scorer.meanwhile = hang
+    source.show()
+    step(loop)
+    after_1_s, just_after = read
 
     assert after_1_s.l1["s1"].state == "occupied"
-    assert reasons(result) == {"s1": "scoring stalled"}
-    assert result.frame == frame  # It still comes from the newest result.
+    assert reasons(just_after) == {"s1": "scoring stalled"}
+    assert just_after.frame == frame  # It still comes from the newest result.
 
 
 def test_the_time_until_scoring_stalled_is_a_setting(tmp_path: Path) -> None:
     archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
     source = FakeSource()
     frame = source.show()
-    settings = UnstalledSettings(archive, stalled_after=5)
+    settings = L1Settings(archive, stalled_after=5)
     clock = Clock()
 
-    with running(L1Loop(settings, source, FakeScorer({"s1": 0.9}), clock=clock)) as loop:
-        served(loop, frame)
-        clock.now += 5
-        after_5_s = loop.latest()
-        clock.now += 0.01
-        result = loop.latest()
+    loop = loaded(L1Loop(settings, source, FakeScorer({"s1": 0.9}), clock=clock))
+    served(loop, frame)
+    clock.now += 5
+    after_5_s = loop.latest()
+    clock.now += 0.001
+    just_after = loop.latest()
 
     assert after_5_s.l1["s1"].state == "occupied"
-    assert reasons(result) == {"s1": "scoring stalled"}
+    assert reasons(just_after) == {"s1": "scoring stalled"}
 
 
 def test_scoring_stalled_with_a_scorer_that_raises(tmp_path: Path) -> None:
@@ -241,22 +233,21 @@ def test_scoring_stalled_with_a_scorer_that_raises(tmp_path: Path) -> None:
         def score(
             self, frame: npt.NDArray[np.uint8], sensors: Sequence[classifier.Sensor], dpt: float
         ) -> Scoring:
-            self.started.release()
             raise RuntimeError("the model broke")
 
     archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
     source = FakeSource()
     source.show()
-    scorer = Raises({})
     clock = Clock()
 
-    with running(
-        L1Loop(UnstalledSettings(archive, stalled_after=5), source, scorer, clock=clock)
-    ) as loop:
-        assert scorer.started.acquire(timeout=5)
-        loop.latest()  # The camera is ok from here on, by the clock.
-        clock.now += 5.01
-        assert reasons(loop.latest()) == {"s1": "scoring stalled"}
+    loop = loaded(L1Loop(L1Settings(archive), source, Raises({}), clock=clock))
+    step(loop)
+    clock.now += 1
+    after_1_s = loop.latest()
+    clock.now += 0.001
+
+    assert reasons(after_1_s) == {"s1": "no frames"}  # No result has come.
+    assert reasons(loop.latest()) == {"s1": "scoring stalled"}
 
 
 def test_wrong_frame_size(tmp_path: Path) -> None:
@@ -265,8 +256,8 @@ def test_wrong_frame_size(tmp_path: Path) -> None:
     frame = source.show(jpeg(WIDTH // 2, HEIGHT))
     scorer = FakeScorer({"s1": 0.9})
 
-    with running(L1Loop(UnstalledSettings(archive), source, scorer)) as loop:
-        result = served(loop, frame)
+    loop = loaded(L1Loop(UnstalledSettings(archive), source, scorer))
+    result = served(loop, frame)
 
     assert reasons(result) == {"s1": "wrong frame size"}
     assert scorer.calls == 0
@@ -278,8 +269,8 @@ def test_dpt_unresolved(tmp_path: Path) -> None:
     frame = source.show()
     scorer = FakeScorer({"s1": 0.9})
 
-    with running(L1Loop(UnstalledSettings(archive), source, scorer)) as loop:
-        result = served(loop, frame)
+    loop = loaded(L1Loop(UnstalledSettings(archive), source, scorer))
+    result = served(loop, frame)
 
     assert reasons(result) == {"s1": "DPT unresolved"}
     assert scorer.calls == 0
@@ -293,8 +284,8 @@ def test_no_track_past_the_limit_only(tmp_path: Path) -> None:
     frame = source.show()
     scorer = FakeScorer({"near": 0.9, "on": 0.9})
 
-    with running(L1Loop(UnstalledSettings(archive), source, scorer)) as loop:
-        result = served(loop, frame)
+    loop = loaded(L1Loop(UnstalledSettings(archive), source, scorer))
+    result = served(loop, frame)
 
     assert reasons(result) == {"near": None, "far": "no track", "on": None}
     assert [s.id for s in scorer.sensors[0]] == ["near", "on"]
@@ -306,8 +297,8 @@ def test_the_no_track_limit_is_a_setting(tmp_path: Path) -> None:
     frame = source.show()
     settings = UnstalledSettings(archive, no_track_limit_g=0.4)
 
-    with running(L1Loop(settings, source, FakeScorer({"s1": 0.9}))) as loop:
-        assert served(loop, frame).l1["s1"] == L1Entry("occupied", confidence=0.9)
+    loop = loaded(L1Loop(settings, source, FakeScorer({"s1": 0.9})))
+    assert served(loop, frame).l1["s1"] == L1Entry("occupied", confidence=0.9)
 
 
 def test_no_track_on_an_archive_with_no_tracks(tmp_path: Path) -> None:
@@ -315,8 +306,8 @@ def test_no_track_on_an_archive_with_no_tracks(tmp_path: Path) -> None:
     source = FakeSource()
     frame = source.show()
 
-    with running(L1Loop(UnstalledSettings(archive), source, FakeScorer({"s1": 0.9}))) as loop:
-        assert reasons(served(loop, frame)) == {"s1": "no track"}
+    loop = loaded(L1Loop(UnstalledSettings(archive), source, FakeScorer({"s1": 0.9})))
+    assert reasons(served(loop, frame)) == {"s1": "no track"}
 
 
 def test_outside_the_frame_when_the_classifier_returns_none(tmp_path: Path) -> None:
@@ -326,8 +317,8 @@ def test_outside_the_frame_when_the_classifier_returns_none(tmp_path: Path) -> N
     source = FakeSource()
     frame = source.show()
 
-    with running(L1Loop(UnstalledSettings(archive), source)) as loop:
-        result = served(loop, frame)
+    loop = loaded(L1Loop(UnstalledSettings(archive), source))
+    result = served(loop, frame)
 
     assert result.l1["out"] == L1Entry("unknown", reason="outside the frame")
     assert "out" not in result.scores
@@ -344,8 +335,8 @@ def test_a_sensor_whose_patch_crosses_the_frame_edge_is_outside_the_frame(
     frame = source.show()
     scorer = FakeScorer({"inside": 0.9, "crossing": 0.9})
 
-    with running(L1Loop(UnstalledSettings(archive), source, scorer)) as loop:
-        result = served(loop, frame)
+    loop = loaded(L1Loop(UnstalledSettings(archive), source, scorer))
+    result = served(loop, frame)
 
     assert result.l1 == {
         "inside": L1Entry("occupied", confidence=0.9),
@@ -361,8 +352,8 @@ def test_no_model_when_the_model_does_not_load(tmp_path: Path) -> None:
     frame = source.show()
     settings = UnstalledSettings(archive, model=tmp_path / "missing.onnx")
 
-    with running(L1Loop(settings, source)) as loop:
-        result = served(loop, frame)
+    loop = loaded(L1Loop(settings, source))
+    result = served(loop, frame)
 
     assert reasons(result) == {"s1": "no model"}
     assert result.threshold is None
@@ -378,17 +369,17 @@ def test_with_no_openvino_the_default_settings_run_onnxruntime_on_the_cpu(
     source = FakeSource()
     frame = source.show()
 
-    with running(L1Loop(UnstalledSettings(archive), source)) as loop:
-        served(loop, frame)
-        stats = loop.stats()
+    loop = loaded(L1Loop(UnstalledSettings(archive), source))
+    served(loop, frame)
+    stats = loop.stats()
 
     assert stats.classifier == Choice("onnxruntime", "CPU")
 
 
 def test_with_a_scorer_given_no_classifier_is_named(tmp_path: Path) -> None:
     archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
-    with running(L1Loop(UnstalledSettings(archive), FakeSource(), FakeScorer({"s1": 0.1}))) as loop:
-        assert loop.stats().classifier is None
+    loop = loaded(L1Loop(UnstalledSettings(archive), FakeSource(), FakeScorer({"s1": 0.1})))
+    assert loop.stats().classifier is None
 
 
 def test_a_frame_that_does_not_decode_is_dropped(tmp_path: Path) -> None:
@@ -397,49 +388,39 @@ def test_a_frame_that_does_not_decode_is_dropped(tmp_path: Path) -> None:
     good = source.show()
     scorer = FakeScorer({"s1": 0.9})
 
-    with running(L1Loop(UnstalledSettings(archive), source, scorer)) as loop:
+    loop = loaded(L1Loop(UnstalledSettings(archive), source, scorer))
+    served(loop, good)
+    for bad in (b"not a jpeg", jpeg()[:100]):
+        source.show(bad)
         served(loop, good)
-        source.show(b"not a jpeg")
-        truncated = source.show(jpeg()[:100])
-        time.sleep(0.1)
-
-        assert truncated.id > good.id
-        assert loop.latest().frame == good
-        assert scorer.calls == 1
-        served(loop, source.show())
+    assert scorer.calls == 1
+    served(loop, source.show())
 
 
 def test_the_same_frame_is_not_scored_twice(tmp_path: Path) -> None:
     archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
     source = FakeSource()
-    frame = source.show()
+    source.show()
     scorer = FakeScorer({"s1": 0.9})
 
-    with running(L1Loop(UnstalledSettings(archive), source, scorer)) as loop:
-        served(loop, frame)
-        time.sleep(0.1)
-        calls = scorer.calls
-
-    assert calls == 1
+    loop = loaded(L1Loop(UnstalledSettings(archive), source, scorer))
+    # After a frame it looks again at once, and with no newer one sleeps until something wakes it.
+    assert [step(loop), step(loop), step(loop)] == [0, None, None]
+    assert scorer.calls == 1
 
 
-def test_a_slow_scorer_takes_the_newest_frame(tmp_path: Path) -> None:
+def test_a_slow_scorer_takes_the_newest_frame_as_soon_as_it_is_done(tmp_path: Path) -> None:
     archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
     source = FakeSource()
-    source.show()
-    release = threading.Event()
-    scorer = FakeScorer({"s1": 0.9}, release)
+    first = source.show()
+    scorer = FakeScorer({"s1": 0.9})
+    scorer.meanwhile = lambda: [source.show() for _ in range(3)]
 
-    try:
-        with running(L1Loop(UnstalledSettings(archive), source, scorer)) as loop:
-            assert scorer.started.acquire(timeout=5)
-            source.show()
-            source.show()
-            newest = source.show()
-            release.set()
-            served(loop, newest)
-    finally:
-        release.set()
+    loop = loaded(L1Loop(UnstalledSettings(archive), source, scorer))
+    assert step(loop) == 0
+    assert loop.latest().frame == first
+    assert source.frame is not None
+    served(loop, source.frame)
 
     assert scorer.calls == 2
 
@@ -448,19 +429,13 @@ def test_a_skipped_frame_lengthens_service_delay_and_capture_by_its_wait(tmp_pat
     archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
     source = FakeSource()
     source.show()
-    release = threading.Event()
-    scorer = FakeScorer({"s1": 0.9}, release)
+    scorer = FakeScorer({"s1": 0.9})
+    scorer.meanwhile = lambda: source.show(age_ms=100_000)  # Skipped.
 
-    try:
-        with running(L1Loop(L1Settings(archive), source, scorer, clock=Clock())) as loop:
-            assert scorer.started.acquire(timeout=5)
-            source.show(age_ms=100_000)  # Skipped: it arrives while the first frame is scored.
-            newest = source.show()
-            release.set()
-            served(loop, newest)
-            stats = loop.stats()
-    finally:
-        release.set()
+    loop = loaded(L1Loop(L1Settings(archive), source, scorer, clock=Clock()))
+    step(loop)
+    served(loop, source.show())
+    stats = loop.stats()
 
     first, second = stats.service_ms
     assert first < 100_000 <= second
@@ -471,13 +446,11 @@ def test_a_skipped_frame_lengthens_service_delay_and_capture_by_its_wait(tmp_pat
 def test_a_frame_taken_with_none_skipped_waits_from_its_own_arrival(tmp_path: Path) -> None:
     archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
     source = FakeSource()
-    first = source.show(age_ms=100_000)
+    loop = loaded(L1Loop(L1Settings(archive), source, FakeScorer({"s1": 0.9}), clock=Clock()))
 
-    loop = L1Loop(L1Settings(archive), source, FakeScorer({"s1": 0.9}), clock=Clock())
-    with running(loop):
-        served(loop, first)
-        served(loop, source.show())
-        stats = loop.stats()
+    served(loop, source.show(age_ms=100_000))
+    served(loop, source.show())
+    stats = loop.stats()
 
     first, second = stats.service_ms
     assert first >= 100_000  # The first result after start waits from its own frame.
@@ -487,13 +460,12 @@ def test_a_frame_taken_with_none_skipped_waits_from_its_own_arrival(tmp_path: Pa
 def test_a_frame_the_scorer_did_not_run_on_counts_in_the_next_results_wait(tmp_path: Path) -> None:
     archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
     source = FakeSource()
+    loop = loaded(L1Loop(L1Settings(archive), source, FakeScorer({"s1": 0.9}), clock=Clock()))
 
-    loop = L1Loop(L1Settings(archive), source, FakeScorer({"s1": 0.9}), clock=Clock())
-    with running(loop):
-        served(loop, source.show(age_ms=200_000))
-        served(loop, source.show(jpeg(WIDTH // 2, HEIGHT), age_ms=100_000))  # Wrong size.
-        served(loop, source.show())
-        stats = loop.stats()
+    served(loop, source.show(age_ms=200_000))
+    served(loop, source.show(jpeg(WIDTH // 2, HEIGHT), age_ms=100_000))  # Wrong size.
+    served(loop, source.show())
+    stats = loop.stats()
 
     # The wait runs from the arrival of the first frame after the one scored before it.
     assert 100_000 <= stats.service_ms[-1] < 200_000
@@ -505,23 +477,20 @@ def test_the_first_result_after_the_camera_comes_back_waits_from_its_own_frame(
     archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
     source = FakeSource()
     source.show()
-    release = threading.Event()
-    scorer = FakeScorer({"s1": 0.9}, release)
+    scorer = FakeScorer({"s1": 0.9})
+    loop = loaded(L1Loop(L1Settings(archive), source, scorer, clock=Clock()))
 
-    try:
-        with running(L1Loop(L1Settings(archive), source, scorer, clock=Clock())) as loop:
-            assert scorer.started.acquire(timeout=5)
-            source.show(age_ms=100_000)  # Skipped, before the camera is lost.
-            source.state = "lost"
-            loop.latest()
-            source.state = "ok"
-            loop.latest()
-            newest = source.show()
-            release.set()
-            served(loop, newest)
-            stats = loop.stats()
-    finally:
-        release.set()
+    def lose_the_camera() -> None:
+        source.show(age_ms=100_000)  # Skipped, before the camera is lost.
+        source.state = "lost"
+        loop.latest()
+        source.state = "ok"
+        loop.latest()
+
+    scorer.meanwhile = lose_the_camera
+    step(loop)
+    served(loop, source.show())
+    stats = loop.stats()
 
     assert stats.service_ms[-1] < 100_000
 
@@ -529,17 +498,15 @@ def test_the_first_result_after_the_camera_comes_back_waits_from_its_own_frame(
 def test_the_first_result_after_a_pause_waits_from_its_own_frame(tmp_path: Path) -> None:
     archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
     source = FakeSource()
-    frame = source.show()
+    loop = loaded(L1Loop(L1Settings(archive), source, FakeScorer({"s1": 0.9}), clock=Clock()))
 
-    loop = L1Loop(L1Settings(archive), source, FakeScorer({"s1": 0.9}), clock=Clock())
-    with running(loop):
-        served(loop, frame)
-        loop.pause(True)
-        source.show(age_ms=100_000)  # Never taken: it arrives during the pause.
-        newest = source.show()
-        loop.pause(False)
-        served(loop, newest)
-        stats = loop.stats()
+    served(loop, source.show())
+    loop.pause(True)
+    source.show(age_ms=100_000)  # Never taken: it arrives during the pause.
+    newest = source.show()
+    loop.pause(False)
+    served(loop, newest)
+    stats = loop.stats()
 
     assert stats.service_ms[-1] < 100_000
 
@@ -556,10 +523,10 @@ def test_the_period_gives_the_max_median_and_mean_service_delay(tmp_path: Path) 
     source = FakeSource()
     before = datetime.now(UTC)
 
-    with running(L1Loop(UnstalledSettings(archive), source, FakeScorer({"s1": 0.9}))) as loop:
-        assert loop.stats().delays is None
-        serve_each(loop, source, [400, 100, 1000, 300, 200])
-        delays = loop.stats().delays
+    loop = loaded(L1Loop(UnstalledSettings(archive), source, FakeScorer({"s1": 0.9})))
+    assert loop.stats().delays is None
+    serve_each(loop, source, [400, 100, 1000, 300, 200])
+    delays = loop.stats().delays
 
     assert delays is not None
     assert before <= delays.since <= datetime.now(UTC)
@@ -579,11 +546,11 @@ def test_the_period_keeps_the_10_slowest_results_slowest_first(tmp_path: Path) -
     # So far apart that the time a result takes does not change their order.
     ages_ms = [n * 100_000 for n in (6, 1, 12, 3, 9, 0, 11, 2, 10, 5, 8, 4)]
 
-    with running(L1Loop(UnstalledSettings(archive), source, FakeScorer({"s1": 0.9}))) as loop:
-        before = datetime.now(UTC)
-        serve_each(loop, source, ages_ms)
-        after = datetime.now(UTC)
-        delays = loop.stats().delays
+    loop = loaded(L1Loop(UnstalledSettings(archive), source, FakeScorer({"s1": 0.9})))
+    before = datetime.now(UTC)
+    serve_each(loop, source, ages_ms)
+    after = datetime.now(UTC)
+    delays = loop.stats().delays
 
     assert delays is not None
     slowest = delays.slowest
@@ -601,11 +568,11 @@ def test_a_result_the_scorer_did_not_run_on_is_not_in_the_period(tmp_path: Path)
     archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
     source = FakeSource()
 
-    with running(L1Loop(UnstalledSettings(archive), source, FakeScorer({"s1": 0.9}))) as loop:
-        served(loop, source.show(jpeg(WIDTH // 2, HEIGHT), age_ms=100_000))
-        only_unscored = loop.stats().delays
-        serve_each(loop, source, [100])
-        delays = loop.stats().delays
+    loop = loaded(L1Loop(UnstalledSettings(archive), source, FakeScorer({"s1": 0.9})))
+    served(loop, source.show(jpeg(WIDTH // 2, HEIGHT), age_ms=100_000))
+    only_unscored = loop.stats().delays
+    serve_each(loop, source, [100])
+    delays = loop.stats().delays
 
     assert only_unscored is None
     assert delays is not None
@@ -617,13 +584,13 @@ def test_a_reset_starts_a_new_period(tmp_path: Path) -> None:
     archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
     source = FakeSource()
 
-    with running(L1Loop(UnstalledSettings(archive), source, FakeScorer({"s1": 0.9}))) as loop:
-        serve_each(loop, source, [1000])
-        first = loop.stats().delays
-        loop.reset_delays()
-        right_after = loop.stats().delays
-        serve_each(loop, source, [100, 200])
-        second = loop.stats().delays
+    loop = loaded(L1Loop(UnstalledSettings(archive), source, FakeScorer({"s1": 0.9})))
+    serve_each(loop, source, [1000])
+    first = loop.stats().delays
+    loop.reset_delays()
+    right_after = loop.stats().delays
+    serve_each(loop, source, [100, 200])
+    second = loop.stats().delays
 
     assert first is not None and second is not None
     assert right_after is None
@@ -642,13 +609,13 @@ def test_an_interval_change_starts_a_new_period(tmp_path: Path) -> None:
     settings = UnstalledSettings(archive, detect_every=60)
     scorer = FakeScorer({"s1": 0.9})
 
-    with running(L1Loop(settings, source, scorer, detector=FakeDetector())) as loop:
-        serve_each(loop, source, [100_000])
-        first = loop.stats().delays
-        assert loop.detect_every(5)
-        right_after = loop.stats().delays
-        serve_each(loop, source, [100])
-        second = loop.stats().delays
+    loop = loaded(L1Loop(settings, source, scorer, detector=FakeDetector()))
+    serve_each(loop, source, [100_000])
+    first = loop.stats().delays
+    assert loop.detect_every(5)
+    right_after = loop.stats().delays
+    serve_each(loop, source, [100])
+    second = loop.stats().delays
 
     assert first is not None and second is not None
     assert right_after is None
@@ -663,35 +630,25 @@ def test_pausing_and_resuming_the_detector_each_start_a_new_period(
 ) -> None:
     archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
     source = FakeSource()
-    loop = L1Loop(
-        UnstalledSettings(archive, detect_every=60),
-        source,
-        FakeScorer({"s1": 0.9}),
-        detector=FakeDetector(),
-    )
+    settings = UnstalledSettings(archive)
+    loop = loaded(L1Loop(settings, source, FakeScorer({"s1": 0.9}), detector=FakeDetector()))
 
-    with running(loop):
-        for paused in switches:
-            serve_each(loop, source, [0])
-            assert loop.stats().delays is not None
-            assert loop.set_detector_paused(paused)
-            assert loop.stats().delays is None
+    for paused in switches:
+        serve_each(loop, source, [0])
+        assert loop.stats().delays is not None
+        assert loop.set_detector_paused(paused)
+        assert loop.stats().delays is None
 
 
 def test_the_detectors_state_in_use_sent_again_keeps_the_period(tmp_path: Path) -> None:
     archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
     source = FakeSource()
-    loop = L1Loop(
-        UnstalledSettings(archive, detect_every=60),
-        source,
-        FakeScorer({"s1": 0.9}),
-        detector=FakeDetector(),
-    )
+    settings = UnstalledSettings(archive)
+    loop = loaded(L1Loop(settings, source, FakeScorer({"s1": 0.9}), detector=FakeDetector()))
 
-    with running(loop):
-        serve_each(loop, source, [0])
-        assert loop.set_detector_paused(False)
-        delays = loop.stats().delays
+    serve_each(loop, source, [0])
+    assert loop.set_detector_paused(False)
+    delays = loop.stats().delays
 
     assert delays is not None and delays.count == 1
 
@@ -700,20 +657,17 @@ def test_the_first_result_after_a_reset_waits_from_its_own_frame(tmp_path: Path)
     archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
     source = FakeSource()
     source.show()
-    release = threading.Event()
-    scorer = FakeScorer({"s1": 0.9}, release)
+    scorer = FakeScorer({"s1": 0.9})
+    loop = loaded(L1Loop(UnstalledSettings(archive), source, scorer))
 
-    try:
-        with running(L1Loop(UnstalledSettings(archive), source, scorer)) as loop:
-            assert scorer.started.acquire(timeout=5)
-            source.show(age_ms=100_000)  # Skipped: it arrives while the first frame is scored.
-            loop.reset_delays()
-            newest = source.show()
-            release.set()
-            served(loop, newest)
-            delays = loop.stats().delays
-    finally:
-        release.set()
+    def skip_and_reset() -> None:
+        source.show(age_ms=100_000)  # Skipped.
+        loop.reset_delays()
+
+    scorer.meanwhile = skip_and_reset
+    step(loop)
+    served(loop, source.show())
+    delays = loop.stats().delays
 
     assert delays is not None
     assert delays.max_ms < 100_000
@@ -724,23 +678,15 @@ def test_the_detector_flag_is_set_only_on_a_result_a_detector_run_overlapped(
 ) -> None:
     archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
     source = FakeSource()
-    first = source.show()
-    release = threading.Event()
-    detector = FakeDetector(gate=release)
-    settings = UnstalledSettings(archive, detect_every=60)
+    source.show()
+    detector = FakeDetector()
+    settings = UnstalledSettings(archive)
+    loop = loaded(L1Loop(settings, source, FakeScorer({"s1": 0.9}), detector=detector))
 
-    try:
-        with running(L1Loop(settings, source, FakeScorer({"s1": 0.9}), detector=detector)) as loop:
-            assert detector.started.acquire(timeout=5)
-            served(loop, first)
-            loop.reset_delays()
-            serve_each(loop, source, [300])  # While the detector runs.
-            release.set()
-            wait_for(lambda: (l0 := loop.stats().l0) is not None and l0.detect_ms is not None)
-            serve_each(loop, source, [0])  # After the run.
-            delays = loop.stats().delays
-    finally:
-        release.set()
+    detector.meanwhile = lambda: serve_each(loop, source, [300])
+    step(loop, "l0")
+    serve_each(loop, source, [0])  # After the run.
+    delays = loop.stats().delays
 
     assert delays is not None
     during, after = sorted(delays.slowest, key=lambda s: s.at)
@@ -758,23 +704,14 @@ def with_first_image(folder: Path) -> Path:
 def test_the_drift_flag_is_set_only_on_a_result_a_drift_fit_overlapped(tmp_path: Path) -> None:
     archive = with_first_image(tmp_path / "a")
     source = FakeSource()
-    first = source.show()
+    source.show()
     checks = FakeChecks()
-    checks.gate = threading.Event()
-    settings = UnstalledSettings(archive, drift_every=60)
+    loop = loaded(L1Loop(UnstalledSettings(archive), source, FakeScorer({"s1": 0.9}), checks))
 
-    try:
-        with running(L1Loop(settings, source, FakeScorer({"s1": 0.9}), checks)) as loop:
-            assert checks.reading.wait(timeout=5)
-            served(loop, first)
-            loop.reset_delays()
-            serve_each(loop, source, [300])  # While the drift check reads a frame.
-            checks.gate.set()
-            wait_for(lambda: isinstance(loop.latest().drift, DriftReading))
-            serve_each(loop, source, [0])  # After the reading.
-            delays = loop.stats().delays
-    finally:
-        checks.gate.set()
+    checks.meanwhile = lambda: serve_each(loop, source, [300])
+    step(loop, "drift")
+    serve_each(loop, source, [0])  # After the reading.
+    delays = loop.stats().delays
 
     assert delays is not None
     during, after = sorted(delays.slowest, key=lambda s: s.at)
@@ -791,34 +728,23 @@ def test_by_load_counts_a_result_in_the_row_of_each_run_that_overlapped_it(
 ) -> None:
     archive = with_first_image(tmp_path / "a")
     source = FakeSource()
-    first = source.show()
-    checks = FakeChecks()
-    checks.gate = threading.Event()
-    release = threading.Event()
-    detector = FakeDetector(gate=release)
-    settings = UnstalledSettings(archive, drift_every=60, detect_every=60)
-    loop = L1Loop(settings, source, FakeScorer({"s1": 0.9}), checks, detector=detector)
+    source.show()
+    checks, detector = FakeChecks(), FakeDetector()
+    settings = UnstalledSettings(archive)
+    loop = loaded(L1Loop(settings, source, FakeScorer({"s1": 0.9}), checks, detector=detector))
 
-    try:
-        with running(loop):
-            assert checks.reading.wait(timeout=5)
-            assert detector.started.acquire(timeout=5)
-            served(loop, first)
-            loop.reset_delays()
-            serve_each(loop, source, [400])  # While both run.
-            checks.gate.set()
-            wait_for(lambda: isinstance(loop.latest().drift, DriftReading))
-            serve_each(loop, source, [0])  # While the detector runs.
-            release.set()
-            wait_for(lambda: (l0 := loop.stats().l0) is not None and l0.detect_ms is not None)
-            serve_each(loop, source, [0, 0])  # While neither runs.
-            delays = loop.stats().delays
-            loop.reset_delays()
-            serve_each(loop, source, [0])
-            after_reset = loop.stats().delays
-    finally:
-        checks.gate.set()
-        release.set()
+    def check_and_go_on() -> None:
+        checks.meanwhile = lambda: serve_each(loop, source, [400])  # While both run.
+        step(loop, "drift")
+        serve_each(loop, source, [0])  # While the detector runs.
+
+    detector.meanwhile = check_and_go_on
+    step(loop, "l0")
+    serve_each(loop, source, [0, 0])  # While neither runs.
+    delays = loop.stats().delays
+    loop.reset_delays()
+    serve_each(loop, source, [0])
+    after_reset = loop.stats().delays
 
     assert delays is not None and after_reset is not None
     assert delays.count == 4
@@ -841,22 +767,20 @@ def test_a_results_frame_id_and_l1_come_from_one_frame(tmp_path: Path) -> None:
         def score(
             self, frame: npt.NDArray[np.uint8], sensors: Sequence[classifier.Sensor], dpt: float
         ) -> Scoring:
+            self.begin()
             p = 1.0 if frame.mean() > 127 else 0.0
             return Scoring({s.id: classifier.Result(p, None) for s in sensors}, 0.0, 0.0)
 
     archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
-    source = FakeSource()
+    source, scorer = FakeSource(), ByBrightness({})
     white, black = jpeg(color="white"), jpeg(color="black")
-    source.show(white)
+    loop = loaded(L1Loop(UnstalledSettings(archive), source, scorer))
 
-    with running(L1Loop(UnstalledSettings(archive), source, ByBrightness({}))) as loop:
-        for data in [black, white] * 20:
-            source.show(data)
-            result = loop.latest()
-            if result.frame is not None:  # Often an older frame than the one just shown.
-                expected = "occupied" if result.frame.jpeg == white else "clear"
-                assert result.l1["s1"].state == expected
-            time.sleep(0.005)
+    for data, next_data, expected in [(white, black, "occupied"), (black, white, "clear")]:
+        frame = source.show(data)
+        # The next frame, of the other colour, arrives while this one is scored.
+        scorer.meanwhile = functools.partial(source.show, next_data)
+        assert served(loop, frame).l1["s1"].state == expected
 
 
 def test_a_reload_during_scoring_keeps_the_old_sensors_for_the_frame_in_progress(
@@ -864,32 +788,22 @@ def test_a_reload_during_scoring_keeps_the_old_sensors_for_the_frame_in_progress
 ) -> None:
     archive = write_archive(tmp_path / "a", {"kept": (160, 120), "old": (170, 120)})
     source = FakeSource()
-    first = source.show()
-    release = threading.Event()
     scorer = FakeScorer({"kept": 0.9, "old": 0.9, "new": 0.9})
+    loop = loaded(L1Loop(UnstalledSettings(archive), source, scorer))
+    served(loop, source.show())
 
-    try:
-        with running(L1Loop(UnstalledSettings(archive), source, scorer)) as loop:
-            served(loop, first)
-            assert scorer.started.acquire(timeout=5)
-            scorer.gate = release
-            in_progress = source.show()
-            assert scorer.started.acquire(timeout=5)
+    def reload() -> None:
+        write_archive(tmp_path / "a", {"kept": (160, 120), "new": (180, 120)}, id="archive-2")
+        loop.reload()
+        assert set(loop.latest().l1) == {"kept", "old"}  # Nothing has come of the new one yet.
 
-            write_archive(tmp_path / "a", {"kept": (160, 120), "new": (180, 120)}, id="archive-2")
-            loop.reload()
-            assert set(loop.latest().l1) == {"kept", "old"}  # Nothing has come of the new one yet.
+    scorer.meanwhile = reload
+    finished = served(loop, source.show())
+    next_result = served(loop, source.show())
 
-            release.set()
-            finished = served(loop, in_progress)
-            assert set(finished.l1) == {"kept", "old"}
-            assert finished.archive_id == "archive-1"
-            assert [s.id for s in scorer.sensors[1]] == ["kept", "old"]
-
-            next_result = served(loop, source.show())
-    finally:
-        release.set()
-
+    assert set(finished.l1) == {"kept", "old"}
+    assert finished.archive_id == "archive-1"
+    assert [s.id for s in scorer.sensors[1]] == ["kept", "old"]
     assert set(next_result.l1) == {"kept", "new"}
     assert next_result.archive_id == "archive-2"
     assert [s.id for s in scorer.sensors[2]] == ["kept", "new"]
@@ -907,11 +821,11 @@ def test_a_reload_works_out_the_headings_again(tmp_path: Path) -> None:
         ]
     }
 
-    with running(L1Loop(UnstalledSettings(archive), source, scorer)) as loop:
-        served(loop, frame)
-        write_archive(tmp_path / "a", {"s1": (160, 120)}, tracks=[turned])
-        loop.reload()
-        served(loop, source.show())
+    loop = loaded(L1Loop(UnstalledSettings(archive), source, scorer))
+    served(loop, frame)
+    write_archive(tmp_path / "a", {"s1": (160, 120)}, tracks=[turned])
+    loop.reload()
+    served(loop, source.show())
 
     assert scorer.sensors[0][0].heading == pytest.approx(0)
     assert scorer.sensors[1][0].heading == pytest.approx(math.pi / 2)
@@ -922,12 +836,12 @@ def test_a_reload_that_fails_raises_and_keeps_the_manifest_in_use(tmp_path: Path
     source = FakeSource()
     frame = source.show()
 
-    with running(L1Loop(UnstalledSettings(archive), source, FakeScorer({"s1": 0.9}))) as loop:
-        served(loop, frame)
-        (archive / "manifest.json").write_text("not json")
-        with pytest.raises(r49.R49Error):
-            loop.reload()
-        assert served(loop, source.show()).l1["s1"].state == "occupied"
+    loop = loaded(L1Loop(UnstalledSettings(archive), source, FakeScorer({"s1": 0.9})))
+    served(loop, frame)
+    (archive / "manifest.json").write_text("not json")
+    with pytest.raises(r49.R49Error):
+        loop.reload()
+    assert served(loop, source.show()).l1["s1"].state == "occupied"
 
 
 def test_a_reload_takes_effect_at_once_with_no_result_to_keep(tmp_path: Path) -> None:
@@ -935,14 +849,14 @@ def test_a_reload_takes_effect_at_once_with_no_result_to_keep(tmp_path: Path) ->
     source = FakeSource()
     source.state = "lost"
 
-    with running(L1Loop(UnstalledSettings(archive), source)) as loop:
-        write_archive(tmp_path / "a", {"s2": (160, 120)})
-        loop.reload()
-        assert set(loop.latest().l1) == {"s2"}
+    loop = loaded(L1Loop(UnstalledSettings(archive), source))
+    write_archive(tmp_path / "a", {"s2": (160, 120)})
+    loop.reload()
+    assert set(loop.latest().l1) == {"s2"}
 
 
 def next_change(subscription: Any) -> L1Change:
-    change = subscription.get(timeout=5)
+    change = subscription.get(timeout=0)
     assert change is not None
     return change
 
@@ -950,21 +864,21 @@ def next_change(subscription: Any) -> L1Change:
 def test_a_subscriber_gets_the_state_at_subscribing_and_then_each_change(tmp_path: Path) -> None:
     archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
     source = FakeSource()
-    frame = source.show()
     scorer = FakeScorer({"s1": 0.9})
 
-    with running(L1Loop(UnstalledSettings(archive), source, scorer)) as loop:
-        served(loop, frame)
-        subscription = loop.subscribe()
-        assert subscription.state == {"s1": L1Entry("occupied", confidence=0.9)}
+    loop = loaded(L1Loop(UnstalledSettings(archive), source, scorer))
+    served(loop, source.show())
+    subscription = loop.subscribe()
+    assert subscription.state == {"s1": L1Entry("occupied", confidence=0.9)}
 
-        scorer.scores = {"s1": 0.1}
-        served(loop, source.show())
-        assert next_change(subscription) == L1Change("s1", L1Entry("clear"))
+    scorer.scores = {"s1": 0.1}
+    served(loop, source.show())
+    assert next_change(subscription) == L1Change("s1", L1Entry("clear"))
 
-        source.state = "lost"
-        change = next_change(subscription)
-        assert change == L1Change("s1", L1Entry("unknown", reason="no frames"))
+    source.state = "lost"
+    loop.latest()
+    change = next_change(subscription)
+    assert change == L1Change("s1", L1Entry("unknown", reason="no frames"))
 
 
 def test_a_subscription_is_outdated_only_from_the_first_result_under_the_new_manifest(
@@ -975,17 +889,17 @@ def test_a_subscription_is_outdated_only_from_the_first_result_under_the_new_man
     frame = source.show()
     scorer = FakeScorer({"s1": 0.9, "s2": 0.9})
 
-    with running(L1Loop(UnstalledSettings(archive), source, scorer)) as loop:
-        served(loop, frame)
-        subscription = loop.subscribe()
-        write_archive(tmp_path / "a", {"s1": (160, 120), "s2": (170, 120)})
-        loop.reload()
-        assert not subscription.outdated
+    loop = loaded(L1Loop(UnstalledSettings(archive), source, scorer))
+    served(loop, frame)
+    subscription = loop.subscribe()
+    write_archive(tmp_path / "a", {"s1": (160, 120), "s2": (170, 120)})
+    loop.reload()
+    assert not subscription.outdated
 
-        served(loop, source.show())
+    served(loop, source.show())
 
-        assert subscription.outdated
-        assert not loop.subscribe().outdated
+    assert subscription.outdated
+    assert not loop.subscribe().outdated
 
 
 def test_stats_hold_the_stage_times_the_camera_and_the_rate(tmp_path: Path) -> None:
@@ -994,12 +908,12 @@ def test_stats_hold_the_stage_times_the_camera_and_the_rate(tmp_path: Path) -> N
     scorer = FakeScorer({"s1": 0.9})
     clock = Clock()
 
-    with running(L1Loop(UnstalledSettings(archive), source, scorer, clock=clock)) as loop:
-        assert loop.stats().rate_fps == 0
-        for _ in range(5):
-            served(loop, source.show())
-            clock.now += 0.02
-        stats = loop.stats()
+    loop = loaded(L1Loop(UnstalledSettings(archive), source, scorer, clock=clock))
+    assert loop.stats().rate_fps == 0
+    for _ in range(5):
+        served(loop, source.show())
+        clock.now += 0.02
+    stats = loop.stats()
 
     assert stats.cut_ms == 1.0
     assert stats.classify_ms == 2.0
@@ -1015,9 +929,9 @@ def test_the_pinned_model_is_timed_stage_by_stage(tmp_path: Path) -> None:
     source = FakeSource()
     frame = source.show()
 
-    with running(L1Loop(UnstalledSettings(archive), source)) as loop:
-        served(loop, frame)
-        stats = loop.stats()
+    loop = loaded(L1Loop(UnstalledSettings(archive), source))
+    served(loop, frame)
+    stats = loop.stats()
 
     assert stats.cut_ms is not None and stats.cut_ms > 0
     assert stats.classify_ms is not None and stats.classify_ms > 0
@@ -1075,9 +989,9 @@ def test_a_result_read_with_its_stats_has_that_frames_times(tmp_path: Path) -> N
     source = FakeSource()
     frame = source.show()
 
-    with running(L1Loop(UnstalledSettings(archive), source, FakeScorer({"s1": 0.9}))) as loop:
-        served(loop, frame)
-        result, stats = loop.read()
+    loop = loaded(L1Loop(UnstalledSettings(archive), source, FakeScorer({"s1": 0.9})))
+    served(loop, frame)
+    result, stats = loop.read()
 
     assert result.frame == frame
     assert (stats.cut_ms, stats.classify_ms) == (1.0, 2.0)
@@ -1088,18 +1002,18 @@ def test_a_result_says_when_its_frame_is_not_at_the_cameras_resolution(tmp_path:
     archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
     source = FakeSource()
 
-    with running(L1Loop(UnstalledSettings(archive), source, FakeScorer({"s1": 0.9}))) as loop:
-        assert served(loop, source.show()).wrong_frame_size is False
-        assert served(loop, source.show(jpeg(WIDTH // 2, HEIGHT))).wrong_frame_size is True
+    loop = loaded(L1Loop(UnstalledSettings(archive), source, FakeScorer({"s1": 0.9})))
+    assert served(loop, source.show()).wrong_frame_size is False
+    assert served(loop, source.show(jpeg(WIDTH // 2, HEIGHT))).wrong_frame_size is True
 
 
 def test_with_no_archive_a_frame_of_any_size_is_served_with_no_sensors(tmp_path: Path) -> None:
     source = FakeSource()
     scorer = FakeScorer({})
 
-    with running(L1Loop(UnstalledSettings(tmp_path / "nothing-here"), source, scorer)) as loop:
-        assert loop.archive is None
-        result = served(loop, source.show(jpeg(WIDTH * 2, HEIGHT * 2)))
+    loop = loaded(L1Loop(UnstalledSettings(tmp_path / "nothing-here"), source, scorer))
+    assert loop.archive is None
+    result = served(loop, source.show(jpeg(WIDTH * 2, HEIGHT * 2)))
 
     assert result.l1 == {}
     assert result.wrong_frame_size is False
@@ -1114,16 +1028,16 @@ def test_opening_an_archive_brings_its_sensors_and_closing_it_takes_them_away(
     archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
     source = FakeSource()
 
-    with running(L1Loop(UnstalledSettings(None), source, FakeScorer({"s1": 0.9}))) as loop:
-        assert served(loop, source.show()).l1 == {}
-        subscription = loop.subscribe()
-        loop.open(archive)
-        assert loop.archive == archive
-        opened = served(loop, source.show())
-        assert subscription.outdated
-        loop.open(tmp_path / "nothing-here")
-        assert loop.archive is None
-        closed = served(loop, source.show())
+    loop = loaded(L1Loop(UnstalledSettings(None), source, FakeScorer({"s1": 0.9})))
+    assert served(loop, source.show()).l1 == {}
+    subscription = loop.subscribe()
+    loop.open(archive)
+    assert loop.archive == archive
+    opened = served(loop, source.show())
+    assert subscription.outdated
+    loop.open(tmp_path / "nothing-here")
+    assert loop.archive is None
+    closed = served(loop, source.show())
 
     assert opened.l1 == {"s1": L1Entry("occupied", confidence=0.9)}
     assert opened.archive_id == "archive-1"
@@ -1139,11 +1053,11 @@ def test_opening_an_archive_that_cannot_be_read_raises_and_keeps_the_one_in_use(
     (broken / "manifest.json").write_text("not json")
     source = FakeSource()
 
-    with running(L1Loop(UnstalledSettings(archive), source, FakeScorer({"s1": 0.9}))) as loop:
-        with pytest.raises(r49.R49Error):
-            loop.open(broken)
-        assert loop.archive == archive
-        assert served(loop, source.show()).l1["s1"].state == "occupied"
+    loop = loaded(L1Loop(UnstalledSettings(archive), source, FakeScorer({"s1": 0.9})))
+    with pytest.raises(r49.R49Error):
+        loop.open(broken)
+    assert loop.archive == archive
+    assert served(loop, source.show()).l1["s1"].state == "occupied"
 
 
 def test_the_camera_is_given_the_size_of_each_archive_opened(tmp_path: Path) -> None:
@@ -1165,24 +1079,38 @@ def test_a_reload_does_not_undo_an_open_that_comes_while_it_reads(
     first = write_archive(tmp_path / "a", {"s1": (160, 120)})
     second = write_archive(tmp_path / "b", {"s2": (160, 120)})
     loop = L1Loop(UnstalledSettings(first), FakeSource(), FakeScorer({}))
-    reading, release = threading.Event(), threading.Event()
+    # Released once the open waits for the reload, and once it is done, if nothing holds it back.
+    open_is_past = threading.Semaphore(0)
+
+    class Opening:
+        """The loop's lock around a reload and an open."""
+
+        lock = threading.Lock()
+
+        def __enter__(self) -> None:
+            if not self.lock.acquire(blocking=False):
+                open_is_past.release()
+                self.lock.acquire()
+
+        def __exit__(self, *_: object) -> None:
+            self.lock.release()
+
+    def open_second() -> None:
+        loop.open(second)
+        open_is_past.release()
+
+    opening = threading.Thread(target=open_second)
     load = r49.load
 
     def slow_load(path: Any) -> r49.R49Archive:
         if Path(path) == first:
-            reading.set()
-            release.wait(5)
+            opening.start()
+            assert open_is_past.acquire(timeout=5)
         return load(path)
 
+    monkeypatch.setattr(loop, "_opening", Opening())
     monkeypatch.setattr(r49, "load", slow_load)
-    reload = threading.Thread(target=loop.reload)
-    reload.start()
-    reading.wait(5)
-    opening = threading.Thread(target=loop.open, args=(second,))
-    opening.start()
-    time.sleep(0.1)  # Time for the open to finish, if nothing holds it back.
-    release.set()
-    reload.join(5)
+    loop.reload()
     opening.join(5)
 
     assert loop.archive == second

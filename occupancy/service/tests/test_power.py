@@ -1,6 +1,5 @@
 """Pausing the L1 loop, and following control's track power to do it."""
 
-import threading
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -14,8 +13,10 @@ from fake_l1 import (
     FakeScorer,
     FakeSource,
     UnstalledSettings,
+    loaded,
     picture,
-    running,
+    step,
+    step_each,
     wait_for,
     write_archive,
 )
@@ -30,7 +31,6 @@ SENSORS = {"s1": (160.0, 120.0)}
 OCCUPIED = {"s1": L1Entry("occupied", confidence=0.9)}
 POWER_OFF = {"s1": L1Entry("unknown", reason="track power off")}
 TOPIC = "tc49/layout/state/power"
-SETTLE = 0.1  # Seconds for a call already under way to finish.
 
 
 def _archive(tmp_path: Path) -> Path:
@@ -49,123 +49,105 @@ def _loop(
     clock: Callable[[], float] = time.monotonic,
     **settings: Any,
 ) -> L1Loop:
-    settings = {"drift_every": 0.01, "detect_every": 0.01, **settings}
-    return L1Loop(
-        UnstalledSettings(_archive(tmp_path), **settings),
-        source,
-        scorer or FakeScorer({"s1": 0.9}),
-        make_drift_check=checks or FakeChecks(),
-        detector=detector or FakeDetector(),
-        clock=clock,
+    """A loop with no thread, whose detector and drift check take a frame at each step."""
+    settings = {"drift_every": 0, "detect_every": 0, **settings}
+    return loaded(
+        L1Loop(
+            UnstalledSettings(_archive(tmp_path), **settings),
+            source,
+            scorer or FakeScorer({"s1": 0.9}),
+            make_drift_check=checks or FakeChecks(),
+            detector=detector or FakeDetector(),
+            clock=clock,
+        )
     )
-
-
-def _where(loop: L1Loop, holds: Callable[[L1Result], bool]) -> L1Result:
-    def found() -> L1Result | None:
-        result = loop.latest()
-        return result if holds(result) else None
-
-    return wait_for(found)
 
 
 def test_while_paused_nothing_is_scored_detected_or_checked_for_drift(tmp_path: Path) -> None:
     source = FakeSource()
     source.show(picture())
     scorer, checks, detector = FakeScorer({"s1": 0.9}), FakeChecks(), FakeDetector()
-    with running(_loop(tmp_path, source, scorer, checks, detector)) as loop:
-        _where(loop, lambda r: r.l1 == OCCUPIED)
-        wait_for(lambda: checks.reads and detector.runs)
+    loop = _loop(tmp_path, source, scorer, checks, detector)
+    assert step_each(loop).l1 == OCCUPIED
+    assert (scorer.calls, checks.reads, detector.runs) == (1, 1, 1)
 
-        loop.pause(True)
-        result = loop.latest()
-        assert result.l1 == POWER_OFF
-        assert not result.scores
-        counts = scorer.calls, checks.reads, detector.runs
-        for _ in range(5):
-            source.show(picture())
-            time.sleep(0.02)
-
-        # A look for a frame that was under way at the pause may take the first one shown.
-        after = scorer.calls, checks.reads, detector.runs
-        assert all(now <= then + 1 for now, then in zip(after, counts, strict=True))
-        assert loop.latest().l1 == POWER_OFF
+    loop.pause(True)
+    result = loop.latest()
+    assert result.l1 == POWER_OFF
+    assert not result.scores
+    source.show(picture())
+    assert {name: step(loop, name) for name in loop.steps()} == dict.fromkeys(("l1", "l0", "drift"))
+    assert (scorer.calls, checks.reads, detector.runs) == (1, 1, 1)
+    assert loop.latest().l1 == POWER_OFF
 
 
 def test_after_a_pause_the_reason_stands_until_the_first_result(tmp_path: Path) -> None:
     source = FakeSource()
     source.show(picture())
-    gate = threading.Event()
-    gate.set()
-    scorer = FakeScorer({"s1": 0.9}, gate)
-    with running(_loop(tmp_path, source, scorer)) as loop:
-        _where(loop, lambda r: r.l1 == OCCUPIED)
-        loop.pause(True)
-        gate.clear()
-        calls = scorer.calls
+    scorer = FakeScorer({"s1": 0.9})
+    loop = _loop(tmp_path, source, scorer)
+    step(loop)
+    loop.pause(True)
+    loop.pause(False)
 
-        loop.pause(False)
-        frame = source.show(picture())
-        wait_for(lambda: scorer.calls > calls)
-        assert loop.latest().l1 == POWER_OFF
+    frame = source.show(picture())
+    during: list[L1Result] = []
+    scorer.meanwhile = lambda: during.append(loop.latest())
+    step(loop)
+    result = loop.latest()
 
-        gate.set()
-        assert _where(loop, lambda r: r.frame == frame and bool(r.scores)).l1 == OCCUPIED
+    assert [read.l1 for read in during] == [POWER_OFF]
+    assert (result.frame, result.l1) == (frame, OCCUPIED)
 
 
 def test_a_scorer_that_hangs_after_a_pause_reads_scoring_stalled(tmp_path: Path) -> None:
     source = FakeSource()
     source.show(picture())
-    gate = threading.Event()
-    gate.set()
-    scorer = FakeScorer({"s1": 0.9}, gate)
+    scorer = FakeScorer({"s1": 0.9})
     clock = Clock()
-    with running(_loop(tmp_path, source, scorer, clock=clock)) as loop:
-        _where(loop, lambda r: r.l1 == OCCUPIED)
-        loop.pause(True)
-        time.sleep(SETTLE)
-        gate.clear()
+    loop = _loop(tmp_path, source, scorer, clock=clock, stalled_after=1)
+    step(loop)
+    loop.pause(True)
+    clock.now += 5
+    loop.pause(False)  # The time until a stall counts from here.
+    read: list[dict[str, L1Entry]] = []
 
-        loop.pause(False)
-        source.show(picture())
+    def hang() -> None:
+        for seconds in (1, 0.001):
+            clock.now += seconds
+            read.append(dict(loop.latest().l1))
 
-        def stalled(result: L1Result) -> bool:
-            clock.now += 60.01  # At each look: a call under way at the pause may end late.
-            return result.l1["s1"].reason == "scoring stalled"
-
-        try:
-            _where(loop, stalled)
-        finally:
-            gate.set()
+    scorer.meanwhile = hang
+    source.show(picture())
+    step(loop)
+    assert read == [POWER_OFF, {"s1": L1Entry("unknown", reason="scoring stalled")}]
 
 
 def test_a_result_scored_as_the_pause_came_is_dropped(tmp_path: Path) -> None:
     source = FakeSource()
-    gate = threading.Event()
-    scorer = FakeScorer({"s1": 0.9}, gate)
-    with running(_loop(tmp_path, source, scorer)) as loop:
-        source.show(picture())
-        wait_for(lambda: scorer.calls)
+    source.show(picture())
+    scorer = FakeScorer({"s1": 0.9})
+    loop = _loop(tmp_path, source, scorer)
+    scorer.meanwhile = lambda: loop.pause(True)
+    step(loop)
 
-        loop.pause(True)
-        gate.set()
-        time.sleep(SETTLE)
-
-        result = loop.latest()
-        assert result.l1 == POWER_OFF
-        assert not result.scores
+    result = loop.latest()
+    assert scorer.calls == 1
+    assert result.l1 == POWER_OFF
+    assert not result.scores
 
 
 def test_a_lost_camera_reads_no_frames_while_paused(tmp_path: Path) -> None:
     source = FakeSource()
     source.show(picture())
-    with running(_loop(tmp_path, source)) as loop:
-        _where(loop, lambda r: r.l1 == OCCUPIED)
-        loop.pause(True)
+    loop = _loop(tmp_path, source)
+    step(loop)
+    loop.pause(True)
 
-        source.state = "lost"
-        _where(loop, lambda r: r.l1["s1"].reason == "no frames")
-        source.state = "ok"
-        _where(loop, lambda r: r.l1 == POWER_OFF)
+    source.state = "lost"
+    assert loop.latest().l1["s1"].reason == "no frames"
+    source.state = "ok"
+    assert loop.latest().l1 == POWER_OFF
 
 
 @pytest.mark.parametrize(
