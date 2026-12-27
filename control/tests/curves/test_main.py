@@ -13,6 +13,8 @@ import shutil
 import threading
 import urllib.request
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -20,8 +22,10 @@ from bus.bus import Payload
 from bus.mqtt import MqttBus
 from rails49_testing.broker import Broker, until
 
-from tc49.curves import actions
+from tc49.curves import __main__ as curves_main
 from tc49.curves.__main__ import serve
+from tc49.curves.curves import Curves
+from tc49.lib.cv_request import ANSWER_LIMIT_S, CV_WANTED
 from tc49.lib.decoder_setup import (
     DECODER_WANTED,
     MAKES_ROW,
@@ -31,7 +35,7 @@ from tc49.lib.decoder_setup import (
 from tc49.lib.documents import Documents
 from tc49.lib.loading import NO_RAILROAD, RAILROAD
 from tc49.lib.speed_curve import speed_curve
-from tests.brokers import drained, settle
+from tests.brokers import drained
 from tests.curves.decoder import PretendDecoder
 from tests.dispatcher.test_main import Store, quiet, rows, watching
 from tests.harness import ASSETS, catalogued
@@ -242,7 +246,6 @@ def test_a_setup_row_left_on_the_broker_is_gone_once_the_app_is_up(
 
     late, held = watching(broker)
     assert drained(late, lambda: rows(held, ROW) != [], UP_S), "nothing retained"
-    settle(late)
     assert rows(held, SETUP_ROW) == []
     late.close()
 
@@ -278,14 +281,16 @@ def test_an_action_runs_over_the_broker(broker: Broker, store: Store, app: App) 
 def test_the_loop_ends_an_action_with_no_answer(
     broker: Broker, store: Store, app: App, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(actions, "ANSWER_LIMIT_S", 0.2)
+    now = datetime(2026, 12, 27, tzinfo=UTC)
+    monkeypatch.setattr(curves_main, "Curves", partial(Curves, now=lambda: now))
     store.start()
     app.start()
     name(broker)
     up(app)
-    hand = MqttBus(port=broker.port)
-    assert hand.wait_connected(), "the hand never reached the broker"
-    hand.publish(DECODER_WANTED, {"addr": "11", "action": "setup"})
-    hand.close()
+    witness, heard = watching(broker)
+    witness.publish(DECODER_WANTED, {"addr": "11", "action": "setup"})
+    assert drained(witness, lambda: rows(heard, CV_WANTED) != [], UP_S), heard
+    witness.close()
+    now += timedelta(seconds=ANSWER_LIMIT_S)
 
-    failed_row(broker, "reading CV 29: no answer within 0.2 s")
+    failed_row(broker, f"reading CV 29: no answer within {ANSWER_LIMIT_S:g} s")
