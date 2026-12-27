@@ -76,7 +76,8 @@ class FrameSource(Protocol):
     """Where frames come from: a ``Capture``, or a test's fake. ``wakes`` wakes at each new frame.
     Whatever else a thread that sleeps there has to see wakes it there too."""
 
-    wakes: Wakes
+    @property
+    def wakes(self) -> Wakes: ...
 
     def latest(self) -> Frame | None: ...
 

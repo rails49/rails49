@@ -120,13 +120,39 @@ class Clock:
         return now
 
 
+class Sleeps(Wakes):
+    """Shows a test each thread as it goes to sleep, after its look and before its wait. By the
+    thread's name, and as ``request`` for a request's, ``asleep`` holds what the thread then calls,
+    once, and ``slept`` gets the seconds of each wait."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.asleep: dict[str, Callable[[], object]] = {}
+        self.slept: dict[str, queue.SimpleQueue[float | None]] = {
+            name: queue.SimpleQueue() for name in ("l1", "l0", "drift", "request")
+        }
+
+    def wait(self, count: int, seconds: float | None = None) -> None:
+        name = threading.current_thread().name
+        name = "request" if "process_request_thread" in name else name
+        if seconds != 0 and name in self.slept:
+            self.asleep.pop(name, lambda: None)()
+            self.slept[name].put(seconds)
+        super().wait(count, seconds)
+
+    def until(self, name: str, seconds: float) -> None:
+        """Until that thread goes to sleep for ``seconds``."""
+        while self.slept[name].get(timeout=5) != seconds:
+            pass
+
+
 class FakeSource:
     """A capture source a test drives by hand. Each frame it is shown gets the next id, and reached
     the service ``age_ms`` before it is shown. ``queues`` holds one queue per reader inside
     ``every_frame()``, and ``frames`` every frame shown."""
 
     def __init__(self) -> None:
-        self.wakes = Wakes()
+        self.wakes = Sleeps()
         self.state: Any = "ok"
         self.next_id = 1
         self.frame: Frame | None = None
@@ -212,15 +238,6 @@ def wait_for[T](value: Callable[[], T | None], timeout: float = 5) -> T:
             return found
         time.sleep(0.005)
     raise AssertionError(f"not within {timeout} s")
-
-
-def comes_true(condition: Callable[[], bool], clock: Clock) -> bool:
-    """Whether ``condition()`` comes true as the thread under test looks at ``clock`` as it stands.
-    Of three more looks the first may have begun before this call, and the third shows what came
-    of the second."""
-    looks = clock.looks
-    wait_for(lambda: condition() or clock.looks >= looks + 3)
-    return condition()
 
 
 class Call:

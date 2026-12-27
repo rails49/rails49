@@ -83,7 +83,6 @@ _DELAYS_RESET = f"{_BASE}/delays/reset"
 _DETECT_EVERY = f"{_BASE}/detect-every"
 _DETECT_PAUSED = f"{_BASE}/detect-paused"
 _CLASSIFY_PAUSED = f"{_BASE}/classify-paused"
-_AFTER_POLL = 0.01  # Seconds between looks for one, as often as the loop looks for a new frame.
 _EVENTS_BUFFER = 1 << 16  # Bytes the system holds for an ``events`` client that is not reading.
 _EVENTS_WAKE = 0.1  # Seconds an ``events`` stream waits before it looks at stop() again.
 _IDLE_TIMEOUT = 30.0  # Seconds an idle connection stays open, and any one write may take.
@@ -208,6 +207,7 @@ class LiveServer:
 
     def stop(self) -> None:
         self.stopping.set()
+        self.loop.wakes.wake()
         if self._thread is not None:
             self._http.shutdown()
             self._thread.join()
@@ -347,17 +347,21 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _read(self, after: str | None) -> tuple[L1Result, L1Stats, Frame | None]:
         """The newest result and the frame to serve with it. With ``after``, the first with a newer
-        frame within ``after_wait``, or else the newest at the end of that."""
+        frame within ``after_wait``, or else the newest at the end of that or as the server
+        stops."""
         seen = 0 if after is None else self.live.seen_frame(after)
+        wakes = self.live.loop.wakes
         deadline = self.live.clock() + self.live.settings.after_wait
         while True:
+            count = wakes.count
             result, stats = self.live.loop.read()
             # The contract has a frame part at camera.resolution, and no frame part with no frame.
             frame = None if result.wrong_frame_size else result.frame
             newer = frame is not None and frame.id > seen
-            if after is None or newer or self.live.clock() >= deadline:
+            left = deadline - self.live.clock()
+            if after is None or newer or left <= 0 or self.live.stopping.is_set():
                 return result, stats, frame
-            self.live.stopping.wait(_AFTER_POLL)
+            wakes.wait(count, left)
 
     def _events(self) -> None:
         """Every sensor's state, then each change. Only this client's thread ever waits on it. An
