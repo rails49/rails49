@@ -1560,10 +1560,9 @@ write is made on the loop's thread and waited for, so a store that does not
 answer holds the passes on the bus in order. A write the store refuses is
 logged and publishes nothing. A curve with no measurements is the assumed
 top speed in km/h at the installation's scale, so a `state/settings` saying
-another scale publishes every row again. Before each build the app waits for
-the broker to hand over `state/settings`, so its first rows are at the
-installation's scale, and at N where the broker holds no such row. At every
-rebuild the app clears its
+another scale publishes every row again. Before each build the app subscribes
+to `state/settings`, so its first rows are at the installation's scale, and at
+N where the broker holds no such row. At every rebuild the app clears its
 rows before the next build publishes them.
 
 **Decoder setup** (GLOSSARY.md, **Decoder setup**;

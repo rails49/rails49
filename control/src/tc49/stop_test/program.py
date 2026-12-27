@@ -73,7 +73,7 @@ REQUEST_WANTED = "tc49/schedule/request_wanted"
 REVERSAL_WANTED = "tc49/schedule/reversal_wanted"
 
 READ_AT_START = (DRIVING, POWER, SETTINGS, TAKEN, ALLOCATION, FACING)
-"""The rows `refusal` reads, waited for before it is asked."""
+"""The rows `refusal` reads, subscribed to before it is asked."""
 
 
 def refusal(bus: Bus, plan: Plan) -> str | None:

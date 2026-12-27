@@ -17,7 +17,7 @@ Two flags, as the dispatcher's: where the broker is and where the store is.
 It follows the row naming the railroad (ADR-0086) and stands until one is
 named that the store can give (`lib/loading.py`). The startup order is
 `lib/startup.py`'s, with no row of its own to adopt: each build publishes
-every row again. Before each build it waits for the broker to hand over
+every row again. Before each build it subscribes to
 `tc49/layout/state/settings`, so the first rows are at the installation's
 scale, and at `SCALE` where the broker holds no such row. At every rebuild, the railroad built again under the same
 name included, it clears the rows it owns before the next build publishes.

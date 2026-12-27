@@ -29,7 +29,7 @@ the signal at each block end come off the layout, and the addresses that
 answer for a train off the roster, no address ever reaching a command
 (#199), the roster read again for a placement or a take naming a train made
 since the build (ADR-0092, decision 2). The rows it adopts are the
-traction rows a previous process left, waited for as each build begins and
+traction rows a previous process left, subscribed to as each build begins and
 zeroed by the constructor (#333).
 
 Then the loop, which is this app's own and not the one the other apps run:
@@ -165,9 +165,8 @@ when `alive_confirmed` stops (#716), and its timeout is set against this
 rate, which the period must not move."""
 
 TRACTION = f"{WANTED_TRACTION}/#"
-"""Every traction row, which is what has to be on the broker's way here before
-the app is built on it. A filter and not a topic: a row exists for each
-address a previous process wrote to, and this app holds no list of which."""
+"""Every traction row. A filter and not a topic: a row exists for each address
+a previous process wrote to, and this app holds no list of which."""
 
 
 def to_stderr(line: str) -> None:
@@ -231,7 +230,7 @@ the settings it keeps, each None where it keeps none."""
 
 class _Binding:
     """What this app hands the rebuild loop: three documents read, the
-    traction rows waited for before each build (#333), and a
+    traction rows subscribed to before each build (#333), and a
     `LayoutInterface` built on them."""
 
     owned: Sequence[str] = OWNED
@@ -411,23 +410,8 @@ class _Running:
 
 def retained(bus: MqttBus) -> None:
     """Subscribe to the rows `LayoutInterface` reads out of `last_values` as
-    it is constructed, and clear the settled readings.
-
-    A traction row is retained, so a broker that outlived the last process hands
-    the speed it was left at back verbatim and a translator subscribed to it
-    sends that speed at the first connect — the locomotive rolls the moment
-    somebody powers the rails, with no grant and nothing on the bus that says
-    why (#333, ADR-0054). Zeroing them is the constructor's, and it can only
-    zero the rows it can see.
-
-    The dispatcher's allocation is where the app takes each train's position
-    from, `train_placed` being an event the broker does not keep (#960).
-
-    The settled readings are cleared here: the one thing a reload's `dropped`
-    does not reach is the way up, and after a restart every sensor is on
-    `state/unknown_sensors` until it settles, so no reading of the last run may
-    be read as current (#1168).
-    """
+    it is constructed, and clear the settled readings, which are the last
+    run's (#1168)."""
     bus.subscribe(TRACTION, lambda _topic, _payload: None)
     bus.subscribe(ALLOCATION, lambda _topic, _payload: None)
     bus.subscribe(SETTLED, lambda _topic, _payload: None)
