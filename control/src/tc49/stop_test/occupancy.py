@@ -51,9 +51,8 @@ class HttpRows:
     """`Rows` from occupancy-service at `base`, the `<base>` of its LIVE.md.
     No `Origin` is sent, so the service takes the request as no browser's."""
 
-    def __init__(self, base: str, timeout_s: float = TIMEOUT_S) -> None:
+    def __init__(self, base: str) -> None:
         self._where = base.rstrip("/") + "/row"
-        self._timeout_s = timeout_s
 
     def row(self, sensor: str, away_from: str) -> Row:
         body = {
@@ -69,7 +68,7 @@ class HttpRows:
             method="POST",
         )
         try:
-            with urllib.request.urlopen(asked, timeout=self._timeout_s) as answer:
+            with urllib.request.urlopen(asked, timeout=TIMEOUT_S) as answer:
                 status, text = answer.status, answer.read()
         except urllib.error.HTTPError as refused:
             raise RowFailed(

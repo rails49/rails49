@@ -121,25 +121,9 @@ def test_an_answer_that_is_not_json_raises(service: tuple[Service, str]) -> None
     assert "200" in str(failed.value)
 
 
-def test_a_service_that_does_not_answer_in_time_raises(
-    service: tuple[Service, str],
+def test_a_service_that_does_not_answer_in_3_s_raises(
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    held, base = service
-    let_go = threading.Event()
-
-    def silent(handler: BaseHTTPRequestHandler) -> None:
-        let_go.wait(10)
-
-    held.answer = silent
-
-    with pytest.raises(RowFailed) as failed:
-        HttpRows(base, timeout_s=0.3).row("east.B", "east.A")
-    let_go.set()
-
-    assert "no answer (TimeoutError" in str(failed.value)
-
-
-def test_a_service_is_given_3_s_to_answer(monkeypatch: pytest.MonkeyPatch) -> None:
     given: list[float] = []
 
     def urlopen(asked: urllib.request.Request, timeout: float) -> None:
@@ -147,10 +131,11 @@ def test_a_service_is_given_3_s_to_answer(monkeypatch: pytest.MonkeyPatch) -> No
         raise TimeoutError
 
     monkeypatch.setattr(urllib.request, "urlopen", urlopen)
-    with pytest.raises(RowFailed):
+    with pytest.raises(RowFailed) as failed:
         HttpRows("http://box/live").row("east.B", "east.A")
 
     assert given == [3.0]
+    assert "no answer (TimeoutError" in str(failed.value)
 
 
 def test_an_answer_cut_short_raises(service: tuple[Service, str]) -> None:
