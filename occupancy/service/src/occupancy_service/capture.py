@@ -72,8 +72,9 @@ class Frame:
 
 
 class FrameSource(Protocol):
-    """Where frames come from: a ``Capture``, or a test's fake. ``wakes`` wakes at each new frame.
-    Whatever else a thread that sleeps there has to see wakes it there too."""
+    """Where frames come from: a ``Capture``, or a test's fake. A source calls ``wakes.wake`` once
+    ``latest`` gives a new frame. Whoever changes anything else that a thread sleeping there has to
+    see calls it too."""
 
     @property
     def wakes(self) -> Wakes: ...
@@ -240,7 +241,6 @@ class Capture:
     One slot holds the latest frame, so a slow reader only misses frames and never holds up
     capture. Only a reader inside ``every_frame()`` gets each one. status() works from the clock
     when it is called, so a blocked read of the camera cannot hold up ``lost``.
-    ``wakes`` wakes at each frame, once ``latest()`` gives it.
     """
 
     def __init__(

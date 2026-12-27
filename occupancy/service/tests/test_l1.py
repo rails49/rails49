@@ -426,6 +426,27 @@ def test_a_slow_scorer_takes_the_newest_frame_as_soon_as_it_is_done(tmp_path: Pa
     assert scorer.calls == 2
 
 
+def test_a_waiting_read_is_woken_once_a_newer_frame_can_be_read_and_not_as_it_arrives(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
+    source = FakeSource()
+    loop = loaded(L1Loop(UnstalledSettings(archive), source, FakeScorer({"s1": 0.9})))
+    woken: list[Frame | None] = []
+    monkeypatch.setattr(loop.result_wakes, "wake", lambda: woken.append(loop.latest().frame))
+
+    first = source.show()
+    assert woken == []
+    step(loop)
+    assert woken == [first]
+    second = source.show()
+    loop.pause(True)  # The camera's newest frame is read from here on, with no result.
+    assert woken == [first, second]
+    third = source.show()
+    step(loop)
+    assert woken == [first, second, third]
+
+
 def test_a_skipped_frame_lengthens_service_delay_and_capture_by_its_wait(tmp_path: Path) -> None:
     archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
     clock = Clock()

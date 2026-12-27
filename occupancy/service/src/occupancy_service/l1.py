@@ -58,7 +58,7 @@ from occupancy_service.l0 import (
 )
 from occupancy_service.l1_changes import L1Changes, L1Subscription
 from occupancy_service.row import SENSOR_UNKNOWN, UNSCORED, Row, RowPoint, RowRefused, place
-from occupancy_service.wakes import run_steps
+from occupancy_service.wakes import Wakes, run_steps
 
 _log = logging.getLogger(__name__)
 
@@ -495,8 +495,8 @@ class _Unpaused:
 
 class L1Loop:
     """Scores the newest frame on its own thread, skipping one already scored. The detector and the
-    drift check have a thread each. ``wakes``, the source's, wakes whoever waits for a frame or for
-    a result: at a new one, and at all else that changes what the waiting thread does.
+    drift check have a thread each. A thread that waits for ``read`` to give a newer frame sleeps
+    on ``result_wakes`` between its reads.
 
     A read works from the clock when it is called, and another thread looks as often for the
     changes that no new result brings, so a scorer that hangs cannot hold up ``scoring stalled``
@@ -534,7 +534,7 @@ class L1Loop:
         self._clock = clock
         self._settings = settings
         self._source = source
-        self.wakes = source.wakes
+        self.result_wakes = Wakes()
         self._scorer = scorer
         self._model_to_load = scorer is None
         self._detector = detector
@@ -625,7 +625,7 @@ class L1Loop:
         stopping = self._stopping = threading.Event()
         self._threads = [
             threading.Thread(
-                target=run_steps, args=(step, self.wakes, stopping), name=name, daemon=True
+                target=run_steps, args=(step, self._source.wakes, stopping), name=name, daemon=True
             )
             for name, step in self.steps().items()
         ]
@@ -637,7 +637,7 @@ class L1Loop:
 
     def stop(self) -> None:
         self._stopping.set()
-        self.wakes.wake()
+        self._source.wakes.wake()
         for thread in self._threads:
             thread.join(_JOIN_WAIT)
         self._threads = []
@@ -670,7 +670,7 @@ class L1Loop:
                 # A reason that no result will clear while the other pause holds.
                 self._power_off_shown &= not self._classifier_paused
             self._advance()
-        self.wakes.wake()
+        self._wake_all()
 
     def set_classifier_paused(self, paused: bool) -> None:
         """Pause the classifier or set it running again. A pause scores no frame from the next
@@ -688,7 +688,7 @@ class L1Loop:
                 self._scored_at = self._clock()
                 self._classifier_shown &= not self._paused
             self._advance()
-        self.wakes.wake()
+        self._wake_all()
         self.reset_delays()
 
     def reset_delays(self) -> None:
@@ -756,7 +756,7 @@ class L1Loop:
             if self._drift is not None:
                 self._drift.use(opened, geometry.dpt)
             self._advance()
-        self.wakes.wake()
+        self._wake_all()
         self._tell_camera(opened)
 
     def _tell_camera(self, archive: r49.R49Archive | None) -> None:
@@ -964,15 +964,24 @@ class L1Loop:
         has_model = self._scorer is not None or self._model_to_load
         return _geometry_of(archive, self._settings.no_track_limit_g, has_model)
 
+    def _wake_all(self) -> None:
+        """Wakes the loops, and the reads that wait: a pause or a reload can bring them a newer
+        frame with no result."""
+        self._source.wakes.wake()
+        self.result_wakes.wake()
+
     def _step(self) -> float | None:
         """Scores the newest frame, unless a step has taken it or scoring is paused. After one it
         gives 0, so a frame that arrived meanwhile is taken at once."""
         frame = self._scoring_frames.latest()
-        if frame is None or frame.id == self._seen:
+        if frame is None:
+            self.result_wakes.wake()  # While scoring is paused, a read gives each frame unscored.
+            return None
+        if frame.id == self._seen:
             return None
         self._seen = frame.id
         self._handle(frame)
-        self.wakes.wake()
+        self.result_wakes.wake()
         return 0.0
 
     def _handle(self, frame: Frame) -> None:

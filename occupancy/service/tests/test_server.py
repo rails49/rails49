@@ -30,6 +30,7 @@ from fake_l1 import (
     FakeDetector,
     FakeScorer,
     FakeSource,
+    Sleeps,
     UnstalledSettings,
     aligned,
     detection,
@@ -37,6 +38,7 @@ from fake_l1 import (
     picture,
     png,
     running,
+    step,
     wait_for,
     write_archive,
 )
@@ -44,7 +46,7 @@ from PIL import Image
 
 from occupancy_service.active_profile import LastMessage
 from occupancy_service.capture import Frame, Mode
-from occupancy_service.l1 import L1Loop
+from occupancy_service.l1 import L1Loop, L1Result, L1Stats
 from occupancy_service.live_check import check
 from occupancy_service.server import LiveServer, ServerSettings
 from occupancy_service.setup import Processor
@@ -60,6 +62,8 @@ class Live:
     loop: L1Loop
     source: FakeSource
     scorer: FakeScorer
+    # Where a ``latest?after=`` request sleeps.
+    sleeps: Sleeps
 
     @property
     def base(self) -> str:
@@ -155,6 +159,7 @@ def live(
         detector=detector,
         clock=loop_clock,
     )
+    sleeps = loop.result_wakes = Sleeps()
     with running(loop):
         server = LiveServer(
             server_settings,
@@ -169,7 +174,7 @@ def live(
         )
         server.start()
         try:
-            yield Live(server, loop, source, scorer)
+            yield Live(server, loop, source, scorer, sleeps)
         finally:
             server.stop()
 
@@ -1666,21 +1671,6 @@ def test_without_the_option_no_patch_is_encoded(
     assert answer.parts.keys() == {"json", "frame"}
 
 
-class LookedOnce(Clock):
-    """Calls ``meanwhile`` once, at the second reading: a request reads the clock as it comes, and
-    then after each look at the newest result."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.meanwhile: Callable[[], object] | None = None
-
-    def __call__(self) -> float:
-        now = super().__call__()
-        if self.looks == 2 and self.meanwhile is not None:
-            self.meanwhile()
-        return now
-
-
 def test_after_returns_as_soon_as_a_newer_frame_exists(tmp_path: Path) -> None:
     with (
         live(folder_archive(tmp_path), clock=Clock(), after_wait=60) as service,
@@ -1689,7 +1679,7 @@ def test_after_returns_as_soon_as_a_newer_frame_exists(tmp_path: Path) -> None:
         wait_until_served(service, service.source.show())
         seen = read_latest(service).fields["frame_id"]
         asked = pool.submit(read_latest, service, f"?after={seen}")
-        service.source.wakes.until("request", 60)
+        service.sleeps.until("request", 60)
         newer = service.source.show()
         answer = asked.result(5)
 
@@ -1698,20 +1688,13 @@ def test_after_returns_as_soon_as_a_newer_frame_exists(tmp_path: Path) -> None:
 
 
 def a_newer_frame(service: Live) -> None:
-    """Scored, unless scoring is stopped."""
-    wait_until_served(service, service.source.show())
-
-
-def one_that_is_not_scored(service: Live) -> None:
-    """A newer frame that the scorer hangs on."""
-    service.scorer.gate = threading.Event()
-    calls = service.scorer.calls
+    """And a step of the loop: a result of it, unless scoring is paused."""
     service.source.show()
-    wait_for(lambda: service.scorer.calls > calls)
+    step(service.loop)
 
 
 def one_of_another_size(service: Live) -> None:
-    """A newer frame, with scoring stopped, that is not at the archive's ``camera.resolution``."""
+    """A newer frame, with scoring paused, that is not at the archive's ``camera.resolution``."""
     service.loop.pause(True)
     service.source.show(jpeg(WIDTH * 2, HEIGHT))
 
@@ -1721,32 +1704,42 @@ def one_of_another_size(service: Live) -> None:
     [
         (lambda service: None, a_newer_frame),
         (lambda service: service.loop.pause(True), a_newer_frame),
-        (one_that_is_not_scored, lambda service: service.loop.pause(True)),
-        (one_that_is_not_scored, lambda service: service.loop.set_classifier_paused(True)),
+        (lambda service: service.source.show(), lambda service: service.loop.pause(True)),
+        (
+            lambda service: service.source.show(),
+            lambda service: service.loop.set_classifier_paused(True),
+        ),
         (one_of_another_size, lambda service: service.loop.open(None)),
     ],
-    ids=["a result", "a frame while stopped", "track power off", "a paused classifier", "an open"],
+    ids=["a result", "a frame while paused", "track power off", "a paused classifier", "an open"],
 )
 def test_what_brings_a_newer_frame_as_the_wait_begins_ends_it(
-    tmp_path: Path, given: Callable[[Live], None], change: Callable[[Live], None]
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    given: Callable[[Live], None],
+    change: Callable[[Live], None],
 ) -> None:
-    clock = LookedOnce()
     with (
-        live(folder_archive(tmp_path), clock=clock, after_wait=60) as service,
+        live(folder_archive(tmp_path), clock=Clock(), after_wait=60) as service,
         ThreadPoolExecutor() as pool,
     ):
-        frame = service.source.show()
-        wait_until_served(service, frame)
-        seen = f"{service.server.run_id}-{frame.id}"
+        service.loop.stop()  # Only the test's steps take a frame, so all of a change is made.
+        a_newer_frame(service)
+        assert service.source.frame is not None
+        seen = f"{service.server.run_id}-{service.source.frame.id}"
         given(service)
-        clock.meanwhile = lambda: change(service)
-        try:
-            answer = pool.submit(read_latest, service, f"?after={seen}").result(5)
-        finally:
-            if service.scorer.gate is not None:
-                service.scorer.gate.set()
+        read = service.loop.read
 
-    assert service.source.frame is not None
+        def read_and_change() -> tuple[L1Result, L1Stats]:
+            """The change comes right after the request's first look."""
+            monkeypatch.setattr(service.loop, "read", read)
+            looked = read()
+            change(service)
+            return looked
+
+        monkeypatch.setattr(service.loop, "read", read_and_change)
+        answer = pool.submit(read_latest, service, f"?after={seen}").result(5)
+
     assert answer.parts["frame"].body == service.source.frame.jpeg
     assert answer.fields["frame_id"] == f"{service.server.run_id}-{service.source.frame.id}"
 
@@ -1759,7 +1752,7 @@ def test_a_stop_as_the_wait_begins_ends_it_with_what_there_is(tmp_path: Path) ->
         frame = service.source.show()
         wait_until_served(service, frame)
         seen = f"{service.server.run_id}-{frame.id}"
-        service.source.wakes.asleep["request"] = service.server.stop
+        service.sleeps.asleep["request"] = service.server.stop
         answer = pool.submit(read_latest, service, f"?after={seen}").result(5)
 
     assert answer.fields["frame_id"] == seen
@@ -1774,14 +1767,13 @@ def test_after_answers_with_what_it_has_after_the_wait(tmp_path: Path) -> None:
         frame = service.source.show()
         wait_until_served(service, frame)
         seen = read_latest(service).fields["frame_id"]
-        wakes = service.source.wakes
         asked = pool.submit(read_latest, service, f"?after={seen}&patches=1")
-        wakes.until("request", 1)
+        service.sleeps.until("request", 1)
         clock.now += 0.75
-        wakes.wake()
-        wakes.until("request", 0.25)  # It looked, and waits on.
+        service.sleeps.wake()
+        service.sleeps.until("request", 0.25)  # It looked, and waits on.
         clock.now += 0.25
-        wakes.wake()
+        service.sleeps.wake()
         answer = asked.result(5)
 
     assert ServerSettings().after_wait == 1
@@ -1823,9 +1815,9 @@ def test_after_with_the_camera_lost_is_only_the_json_part_after_the_wait(
         seen = read_latest(service).fields["frame_id"]
         service.source.state = "lost"
         asked = pool.submit(read_latest, service, f"?after={seen}")
-        service.source.wakes.until("request", 1)
+        service.sleeps.until("request", 1)
         clock.now += 1
-        service.source.wakes.wake()
+        service.sleeps.wake()
         answer = asked.result(5)
 
     assert answer.parts.keys() == {"json"}
@@ -2009,7 +2001,7 @@ def test_the_classifier_names_its_version_and_dpt_once_the_model_has_loaded(
         try:
             frame = source.show()
             wait_for(lambda: loop.latest().frame == frame)
-            service = Live(server, loop, source, FakeScorer({}))
+            service = Live(server, loop, source, FakeScorer({}), Sleeps())
             fields = read_latest(service).fields
         finally:
             server.stop()
@@ -2035,7 +2027,7 @@ def test_a_put_classify_paused_pauses_and_resumes_the_classifier(
         try:
             frame = source.show()
             wait_for(lambda: loop.latest().frame == frame)
-            service = Live(server, loop, source, FakeScorer({}))
+            service = Live(server, loop, source, FakeScorer({}), Sleeps())
             paused = service.put("/live/classify-paused", {"paused": True}, **named)
             while_paused = read_latest(service).fields
             assert check(service.base) == []
