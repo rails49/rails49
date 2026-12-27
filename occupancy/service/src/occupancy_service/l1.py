@@ -522,6 +522,8 @@ class L1Loop:
         ``scorer`` stands in for the model the settings name, and ``make_drift_check`` for the
         drift check the settings describe. ``detector`` stands in for the detector model the
         settings name, and is reported as running where the settings would run that model.
+        ``clock`` counts the seconds until ``scoring stalled``, of the window of ``L1Stats`` and
+        between the detector's runs. A frame's age and the delays come from the time of day.
         """
         self._clock = clock
         self._settings = settings

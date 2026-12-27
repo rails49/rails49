@@ -94,8 +94,8 @@ def each_new_frame(
 
 
 class Rate:
-    """Events per second over the last ``window`` seconds of ``time.monotonic()``. Its owner holds
-    the lock."""
+    """Events per second over the last ``window`` seconds of its owner's clock, 0 until it moves on
+    from the first of them. Its owner holds the lock."""
 
     def __init__(self, window: float) -> None:
         self._window = window
@@ -107,8 +107,8 @@ class Rate:
 
     def per_second(self, now: float) -> float:
         self._forget(now)
-        count = len(self._at)
-        return (count - 1) / (now - self._at[0]) if count > 1 else 0.0
+        span = now - self._at[0] if self._at else 0.0
+        return (len(self._at) - 1) / span if span else 0.0
 
     def _forget(self, now: float) -> None:
         while self._at and self._at[0] < now - self._window:

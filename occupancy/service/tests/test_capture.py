@@ -29,7 +29,7 @@ from mjpeg_server import MjpegServer, serving
 from PIL import Image
 
 from occupancy_service import capture as capture_module
-from occupancy_service.capture import Capture, CaptureSettings, Frame, Mode
+from occupancy_service.capture import Capture, CaptureSettings, Frame, Mode, Rate
 
 DHT, SOS = 0xC4, 0xDA
 
@@ -248,6 +248,14 @@ def test_status_reports_state_rate_and_frame_age_while_frames_arrive(
     assert 0 <= status.frame_age_ms <= (after - newest_arrived) * 1000
     assert (newest - 1) / (after - started) <= status.rate_fps
     assert status.rate_fps <= (latest.id - 1) / (before - first_seen)
+
+
+def test_two_events_at_one_reading_of_the_clock_have_no_rate() -> None:
+    rate = Rate(2.0)
+    rate.add(1000.0)
+    rate.add(1000.0)
+    assert rate.per_second(1000.0) == 0
+    assert rate.per_second(1000.5) == 2
 
 
 def test_status_is_lost_once_frames_stop_while_the_fake_is_hung(tmp_path: Path) -> None:

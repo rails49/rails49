@@ -155,6 +155,7 @@ class LiveServer:
         result. Without it, or without ``processor``, there is no ``camera-delay`` and no
         ``setup``. ``frames`` is the folder a row's frame is saved in, and without it there is no
         ``row``. ``corpus`` is the box's copy of the corpus, and without it there is none.
+        ``clock`` counts the seconds of ``after_wait`` and ``comment_every``.
         """
         self.settings = settings
         self.clock = clock
