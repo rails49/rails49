@@ -231,9 +231,8 @@ class App:
             self._bus.close()
 
     def reaches(self, witness: MqttBus) -> None:
-        """Return once `witness` has drained all that the app has published.
-        `subscribe` returns once the broker has taken what its client sent
-        before, and the client holds what the broker sent it before."""
+        """Return once `witness` has drained all that the app has
+        published."""
         assert self._bus is not None, "it has not been started"
         for bus in (self._bus, witness):
             bus.subscribe("test/reaches", lambda topic, payload: None)
@@ -295,9 +294,7 @@ def wanting(broker: Broker) -> MqttBus:
 
 
 def on_the_broker(hand: MqttBus) -> None:
-    """Return once the broker holds the rows `hand` has published: it takes
-    one client's messages in order, and answers this subscription behind
-    them."""
+    """Return once the broker holds the rows `hand` has published."""
     hand.subscribe(RAILROAD, lambda topic, payload: None)
 
 
@@ -432,6 +429,7 @@ def test_it_comes_up_against_a_station_that_is_not_there_yet(
     witness.close()
 
 
+@pytest.mark.usefixtures("tries_at_once")
 def test_it_comes_up_against_a_broker_that_is_not_there_yet(
     broker: Broker, station: Station, app: App, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -451,7 +449,6 @@ def test_it_comes_up_against_a_broker_that_is_not_there_yet(
 
     broker.start()
 
-    # Reconnected on the client's own backoff, whose first step is a second.
     assert app.up.wait(30), "it never came up once the broker was there"
     witness, heard = watching(broker)
     assert drained(

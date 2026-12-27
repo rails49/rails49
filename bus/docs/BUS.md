@@ -194,9 +194,10 @@ publishes a marker to itself on `bus/marker/<client id>`, and `subscribe`
 returns when the marker is back or the connection is lost. It has no time
 limit. The topic is outside `tc49/`, so no page, recorder or app hears it, and
 it is not retained. Mosquitto sends the marker behind the values; MQTT promises
-an order only within one topic. QoS 0 does not promise each value: one the
-broker drops is missed, and an app whose marker is dropped waits until the
-connection is lost.
+an order only within one topic. Mosquitto also takes one client's packets in
+order, so by then it has taken what the client published before. QoS 0 does not
+promise each value: one the broker drops is missed, and an app whose marker is
+dropped waits until the connection is lost.
 
 **The last value of a state topic survives one app's restart.** It is the
 broker that holds it: a state topic is published retained, so an app coming

@@ -55,15 +55,6 @@ def saving(broker: Broker, tmp_path: Path) -> Iterator[Callable[[], MqttBus]]:
             bus.close()
 
 
-@pytest.fixture
-def retries_at_once(monkeypatch: pytest.MonkeyPatch) -> None:
-    """No client waits its seconds between two tries to connect."""
-
-    def at_once(client: paho.Client) -> None: ...
-
-    monkeypatch.setattr(paho.Client, "_reconnect_wait", at_once)
-
-
 def _saved(tmp_path: Path) -> Path:
     return tmp_path / "saved"
 
@@ -270,7 +261,8 @@ def test_forgetting_drops_the_subscriptions_at_the_broker_too(
     assert drained(reader, lambda: heard == [SENSOR])
 
     reader.forget()
-    # `subscribe` returns once the broker has taken what its client sent before.
+    # The broker has taken the unsubscribe before the two messages, and both
+    # messages before the reader subscribes again.
     reader.subscribe(ALLOCATION, lambda topic, payload: None)
     writer.publish(SENSOR, {"addr": "yard_e.A"})
     writer.publish(POWER, {"power": "on"})
@@ -378,7 +370,7 @@ def test_a_text_on_the_wire_is_its_utf8_retained(
     assert text not in bus.last_values
 
 
-@pytest.mark.usefixtures("retries_at_once")
+@pytest.mark.usefixtures("tries_at_once")
 def test_a_lost_connection_is_said_and_retried(
     broker: Broker, buses: Callable[[], MqttBus], capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -393,7 +385,7 @@ def test_a_lost_connection_is_said_and_retried(
     assert bus.wait_connected(timeout=30.0)
 
 
-@pytest.mark.usefixtures("retries_at_once")
+@pytest.mark.usefixtures("tries_at_once")
 def test_an_app_that_does_not_rejoin_ends_at_the_next_drain(broker: Broker) -> None:
     bus = MqttBus(port=broker.port, rejoin=False)
     try:
@@ -412,27 +404,17 @@ def test_an_app_that_does_not_rejoin_ends_at_the_next_drain(broker: Broker) -> N
 
 
 def test_an_app_that_does_not_rejoin_still_waits_for_its_first_broker(
-    broker: Broker, monkeypatch: pytest.MonkeyPatch
+    broker: Broker, tries_at_once: list[paho.Client]
 ) -> None:
-    refused, again = threading.Event(), threading.Event()
-
-    def wait(client: paho.Client) -> None:
-        """In place of the seconds between two tries to connect."""
-        refused.set()
-        again.wait(30.0)
-
-    monkeypatch.setattr(paho.Client, "_reconnect_wait", wait)
     broker.stop()
     bus = MqttBus(port=broker.port, rejoin=False)
     try:
-        assert refused.wait(5.0), "it never tried to connect"
+        assert until(lambda: tries_at_once != []), "it never tried to connect"
         bus.drain()
         broker.start()
-        again.set()
         assert bus.wait_connected()
         bus.drain()
     finally:
-        again.set()
         bus.close()
 
 
