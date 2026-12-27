@@ -360,13 +360,12 @@ def windowed(broker: Broker, store: Store) -> App:
 
 
 def test_a_stop_inside_the_retained_window_is_acted_on_there(
-    broker: Broker, store: Store, waiting: App
+    store: Store, waiting: App, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The dispatcher held to the rule every app comes up through, which is
     stated once for both apps that run it (`tests/startup.py`)."""
     store.start()
-    witness, _heard = watching(broker)
-    a_stop_in_the_window_is_acted_on_there(waiting, witness)
+    a_stop_in_the_window_is_acted_on_there(waiting, monkeypatch)
 
 
 def test_built_on_a_railroad_it_says_once_a_second_that_it_is_up(

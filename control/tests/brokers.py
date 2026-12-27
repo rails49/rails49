@@ -63,6 +63,12 @@ def picture(broker: Broker) -> dict[str, Payload]:
     return held
 
 
+def taken_off(bus: MqttBus, broker: Broker, topic: str) -> None:
+    """Clear the row on `topic`, and wait until the broker holds none."""
+    bus.clear(topic)
+    assert until(lambda: topic not in picture(broker)), f"{topic} is still held"
+
+
 BEAT_S = 0.1
 """The beat a test gives an app in place of the deployed second: `ALIVE_S`
 in `lib/startup.py` and `layout/__main__.py`, `CLOCK_S` in

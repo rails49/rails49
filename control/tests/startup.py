@@ -16,14 +16,12 @@ A suite says only which app is under test, through `windowed`; what the app
 then has to do is the same for both.
 """
 
+import threading
 from collections.abc import Iterator
 from typing import Protocol
 
 import pytest
 from bus.mqtt import MqttBus
-from rails49_testing.broker import until
-
-from tests.brokers import settle
 
 WINDOW_S = 30.0
 """A retained window long enough for a test to be sure the app is inside one,
@@ -35,10 +33,12 @@ may change."""
 
 class Waiting(Protocol):
     """An app under test, as this rule needs to see one: its client, what it
-    has printed on the way up, and the three calls that run it."""
+    has printed on the way up, what ends it, and the three calls that run
+    it."""
 
     bus: MqttBus
     said: list[str]
+    stopping: threading.Event
 
     def start(self) -> None: ...
 
@@ -58,7 +58,9 @@ def waiting(windowed: Waiting) -> Iterator[Waiting]:
         windowed.stop()
 
 
-def a_stop_in_the_window_is_acted_on_there(waiting: Waiting, witness: MqttBus) -> None:
+def a_stop_in_the_window_is_acted_on_there(
+    waiting: Waiting, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """`retained_s` is a moment given to the broker, "waited on `stop`" so
     that "a signal arriving inside the window ends the process rather than
     being sat on for the rest of it" (`lib/startup.py`). An app that polled
@@ -66,15 +68,21 @@ def a_stop_in_the_window_is_acted_on_there(waiting: Waiting, witness: MqttBus) -
     window a window late — a second in the deployment, and however long
     `WINDOW_S` is here (#430).
 
-    `witness` is another client of the same broker, already subscribed: the
-    app is inside the window only where nothing it publishes has arrived.
+    The app is inside the window at the first wait on its `stop` that it
+    begins with the broker reached: the row it is waiting for is one nothing
+    on this broker writes.
     """
+    inside = threading.Event()
+    wait = waiting.stopping.wait
+
+    def waits(timeout: float | None = None) -> bool:
+        if waiting.bus.connected:
+            inside.set()
+        return wait(timeout)
+
+    monkeypatch.setattr(waiting.stopping, "wait", waits)
     waiting.start()
-    assert until(lambda: waiting.said != []), "it never read its documents"
-    # Past the store and past the broker, and nothing but the window left to
-    # be in: the row it is waiting for is one nothing on this broker writes.
-    settle(witness)
-    assert waiting.bus.connected, "it never reached the broker"
+    assert inside.wait(10.0), f"it never began the window: {waiting.said}"
     assert not any(
         line.startswith("up on") for line in waiting.said
     ), f"it came up, so the stop below would not land in the window: {waiting.said}"
@@ -82,4 +90,3 @@ def a_stop_in_the_window_is_acted_on_there(waiting: Waiting, witness: MqttBus) -
     waiting.stop()
 
     assert not waiting.running, f"a stop in the window did not end it: {waiting.said}"
-    witness.close()
