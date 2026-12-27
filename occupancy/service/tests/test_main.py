@@ -9,7 +9,6 @@ import signal
 import socket
 import subprocess
 import sys
-import time
 import urllib.error
 import urllib.request
 from collections.abc import Iterator
@@ -83,15 +82,29 @@ models.DETECTOR = Path({detector!r})
 service.PublisherSettings = partial(service.PublisherSettings, retry_every=0.1)
 service.CaptureSettings = partial(service.CaptureSettings, retry_wait=0.1)
 service.ServerSettings = partial(service.ServerSettings, comment_every=0.05)
+{more}
 service.main()
 """
 
+# For ``CHILD``: it sends itself a SIGTERM once its stop has begun.
+SIGNALLED_IN_ITS_STOP = """
+import os, signal
+stop = service.LiveServer.stop
+def signalled(server):
+    os.kill(os.getpid(), signal.SIGTERM)
+    stop(server)
+service.LiveServer.stop = signalled
+"""
 
-def command(archive: Path | str, broker_port: int, port: int, *extra: str) -> list[str]:
+
+def command(
+    archive: Path | str, broker_port: int, port: int, *extra: str, more: str = ""
+) -> list[str]:
+    paths = {"classifier": str(models.CLASSIFIER), "detector": str(models.DETECTOR)}
     return [
         sys.executable,
         "-c",
-        CHILD.format(classifier=str(models.CLASSIFIER), detector=str(models.DETECTOR)),
+        CHILD.format(**paths, more=more),
         "--archive",
         str(archive),
         "--camera",
@@ -127,13 +140,14 @@ def started(
     archive: Path | str,
     broker_port: int | None = None,
     *extra: str,
+    more: str = "",
 ) -> Iterator[Service]:
     """The child, once ``latest`` answers. With no ``broker_port``, no broker is listening. The
-    child takes a free port itself, and says which."""
+    child takes a free port itself, and says which. It runs the lines of ``more`` first."""
     stderr = tmp_path / "stderr.txt"
     with stderr.open("wb") as log:
         process = subprocess.Popen(
-            command(archive, broker_port or free_port(), 0, *extra),
+            command(archive, broker_port or free_port(), 0, *extra, more=more),
             env=child_env(fake),
             stderr=log,
         )
@@ -491,7 +505,7 @@ def test_with_nothing_at_the_path_it_runs_with_no_archive_at_the_cameras_largest
         latest = wait_for(lambda: (answer := service.latest()).get("frame_id") and answer, 30)
         assert latest["l1"] == {}
         assert manifest_answer(service) == (404, {"error": "archive/none"})
-        assert check(service.base, timeout=5, events_for=0.1) == []
+        assert check(service.base, timeout=5, events_for=0) == []
     argv = camera.starts()[0].argv
     assert argv[argv.index("-video_size") + 1] == "3840x2160"
 
@@ -589,15 +603,12 @@ def test_a_signal_exits_0_with_no_ffmpeg_left(
     assert "Traceback" not in service.stderr.read_text()
 
 
-def test_a_second_signal_does_not_cut_the_stop_short(
-    tmp_path: Path, camera: FakeFfmpeg, archive: Path
-) -> None:
-    with started(tmp_path, camera, archive) as service:
+def test_a_second_signal_does_not_cut_the_stop_short(tmp_path: Path, archive: Path) -> None:
+    (tmp_path / "bin").mkdir()
+    camera = install(tmp_path / "bin", [HANG])  # Only the stop ends it: it writes to no pipe.
+    with started(tmp_path, camera, archive, more=SIGNALLED_IN_ITS_STOP) as service:
         pids = [start.pid for start in wait_for(camera.starts)]
-        service.process.send_signal(signal.SIGTERM)
-        time.sleep(0.05)  # Into the stop, which takes a look at each part's thread.
-        service.process.send_signal(signal.SIGTERM)
-        assert service.process.wait(STOP_WAIT) == 0
+        assert stop(service) == 0
     assert not any(is_alive(pid) for pid in pids)
 
 
@@ -677,6 +688,14 @@ def test_sigterm_says_service_stopped_for_every_sensor(
     assert not any(is_alive(pid) for pid in pids)
 
 
+def caught_up(subscriber: Subscriber) -> None:
+    """Wait for a message of ``subscriber``'s own, which comes behind all that the broker had sent
+    it."""
+    marker = str(len(subscriber.messages)).encode()
+    subscriber.client.publish("test/marker", marker)
+    subscriber.wait_for(lambda m: m.topic == "test/marker" and m.payload == marker)
+
+
 def killed(service: Service, camera: FakeFfmpeg, subscriber: Subscriber) -> int:
     """Kills the child with SIGKILL, and the ``ffmpeg`` it can no longer stop. It is frozen first
     until what it sent has arrived. Returns how many messages have: any after them is the
@@ -687,9 +706,7 @@ def killed(service: Service, camera: FakeFfmpeg, subscriber: Subscriber) -> int:
     while arrived != len(subscriber.messages):
         # While more than the marker comes, the broker still had something of the child's.
         arrived = len(subscriber.messages) + 1
-        marker = str(arrived).encode()
-        subscriber.client.publish("test/marker", marker)
-        subscriber.wait_for(lambda m, marker=marker: m.payload == marker)
+        caught_up(subscriber)
     assert stop(service, signal.SIGKILL) == -signal.SIGKILL
     for pid in pids:
         if is_alive(pid):
@@ -710,8 +727,9 @@ def test_sigkill_sends_nothing_more_on_any_profile(
             arrived = killed(service, camera, subscriber)
         dropped = r"Client occupancy-service-\S+ (closed its connection|has exceeded timeout)"
         wait_for(lambda: re.search(dropped, broker.log.read_text(errors="replace")), 15)
-        time.sleep(0.5)
-        assert subscriber.messages[arrived:] == []
+        # The broker sends a last will as it drops the client.
+        caught_up(subscriber)
+        assert [m.topic for m in subscriber.messages[arrived:]] == ["test/marker"]
     finally:
         subscriber.close()
 
