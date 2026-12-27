@@ -14,7 +14,7 @@
 import type { LookBandPress } from "@rails49/look";
 import { press as pressOn } from "@rails49/look/testing";
 import type SlSwitch from "@shoelace-style/shoelace/dist/components/switch/switch.js";
-import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
+import { describe, expect, it, beforeEach, afterEach, vi, type MockInstance } from "vitest";
 
 import "../src/ui/tc-backup.js";
 import "../src/ui/tc-app.js";
@@ -27,6 +27,7 @@ import {
   band,
   edited,
   mounted,
+  named,
   serving,
   session,
   settings,
@@ -36,8 +37,10 @@ import {
   settled,
   stocking,
   UNBACKED,
+  type Answers,
 } from "./support/shell.js";
 import {
+  Broker,
   brokering,
   DERIVES,
   joined,
@@ -1042,8 +1045,9 @@ describe("the note in the band", () => {
 
 /**
  * After a restore, everything that read the store before it reads it again:
- * the running apps, asked for the loaded railroad by name, and the page,
- * reloaded so the editor cannot save back what it read before (#688).
+ * the page, reloaded so the editor cannot save back what it read before, and
+ * the running apps, which the page that comes up asks for the loaded railroad
+ * by name (#688, #2268).
  */
 describe("what follows a restore", () => {
   const RESTORED: BackupDoc = {
@@ -1055,27 +1059,59 @@ describe("what follows a restore", () => {
     backups: KEPT.backups.map((backup) => ({ ...backup, railroads: ["reversing-loops", "toy"] })),
   };
 
+  const WANTED = { topic: "tc49/layout/railroad_wanted", payload: { railroad: "toy" } };
+
   beforeEach(() => {
     brokering();
   });
 
-  afterEach(unbrokered);
+  afterEach(() => {
+    unbrokered();
+    sessionStorage.clear();
+  });
 
-  /** Restore the older backup, and what the bus had heard each time the page
-   *  reloaded — so a reload before the press would show as one without it. */
-  async function restores(shell: TcApp): Promise<unknown[][]> {
-    const reloads: unknown[][] = [];
+  /** Restore the older backup, and what the tab's storage held for the next
+   *  page each time the page reloaded. `sent` runs once the request is out,
+   *  before the store answers. */
+  async function restores(shell: TcApp, sent = () => {}): Promise<(string | null)[]> {
+    const reloads: (string | null)[] = [];
     shell.reload = () => {
-      reloads.push(written());
+      reloads.push(asking());
     };
     await chooseBackup(shell);
     const surface = open(shell)!;
     surface.renderRoot.querySelectorAll<HTMLButtonElement>("ul.backups button")[1]!.click();
     await surface.updateComplete;
     press(surface, "Restore");
+    sent();
     await settled(shell);
-    await new Promise((settle) => setTimeout(settle, 600));
     return reloads;
+  }
+
+  /** The railroad the tab's storage names for the next page to ask for. */
+  function asking(): string | null {
+    return sessionStorage.getItem("tc49.restored");
+  }
+
+  /** The page that comes up once `page` has gone, its broker not answering
+   *  yet. What the tab's storage holds is kept, as over a reload. */
+  async function next(page: TcApp): Promise<TcApp> {
+    page.remove();
+    return mounted("edit");
+  }
+
+  /** The toy railroad loaded with power off, over a store that answers a
+   *  restore with `backup`. */
+  async function loaded(backup = RESTORED): Promise<{ page: TcApp; store: Answers }> {
+    const store = serving({
+      drawings: ["toy"],
+      backup,
+      read: stored,
+      review: () => Promise.resolve(DERIVES),
+    });
+    const page = await joined("edit");
+    await said(page, "tc49/layout/state/power", { power: "off" });
+    return { page, store };
   }
 
   /** What the page has asked for on `railroad_wanted`. */
@@ -1088,17 +1124,98 @@ describe("what follows a restore", () => {
   /** Every app builds the loaded railroad again from what the restore wrote,
    *  and the page reads it afresh, so the editor cannot save back what it
    *  read before (#699). */
-  it("names the loaded railroad again, then reloads the page", async () => {
-    const shell = await mounted("edit");
-    await loads(shell, "reversing-loops");
-    await said(shell, "tc49/layout/state/power", { power: "off" });
-    serving({ drawings: ["reversing-loops"], backup: RESTORED });
+  it("reloads the page, and the next page names the loaded railroad once", async () => {
+    const { page } = await loaded();
+    expect(await restores(page)).toEqual(["toy"]);
+    expect(wants()).toEqual([]);
 
-    const wanted = { topic: "tc49/layout/railroad_wanted", payload: { railroad: "reversing-loops" } };
-    const reloads = await restores(shell);
-    expect(reloads).toHaveLength(1);
-    expect(reloads[0]).toContainEqual(wanted);
-    expect(wants()).toEqual([wanted]);
+    const second = await next(page);
+    await loads(second, "toy");
+    await said(second, "tc49/layout/state/power", { power: "off" });
+    expect(wants()).toEqual([WANTED]);
+
+    const third = await next(second);
+    await loads(third, "toy");
+    await said(third, "tc49/layout/state/power", { power: "off" });
+    expect(wants()).toEqual([]);
+  });
+
+  /** The page still holds the railroad's name, and the storage keeps it over
+   *  a page that cannot ask yet. */
+  it("names the railroad once the broker is back, where it went during the restore", async () => {
+    const { page } = await loaded();
+    const sent = requests();
+    const reloads = await restores(page, () => {
+      expect(sent).toContain("POST /backup/restore");
+      Broker.last!.closes();
+    });
+    expect(reloads).toEqual(["toy"]);
+    expect(wants()).toEqual([]);
+
+    const second = await next(page);
+    Broker.last!.fails();
+    await settled(second);
+    expect(written()).toEqual([]);
+
+    const third = await next(second);
+    await loads(third, "toy");
+    await said(third, "tc49/layout/state/power", { power: "off" });
+    expect(wants()).toEqual([WANTED]);
+    expect(asking()).toBeNull();
+  });
+
+  it("names the railroad on the next page only once power reads off", async () => {
+    const { page } = await loaded();
+    await restores(page);
+
+    const second = await next(page);
+    await loads(second, "toy");
+    await said(second, "tc49/layout/state/power", { power: "on" });
+    expect(wants()).toEqual([]);
+    expect(asking()).toBe("toy");
+
+    await said(second, "tc49/layout/state/power", { power: "off" });
+    expect(wants()).toEqual([WANTED]);
+    expect(asking()).toBeNull();
+  });
+
+  it.each(["other", ""])("names nothing where the row then names %j", async (railroad) => {
+    const { page } = await loaded();
+    await restores(page);
+
+    const second = await next(page);
+    await loads(second, railroad);
+    await said(second, "tc49/layout/state/power", { power: "off" });
+    expect(wants()).toEqual([]);
+    expect(asking()).toBeNull();
+  });
+
+  describe("in a browser that refuses the tab's storage", () => {
+    // vi.restoreAllMocks leaves a spy on happy-dom's storage in place.
+    let refusing: MockInstance;
+
+    function refuses(call: "getItem" | "setItem"): void {
+      refusing = vi.spyOn(sessionStorage, call).mockImplementation(() => {
+        throw new DOMException("refused", "SecurityError");
+      });
+    }
+
+    afterEach(() => {
+      refusing.mockRestore();
+    });
+
+    it("reloads all the same", async () => {
+      const { page } = await loaded();
+      refuses("setItem");
+      expect(await restores(page)).toEqual([null]);
+      expect(refusing).toHaveBeenCalledWith("tc49.restored", "toy");
+    });
+
+    it("comes up all the same", async () => {
+      refuses("getItem");
+      expect(named(await joined("edit"))).toBe("toy");
+      expect(refusing).toHaveBeenCalledWith("tc49.restored");
+    });
   });
 
   /** A rebuild keeps the placements that still fit and lists those that do
@@ -1128,58 +1245,62 @@ describe("what follows a restore", () => {
     };
     press(surface, "Restore");
     await settled(shell);
-    await new Promise((settle) => setTimeout(settle, 600));
     expect(reloads).toBe(1);
-    expect(wants()).toEqual([
-      { topic: "tc49/layout/railroad_wanted", payload: { railroad: "reversing-loops" } },
-    ]);
+    expect(asking()).toBe("reversing-loops");
   });
 
-  /** Edits a person gave up are not written over what the restore wrote as
-   *  the page goes, which hides it too. */
+  /** Edits a person discarded are not written over what the restore wrote. */
   describe("over edits that were discarded", () => {
-    async function restored(edit: (shell: TcApp) => void): Promise<string[]> {
-      const store = serving({
-        drawings: ["toy"],
-        backup: RESTORED,
-        read: stored,
-        review: () => Promise.resolve(DERIVES),
-      });
-      const shell = await joined("edit");
-      await said(shell, "tc49/layout/state/power", { power: "off" });
-      edit(shell);
-      await settled(shell);
-      shell.reload = () => {};
-      await chooseBackup(shell);
-      const surface = open(shell)!;
-      surface.renderRoot.querySelectorAll<HTMLButtonElement>("ul.backups button")[1]!.click();
-      await surface.updateComplete;
-      press(surface, "Restore");
-      await settled(shell);
-      const sent = requests();
-      press(surface, "Discard and restore");
-      await settled(shell);
-      expect(sent).toContain("POST /backup/restore");
+    const REFUSED = { ...RESTORED, ok: false, said: "refused: toy changed since the last backup" };
 
-      await hides(shell);
-      return store.saved.map(({ path }) => path);
+    function draws(page: TcApp): void {
+      session(page).place("block", [8, 0]);
+      edited(page);
     }
 
-    it("writes no drawing", async () => {
-      const saved = await restored((shell) => {
-        session(shell).place("block", [8, 0]);
-        edited(shell);
-      });
-      expect(saved).toEqual([]);
+    function adds(page: TcApp): void {
+      const railroad = stocking(page).railroad!;
+      railroad.stock!.addTrain("ore");
+      railroad.edited();
+    }
+
+    const EDITS: [string, (page: TcApp) => void, string][] = [
+      ["drawing", draws, "/drawings/toy"],
+      ["roster", adds, "/rosters/toy"],
+    ];
+
+    /** `edit` made, and *Discard and restore* pressed over it: the page, the
+     *  paths written since and what the storage held at each reload. */
+    async function discards(edit: (page: TcApp) => void, backup = RESTORED) {
+      const { page, store } = await loaded(backup);
+      edit(page);
+      await settled(page);
+      const reloads = await restores(page);
+      expect(reads(open(page)!)).toContain("restoring discards them");
+      press(open(page)!, "Discard and restore");
+      await settled(page);
+      return { page, reloads, saved: () => store.saved.map(({ path }) => path) };
+    }
+
+    it.each(EDITS)("does not write the %s as the page goes", async (_, edit) => {
+      const { page, reloads, saved } = await discards(edit);
+      await hides(page);
+      expect(saved()).toEqual([]);
+      expect(reloads).toEqual(["toy"]);
     });
 
-    it("writes no roster", async () => {
-      const saved = await restored((shell) => {
-        const railroad = stocking(shell).railroad!;
-        railroad.stock!.addTrain("ore");
-        railroad.edited();
-      });
-      expect(saved).toEqual([]);
+    it("does not write the drawing on leaving the Edit view", async () => {
+      const { page, saved } = await discards(draws);
+      await shows(page, "run");
+      expect(saved()).toEqual([]);
+    });
+
+    it.each(EDITS)("writes the %s where the store refused", async (_, edit, path) => {
+      const { page, reloads, saved } = await discards(edit, REFUSED);
+      expect(reloads).toEqual([]);
+      expect(asking()).toBeNull();
+      await hides(page);
+      expect(saved()).toEqual([path]);
     });
   });
 
@@ -1205,6 +1326,7 @@ describe("what follows a restore", () => {
     const shell = await joined("edit");
     await said(shell, "tc49/layout/state/power", { power: "on" });
     serving({ drawings: ["toy"], backup: RESTORED });
+    const sent = requests();
     let reloads = 0;
     shell.reload = () => {
       reloads += 1;
@@ -1219,16 +1341,13 @@ describe("what follows a restore", () => {
     expect(written()).toEqual([
       { topic: "tc49/layout/power_wanted", payload: { power: "draining" } },
     ]);
-    await new Promise((settle) => setTimeout(settle, 600));
+    expect(sent).not.toContain("POST /backup/restore");
     expect(reloads).toBe(0);
 
     await said(shell, "tc49/layout/state/power", { power: "off" });
     await settled(shell);
-    await new Promise((settle) => setTimeout(settle, 600));
     expect(reloads).toBe(1);
-    expect(wants()).toEqual([
-      { topic: "tc49/layout/railroad_wanted", payload: { railroad: "toy" } },
-    ]);
+    expect(asking()).toBe("toy");
   });
 
   /** Closing Settings while the drain is out gives the wait up and leaves
@@ -1262,7 +1381,7 @@ describe("what follows a restore", () => {
     const shell = await mounted("edit");
     await loads(shell, "");
 
-    expect(await restores(shell)).toHaveLength(1);
+    expect(await restores(shell)).toEqual([null]);
     expect(written()).toEqual([]);
   });
 
@@ -1292,7 +1411,9 @@ describe("what follows a restore", () => {
     });
 
     expect(await restores(shell)).toEqual([]);
+    expect(reads(open(shell)!)).toContain("refused: reversing-loops changed");
     expect(wants()).toEqual([]);
+    expect(asking()).toBeNull();
   });
 });
 

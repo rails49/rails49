@@ -63,6 +63,7 @@ function standing(
     rebuilt: () => {},
     allocated: () => {},
     joined: () => {},
+    repaid: () => {},
   });
   return { session, broker: Broker.last! };
 }

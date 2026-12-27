@@ -54,6 +54,9 @@ interface Stood {
   names: string[];
   /** The railroads the session said were built again under the same name. */
   rebuilds: string[];
+  /** What the page had published each time it was told no railroad press is
+   *  owed any more. */
+  repaid: unknown[][];
   answering: boolean;
   /** How many times the page has been told to redraw. */
   notified: number;
@@ -63,6 +66,7 @@ function standing(): Stood {
   const stood = {
     names: [] as string[],
     rebuilds: [] as string[],
+    repaid: [] as unknown[][],
     answering: true,
     notified: 0,
   } as Stood;
@@ -79,6 +83,9 @@ function standing(): Stood {
     },
     allocated: () => {},
     joined: () => {},
+    repaid: () => {
+      stood.repaid.push(written(stood));
+    },
   });
   stood.broker = Broker.last!;
   return stood;
@@ -201,7 +208,8 @@ describe("the broker not answering", () => {
  * gone, and its `railroad_wanted` could not be sent. Nothing else would name
  * the railroad again — the row coming back names the same one — so the press
  * is owed, and sent once the broker is back, the row names the same railroad
- * and power reads off: `layout` drops the request otherwise (#803).
+ * and power reads off: `layout` drops the request otherwise (#803). The app
+ * is told when none is owed any more.
  */
 describe("a railroad press made while the broker has gone", () => {
   const WANTED = {
@@ -221,10 +229,25 @@ describe("a railroad press made while the broker has gone", () => {
   it("is sent once the broker is back with the same railroad and power off", () => {
     const stood = owing();
     expect(written(stood)).toEqual([]);
+    expect(stood.repaid).toEqual([]);
 
     stood.broker.opens();
 
     expect(written(stood)).toEqual([WANTED]);
+    expect(stood.repaid).toEqual([[WANTED]]);
+  });
+
+  it("is owed too where the broker has not answered yet", () => {
+    const stood = standing();
+    stood.session.pressRailroad("toy");
+    stood.broker.retains(RAILROAD, { name: "toy", built: true });
+    stood.broker.retains(STATE_POWER, { power: "off" });
+    expect(written(stood)).toEqual([]);
+
+    stood.broker.opens();
+
+    expect(written(stood)).toEqual([WANTED]);
+    expect(stood.repaid).toEqual([[WANTED]]);
   });
 
   it("is sent once and not again on the next reconnect", () => {
@@ -234,6 +257,7 @@ describe("a railroad press made while the broker has gone", () => {
     stood.broker.opens();
 
     expect(written(stood)).toEqual([WANTED]);
+    expect(stood.repaid).toHaveLength(1);
   });
 
   it("waits for power to read off", () => {
@@ -241,10 +265,33 @@ describe("a railroad press made while the broker has gone", () => {
     stood.broker.retains(STATE_POWER, { power: "on" });
     stood.broker.opens();
     expect(written(stood)).toEqual([]);
+    expect(stood.repaid).toEqual([]);
 
     stood.broker.says(STATE_POWER, { power: "off" });
 
     expect(written(stood)).toEqual([WANTED]);
+    expect(stood.repaid).toEqual([[WANTED]]);
+  });
+
+  it("gives way to a later press that is sent", () => {
+    const stood = owing();
+    stood.broker.retains(STATE_POWER, { power: "on" });
+    stood.broker.opens();
+
+    stood.session.pressRailroad("other");
+    stood.broker.says(STATE_POWER, { power: "off" });
+
+    const later = { ...WANTED, payload: { railroad: "other" } };
+    expect(written(stood)).toEqual([later]);
+    expect(stood.repaid).toEqual([[later]]);
+  });
+
+  it("is not owed where the broker is there", () => {
+    const stood = joined();
+    stood.session.pressRailroad("toy");
+
+    expect(written(stood)).toEqual([WANTED]);
+    expect(stood.repaid).toEqual([]);
   });
 
   it("is dropped where the row names another railroad", () => {
@@ -253,11 +300,13 @@ describe("a railroad press made while the broker has gone", () => {
     stood.broker.opens();
     stood.broker.says(STATE_POWER, { power: "off" });
     expect(written(stood)).toEqual([]);
+    expect(stood.repaid).toEqual([[]]);
 
     stood.broker.says(RAILROAD, { name: "toy", built: true });
     stood.broker.says(STATE_POWER, { power: "off" });
 
     expect(written(stood)).toEqual([]);
+    expect(stood.repaid).toHaveLength(1);
   });
 
   it("is dropped where the row names no railroad", () => {
@@ -266,6 +315,7 @@ describe("a railroad press made while the broker has gone", () => {
     stood.broker.opens();
 
     expect(written(stood)).toEqual([]);
+    expect(stood.repaid).toEqual([[]]);
   });
 });
 
