@@ -185,6 +185,9 @@ export interface Hooks {
    *  roster and the joining train holds its cars. The app reads the trains
    *  again. */
   joined(): void;
+  /** The `railroad_wanted` owed (`pressRailroad`) has gone out or has been
+   *  dropped: none is owed now. */
+  repaid(): void;
 }
 
 /** Where the broker is, as the page it is asked from says.
@@ -234,7 +237,7 @@ export function gone(url: string): string {
 /** The page's client, as MQTT.js opens one. Getting back in is the
  *  client's own: it reconnects at `RETRY_MS` and resubscribes, and a fresh
  *  subscription is answered with every retained row (ADR-0032) — the picture
- *  the page had, republished. A page keeps nothing across a reload and wants
+ *  the page had, republished. A page keeps no row across a reload and wants
  *  the retained rows again, which is what a clean session is. */
 export function connecting(url: string): Client {
   return mqtt.connect(url, { reconnectPeriod: RETRY_MS, clean: true });
@@ -337,8 +340,9 @@ export class Session {
   /** Whether the row names no railroad, `""`: there is no session to join,
    *  but the broker has said, which is not the same as not having said. */
   private nameless = false;
-  /** The railroad a `railroad_wanted` pressed while the broker had gone was
-   *  to name, `null` while no press is owed (#803). The last press wins. */
+  /** The railroad a `railroad_wanted` pressed while the broker was not
+   *  answering is to name, `null` while no press is owed (#803). The last
+   *  press wins. */
   private owed: string | null = null;
   /** The railroad last joined, kept once the broker has gone. */
   private lastRailroad: string | null = null;
@@ -900,10 +904,11 @@ export class Session {
    * page on the railroad that is still running rather than on the one nobody
    * loaded (ADR-0035).
    *
-   * The one press not dropped while the broker has gone: a Save that lands
-   * then names the railroad nowhere else, the row coming back naming the same
-   * one, so the request is owed and `settle` sends it once the row names that
-   * railroad again and power reads off, the only power `layout` builds under.
+   * The one press not dropped while the broker is not answering: a Save that
+   * lands after it has gone, and a restore the page before this one made,
+   * name the railroad nowhere else, the row coming back naming the same
+   * one. So the request is owed and `settle` sends it once the row names that
+   * railroad and power reads off, the only power `layout` builds under.
    * A row naming another railroad, or none, drops it (#803).
    */
   pressRailroad(railroad: string): void {
@@ -911,8 +916,10 @@ export class Session {
       this.owed = railroad;
       return;
     }
+    const owing = this.owed !== null;
     this.owed = null;
     this.send(railroadWanted(railroad));
+    if (owing) this.hooks.repaid();
   }
 
   /** A setting committed in the Settings dialog — the point gap in its
@@ -1161,11 +1168,11 @@ export class Session {
     }
   }
 
-  /** The press owed since the broker went, sent where the row names its
-   *  railroad again and power reads off, and dropped where the row names
-   *  another or none. Power on or draining, or not yet replayed after the
-   *  reconnect (`panel.reset()`), keeps it waiting: `layout` would drop the
-   *  request. Cleared before it is sent, so it goes once. */
+  /** The press owed, sent where the row names its railroad and power reads
+   *  off, and dropped where the row names another or none. Power on or
+   *  draining, or not yet replayed after the reconnect (`panel.reset()`),
+   *  keeps it waiting: `layout` would drop the request. Cleared before it is
+   *  sent, so it goes once. */
   private repay(power: Power | null): void {
     const owed = this.owed;
     if (owed === null || !this.connected) return;
@@ -1174,7 +1181,8 @@ export class Session {
     } else if (this.session === owed && power === "off") {
       this.owed = null;
       this.send(railroadWanted(owed));
-    }
+    } else return;
+    this.hooks.repaid();
   }
 
   /** Each brake let go of while the broker had gone, released: one

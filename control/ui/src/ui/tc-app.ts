@@ -105,9 +105,9 @@ const OUT = 1.25;
  *  puts on screen, and the native ones they are built from. */
 const CONTROLS = "sl-input, sl-select, input, textarea";
 
-/** How long the page waits after a restore before it reloads: long enough for
- *  the press asking for the loaded railroad again to leave on the bus. */
-const RELOAD_MS = 500;
+/** Where the tab's storage names the railroad a restore was made under, for
+ *  the page that comes up to ask for. */
+const RESTORED = "tc49.restored";
 
 @customElement("tc-app")
 export class TcApp extends LitElement {
@@ -217,7 +217,10 @@ export class TcApp extends LitElement {
       rebuilt: () => void this.railroad.reread(),
       allocated: (trains) => this.railroad.lacking(trains),
       joined: () => void this.railroad.reread(),
+      repaid: () => void stored((tab) => tab.removeItem(RESTORED)),
     });
+    const restored = stored((tab) => tab.getItem(RESTORED));
+    if (restored !== null) this.session.pressRailroad(restored);
     this.wake = new Wake(navigator.wakeLock as WakeLock | undefined, document);
     void this.filing.load();
     // Asked for the band's note and the File menu's mark rather than for
@@ -757,18 +760,18 @@ export class TcApp extends LitElement {
 
   /**
    * A restore worked, and everything that read the store before it reads it
-   * again (#688). The loaded railroad is asked for by name, which the binding
+   * again (#688). The page saves nothing more and reloads, with no railroad
+   * loaded too, so every document is read fresh. The page that comes up asks
+   * for the loaded railroad by name (`connectedCallback`), which the binding
    * of the layout interface answers by building it again from the store, and
-   * every app following its row rebuilds on that; then the page reloads, so
-   * the editor cannot save back a copy it read before the restore — with no
-   * railroad loaded too, the catalogue and every other document being read
-   * fresh. The reload waits a moment, so the press is on the wire first.
+   * every app following its row rebuilds on that. The name is the one the
+   * page holds, which stays when the broker goes.
    */
   private restored(): void {
     this.railroad.restored();
-    const loaded = this.loadedRailroad;
-    if (loaded !== null) this.session?.pressRailroad(loaded);
-    setTimeout(() => this.reload(), RELOAD_MS);
+    const { name } = this.railroad;
+    if (name !== "") stored((tab) => tab.setItem(RESTORED, name));
+    this.reload();
   }
 
   // --- the rail and the keyboard -------------------------------------------
@@ -934,9 +937,9 @@ export class TcApp extends LitElement {
   // --- the loaded railroad --------------------------------------------------
 
   /** The railroad the apps run, as the layout interface's row names it, and
-   *  `null` where it names none or has not said (#732). The band and the
-   *  name a restore asks for again are about what runs. A restore's refusal
-   *  tells the two apart, and is handed the row itself (#759). */
+   *  `null` where it names none or has not said (#732). The band is about
+   *  what runs. A restore's refusal tells the two apart, and is handed the
+   *  row itself (#759). */
   private get loadedRailroad(): string | null {
     const railroad = this.status.railroad;
     return railroad === null || railroad === "" ? null : railroad;
@@ -1112,6 +1115,16 @@ export class TcApp extends LitElement {
         return;
     }
   };
+}
+
+/** What `use` answers of the tab's storage, `null` where the browser refuses
+ *  it. */
+function stored<T>(use: (tab: Storage) => T): T | null {
+  try {
+    return use(sessionStorage);
+  } catch {
+    return null;
+  }
 }
 
 /** A fault on the band: what its chip says, and `why` where the chip says
