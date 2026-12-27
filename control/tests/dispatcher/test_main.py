@@ -28,8 +28,9 @@ from tc49.lib.documents import Documents
 from tc49.lib.loading import NO_RAILROAD
 from tc49.lib.startup import Alive
 from tc49.store.server import make_server
-from tests.brokers import Held, Turns, drained, passed_on, says_it_each_second
+from tests.brokers import drained, passed_on
 from tests.harness import ASSETS, catalogued, kept_pieces
+from tests.loops import Held, Turns, says_it_each_second
 
 RAILROAD = "crossover-yard"
 MOVING = "tc49/dispatch/state/moving"

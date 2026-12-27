@@ -8,9 +8,7 @@ nothing else: the apps that come up alone against a broker (ADR-0059,
 decision 5) each want the same helpers.
 """
 
-import time
 from collections.abc import Callable, Iterator
-from typing import Protocol
 
 import pytest
 from bus.bus import Payload
@@ -31,11 +29,7 @@ def drained(bus: MqttBus, predicate: Callable[[], bool], timeout: float = 5.0) -
 
 def passed_on(writer: MqttBus, reader: MqttBus) -> None:
     """Return once all that `writer` has published is waiting for `reader` to
-    drain, where it subscribes to it.
-
-    `subscribe` returns once the broker has taken what its client sent before
-    and the client holds what the broker sent it before. Nothing is published
-    on this topic."""
+    drain, where it subscribes to it. Nothing is published on this topic."""
     for bus in (writer, reader):
         bus.subscribe("test/passed_on", lambda topic, payload: None)
 
@@ -56,70 +50,6 @@ def taken_off(bus: MqttBus, broker: Broker, topic: str) -> None:
     """Clear the row on `topic`, and wait until the broker holds none."""
     bus.clear(topic)
     assert until(lambda: topic not in picture(broker)), f"{topic} is still held"
-
-
-class Held:
-    """`time` as an app's module reads it, with `monotonic` standing until a
-    test moves it."""
-
-    localtime = staticmethod(time.localtime)
-
-    def __init__(self) -> None:
-        self.now = 100.0
-
-    def monotonic(self) -> float:
-        return self.now
-
-
-class Waited(Protocol):
-    """What an app's loop waits on once a turn: its bus, or its stop."""
-
-    def wait(self, timeout_s: float, /) -> bool: ...
-
-
-class Turns:
-    """The turns of an app's loop, counted by its waits on `waited`."""
-
-    def __init__(self, waited: Waited, monkeypatch: pytest.MonkeyPatch) -> None:
-        self._waits = 0
-        wait = waited.wait
-
-        def counted(timeout_s: float) -> bool:
-            self._waits += 1
-            return wait(timeout_s)
-
-        monkeypatch.setattr(waited, "wait", counted)
-
-    def whole(self) -> None:
-        """Return once the loop has made a turn that began after this call."""
-        # The turn that the first of the two waits ends may have begun before.
-        waits = self._waits
-        assert until(lambda: self._waits >= waits + 2), "the loop does not turn"
-
-
-def says_it_each_second(
-    app: MqttBus,
-    witness: MqttBus,
-    said: Callable[[], list[Payload]],
-    turns: Turns,
-    held: Held,
-) -> None:
-    """An app that has said something once says it again when a second of its
-    clock has passed and not before, with its loop turning. `said` is what
-    `witness` has heard of it."""
-
-    def heard() -> int:
-        turns.whole()
-        passed_on(app, witness)
-        witness.drain()
-        return len(said())
-
-    for count in (1, 2, 3):
-        assert heard() == count, "said again while the clock stood"
-        held.now += 0.5
-        assert heard() == count, "said again within the second"
-        held.now += 0.5
-        assert heard() == count + 1, "not said once the second was over"
 
 
 @pytest.fixture
