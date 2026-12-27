@@ -476,7 +476,7 @@ def test_it_records_a_drag_and_writes_the_timetable_to_the_store(
 def test_a_restart_adopts_the_timetable_the_broker_and_the_store_kept(
     broker: Broker, store: Store, app: App
 ) -> None:
-    """The row is waited for as `facing` is, and the document read from the
+    """The row is adopted as `facing` is, and the document read from the
     store (#1352)."""
     store.start()
     witness, heard = watching(broker)
