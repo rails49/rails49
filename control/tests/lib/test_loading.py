@@ -781,8 +781,6 @@ def test_a_rebuild_drops_its_rows_but_the_ones_it_keeps() -> None:
     gone = dropped(
         bus,
         ("tc49/dispatch/state/#",),
-        threading.Event(),
-        0.0,
         keep=("tc49/dispatch/state/allocation",),
     )
 
@@ -818,8 +816,7 @@ class Scripted(threading.Event):
 
 
 def idle() -> None:
-    """A turn in which nobody does anything: what `dropped` spends its wait
-    for the retained rows on, and what `standing` drains in."""
+    """A turn in which nobody does anything: what `standing` drains in."""
 
 
 class Run:
@@ -912,7 +909,6 @@ class Rebuilding:
             self.binding,
             self.said.append,
             0.0,
-            0.0,
             wait=wait,
         )
 
@@ -942,7 +938,7 @@ def test_it_records_each_railroad_it_is_built_on_before_the_build() -> None:
     """The record is written on the way up and on each answered pick, before
     the build, so the next start finds the one loaded last."""
     rebuilt = Rebuilding(WAS)
-    rebuilt.stop.steps = [lambda: picking(rebuilt.bus, NOW), idle]
+    rebuilt.stop.steps = [lambda: picking(rebuilt.bus, NOW)]
 
     rebuilt.go()
 
@@ -1005,7 +1001,7 @@ def test_a_rebuild_under_the_same_name_keeps_the_trains_whose_blocks_remain() ->
         binding.drawings[WAS] = replace(binding.drawings[WAS], blocks=blocks)
         picking(rebuilt.bus, WAS)
 
-    rebuilt.stop.steps = [edit, idle]
+    rebuilt.stop.steps = [edit]
 
     rebuilt.go()
 
@@ -1023,7 +1019,7 @@ def test_a_rebuild_under_another_name_carries_no_train() -> None:
         binding.runs[-1].position = {"freight_1": "yard_w"}
         picking(rebuilt.bus, NOW)
 
-    rebuilt.stop.steps = [pick, idle]
+    rebuilt.stop.steps = [pick]
 
     rebuilt.go()
 
@@ -1045,7 +1041,7 @@ def test_a_rebuild_under_the_same_name_is_handed_the_fast_clock_it_stood_at() ->
         binding.runs[-1].fast_clock = stood
         picking(rebuilt.bus, WAS)
 
-    rebuilt.stop.steps = [save, idle]
+    rebuilt.stop.steps = [save]
 
     rebuilt.go()
 
@@ -1063,7 +1059,7 @@ def test_a_cold_start_and_a_build_under_another_name_are_handed_no_clock() -> No
         binding.runs[-1].fast_clock = FastClock(DAY_3_10, 8.0, 0.0, True)
         picking(rebuilt.bus, NOW)
 
-    rebuilt.stop.steps = [pick, idle]
+    rebuilt.stop.steps = [pick]
 
     rebuilt.go()
 
@@ -1113,7 +1109,6 @@ def test_a_pick_made_during_the_build_is_heard() -> None:
         rebuilt.bus.drain()
 
     rebuilt.binding.during_build = press
-    rebuilt.stop.steps = [idle]
 
     rebuilt.go()
 

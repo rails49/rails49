@@ -26,14 +26,12 @@ from tc49.lib import startup
 from tc49.lib.documents import Documents
 from tc49.lib.loading import NO_RAILROAD
 from tc49.store.server import make_server
-from tests import apps
 from tests.brokers import (
     drained,
     follows_the_beat,
     settle,
 )
 from tests.harness import ASSETS, catalogued, kept_pieces
-from tests.startup import WINDOW_S, a_stop_in_the_window_is_acted_on_there
 
 RAILROAD = "crossover-yard"
 MOVING = "tc49/dispatch/state/moving"
@@ -102,7 +100,6 @@ class App:
         self,
         broker: Broker,
         store: Store,
-        retained_s: float = apps.WINDOW_S,
         railroad: str = RAILROAD,
         period_s: float = 0.01,
     ) -> None:
@@ -124,7 +121,6 @@ class App:
                 railroad,
                 self.stopping,
                 period_s,
-                retained_s,
             ),
             kwargs={"log": self.said.append},
             daemon=True,
@@ -350,22 +346,6 @@ def test_a_train_made_after_it_came_up_is_placed(
     assert rows(heard, PLACED)[-1] == {"train": "railcar", "block": "yard_e"}
     hand.close()
     witness.close()
-
-
-@pytest.fixture
-def windowed(broker: Broker, store: Store) -> App:
-    """The dispatcher this suite runs, given a window nothing will end early:
-    the broker holds no `allocation` row, so it waits the whole of one."""
-    return App(broker, store, retained_s=WINDOW_S)
-
-
-def test_a_stop_inside_the_retained_window_is_acted_on_there(
-    store: Store, waiting: App, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The dispatcher held to the rule every app comes up through, which is
-    stated once for both apps that run it (`tests/startup.py`)."""
-    store.start()
-    a_stop_in_the_window_is_acted_on_there(waiting, monkeypatch)
 
 
 def test_built_on_a_railroad_it_says_once_a_second_that_it_is_up(

@@ -43,7 +43,7 @@ from rails49_testing.broker import Broker, until
 
 from tc49.lib.loading import NO_RAILROAD
 from tc49.lib.loading import RAILROAD as ROW
-from tests.apps import APPS, WINDOW_S, App, Process, Store
+from tests.apps import APPS, App, Process, Store
 from tests.brokers import drained, settle
 from tests.harness import ASSETS, catalogued
 
@@ -68,8 +68,7 @@ when the client's network thread has finished its wait to reconnect
 UP_S = 30.0
 """How long an app is given to publish, once it has everything. It covers the
 store client's own backoff, which doubles from half a second
-(`lib/documents.py`) and is the deployed one here. The retained window is the
-one number of the deployment shortened, to `WINDOW_S` (`tests/apps.py`)."""
+(`lib/documents.py`) and is the deployed one here."""
 
 
 READING = tuple(app for app in APPS if app.store)
@@ -167,7 +166,7 @@ def test_an_app_comes_up_alone_and_leaves_its_rows_retained(
     """Started against nothing, it waits rather than exits; given what it
     reads and named a railroad, it publishes its own rows and nobody else's,
     and a client that arrives afterwards is handed them."""
-    running: Process = app.process(broker, store, tmp_path, retained_s=WINDOW_S)
+    running: Process = app.process(broker, store, tmp_path)
     running.start()
     try:
         # Nothing is up but the broker, and the app stays.
@@ -215,7 +214,7 @@ def test_an_app_ends_when_its_broker_restarts(
     station (#1210). The app ends instead, and its container's restart brings
     it up cold, as `test_an_app_comes_up_alone_and_leaves_its_rows_retained`
     has it."""
-    running: Process = app.process(broker, store, tmp_path, retained_s=WINDOW_S)
+    running: Process = app.process(broker, store, tmp_path)
     running.start()
     try:
         if app.store:
@@ -265,7 +264,7 @@ def test_an_app_stands_on_a_box_whose_store_is_empty(
     """
     serving = Store(fresh, tmp_path / "store.log")
     serving.start()
-    running: Process = app.process(broker, serving, tmp_path, retained_s=WINDOW_S)
+    running: Process = app.process(broker, serving, tmp_path)
     running.start()
     try:
         waiting(app, running)

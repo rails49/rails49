@@ -97,9 +97,8 @@ the store serves the documents the railroad is built from
 decision 5). Started against an empty broker with no store and no other app
 running, it waits for the broker, reads the store's record of the railroad
 loaded last (`GET /loaded`) and then its two documents — retrying until the
-store answers — waits out the moment the broker takes to hand back whatever
-traction rows the last process left, publishes its own retained rows and stays
-up. It exits on nothing but a signal.
+store answers — subscribes to whatever traction rows the last process left,
+publishes its own retained rows and stays up. It exits on nothing but a signal.
 
 **It starts on the railroad the store records**
 ([ADR-0072](../adr/0072-the-railroad-is-loaded-from-a-settings-dialog-and-the-store-records-which.md),
@@ -136,13 +135,13 @@ one it can read
 [#727](https://github.com/rails49/control/issues/727)). A box whose store is
 empty is an ordinary state, and the gesture that ends it comes over the bus.
 
-That last wait is what the constructor's zeroing needs on this binding: a
-traction row is retained, so a broker that outlived the last process hands the
-speed it was left at back verbatim, and the row's one writer is this app
+That subscription is what the constructor's zeroing needs: a traction row is
+retained, so a broker that outlived the last process hands the speed it was
+left at back verbatim, and the row's one writer is this app
 ([#333](https://github.com/rails49/control/issues/333),
 [ADR-0054](../adr/0054-the-railroad-comes-up-at-rest-and-points-replay.md)).
-The in-process bus had those values synchronously; a broker sends them moments
-after the subscription lands.
+The subscription returns after the rows the broker has kept
+([BUS.md](../../../bus/docs/BUS.md#the-bus)).
 
 The app is constructed on the bus like the rest of them, with the two
 documents the railroad is — the layout it answers for and the roster of stock

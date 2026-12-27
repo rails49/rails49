@@ -72,7 +72,6 @@ from tc49.lib.settings import (
 )
 from tc49.store import AssetStore
 from tc49.store.server import make_server
-from tests.apps import WINDOW_S
 from tests.brokers import (
     BEAT_S,
     drained,
@@ -159,7 +158,6 @@ class App:
         railroad: str = NAME,
         log: Callable[[str], None] | None = None,
         period_s: float = 0.01,
-        retained_s: float = WINDOW_S,
     ) -> None:
         self.bus = MqttBus(port=broker.port)
         self._documents = Documents(
@@ -170,7 +168,7 @@ class App:
         self._thread = threading.Thread(
             target=serve,
             args=(self.bus, self._documents, railroad, self.stopping, period_s),
-            kwargs={"retained_s": retained_s, "log": log or quiet},
+            kwargs={"log": log or quiet},
             daemon=True,
         )
 
@@ -344,7 +342,7 @@ def test_the_allocation_a_dispatcher_left_is_held_before_the_build(
     broker: Broker,
 ) -> None:
     """The app takes where each train stands from the retained allocation as
-    it is constructed (#960), so the wait before the build has to have it."""
+    it is constructed (#960)."""
     left = MqttBus(port=broker.port)
     assert left.wait_connected()
     left.publish(
@@ -355,7 +353,7 @@ def test_the_allocation_a_dispatcher_left_is_held_before_the_build(
 
     bus = MqttBus(port=broker.port)
     assert bus.wait_connected()
-    retained(bus, threading.Event(), 0.5)
+    retained(bus)
 
     assert bus.last_values[ALLOCATION]["trains"] == {"freight_1": BLOCK}
     bus.close()
@@ -437,6 +435,7 @@ def test_a_build_says_the_speeds_again_and_no_throttle_holds_a_train(
     witness.publish(
         ALLOCATION, {"trains": {"freight_1": BLOCK}, "crossing": {}, "kept": {}}
     )
+    assert drained(witness, lambda: rows(heard, ALLOCATION) != []), "no row was left"
     app.start()
 
     def said(build: int) -> list[object]:
