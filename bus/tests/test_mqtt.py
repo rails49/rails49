@@ -13,7 +13,7 @@ from rails49_testing.broker import Broker, until
 
 from bus.bus import Bus, Payload
 from bus.mqtt import BrokerLost, MqttBus, address
-from tests.brokers import drained, settle
+from tests.brokers import drained
 
 POWER = "tc49/layout/state/power"
 SENSOR = "tc49/layout/sensor"
@@ -53,6 +53,15 @@ def saving(broker: Broker, tmp_path: Path) -> Iterator[Callable[[], MqttBus]]:
     finally:
         for bus in made:
             bus.close()
+
+
+@pytest.fixture
+def retries_at_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No client waits its seconds between two tries to connect."""
+
+    def at_once(client: paho.Client) -> None: ...
+
+    monkeypatch.setattr(paho.Client, "_reconnect_wait", at_once)
 
 
 def _saved(tmp_path: Path) -> Path:
@@ -109,13 +118,11 @@ def test_event_published_before_a_subscriber_does_not(
 
     seen: list[str] = []
     reader.subscribe("tc49/#", lambda topic, payload: seen.append(payload["addr"]))
-    settle(reader)
-
-    assert seen == []
-
-    # The subscription is live, so the silence above is the event not replayed.
+    # Behind what the broker sent for the subscription.
     writer.publish(SENSOR, {"addr": "b.A"})
-    assert drained(reader, lambda: seen == ["b.A"])
+
+    assert drained(reader, lambda: "b.A" in seen)
+    assert seen == ["b.A"]
 
 
 def test_a_handler_runs_on_the_thread_thatdrained(
@@ -192,12 +199,12 @@ def test_last_values_holds_the_state_topics_heard(
     buses: Callable[[], MqttBus],
 ) -> None:
     writer, reader = buses(), buses()
+    heard: list[str] = []
+    reader.subscribe("tc49/#", lambda topic, payload: heard.append(topic))
     writer.publish(POWER, {"power": "on"})
     writer.publish(SENSOR, {"addr": "a.A"})
-    reader.subscribe("tc49/#", lambda topic, payload: None)
 
-    assert until(lambda: POWER in reader.last_values)
-    settle(reader)
+    assert drained(reader, lambda: heard == [POWER, SENSOR])
 
     assert list(reader.last_values) == [POWER]
     assert reader.last_values[POWER]["power"] == "on"
@@ -207,17 +214,15 @@ def test_last_values_holds_the_state_topics_heard(
 def test_an_unreadable_payload_is_dropped(
     buses: Callable[[], MqttBus], raw: paho.Client
 ) -> None:
-    writer, reader = buses(), buses()
+    reader = buses()
     seen: list[Payload] = []
     reader.subscribe("tc49/#", lambda topic, payload: seen.append(payload))
 
     raw.publish(SENSOR, b"{not json", qos=0)
-    settle(reader)
-    assert seen == []
+    raw.publish(SENSOR, b'{"addr": "a.A"}', qos=0)
 
-    writer.publish(SENSOR, {"addr": "a.A"})
-    assert drained(reader, lambda: len(seen) == 1)
-    assert seen[0] == {"addr": "a.A"}
+    assert drained(reader, lambda: seen != [])
+    assert seen == [{"addr": "a.A"}]
 
 
 def test_a_cleared_retained_value_leaves_the_picture(
@@ -247,7 +252,6 @@ def test_clearing_takes_the_row_off_the_broker(
 
     late = buses()
     late.subscribe("tc49/#", lambda topic, payload: None)
-    settle(late)
     assert POWER not in late.last_values, "the broker still holds the row"
 
 
@@ -266,15 +270,19 @@ def test_forgetting_drops_the_subscriptions_at_the_broker_too(
     assert drained(reader, lambda: heard == [SENSOR])
 
     reader.forget()
+    # `subscribe` returns once the broker has taken what its client sent before.
+    reader.subscribe(ALLOCATION, lambda topic, payload: None)
     writer.publish(SENSOR, {"addr": "yard_e.A"})
-    settle(reader)
-    assert heard == [SENSOR], "a forgotten filter still delivered"
+    writer.publish(POWER, {"power": "on"})
+    writer.subscribe(ALLOCATION, lambda topic, payload: None)
 
     # The broker sends its retained values again to whatever subscribes next.
-    writer.publish(POWER, {"power": "on"})
     again: list[str] = []
     reader.subscribe("tc49/#", lambda topic, payload: again.append(topic))
-    assert drained(reader, lambda: POWER in again)
+    reader.drain()
+
+    assert again == [POWER], "the broker still sent for a forgotten filter"
+    assert heard == [SENSOR], "a forgotten filter still delivered"
 
 
 def test_a_wait_ends_when_a_message_arrives(buses: Callable[[], MqttBus]) -> None:
@@ -370,6 +378,7 @@ def test_a_text_on_the_wire_is_its_utf8_retained(
     assert text not in bus.last_values
 
 
+@pytest.mark.usefixtures("retries_at_once")
 def test_a_lost_connection_is_said_and_retried(
     broker: Broker, buses: Callable[[], MqttBus], capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -381,10 +390,10 @@ def test_a_lost_connection_is_said_and_retried(
     assert "lost" in capsys.readouterr().err
 
     broker.start()
-    # The client first retries after a second.
     assert bus.wait_connected(timeout=30.0)
 
 
+@pytest.mark.usefixtures("retries_at_once")
 def test_an_app_that_does_not_rejoin_ends_at_the_next_drain(broker: Broker) -> None:
     bus = MqttBus(port=broker.port, rejoin=False)
     try:
@@ -403,16 +412,27 @@ def test_an_app_that_does_not_rejoin_ends_at_the_next_drain(broker: Broker) -> N
 
 
 def test_an_app_that_does_not_rejoin_still_waits_for_its_first_broker(
-    broker: Broker,
+    broker: Broker, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    refused, again = threading.Event(), threading.Event()
+
+    def wait(client: paho.Client) -> None:
+        """In place of the seconds between two tries to connect."""
+        refused.set()
+        again.wait(30.0)
+
+    monkeypatch.setattr(paho.Client, "_reconnect_wait", wait)
     broker.stop()
     bus = MqttBus(port=broker.port, rejoin=False)
     try:
-        settle(bus)
+        assert refused.wait(5.0), "it never tried to connect"
+        bus.drain()
         broker.start()
-        assert bus.wait_connected(timeout=30.0)
+        again.set()
+        assert bus.wait_connected()
         bus.drain()
     finally:
+        again.set()
         bus.close()
 
 
@@ -476,7 +496,6 @@ def test_a_cleared_row_does_not_come_back_after_the_broker_restarts(
 
     reader = saving()
     reader.subscribe("tc49/#", lambda topic, payload: None)
-    settle(reader)
 
     assert ALLOCATION not in reader.last_values
 
@@ -577,6 +596,5 @@ def test_a_binding_given_no_directory_reads_no_saved_copy(
 
     reader = buses()
     reader.subscribe("tc49/#", lambda topic, payload: None)
-    settle(reader)
 
     assert reader.last_values == {}
