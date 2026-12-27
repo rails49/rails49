@@ -1,7 +1,6 @@
 """What a suite against a real broker does with an `MqttBus`. The broker
 itself, and the `broker` fixture, come from `rails49_testing.broker`."""
 
-import time
 from collections.abc import Callable, Iterator
 
 import pytest
@@ -19,15 +18,6 @@ def drained(bus: MqttBus, predicate: Callable[[], bool], timeout: float = 5.0) -
         return predicate()
 
     return until(once, timeout)
-
-
-def settle(bus: MqttBus, seconds: float = 0.5) -> None:
-    """Long enough that anything the broker was going to send has arrived and
-    been drained. What it takes to assert a negative."""
-    deadline = time.monotonic() + seconds
-    while time.monotonic() < deadline:
-        bus.drain()
-        time.sleep(0.01)
 
 
 @pytest.fixture
