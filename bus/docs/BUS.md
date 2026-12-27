@@ -187,6 +187,16 @@ subscribes, which is what makes a replayed run produce a byte-identical trace
 while another is being handled is never delivered before that handling has
 finished: MQTT would never deliver it any sooner.
 
+**How the MQTT binding subscribes.** The broker sends an app that subscribes
+the last value of each state topic the filter matches. `subscribe` returns
+after them. Once the broker has acknowledged the subscription, the client
+publishes a marker to itself on `bus/marker/<client id>`, and `subscribe`
+returns when the marker is back or the connection is lost. It has no time
+limit. The topic is outside `tc49/`, so no page, recorder or app hears it, and
+it is not retained. Mosquitto sends the marker behind the values; MQTT promises
+an order only within one topic. QoS 0 does not promise each value: one the
+broker drops is missed, and an app whose marker is dropped does not start.
+
 **The last value of a state topic survives one app's restart.** It is the
 broker that holds it: a state topic is published retained, so an app coming
 back up finds its own last value waiting on its own topic. Whether to use it
