@@ -315,15 +315,20 @@ it and a second restore — a wrong pick put right — is the same one press; an
 it is pushed like any press. Restoring the backup the store already holds
 changes nothing and makes no backup.
 
-**After a restore that worked, the run and the page read what it wrote.** With
-a railroad loaded, the app names it again on `tc49/layout/railroad_wanted`,
-which every app answers by building it again from the store — the track is
-already off, so this is the same build as picking it in the band — and then
-the page reloads, so the editor cannot save back a copy it read before the
-restore. With no railroad loaded the page only reloads. A refused restore
-changed nothing, so it names nothing and reloads nothing. The tab says so
-above the backups: *Restore puts the store back as the picked backup held it;
-the apps and this page then reload*
+**After a restore that worked, the page and the run read what it wrote.** The
+page saves nothing more and reloads, so the editor cannot save back a copy it
+read before the restore. With a railroad loaded, the page that comes up names
+it on `tc49/layout/railroad_wanted`, which every app answers by building it
+again from the store, the same build as picking it in the band. The request
+waits for the broker, the row and power, or is dropped, as
+[one owed after a save](../ui/EDITOR.md#track-power-freezes-the-drawing) is.
+Until then the tab's `sessionStorage` keeps the name under `tc49.restored`, so
+another reload does not lose it
+([#2268](https://github.com/rails49/rails49/issues/2268)). With no railroad
+loaded the page only reloads. A refused restore changed nothing, so it names
+nothing and reloads nothing. The tab says so above the backups: *Restore puts
+the store back as the picked backup held it; the apps and this page then
+reload*
 ([#699](https://github.com/rails49/control/issues/699)). With drawing or
 roster edits not yet saved, Restore asks first — *Discard and restore* or
 *Keep the edits* — since the reload discards them, and the store, which
