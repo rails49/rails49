@@ -48,24 +48,10 @@ A railroad loaded under it rebuilds nothing here: this app owns no row
 keyed by a railroad, and what the row decides is which railroad's script is
 asked for (`DccEx._on_railroad`, control ADR-0060, ADR-0015 d.3).
 
-The startup order is `control`'s for every app (`src/tc49/lib/startup.py`).
-control ADR-0075 declares that module for no other repository, so the pieces of
-it this app uses are copied below from `control` at 8950c92. The broker first,
-then `DccEx` on it, the constructor stating this app's two opening rows —
-`device/link/<id>: down` and a dark `device/track` carrying why — and
-subscribing to the rows it reads: the one that names the railroad, and the
-*desired* picture, which is `layout`'s to write and the broker's to retain.
-`MqttBus.subscribe` returns after the rows the broker has kept, so one drain
-hands over all of them, before the link is opened: the whole picture is held
-when the first connection is handed it (control#333, control ADR-0054). Then
-the script asked for once on this thread: a store that has not answered leaves
-this app with no handlers, which is a state it comes up in and says on its link
-row rather than one it waits out (ADR-0015 d.4). It comes before the link too,
-so that what a connect replays goes out through the handlers that are going to
-run. No rows of a previous process to adopt, and none of this app's own to read
-back: the two it owns are stated by the constructor. A CV request is an event,
-so the broker keeps none, and one that arrives before the station answers is
-answered `failed`.
+How it comes up, and in which order, is in
+[docs/dccex/README.md](../../docs/dccex/README.md#the-command-line).
+`connected` and `command_line` are copied from `control` at 8950c92, as control
+ADR-0075 declares `src/tc49/lib/startup.py` for no other repository.
 
 Then the loop: `DccEx.run()` keeping the link, `DccEx.following()` asking the
 store for the script, and beside them a wait for the bus (`MqttBus.wait`, on a
