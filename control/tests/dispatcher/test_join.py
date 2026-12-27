@@ -872,6 +872,31 @@ def test_the_store_add_of_a_train_joined_is_no_longer_wanted() -> None:
     assert not wanted()
 
 
+@pytest.mark.parametrize(
+    ("depart", "dest", "answer"),
+    [
+        ("yard_w.B", "up_w.B", "request_rejected"),
+        ("dn_w.A", "yard_e.A", "request_admitted"),
+    ],
+)
+def test_a_request_behind_the_join_is_admitted_from_the_held_block(
+    depart: str, dest: str, answer: str
+) -> None:
+    """The join ends in `yard_w`, whichever block the request states. No
+    route from there enters `up_w` by B, and one reaches `yard_e`."""
+    assembly = railroad()
+    submit(assembly, JOIN)
+
+    submit(
+        assembly, {"id": "goods-2", "train": "goods", "depart": depart, "dest": [dest]}
+    )
+
+    assert [line["event"] for line in events(assembly.trace, rid="goods-2")] == [
+        "request_submitted",
+        answer,
+    ]
+
+
 def test_a_request_chained_after_the_join_is_launched_from_the_held_block() -> None:
     assembly = granted_last(Store())
     submit(

@@ -286,26 +286,15 @@ class State:
 
 
 def effective_departure(origin: str, depart: str, remembered: str | None) -> str | None:
-    """The end the dispatcher will actually route from, or None where the end
-    the request states is one it can neither use nor correct: what a request
-    *stated* turned into what is *used*.
-
-    Normally the end the request states, resolved against `origin` where it
-    states only a letter — the device a chained request already has for a
-    block it could not know (LAYOUT.md). Where it states another block
-    altogether it was composed against the block its train stood in at the
-    time of asking, and the origin was then a future dispatcher choice; the
-    dispatcher replaces it with `remembered`, the end the route it chose
-    itself leaves the train facing (`Chain.departure`, #135). Routes are
-    strict pass-throughs (ADR-0001), so that end is a fact about the route and
-    not about the stock, and facing stays the scheduler's (ADR-0019).
-
-    Where the train ran no route there is nothing to replace it with — the
-    work ahead of it was degenerate, or was itself refused — and the request
-    is refused rather than routed from a block the train is not in (#146).
-    """
+    """The end to route from out of `origin`, for a request that states
+    `depart`. A stated end in another block is replaced by `remembered`, the
+    end the train's last route leaves it facing (`Chain.departure`), or gives
+    None where `remembered` is None or is not in `origin` either: the request
+    is rejected `wrong_origin`."""
     if not departs_elsewhere(depart, origin):
         return resolve_departure(depart, origin)
+    if remembered is None or block_of(remembered) != origin:
+        return None
     return remembered
 
 
@@ -1144,21 +1133,21 @@ class Dispatcher:
         return told_into(self._state.table.chains[train])
 
     def _launch_to_come(self, request: Submission) -> tuple[str, str] | None:
-        """The origin and departure end the request will launch from, or None
-        where an earlier request of its own train leaves them a future
-        dispatcher choice. A request chained by `after` is left to its launch
-        too: its end is settled when the one it follows arrives.
-
-        Behind an active route both are already settled: a route is fixed
-        once chosen (ADR-0002), so the block it arrives at is known and the
-        end it leaves the train facing with it. Behind a still pending
-        one nothing is, which is the only case DISPATCH.md's deferral to the
-        launch stage was ever about (#135).
-        """
+        """The origin and departure end the request will launch from. Behind a
+        request under way that is the block its route ends in, or the held
+        block of its join. None where they are not known yet: behind a request
+        still pending, and for a request chained by `after`. None too where
+        the stated end is in another block and nothing replaces it
+        (`effective_departure`)."""
         if request.depart is None or self._has_pending(request.train):
             return None
         chain = self._state.table.chains[request.train]
-        origin = chain.active.route.arrival_block if chain.active else told_into(chain)
+        if chain.active is None:
+            origin = told_into(chain)
+        elif chain.active.join is not None:
+            origin = chain.active.join.held
+        else:
+            origin = chain.active.route.arrival_block
         depart = effective_departure(origin, request.depart, chain.departure)
         return None if depart is None else (origin, depart)
 
@@ -2149,6 +2138,12 @@ class Dispatcher:
                 waiting.add(req.train)
                 continue
             chain = state.table.chains[req.train]
+            if not chain.ended:
+                # Its last request was cancelled with a move told: the block
+                # it departs from is known once a reading ends the move or
+                # `layout` takes it back.
+                waiting.add(req.train)
+                continue
             origin = told_into(chain)
             depart = effective_departure(origin, req.depart, chain.departure)
             if depart is None:
