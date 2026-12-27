@@ -424,7 +424,7 @@ class DriftMonitor:
         self._lock = threading.Lock()
         self._reference: _Reference | None = None
         self._reading: DriftReading | DriftUnmeasured = DriftUnmeasured(_NO_READING_YET)
-        self.runs = Runs()
+        self.runs = Runs(clock)
         self._built_for: _Reference | None = None
         self._check: Check | None = None
         self._ended: float | None = None  # When the last reading ended. None before the first.

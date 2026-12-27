@@ -3,10 +3,10 @@
 import threading
 from bisect import bisect_right
 from collections import Counter, deque
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime
 from itertools import accumulate
 from typing import Literal
 
@@ -17,26 +17,27 @@ LoadName = Literal["neither", "detector", "drift"]
 
 
 class Runs:
-    """When one thread's newest runs started and ended, on the service's clock."""
+    """When one thread's newest runs started and ended, on ``clock``."""
 
-    def __init__(self) -> None:
+    def __init__(self, clock: Callable[[], float]) -> None:
+        self._clock = clock
         self._lock = threading.Lock()
-        self._running: datetime | None = None
-        self._ended: deque[tuple[datetime, datetime]] = deque(maxlen=_RUNS_KEPT)
+        self._running: float | None = None
+        self._ended: deque[tuple[float, float]] = deque(maxlen=_RUNS_KEPT)
 
     @contextmanager
     def run(self) -> Iterator[None]:
         """Records the run of the ``with`` block."""
         with self._lock:
-            started = self._running = datetime.now(UTC)
+            started = self._running = self._clock()
         try:
             yield
         finally:
             with self._lock:
                 self._running = None
-                self._ended.append((started, datetime.now(UTC)))
+                self._ended.append((started, self._clock()))
 
-    def overlap(self, start: datetime, end: datetime) -> bool:
+    def overlap(self, start: float, end: float) -> bool:
         """Whether a run went on at some time from ``start`` to ``end``."""
         with self._lock:
             if self._running is not None and self._running <= end:
@@ -46,7 +47,7 @@ class Runs:
 
 @dataclass(frozen=True)
 class ScoredResult:
-    """One result the scorer ran on: when it was ready on the service's clock, its service delay
+    """One result the scorer ran on: the time of day it was ready, its service delay
     and stage times in milliseconds, the sensors scored, and whether a detector run and a drift
     fit overlapped its span, from the start of its wait to its being ready."""
 

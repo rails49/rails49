@@ -33,9 +33,9 @@ class Loops:
     def __init__(self, tmp_path: Path) -> None:
         self.folder = write_archive(tmp_path / "a", SENSORS)
         (self.folder / "first.png").write_bytes(picture())
-        self.source = FakeSource()
-        self.wakes = self.source.wakes
         self.clock = Clock()
+        self.source = FakeSource(self.clock)
+        self.wakes = self.source.wakes
         self.scorer = FakeScorer({"s1": 0.9})
         self.detector = FakeDetector()
         self.checks = FakeChecks()

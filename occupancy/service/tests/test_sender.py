@@ -35,7 +35,7 @@ def result(
 
 
 def an_l0(*detections: Any) -> L0:
-    return L0(Frame(b"", 7, datetime(2026, 11, 5, 10, 15, 29, tzinfo=UTC)), detections)
+    return L0(Frame(b"", 7, datetime(2026, 11, 5, 10, 15, 29, tzinfo=UTC), 0.0), detections)
 
 
 def a_profile(topic: str = "own/{sensor}", repeat: float = 0.1) -> Profile:

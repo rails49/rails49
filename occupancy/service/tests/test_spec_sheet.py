@@ -254,11 +254,12 @@ def test_the_sheet_reads_a_skipped_frames_wait_from_the_running_service(tmp_path
     """The service itself, with the L1 loop's fake frame source and scorer: the second frame
     waited behind one the loop skipped while it scored the first."""
     archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
-    source, release = FakeSource(), threading.Event()
+    clock = Clock()
+    source, release = FakeSource(clock), threading.Event()
     source.model, source.usb_id = "HD Pro Webcam C920", "046d:082d"
     source.mode_asked = Mode(WIDTH, HEIGHT, 25)
     scorer = FakeScorer({"s1": 0.9}, release)
-    loop = L1Loop(L1Settings(archive), source, scorer, clock=Clock())
+    loop = L1Loop(L1Settings(archive), source, scorer, clock=clock)
     server = LiveServer(
         ServerSettings(port=0), loop, processor=Processor("Cortex-A72"), setup=tmp_path / "setup"
     )
@@ -279,9 +280,8 @@ def test_the_sheet_reads_a_skipped_frames_wait_from_the_running_service(tmp_path
         loop.stop()
 
     service = section(path.read_text(), "Running service")
-    found = re.search(r"\| Service delay \| .+ \| 2 \| ([0-9.]+) ms \|", service)
-    assert found is not None
-    assert float(found[1]) >= 1000
+    # The two frames' delays, 0 and 1000 ms.
+    assert "| Service delay | 500.0 ms | 900.0 ms | 2 | 1000.0 ms |" in service
 
 
 def test_a_service_that_gives_no_times_has_no_delay_on_the_sheet(tmp_path: Path) -> None:

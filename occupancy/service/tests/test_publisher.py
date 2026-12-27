@@ -322,8 +322,8 @@ def test_scoring_stalled_goes_out_when_results_stop_and_the_publisher_keeps_runn
     broker: Broker, tmp_path: Path
 ) -> None:
     archive = write_archive(tmp_path / "archive", {"s1": (160.0, 120.0)})
-    source = FakeSource()
     clock = Clock()
+    source = FakeSource(clock)
     settings = UnstalledSettings(archive, stalled_after=5)
     loop = L1Loop(settings, source, FakeScorer({"s1": 0.9}), clock=clock)
     path = profile_file(tmp_path, topic="own/{sensor}", repeat=0.1)

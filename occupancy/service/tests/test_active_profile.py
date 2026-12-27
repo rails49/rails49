@@ -62,7 +62,7 @@ def result(
     l1: Mapping[str, L1Entry], seconds: float = 0, archive_id: str = "archive-1"
 ) -> L1Result:
     """A result whose frame was captured ``seconds`` after ``START``."""
-    frame = Frame(b"", 1, START + timedelta(seconds=seconds))
+    frame = Frame(b"", 1, START + timedelta(seconds=seconds), seconds)
     return L1Result(frame, dict(l1), {}, None, {}, archive_id)
 
 

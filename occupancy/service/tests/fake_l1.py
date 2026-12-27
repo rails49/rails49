@@ -108,16 +108,25 @@ class UnstalledSettings(L1Settings):
 
 
 class Clock:
-    """A clock a test sets. ``looks`` counts its readings."""
+    """A clock a test sets. ``looks`` counts its readings. At 0, where it starts, a frame shown at
+    an age in ms has that age exactly, with no rounding."""
 
     def __init__(self) -> None:
-        self.now = 1000.0
+        self.now = 0.0
         self.looks = 0
 
     def __call__(self) -> float:
         now = self.now
         self.looks += 1
         return now
+
+
+class Ticking(Clock):
+    """Moves on 0.25 s at each reading, so what lies between two readings takes 250 ms."""
+
+    def __call__(self) -> float:
+        self.now += 0.25
+        return super().__call__()
 
 
 class Sleeps(Wakes):
@@ -148,10 +157,12 @@ class Sleeps(Wakes):
 
 class FakeSource:
     """A capture source a test drives by hand. Each frame it is shown gets the next id, and reached
-    the service ``age_ms`` before it is shown. ``queues`` holds one queue per reader inside
-    ``every_frame()``, and ``frames`` every frame shown."""
+    the service ``age_ms`` before it is shown, on ``clock``, the loop's, and by the time of day.
+    ``queues`` holds one queue per reader inside ``every_frame()``, and ``frames`` every frame
+    shown."""
 
-    def __init__(self) -> None:
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        self.clock = clock
         self.wakes = Sleeps()
         self.state: Any = "ok"
         self.next_id = 1
@@ -164,7 +175,8 @@ class FakeSource:
 
     def show(self, data: bytes | None = None, age_ms: float = 0.0) -> Frame:
         arrived_at = datetime.now(UTC) - timedelta(milliseconds=age_ms)
-        self.frame = Frame(jpeg() if data is None else data, self.next_id, arrived_at)
+        arrival = self.clock() - age_ms / 1000
+        self.frame = Frame(jpeg() if data is None else data, self.next_id, arrived_at, arrival)
         self.next_id += 1
         self.frames.append(self.frame)
         for frames in self.queues:
@@ -185,8 +197,8 @@ class FakeSource:
     def latest(self) -> Frame | None:
         return self.frame
 
-    def arrival_after(self, frame_id: int) -> datetime | None:
-        return next((f.arrived_at for f in self.frames if f.id > frame_id), None)
+    def arrival_after(self, frame_id: int) -> float | None:
+        return next((f.arrival for f in self.frames if f.id > frame_id), None)
 
     def status(self) -> CaptureStatus:
         return CaptureStatus(

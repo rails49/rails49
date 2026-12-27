@@ -390,11 +390,16 @@ def test_the_tolerance_is_a_setting(tmp_path: Path) -> None:
 
 
 def test_the_check_samples_the_newest_frame_at_the_interval(tmp_path: Path) -> None:
-    source = FakeSource()
+    clock = Clock()
+    source = FakeSource(clock)
     source.show()
     checks = FakeChecks()
-    clock = Clock()
     loop = _loop(_archive(tmp_path), source, checks, clock, drift_every=60)
+
+    def read_for_5_s() -> None:
+        clock.now += 5
+
+    checks.meanwhile = read_for_5_s  # The interval counts from its end.
     assert [step(loop, "drift"), step(loop, "drift")] == [0, 60]
     clock.now += 59.75
     assert step(loop, "drift") == 0.25
@@ -537,10 +542,10 @@ def test_a_reload_that_names_an_absent_reference_image_drops_the_fit_at_once(
 def test_a_fit_lasts_through_a_reload_until_the_next_reading(
     tmp_path: Path, fit: Alignment
 ) -> None:
-    source = FakeSource()
+    clock = Clock()
+    source = FakeSource(clock)
     source.show()
     checks = FakeChecks(fit)
-    clock = Clock()
     loop = _loop(_archive(tmp_path), source, checks, clock, drift_every=60)
     step_each(loop)
     loop.reload()
