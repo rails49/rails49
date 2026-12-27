@@ -1458,8 +1458,9 @@ Settings while it waits restores nothing and leaves power as it is. A restore
 also waits for the layout to say which railroad is loaded, and whether the
 track has power, as a load does: until it has, nothing says the backup holds
 the railroad the apps run (#759). After a
-restore that worked the app asks for the loaded railroad again and reloads the
-page (#688, [store/BACKUP.md](../store/BACKUP.md#restoring)).
+restore that worked the page reloads, and the page that comes up names the
+loaded railroad again (#688, #2268,
+[store/BACKUP.md](../store/BACKUP.md#restoring)).
 
 ## Validation
 
