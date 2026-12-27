@@ -1,6 +1,7 @@
-"""A real `mosquitto` on a port of its own, and the `broker` fixture.
+"""A real `mosquitto` on a port of its own, and the `broker` and
+`tries_at_once` fixtures.
 
-Load the fixture with `pytest_plugins = ["rails49_testing.broker"]` in a
+Load the fixtures with `pytest_plugins = ["rails49_testing.broker"]` in a
 `conftest.py`.
 
 Where no `mosquitto` is installed the `broker` fixture skips, so a machine
@@ -20,6 +21,7 @@ from pathlib import Path
 from typing import IO, NoReturn
 
 import pytest
+from paho.mqtt import client as paho
 
 from rails49_testing.ports import free_port
 
@@ -151,3 +153,17 @@ def broker(tmp_path: Path) -> Iterator[Broker]:
         yield running
     finally:
         running.stop()
+
+
+@pytest.fixture
+def tries_at_once(monkeypatch: pytest.MonkeyPatch) -> list[paho.Client]:
+    """No paho client waits between two tries to connect, where it waits a
+    second and then longer. Each wait left out adds its client to the list."""
+    waits: list[paho.Client] = []
+
+    def wait(client: paho.Client) -> None:
+        waits.append(client)
+
+    # paho has no public name for this wait.
+    monkeypatch.setattr(paho.Client, "_reconnect_wait", wait)
+    return waits

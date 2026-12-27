@@ -5,7 +5,9 @@ import sys
 import threading
 from pathlib import Path
 
+from paho.mqtt import client as paho
 from paho.mqtt import publish
+from paho.mqtt.enums import CallbackAPIVersion
 
 from rails49_testing.broker import Broker, listening, until
 from rails49_testing.subscriber import Subscriber
@@ -94,3 +96,20 @@ def test_a_killed_broker_comes_back_on_its_port_holding_nothing(
         assert subscriber.on("kept/until/restart") == []
     finally:
         subscriber.close()
+
+
+def test_a_client_tries_again_at_once(
+    broker: Broker, tries_at_once: list[paho.Client]
+) -> None:
+    broker.stop()
+    client = paho.Client(CallbackAPIVersion.VERSION2)
+    client.connect_async("127.0.0.1", broker.port)
+    client.loop_start()
+    try:
+        assert until(lambda: len(tries_at_once) >= 3)
+        broker.start()
+        assert until(client.is_connected)
+    finally:
+        client.disconnect()
+        client.loop_stop()
+    assert set(tries_at_once) == {client}

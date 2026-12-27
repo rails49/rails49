@@ -8,7 +8,9 @@ their tests.
   whichever run or folder it belongs to.
 - `rails49_testing.broker`: `Broker`, a `mosquitto` on a port of its own that
   can be stopped, stalled, killed and started again on the same port; the
-  `broker` fixture, a started `Broker`; `listening`, `until` and `no_broker`.
+  `broker` fixture, a started `Broker`; the `tries_at_once` fixture, under
+  which a paho client does not wait between two tries to connect; `listening`,
+  `until` and `no_broker`.
 - `rails49_testing.subscriber`: `Subscriber`, a client subscribed to every
   topic that records each `Received` message.
 - `rails49_testing.waits`: `stopped_in_a_wait`, which stops a loop while it
