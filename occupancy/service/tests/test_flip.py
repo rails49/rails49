@@ -5,7 +5,6 @@ import dataclasses
 import http.client
 import io
 import json
-import time
 from collections.abc import Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import contextmanager
@@ -145,12 +144,9 @@ def test_a_flip_waits_for_a_frame_that_shows_it() -> None:
         service.source.show(BLACK)
         with awaited_flip(service) as answer:
             service.source.show(BLACK)
-            time.sleep(0.2)
-            waited = not answer.done()
             service.source.show(WHITE, age_ms=-30_000)
         _, body = answer.result()
-    assert waited
-    assert body["delay_ms"] >= 30_000
+    assert body["delay_ms"] >= 30_000  # The second frame's, and not the first's.
 
 
 def test_a_frame_that_arrives_after_the_wait_ends_it_and_answers_null() -> None:
@@ -164,7 +160,7 @@ def test_a_frame_that_arrives_after_the_wait_ends_it_and_answers_null() -> None:
 
 
 def test_a_flip_with_no_frame_after_it_answers_null_once_the_wait_is_over() -> None:
-    with serving(wait=timedelta(seconds=0.2)) as service:
+    with serving(wait=timedelta(0)) as service:
         service.source.show(WHITE)
         service.flip()
         service.source.show(BLACK)

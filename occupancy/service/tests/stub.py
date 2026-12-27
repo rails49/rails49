@@ -6,7 +6,6 @@ import hashlib
 import io
 import json
 import threading
-import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -97,7 +96,6 @@ class Stub:
     events: list[Any] = field(default_factory=events)
     events_type: str = "text/event-stream"
     raw_events: bytes | None = None
-    repeat_events: bool = False
     not_found: set[str] = field(default_factory=set)
     requests: list[str] = field(default_factory=list)
     offers_saving: bool = False
@@ -295,20 +293,7 @@ def serving(stub: Stub) -> Iterator[str]:
 
         def reply_events(self) -> None:
             lines = [f"data: {json.dumps(event)}\n\n" for event in stub.events]
-            body = stub.raw_events or "".join(lines).encode()
-            if not stub.repeat_events:
-                self.reply(body, stub.events_type)
-                return
-            self.send_response(200)
-            self.send_header("Content-Type", stub.events_type)
-            self.end_headers()
-            self.wfile.write(body)
-            try:
-                while not stopping.is_set():
-                    self.wfile.write(body)
-                    time.sleep(0.02)
-            except OSError:
-                pass  # The checker has hung up.
+            self.reply(stub.raw_events or "".join(lines).encode(), stub.events_type)
 
         def reply(self, body: bytes, content_type: str) -> None:
             self.send_response(200)
@@ -320,14 +305,12 @@ def serving(stub: Stub) -> Iterator[str]:
         def log_message(self, format: str, *args: Any) -> None:
             pass
 
-    stopping = threading.Event()
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     thread = threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True)
     thread.start()
     try:
         yield f"http://127.0.0.1:{server.server_address[1]}/base"
     finally:
-        stopping.set()
         server.shutdown()
         server.server_close()
         thread.join()
