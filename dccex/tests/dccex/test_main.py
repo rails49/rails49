@@ -39,10 +39,11 @@ from rails49_testing.broker import Broker, until
 from rails49_testing.ports import free_port
 from rails49_testing.waits import stopped_in_a_wait
 
+from dccex import __main__ as dccex_main
 from dccex.__main__ import serve
 from dccex.journal import Journal
 from dccex.store import Scripts
-from tests.brokers import drained, settle
+from tests.brokers import drained
 from tests.stores import Store
 
 pytestmark = pytest.mark.broker
@@ -55,7 +56,8 @@ DEVICE_LINK = "tc49/layout/state/device/link"
 
 TRACK_ON = b"<1>"
 TRACK_OFF = b"<0>"
-POLL = b"<s>"
+MARK = b"<JM 32000 1>"
+"""What the app sends first on a connect."""
 HALF_SPEED_10 = b"<t 10 63 1>"
 HALTED_10 = b"<t 10 0 1>"
 
@@ -76,9 +78,8 @@ PERIOD_S = 0.01
 """The longest the suite's app waits with nothing arriving, where the
 deployment waits a tenth of a second."""
 
-LONG_PERIOD_S = 0.3
-"""A period long enough for the app to be in its wait when a test's next line
-runs."""
+LONG_PERIOD_S = 60.0
+"""A period no test waits out: only a message ends the app's wait."""
 
 SCRIPT = """\
 @on("power")
@@ -192,6 +193,8 @@ class App:
         self._bus: MqttBus | None = None
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
+        self.waited = 0
+        """How often it has said that it waits for the broker."""
         self.up = threading.Event()
         self.said_railroad = ""
 
@@ -220,20 +223,34 @@ class App:
 
     def stop(self) -> None:
         self._stop.set()
+        if self._bus is not None:
+            self._bus.publish(WANTED_TRACTION, {})  # It ends a long wait.
         if self._thread is not None:
             self._thread.join(timeout=10)
         if self._bus is not None:
             self._bus.close()
+
+    def reaches(self, witness: MqttBus) -> None:
+        """Return once `witness` has drained all that the app has published.
+        `subscribe` returns once the broker has taken what its client sent
+        before, and the client holds what the broker sent it before."""
+        assert self._bus is not None, "it has not been started"
+        for bus in (self._bus, witness):
+            bus.subscribe("test/reaches", lambda topic, payload: None)
+        witness.drain()
 
     def stops_in_its_next_wait(self, monkeypatch: pytest.MonkeyPatch) -> list[float]:
         assert self._bus is not None, "it has not been started"
         return stopped_in_a_wait(self._bus, self._stop, monkeypatch)
 
     def _log(self, line: str) -> None:
-        """The app's log, dropped except for the two lines a test reads: the
-        railroad it came up on, whose script it asked for, and that it is on
-        the broker and looping. What the log says is for a person watching a
-        container; the suite asserts on the bus and on the wire."""
+        """The app's log, dropped except for the three lines a test reads:
+        that it waits for the broker, the railroad it came up on, whose script
+        it asked for, and that it is on the broker and looping. What the log
+        says is for a person watching a container; the suite asserts on the bus
+        and on the wire."""
+        if line == "waiting for the broker":
+            self.waited += 1
         if line.startswith("railroad "):
             self.said_railroad = line.removeprefix("railroad ").strip("'")
         if line.startswith("up as"):
@@ -370,7 +387,7 @@ def test_a_row_reaches_the_station_as_it_arrives(
         station.opens()
         running.start()
         assert running.up.wait(TIMEOUT_S), "it never came up"
-        assert station.waits_for(POLL), "the link was never made"
+        assert station.waits_for(MARK), "the link was never made"
 
         hand.publish(WANTED_TRACTION, {"addr": "10", "speed": 0.5})
 
@@ -416,18 +433,21 @@ def test_it_comes_up_against_a_station_that_is_not_there_yet(
 
 
 def test_it_comes_up_against_a_broker_that_is_not_there_yet(
-    broker: Broker, station: Station, app: App
+    broker: Broker, station: Station, app: App, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The other order nothing forbids. The two opening rows are publishes, and
     a publish made to a broker that is not there is dropped rather than queued
     (control ADR-0050), so the app waits for the broker before it is built at
     all — and the station is not touched meanwhile."""
+    monkeypatch.setattr(dccex_main, "BROKER_S", 0.01)
     broker.stop()
     station.opens()
     app.start()
-    assert not app.up.wait(0.3), "it said it was up with no broker to be up on"
-    assert app.running, "the app gave up on a broker that was not up yet"
-    assert station.heard() == b"", "it drove the station with nowhere to report it"
+    assert until(lambda: app.waited >= 2), "it did not go on waiting for the broker"
+    assert not app.up.is_set(), "it said it was up with no broker to be up on"
+    # The station takes the first connection made to it and no other.
+    with socket.create_connection(("127.0.0.1", station.port), TIMEOUT_S) as first:
+        assert first.recv(16) == b"<p0 A>", "it drove the station meanwhile"
 
     broker.start()
 
@@ -511,10 +531,9 @@ def test_a_desired_value_it_cannot_read_leaves_it_running(
     broker: a state topic holds the last value, so three retained frames on
     one row would be one frame by the time this process subscribed.
     """
-    witness, _ = watching(broker)
     station.opens()
     app.start()
-    assert station.waits_for(POLL), "the link was never made"
+    assert station.waits_for(MARK), "the link was never made"
 
     hand = wanting(broker)
     for payload in (
@@ -523,15 +542,12 @@ def test_a_desired_value_it_cannot_read_leaves_it_running(
         {"addr": "10", "speed": True},  # a boolean is not a speed
     ):
         hand.publish(WANTED_TRACTION, payload)
-    settle(witness)
-    assert b"<t 10" not in station.heard(), "something unreadable was commanded"
-
     hand.publish(WANTED_TRACTION, {"addr": "10", "speed": 0.5})
 
     assert station.waits_for(HALF_SPEED_10), "the honest value was dropped too"
+    assert station.heard().count(b"<t 10") == 1, "something unreadable was commanded"
     assert app.running, "a frame from another process took the translator down"
     hand.close()
-    witness.close()
 
 
 @pytest.mark.parametrize("app", [PERIOD_S, LONG_PERIOD_S], indirect=True)
@@ -551,7 +567,7 @@ def test_it_runs_the_script_the_store_has_for_the_running_railroad(
     app.start()
     assert app.up.wait(TIMEOUT_S), "it never came up"
     assert app.said_railroad == "bench", "it came up on no railroad"
-    assert station.waits_for(POLL), "the link was never made"
+    assert station.waits_for(MARK), "the link was never made"
 
     hand.publish(WANTED_TRACK, {"power": "on"})
 
@@ -579,17 +595,18 @@ def test_a_new_script_text_stands_the_railroad_down_and_ends_the_process(
     app.start()
     assert app.up.wait(TIMEOUT_S), "it never came up"
     assert app.said_railroad == "bench", "it came up on no railroad"
-    assert station.waits_for(POLL), "the link was never made"
+    assert station.waits_for(MARK), "the link was never made"
     hand.publish(WANTED_TRACK, {"power": "on"})
     assert station.waits_for(LIMIT_A), "the handler never ran"
 
     store.holds("bench", SCRIPT.replace("3000", "2500"))
 
+    def ended() -> bool:
+        hand.publish(WANTED_TRACTION, {})  # It ends a long wait.
+        return not app.running
+
+    assert until(ended), "the process went on running the old script"
     assert station.waits_for(TRACK_OFF), "the railroad was left live"
-    deadline = time.monotonic() + TIMEOUT_S
-    while app.running and time.monotonic() < deadline:
-        time.sleep(0.01)
-    assert not app.running, "the process went on running the old script"
     hand.close()
 
 
@@ -618,12 +635,15 @@ def test_a_railroad_that_gives_the_same_text_leaves_it_running(
     said = len(rows(heard, f"{DEVICE_LINK}/{app.id}"))
 
     hand.publish(RAILROAD, {"name": "yard"})
-    # The loop looks at the script watch once a turn, so a wrong end of it is
-    # seen up to a period after the store was asked.
-    settle(witness, seconds=app.period_s + 4 * SCRIPT_S)
+    # It has taken the first answer by the time it asks again.
+    assert until(
+        lambda: store.asked.count("yard") >= 2
+    ), "it stopped asking for a script that had not changed"
+    hand.publish(WANTED_TRACTION, {"addr": "10", "speed": 0.5})
+    assert station.waits_for(HALF_SPEED_10), "the process ended"
 
-    assert app.running, "the process ended on a script that had not changed"
     assert TRACK_OFF not in station.heard(), "the railroad was stood down"
+    app.reaches(witness)
     assert len(rows(heard, f"{DEVICE_LINK}/{app.id}")) == said, "the row moved"
     hand.close()
     witness.close()
@@ -645,7 +665,8 @@ def test_the_journal_it_is_given_a_file_for_is_kept(
         station.opens()
         running.start()
         assert running.up.wait(TIMEOUT_S)
-        assert station.waits_for(POLL)
+        assert station.waits_for(MARK)
+        assert until(lambda: len(_kept(path)) == 2), _kept(path)
         kept = _kept(path)
     finally:
         running.stop()
