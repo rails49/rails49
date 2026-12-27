@@ -71,16 +71,9 @@ from tc49.lib.settings import (
 )
 from tc49.store import AssetStore
 from tc49.store.server import make_server
-from tests.brokers import (
-    Held,
-    Turns,
-    drained,
-    passed_on,
-    picture,
-    says_it_each_second,
-    taken_off,
-)
+from tests.brokers import drained, passed_on, picture, taken_off
 from tests.harness import ASSETS, catalogued
+from tests.loops import Held, Turns, says_it_each_second
 
 NAME = "crossover-yard"
 END = "up_w.A"
@@ -459,7 +452,7 @@ def test_a_level_settles_on_seconds_passing(
     assert detector.wait_connected()
     detector.publish(SENSOR, {"addr": END, "occupancy": "occupied"})
     takes(app, detector, Turns(app.bus, monkeypatch))
-    held.now += 1.0  # More than the confirm time.
+    held.now += CONFIRM_TIME_S
 
     assert drained(
         witness, lambda: rows(heard, SETTLED) != []
@@ -476,23 +469,20 @@ def crossing_into_up_e(
     """A train `layout` drives, running from `up_w` into `up_e`, whose far
     sensor is `up_e.B`: the railroad's stock given an addressed car before the
     app reads it, the three sensors the move reads, `up_w.B` and those of
-    `up_e`, reading `clear` (#2218), the power on, the
-    railroad in `automatic` and the move acted on. The train runs at its
-    maximum speed of 0.5 km/h (`with_a_railcar`). What comes back is the client that
-    said all of it, for the far sensor's report."""
+    `up_e`, reading `clear` (#2218), the power on, the railroad in `automatic`
+    and the move acted on. The app is in its loop when this is called. The
+    train runs at its maximum speed of 0.5 km/h (`with_a_railcar`). What comes
+    back is the client that said all of it, for the far sensor's report."""
     hand = MqttBus(port=broker.port)
     assert hand.wait_connected()
 
-    def reported() -> bool:
-        """A report is not retained, so one sent before `layout` subscribes is
-        lost. A sensor reports again, and so does this (#1147)."""
-        for end in (f"{BLOCK}.B", "up_e.A", FAR):
-            hand.publish(SENSOR, {"addr": end, "occupancy": "clear"})
-        return all(
-            rows(heard, f"{SETTLED_SENSOR}/{end}") != [] for end in (f"{BLOCK}.B", FAR)
-        )
-
-    assert drained(witness, reported), "the sensors never read clear"
+    read = (f"{BLOCK}.B", "up_e.A", FAR)
+    for end in read:
+        hand.publish(SENSOR, {"addr": end, "occupancy": "clear"})
+    assert drained(
+        witness,
+        lambda: all(rows(heard, f"{SETTLED_SENSOR}/{end}") != [] for end in read),
+    ), "the sensors never read clear"
     hand.publish(DEVICE_TRACK, {"power": "on"})
     hand.publish(DRIVING_WANTED, {"driving": "automatic"})
     hand.publish(PLACED, {"train": "railcar", "block": BLOCK})
@@ -541,7 +531,8 @@ def test_a_far_sensor_report_mid_period_stops_the_train_and_stands_on_time(
 
     def waits(timeout_s: float) -> bool:
         """A wait for the next count is over at once, with its time passed on
-        the clock. One for the period goes on until a message ends it."""
+        the clock, once no message is left to take. One for the period goes on
+        until a message ends it."""
         if wait(0):
             return True
         if timeout_s < slow.period_s:
@@ -556,7 +547,7 @@ def test_a_far_sensor_report_mid_period_stops_the_train_and_stands_on_time(
     monkeypatch.setattr(slow.bus, "wait", waits)
     try:
         slow.start()
-        assert drained(witness, lambda: rows(heard, TAKEN) != []), "it never came up"
+        assert drained(witness, lambda: rows(heard, CLOCK) != []), "it never came up"
         hand = crossing_into_up_e(broker, witness, heard)
         settled = f"{SETTLED_SENSOR}/{FAR}"
         # The head in first: a far sensor's report before it is not the train
@@ -1362,7 +1353,7 @@ def test_a_load_clears_the_settled_readings(
     assert drained(witness, lambda: rows(heard, CLOCK) != []), "it never came up"
     witness.publish(SENSOR, {"addr": END, "occupancy": "occupied"})
     takes(app, witness, Turns(app.bus, monkeypatch))
-    held.now += 1.0  # More than the confirm time.
+    held.now += CONFIRM_TIME_S
     assert drained(
         witness, lambda: rows(heard, SETTLED) != []
     ), "the reading never settled"
@@ -1401,7 +1392,7 @@ def test_a_report_naming_a_wildcard_does_not_take_the_app_down(
     witness.publish(SENSOR, {"addr": "up+w.A", "occupancy": "occupied"})
     witness.publish(SENSOR, {"addr": END, "occupancy": "occupied"})
     takes(app, witness, Turns(app.bus, monkeypatch))
-    held.now += 1.0  # More than the confirm time.
+    held.now += CONFIRM_TIME_S
 
     # The two settle in the order they were reported.
     assert drained(

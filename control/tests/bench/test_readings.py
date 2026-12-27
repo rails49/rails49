@@ -31,7 +31,6 @@ from typing import TextIO
 import pytest
 from bus.bus import Payload
 from bus.mqtt import MqttBus
-from paho.mqtt import client as paho
 from rails49_testing.broker import Broker, until
 from rails49_testing.ports import free_port
 
@@ -41,8 +40,9 @@ from tc49.bench.detector import REPORT_S, SENSOR, serve
 from tc49.lib import startup
 from tc49.lib.layout import Layout
 from tc49.store.server import make_server
-from tests.brokers import Held, drained, passed_on
+from tests.brokers import drained, passed_on
 from tests.harness import ASSETS, a_railroad, railroads
+from tests.loops import Held
 
 PERIOD_S = 0.01
 """What the suite waits between turns, where the deployment waits a tenth of a
@@ -235,6 +235,7 @@ def test_a_typed_level_goes_on_reaching_the_broker(
     witness.close()
 
 
+@pytest.mark.usefixtures("tries_at_once")
 def test_it_comes_up_against_a_broker_that_is_not_there_yet(
     broker: Broker,
     layout: Layout,
@@ -250,12 +251,7 @@ def test_it_comes_up_against_a_broker_that_is_not_there_yet(
     reading nobody ever hears about — and the person is told what is being
     waited for.
     """
-
-    def at_once(client: paho.Client) -> None:
-        """In place of the seconds between two tries to connect."""
-
     monkeypatch.setattr(startup, "BROKER_S", 0.01)
-    monkeypatch.setattr(paho.Client, "_reconnect_wait", at_once)
     broker.stop()
     client.start()
     assert until(

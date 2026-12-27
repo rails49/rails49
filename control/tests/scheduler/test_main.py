@@ -28,8 +28,9 @@ from tc49.scheduler import __main__ as scheduler_main
 from tc49.scheduler.__main__ import ALIVE_CONFIRMED, serve
 from tc49.scheduler.scheduler import ALLOCATION, CLOCK, FACING, POWER, TIMETABLE
 from tc49.store.server import make_server
-from tests.brokers import Held, Turns, drained, passed_on, says_it_each_second
+from tests.brokers import drained, passed_on
 from tests.harness import ASSETS, catalogued
+from tests.loops import Held, Turns, says_it_each_second
 
 RAILROAD = "crossover-yard"
 OTHER = "single-track-meet"

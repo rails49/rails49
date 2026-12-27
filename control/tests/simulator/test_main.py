@@ -18,6 +18,7 @@ wait. A test of time sets the clock the loop reads (`held`).
 
 import shutil
 import threading
+import time
 from collections.abc import Callable, Iterator
 from functools import partial
 from http.server import HTTPServer
@@ -46,16 +47,9 @@ from tc49.simulator import __main__ as simulator_main
 from tc49.simulator.__main__ import OWNED, serve
 from tc49.store import AssetStore
 from tc49.store.server import make_server
-from tests.brokers import (
-    Held,
-    Turns,
-    drained,
-    passed_on,
-    picture,
-    says_it_each_second,
-    taken_off,
-)
+from tests.brokers import drained, passed_on, picture, taken_off
 from tests.harness import ASSETS
+from tests.loops import Held, Turns, says_it_each_second
 
 RAILROAD_NAME = "crossover-yard"
 RAILROAD = "tc49/layout/state/railroad"
@@ -474,9 +468,14 @@ def test_a_rebuild_keeps_the_fast_clock_and_another_railroad_starts_on_day_0(
     witness.close()
 
 
-class Going(Held):
-    """A clock that goes on by a quarter of a second each time it is read,
-    which the app does once a turn."""
+class Going:
+    """`time` as the app's module reads it, with `monotonic` going on by a
+    quarter of a second at each reading, which the app takes once a turn."""
+
+    localtime = staticmethod(time.localtime)
+
+    def __init__(self) -> None:
+        self.now = 0.0
 
     def monotonic(self) -> float:
         self.now += 0.25
