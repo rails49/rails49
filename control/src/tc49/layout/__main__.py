@@ -112,7 +112,7 @@ from tc49.lib.layout import Layout
 from tc49.lib.loading import NO_RAILROAD, Running, cleared, rebuilding
 from tc49.lib.roster import Roster
 from tc49.lib.settings import KeptInstallation, KeptSettings
-from tc49.lib.startup import PERIOD_S, RETAINED_S, command_line, connected
+from tc49.lib.startup import PERIOD_S, command_line, connected
 
 CLIENT_ID = "tc49-layout"
 """What this app calls itself to the broker, so its log names an app rather
@@ -182,14 +182,10 @@ def serve(
     railroad: str,
     stop: threading.Event,
     period_s: float = PERIOD_S,
-    retained_s: float = RETAINED_S,
     log: Callable[[str], None] = to_stderr,
 ) -> None:
     """The app: the broker, then the rebuild loop both layout bindings run
     (`lib/loading.py`, ADR-0086), handed this one's `_Binding`.
-
-    `retained_s` is the moment given to the broker before each build and on
-    each load (`retained` below, `lib/startup.py`).
 
     `stop` is how a caller that is not a signal ends the loop, which is the
     suite. The deployment sets it never: a signal raises where the process
@@ -215,7 +211,7 @@ def serve(
         f"a throttle silent for {installation.throttle_silence:g}s lets go of its"
         " trains"
     )
-    binding = _Binding(bus, documents, stop, period_s, retained_s, installation, log)
+    binding = _Binding(bus, documents, period_s, installation, log)
     rebuilding(
         bus,
         documents,
@@ -224,7 +220,6 @@ def serve(
         binding,
         log,
         period_s,
-        retained_s,
         wait=bus.wait,
     )
 
@@ -245,17 +240,13 @@ class _Binding:
         self,
         bus: MqttBus,
         documents: Documents,
-        stop: threading.Event,
         period_s: float,
-        retained_s: float,
         installation: KeptInstallation,
         log: Callable[[str], None],
     ) -> None:
         self._bus = bus
         self._documents = documents
-        self._stop = stop
         self._period_s = period_s
-        self._retained_s = retained_s
         self._installation = installation
         self._log = log
         self._keeping = Keeping(documents, log)
@@ -321,7 +312,7 @@ class _Binding:
         time, a clear hold or a scale a person sets is kept with the
         installation and is the one every later build starts at (#1132,
         #1149, #1188, rails49/.github#88, rails49/.github#90)."""
-        retained(self._bus, self._stop, self._retained_s)
+        retained(self._bus)
         layout, roster, kept, settings = read
         clock = Clock()
 
@@ -418,42 +409,28 @@ class _Running:
         return min(self._period_s, max(0.0, left))
 
 
-def retained(
-    bus: MqttBus, stop: threading.Event, timeout_s: float = RETAINED_S
-) -> None:
-    """Subscribe to the traction rows and give the broker its moment to hand
-    over whatever it holds on them, before the app is built.
+def retained(bus: MqttBus) -> None:
+    """Subscribe to the rows `LayoutInterface` reads out of `last_values` as
+    it is constructed, and clear the settled readings.
 
-    What `LayoutInterface` reads out of `last_values` as it is constructed: a
-    traction row is retained, so a broker that outlived the last process hands
+    A traction row is retained, so a broker that outlived the last process hands
     the speed it was left at back verbatim and a translator subscribed to it
     sends that speed at the first connect — the locomotive rolls the moment
     somebody powers the rails, with no grant and nothing on the bus that says
     why (#333, ADR-0054). Zeroing them is the constructor's, and it can only
     zero the rows it can see.
 
-    The window is waited out whole, for the reason `lib/startup.py` gives
-    a wait with nothing to name: what is being waited for is a row per
-    address a previous process wrote to, and this app holds no list of which.
-    A second on the way up, once, against a locomotive that would otherwise
-    take itself away.
+    The dispatcher's allocation is where the app takes each train's position
+    from, `train_placed` being an event the broker does not keep (#960).
 
-    The value is read here only in the sense of being waited for; reading it is
-    the app's, and this handler does nothing with what it is given.
-
-    The dispatcher's allocation is waited for in the same window: it is where
-    the app takes each train's position from, `train_placed` being an event
-    the broker does not keep (#960).
-
-    The settled readings are handed over in that window too, and cleared: the
-    one thing a reload's `dropped` does not reach is the way up, and after a
-    restart every sensor is on `state/unknown_sensors` until it settles, so no
-    reading of the last run may be read as current (#1168).
+    The settled readings are cleared here: the one thing a reload's `dropped`
+    does not reach is the way up, and after a restart every sensor is on
+    `state/unknown_sensors` until it settles, so no reading of the last run may
+    be read as current (#1168).
     """
     bus.subscribe(TRACTION, lambda _topic, _payload: None)
     bus.subscribe(ALLOCATION, lambda _topic, _payload: None)
     bus.subscribe(SETTLED, lambda _topic, _payload: None)
-    stop.wait(timeout_s)
     cleared(bus, (SETTLED,))
 
 

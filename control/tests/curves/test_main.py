@@ -85,7 +85,7 @@ class App:
         )
         self._thread = threading.Thread(
             target=serve,
-            args=(self.bus, documents, NO_RAILROAD, self._stop, 0.01, 0.2),
+            args=(self.bus, documents, NO_RAILROAD, self._stop, 0.01),
             kwargs={"log": self.said.append},
             daemon=True,
         )

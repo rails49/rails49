@@ -45,7 +45,6 @@ from tc49.lib.loading import NO_RAILROAD, Loaded, dropped, named, standing, take
 from tc49.lib.roster import Roster
 from tc49.lib.startup import (
     PERIOD_S,
-    RETAINED_S,
     command_line,
     connected,
     retained,
@@ -74,7 +73,6 @@ def serve(
     railroad: str,
     stop: threading.Event,
     period_s: float = PERIOD_S,
-    retained_s: float = RETAINED_S,
     log: Callable[[str], None] = to_stderr,
 ) -> None:
     """The app and its loop: its documents, its rows, and the railroad it
@@ -91,7 +89,7 @@ def serve(
     loaded = Loaded(railroad)
     if not connected(bus, stop, log):
         return
-    dropped(bus, (SETUP_ROWS,), stop, retained_s)
+    dropped(bus, (SETUP_ROWS,))
     read = standing(
         bus,
         loaded,
@@ -105,7 +103,7 @@ def serve(
         return
     roster, decoders = read
     while not stop.is_set():
-        retained(bus, SETTINGS, stop, retained_s)
+        retained(bus, SETTINGS)
         curves = Curves(bus, roster, decoders, documents, log)
         loaded.follow(bus)
         built = loaded.name
@@ -123,7 +121,7 @@ def serve(
             log,
             lambda name: _documents(documents, name),
         )
-        gone = dropped(bus, OWNED, stop, retained_s)
+        gone = dropped(bus, OWNED)
         log(f"loading '{loaded.name}': {len(gone)} rows of '{built}' cleared")
 
 

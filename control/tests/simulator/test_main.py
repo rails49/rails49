@@ -46,7 +46,6 @@ from tc49.simulator import sim
 from tc49.simulator.__main__ import OWNED, serve
 from tc49.store import AssetStore
 from tc49.store.server import make_server
-from tests.apps import WINDOW_S
 from tests.brokers import (
     BEAT_S,
     drained,
@@ -148,7 +147,6 @@ class App:
         store: Store,
         railroad: str = RAILROAD_NAME,
         log: Callable[[str], None] | None = None,
-        retained_s: float = WINDOW_S,
     ) -> None:
         self.bus = MqttBus(port=broker.port)
         self._documents = Documents(
@@ -161,7 +159,6 @@ class App:
             kwargs={
                 "transit_s": TRANSIT_S,
                 "clear_s": CLEAR_S,
-                "retained_s": retained_s,
                 "log": log or quiet,
             },
             daemon=True,

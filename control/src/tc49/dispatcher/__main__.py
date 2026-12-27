@@ -59,7 +59,6 @@ from tc49.lib.loading import NO_RAILROAD, Loaded, dropped, named, standing, take
 from tc49.lib.roster import Roster
 from tc49.lib.startup import (
     PERIOD_S,
-    RETAINED_S,
     Alive,
     command_line,
     connected,
@@ -101,7 +100,6 @@ def serve(
     railroad: str,
     stop: threading.Event,
     period_s: float = PERIOD_S,
-    retained_s: float = RETAINED_S,
     log: Callable[[str], None] = to_stderr,
 ) -> None:
     """The app: its documents, its rows, its loop, and the railroad it runs.
@@ -112,9 +110,7 @@ def serve(
     `stop` is how a caller that is not a signal ends the loop, which is the
     suite. The deployment sets it never: a signal raises where the process
     happens to be — in the loop, or in either wait above it — and `main`
-    lets that out. It ends the waits too: `retained_s` is a moment given to
-    the broker and not one to sit through, so a stop set inside it is acted
-    on where it lands (`lib/startup.py`).
+    lets that out.
 
     The outer loop is one railroad each time round. A railroad is loaded
     while the apps run (ADR-0060), so the row naming another one ends the
@@ -146,7 +142,7 @@ def serve(
     log(f"'{loaded.name}': {len(layout.blocks)} blocks, {len(roster.trains)} trains")
     alive = Alive(bus, ALIVE_CONFIRMED)
     while not stop.is_set():
-        retained(bus, ALLOCATION, stop, retained_s)
+        retained(bus, ALLOCATION)
         # No placement of its own: a run an operator drives comes up on
         # whatever picture the broker kept — one a restart or a rebuild under
         # the same name left (ADR-0071) — and otherwise with an empty layout,
@@ -188,7 +184,7 @@ def serve(
             lambda name: _documents(documents, name),
         )
         kept = (ALLOCATION,) if loaded.name == built else ()
-        gone = dropped(bus, OWNED, stop, retained_s, keep=kept)
+        gone = dropped(bus, OWNED, keep=kept)
         log(f"loading '{loaded.name}': {len(gone)} rows of '{built}' cleared")
 
 

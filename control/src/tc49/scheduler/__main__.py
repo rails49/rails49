@@ -47,7 +47,6 @@ from tc49.lib.documents import Documents, reread_roster
 from tc49.lib.loading import NO_RAILROAD, Loaded, dropped, named, standing, taken
 from tc49.lib.startup import (
     PERIOD_S,
-    RETAINED_S,
     Alive,
     command_line,
     connected,
@@ -85,7 +84,6 @@ def serve(
     railroad: str,
     stop: threading.Event,
     period_s: float = PERIOD_S,
-    retained_s: float = RETAINED_S,
     log: Callable[[str], None] = to_stderr,
 ) -> None:
     """The app: its documents, its rows, its loop, and the railroad it runs.
@@ -96,9 +94,7 @@ def serve(
     `stop` is how a caller that is not a signal ends the loop, which is the
     suite. The deployment sets it never: a signal raises where the process
     happens to be — in the loop, or in either wait above it — and `main`
-    lets that out. It ends the waits too: `retained_s` is a moment given to
-    the broker and not one to sit through, so a stop set inside it is acted
-    on where it lands (`lib/startup.py`).
+    lets that out.
 
     The outer loop is one railroad each time round. A railroad is loaded
     while the apps run (ADR-0060), so the row naming another one ends the
@@ -121,8 +117,8 @@ def serve(
     alive = Alive(bus, ALIVE_CONFIRMED)
     timetables = Kept(documents, log)
     while not stop.is_set():
-        retained(bus, FACING, stop, retained_s)
-        retained(bus, TIMETABLE, stop, retained_s)
+        retained(bus, FACING)
+        retained(bus, TIMETABLE)
         Scheduler(
             bus,
             layout,
@@ -145,7 +141,7 @@ def serve(
             return
         layout = taken(loaded, built, layout, log, documents.layout)
         kept = (FACING, TIMETABLE) if loaded.name == built else ()
-        gone = dropped(bus, OWNED, stop, retained_s, keep=kept)
+        gone = dropped(bus, OWNED, keep=kept)
         log(f"loading '{loaded.name}': {len(gone)} rows of '{built}' cleared")
 
 

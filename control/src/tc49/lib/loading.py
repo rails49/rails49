@@ -621,7 +621,6 @@ def rebuilding[Read](
     binding: LayoutBinding[Read],
     log: Callable[[str], None],
     period_s: float,
-    retained_s: float,
     *,
     wait: Callable[[float], object] | None = None,
 ) -> None:
@@ -679,15 +678,13 @@ def rebuilding[Read](
             _still_standing(running.position, binding.layout(read)) if same else {}
         )
         fast_clock = running.fast_clock if same else None
-        gone = dropped(bus, binding.owned, stop, retained_s)
+        gone = dropped(bus, binding.owned)
         log(f"loading '{loaded.name}': {len(gone)} rows of '{built}' cleared")
 
 
 def dropped(
     bus: Bus,
     filters: Sequence[str],
-    stop: threading.Event,
-    retained_s: float,
     keep: Sequence[str] = (),
 ) -> list[str]:
     """The railroad that was running, left: the app built on it stops
@@ -703,9 +700,6 @@ def dropped(
     an app coming up alone does none of this and comes up exactly as it did
     before there was a reload (ADR-0059, decision 5).
 
-    `retained_s` is that moment, waited on `stop` so a signal arriving in it
-    ends the process rather than being sat on.
-
     A rebuild under the same name keeps what a person told the apps about
     the steel (ADR-0071). With track power off a restore or a saved edit
     changes the drawing and not the track, and every train stands where it
@@ -717,7 +711,6 @@ def dropped(
     bus.forget()
     for owned in filters:
         bus.subscribe(owned, _nothing)
-    stop.wait(retained_s)
     gone = cleared(bus, filters, keep)
     bus.forget()
     return gone

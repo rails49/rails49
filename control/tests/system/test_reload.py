@@ -44,7 +44,7 @@ from rails49_testing.broker import Broker, until
 
 from tc49.lib.loading import Loaded
 from tc49.store import AssetStore
-from tests.apps import APPS, WINDOW_S, App, Process, Store
+from tests.apps import APPS, App, Process, Store
 from tests.brokers import drained, picture, settle
 from tests.harness import ASSETS, catalogued, kept_pieces
 
@@ -85,13 +85,12 @@ naming only the ends the hardware calls something else."""
 
 UP_S = 30.0
 """How long a reload is given: the app reads two documents off the store,
-waits out its own window for the rows the broker holds, and builds. Generous
+clears the rows it owns on the broker, and builds. Generous
 because a failure here is asserted on the log rather than waited for."""
 
 PRESS_S = 3.0
 """How long one gesture on `tc49/layout/railroad_wanted` is given to be taken
-before it is sent again: well over the window an app waits for the rows it
-owns on a reload (`WINDOW_S`), so that a gesture that landed is not followed
+before it is sent again: long enough that a gesture that landed is not followed
 by another."""
 
 STALE_TRACTION = "tc49/layout/state/wanted/traction/17"
@@ -138,7 +137,7 @@ def started(app: str, broker: Broker, store: Store, tmp_path: Path) -> Process:
     Started on none, as a compose service starts it — nothing on a command
     line names a railroad, and this store records none (ADR-0072, decision
     5) — and named `WAS` the way a running system names one (`names`)."""
-    running = named(app).process(broker, store, tmp_path, retained_s=WINDOW_S)
+    running = named(app).process(broker, store, tmp_path)
     running.start()
     try:
         writing = hand(broker)
@@ -616,9 +615,8 @@ def test_a_follower_rebuilds_the_railroad_built_again(
 
     And only on that: the row the broker hands over again on every
     subscription a rebuild makes carries the stamp it had, and an app that
-    rebuilt on it would rebuild for ever. A rebuild says `loading` once the
-    window has passed, before it is up again, so half a second is past the
-    0.2 s window of the one that would start."""
+    rebuilt on it would rebuild for ever. A rebuild says `loading` before it
+    is up again."""
     running = started(app, broker, store, tmp_path)
     try:
         writing = hand(broker)
@@ -687,7 +685,7 @@ def test_a_binding_started_again_with_no_railroad_named_comes_up_on_the_one_load
     assert AssetStore(root).loaded() == NOW, "the load was not recorded"
     left = picture(broker)[RAILROAD]
 
-    again = named(app).process(broker, store, tmp_path, retained_s=WINDOW_S)
+    again = named(app).process(broker, store, tmp_path)
     again.start()
     try:
         up_on(again, NOW)
@@ -808,7 +806,7 @@ class Placed:
     def __init__(self, broker: Broker, store: Store, tmp_path: Path) -> None:
         self.broker = broker
         self.apps = {
-            app: named(app).process(broker, store, tmp_path, retained_s=WINDOW_S)
+            app: named(app).process(broker, store, tmp_path)
             for app in ("layout", "scheduler", "dispatcher")
         }
         for running in self.apps.values():

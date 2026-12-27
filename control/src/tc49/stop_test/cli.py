@@ -124,7 +124,7 @@ def _run(args: argparse.Namespace, bus: MqttBus, throttle: str) -> int:
     if not connected(bus, stop, say):
         return 1
     for topic in (RAILROAD, *READ_AT_START):
-        retained(bus, topic, stop)
+        retained(bus, topic)
     railroad = bus.last_values.get(RAILROAD, {}).get("name")
     if not isinstance(railroad, str) or not railroad:
         print("No railroad is loaded.")

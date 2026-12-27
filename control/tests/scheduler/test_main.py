@@ -26,14 +26,12 @@ from tc49.lib.loading import NO_RAILROAD
 from tc49.scheduler.__main__ import ALIVE_CONFIRMED, serve
 from tc49.scheduler.scheduler import ALLOCATION, CLOCK, FACING, POWER, TIMETABLE
 from tc49.store.server import make_server
-from tests import apps
 from tests.brokers import (
     drained,
     follows_the_beat,
     settle,
 )
 from tests.harness import ASSETS, catalogued
-from tests.startup import WINDOW_S, a_stop_in_the_window_is_acted_on_there
 
 RAILROAD = "crossover-yard"
 OTHER = "single-track-meet"
@@ -105,7 +103,6 @@ class App:
         self,
         broker: Broker,
         store: Store,
-        retained_s: float = apps.WINDOW_S,
         railroad: str = RAILROAD,
         period_s: float = 0.01,
     ) -> None:
@@ -127,7 +124,6 @@ class App:
                 railroad,
                 self.stopping,
                 period_s,
-                retained_s,
             ),
             kwargs={"log": self.said.append},
             daemon=True,
@@ -557,22 +553,6 @@ def test_a_reload_under_another_name_leaves_no_timetable_loaded(
     }
     hand.close()
     witness.close()
-
-
-@pytest.fixture
-def windowed(broker: Broker, store: Store) -> App:
-    """The scheduler this suite runs, given a window nothing will end early:
-    the broker holds no `facing` row, so it waits the whole of one."""
-    return App(broker, store, retained_s=WINDOW_S)
-
-
-def test_a_stop_inside_the_retained_window_is_acted_on_there(
-    store: Store, waiting: App, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The scheduler held to the rule every app comes up through, which is
-    stated once for both apps that run it (`tests/startup.py`)."""
-    store.start()
-    a_stop_in_the_window_is_acted_on_there(waiting, monkeypatch)
 
 
 def test_built_on_a_railroad_it_says_once_a_second_that_it_is_up(
