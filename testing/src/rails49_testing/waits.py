@@ -9,7 +9,7 @@ import pytest
 class Waited(Protocol):
     """What a loop waits on between two turns."""
 
-    def wait(self, timeout_s: float) -> bool: ...
+    def wait(self, timeout_s: float, /) -> bool: ...
 
 
 def stopped_in_a_wait(
