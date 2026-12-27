@@ -45,7 +45,7 @@ from rails49_testing.broker import Broker, until
 from tc49.lib.loading import Loaded
 from tc49.store import AssetStore
 from tests.apps import APPS, App, Process, Store
-from tests.brokers import drained, picture, settle
+from tests.brokers import drained, picture
 from tests.harness import ASSETS, catalogued, kept_pieces
 
 WAS = "crossover-yard"
@@ -218,6 +218,19 @@ def picks(bus: MqttBus, railroad: str, running: Process) -> None:
     assert until(
         lambda: running.said().count(up) > was_up, UP_S
     ), f"it never came up on '{railroad}':\n{running.said()}"
+
+
+def dropped(bus: MqttBus, railroad: str, running: Process) -> None:
+    """The gesture made while the rails have power, and nothing loaded by it.
+
+    The app takes gestures in the order they are made and prints each load. So
+    the one it does take, made next with the power off, shows what it did with
+    this one."""
+    pick(bus, railroad)
+    bus.publish("tc49/layout/power_wanted", {"power": OFF})
+    dark(bus)
+    picks(bus, WAS, running)
+    assert railroad not in running.said(), running.said()
 
 
 def dark(bus: MqttBus) -> None:
@@ -469,13 +482,7 @@ def test_a_gesture_while_the_rails_have_power_changes_nothing(
             lambda: writing.last_values.get(POWER, {}).get("power") == ON, UP_S
         ), "the rails never came alive"
 
-        pick(writing, NOW)
-        settle(writing)
-
-        held = picture(broker)
-        assert held[RAILROAD]["name"] == WAS, "it loaded a railroad under a live track"
-        assert f"up on '{NOW}'" not in running.said(), running.said()
-        assert running.running, f"the layout interface stopped:\n{running.said()}"
+        dropped(writing, NOW, running)
         writing.close()
     finally:
         running.stop()
@@ -557,13 +564,7 @@ def test_the_simulator_drops_the_gesture_while_its_rails_have_power(
             lambda: writing.last_values.get(POWER, {}).get("power") == ON, UP_S
         ), "the simulated rails never came alive"
 
-        pick(writing, NOW)
-        settle(writing)
-
-        held = picture(broker)
-        assert held[RAILROAD]["name"] == WAS, "it loaded a railroad under a live track"
-        assert f"up on '{NOW}'" not in running.said(), running.said()
-        assert running.running, f"the simulator stopped:\n{running.said()}"
+        dropped(writing, NOW, running)
         writing.close()
     finally:
         running.stop()
@@ -620,19 +621,16 @@ def test_a_follower_rebuilds_the_railroad_built_again(
     running = started(app, broker, store, tmp_path)
     try:
         writing = hand(broker)
-        settle(writing)
-        assert f"loading '{WAS}'" not in running.said(), running.said()
-        assert running.said().count(f"up on '{WAS}'") == 1, running.said()
-
         load(writing, WAS)
         assert until(
             lambda: running.said().count(f"up on '{WAS}'") == 2, UP_S
         ), running.said()
 
-        settle(writing)
+        # Up on another railroad, it is past any other build of this one.
+        load(writing, NOW)
+        up_on(running, NOW)
         assert running.said().count(f"loading '{WAS}'") == 1, running.said()
         assert running.said().count(f"up on '{WAS}'") == 2, running.said()
-        assert running.running, f"the {app} stopped:\n{running.said()}"
         writing.close()
     finally:
         running.stop()
@@ -772,7 +770,6 @@ def test_the_railroad_built_again_is_the_one_the_store_now_holds(
                 "tc49/dispatch/request_submitted",
                 lambda _topic, payload: submitted.append(payload),
             )
-            settle(writing)
             writing.publish("tc49/dispatch/train_removed", {"train": WAS_TRAIN})
             writing.publish(
                 "tc49/dispatch/train_placed", {"train": WAS_TRAIN, "block": "siding_e"}
@@ -848,6 +845,29 @@ class Placed:
                 return running.said().count(f"up on '{railroad}'") > was
 
             assert until(again, UP_S), f"the {name} never rebuilt:\n{running.said()}"
+
+    def goes_round(self) -> None:
+        """Return once the scheduler and the dispatcher have each gone round
+        their loop since the broker last sent them something.
+
+        A drag to a block that is not there goes through both and is refused.
+        The second is made once the first is refused, so each app takes it in
+        a later turn."""
+        refused: list[Payload] = []
+        self.hand.subscribe(
+            "tc49/dispatch/request_rejected",
+            lambda _topic, payload: refused.append(payload),
+        )
+        for count in (1, 2):
+            self.hand.publish(
+                "tc49/schedule/request_wanted",
+                {"train": WAS_TRAIN, "dest": ["nowhere.A"]},
+            )
+            assert drained(
+                self.hand, lambda count=count: len(refused) == count, UP_S
+            ), "\n".join(
+                ["the drag was never refused", *(a.said() for a in self.apps.values())]
+            )
 
     def stop(self) -> None:
         self.hand.close()
@@ -996,7 +1016,7 @@ def test_a_save_that_does_not_derive_builds_nothing_and_keeps_the_placement(
     }
 
     unbuilt(placed.hand, WAS)
-    settle(placed.hand)
+    placed.goes_round()
 
     for name in ("scheduler", "dispatcher"):
         said = placed.apps[name].said()
@@ -1020,7 +1040,7 @@ def test_a_pick_that_does_not_derive_builds_nothing_and_keeps_the_placement(
     broken(root, NOW)
 
     unbuilt(placed.hand, NOW)
-    settle(placed.hand)
+    placed.goes_round()
 
     assert AssetStore(root).loaded() == NOW
     for name in ("scheduler", "dispatcher"):
