@@ -8,8 +8,8 @@ decision 5). What decays silently is exactly that — an app that quietly grows
 an order it has to be started in still passes its own suite, because its suite
 constructs whatever it needs first.
 
-So each app is started with nothing there, left alone once it says it is
-waiting, and only then given a store and named a railroad. Named on the
+So each app is started with nothing there, and only once it says it is
+waiting given a store and named a railroad. Named on the
 bus, as a running system names one: nothing on a command line does, the
 binding of the layout interface starting on the railroad the store records and
 every other app following its row (ADR-0072, decision 5), and a store that records none
@@ -44,7 +44,7 @@ from rails49_testing.broker import Broker, until
 from tc49.lib.loading import NO_RAILROAD
 from tc49.lib.loading import RAILROAD as ROW
 from tests.apps import APPS, App, Process, Store
-from tests.brokers import drained, settle
+from tests.brokers import drained, picture
 from tests.harness import ASSETS, catalogued
 
 RAILROAD = "crossover-yard"
@@ -52,11 +52,8 @@ RAILROAD = "crossover-yard"
 theirs. Which one it is decides nothing here — what is under test is the
 process — so it is the one the rest of the suite draws on."""
 
-ALONE_S = 0.3
-"""How long an app is left with no store and nothing else on the broker, once
-it says it is waiting (`waiting`), before anything is asserted. Short, because
-what this catches is an app that exits over something missing, and an exit
-like that is immediate."""
+ALIVE_CONFIRMED = "tc49/layout/alive_confirmed"
+"""What either binding of the layout interface says from its loop."""
 
 GONE_S = 30.0
 """How long an app is given to end once its broker has restarted, before it
@@ -92,14 +89,15 @@ def drawn(root: Path) -> None:
 
 
 def waiting(app: App, running: Process) -> None:
-    """Until the app says it waits, or has ended: standing for a railroad to
-    be named, or retrying a store that does not answer. What follows asserts
-    it stays, and before this line it has not got that far."""
+    """Until the app says it waits: standing for a railroad to be named, or
+    retrying a store that does not answer. That it stays is shown by its
+    coming up on what it is given next."""
     assert until(
         lambda: not running.running
         or any(word in running.said() for word in ("standing", "retrying")),
         UP_S,
     ), f"'{app.name}' never said it was waiting:\n{running.said()}"
+    assert running.running, f"'{app.name}' exited:\n{running.said()}"
 
 
 def name(app: App, running: Process, broker: Broker) -> None:
@@ -171,35 +169,29 @@ def test_an_app_comes_up_alone_and_leaves_its_rows_retained(
     try:
         # Nothing is up but the broker, and the app stays.
         waiting(app, running)
-        assert not until(
-            lambda: not running.running, ALONE_S
-        ), f"'{app.name}' exited rather than waiting:\n{running.said()}"
         if app.store:
             store.start()
+        witness = MqttBus(port=broker.port)
+        assert witness.wait_connected(), "the witness never reached the broker"
+        heard: list[str] = []
+        witness.subscribe("tc49/#", lambda topic, payload: heard.append(topic))
         name(app, running, broker)
-
-        # A client that connects after it published, which is the only way to
-        # tell a retained row from a message that happened to be in flight.
-        late = MqttBus(port=broker.port)
-        assert late.wait_connected(), "the witness never reached the broker"
-        late.subscribe("tc49/#", lambda topic, payload: None)
+        # A follower prints `up on` once the broker has taken what it opens
+        # with. A binding says that it is up behind what it opens with.
+        opens = {*app.rows, ALIVE_CONFIRMED} if app.answers else set(app.rows)
         assert drained(
-            late,
-            lambda: set(app.rows) <= set(late.last_values),
-            timeout=UP_S,
-        ), f"'{app.name}' never published {sorted(app.rows)}:\n{running.said()}"
+            witness, lambda: opens <= set(heard), timeout=UP_S
+        ), f"'{app.name}' never published {sorted(opens)}:\n{running.said()}"
+        witness.close()
 
-        # And nothing else: with no other app running, every row the broker
-        # holds is this one's (ADR-0035) — or the row the railroad was named
-        # on, which a binding wrote itself and a follower was handed.
-        owned = set(app.rows) | {ROW}
-        assert drained(late, lambda: owned <= set(late.last_values)), "no railroad row"
-        settle(late)
-        assert (
-            set(late.last_values) == owned
-        ), f"'{app.name}' left a row it does not own"
+        # Its rows and nothing else: with no other app running, every row the
+        # broker holds is this one's (ADR-0035) — or the row the railroad was
+        # named on, which a binding wrote itself and a follower was handed.
+        assert set(picture(broker)) == {
+            *app.rows,
+            ROW,
+        }, f"'{app.name}' left a row it does not own"
         assert running.running, f"'{app.name}' stopped on its own:\n{running.said()}"
-        late.close()
     finally:
         running.stop()
 
@@ -268,23 +260,17 @@ def test_an_app_stands_on_a_box_whose_store_is_empty(
     running.start()
     try:
         waiting(app, running)
-        assert not until(
-            lambda: not running.running, ALONE_S
-        ), f"'{app.name}' exited over an empty store:\n{running.said()}"
-        late = MqttBus(port=broker.port)
-        assert late.wait_connected(), "the witness never reached the broker"
-        late.subscribe("tc49/#", lambda topic, payload: None)
-        assert drained(
-            late, lambda: set(standing_rows(app)) <= set(late.last_values)
-        ), f"'{app.name}' did not say that it stands"
-        settle(late)
-        assert {
-            topic: payload.get("name") for topic, payload in late.last_values.items()
-        } == standing_rows(app), f"'{app.name}' published standing"
         assert "standing" in running.said(), (
             f"'{app.name}' did not say it was waiting for a railroad:"
             f"\n{running.said()}"
         )
+        # It says so once the broker has taken what it published.
+        late = MqttBus(port=broker.port)
+        assert late.wait_connected(), "the witness never reached the broker"
+        late.subscribe("tc49/#", lambda topic, payload: None)
+        assert {
+            topic: payload.get("name") for topic, payload in late.last_values.items()
+        } == standing_rows(app), f"'{app.name}' published standing"
 
         # A person draws one and loads it, which is the whole of what a box
         # with an empty store is waiting for (ADR-0060).
