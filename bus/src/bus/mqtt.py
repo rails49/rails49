@@ -6,6 +6,7 @@ handlers on the caller's thread, so an app keeps a single thread.
 
 import json
 import os
+import secrets
 import sys
 import threading
 import time
@@ -25,10 +26,6 @@ _Subscription = tuple[str, Handler]
 QOS = 0
 """At QoS 0 the client drops what it cannot send. A higher QoS would hold it and
 apply it late, on the reconnect (control's ADR-0050)."""
-
-SUBSCRIBE_TIMEOUT_S = 5.0
-"""How long `subscribe` waits for the broker's acknowledgement before it returns
-without one."""
 
 SAVED = ("tc49/dispatch/state/allocation", "tc49/schedule/state/facing")
 """The rows a binding given a directory keeps a copy of. No speed is saved: the
@@ -95,8 +92,15 @@ class MqttBus:
         self._queue: deque[tuple[str, Payload]] = deque()
         self._waiting = threading.Event()
         self._last_values: dict[str, Payload] = self._read_saved()
-        self._acknowledged: set[int] = set()
-        self._acknowledgements = threading.Condition()
+        # What the broker has answered `subscribe` with: the ids of the
+        # subscriptions acknowledged, and the markers that are back.
+        self._answers: set[int | bytes] = set()
+        self._answered = threading.Condition()
+        self._losses = 0
+        # The broker does not tell a client the id it gives one that has none,
+        # and two clients on one marker topic would end each other's waits.
+        client_id = client_id or secrets.token_hex(8)
+        self._marker_topic = f"bus/marker/{client_id}"
         self._client = paho.Client(
             CallbackAPIVersion.VERSION2,
             client_id=client_id,
@@ -124,15 +128,20 @@ class MqttBus:
     @property
     def last_values(self) -> dict[str, Payload]:
         """The latest value of each state topic this client has published or
-        heard, and a saved copy until either replaces it. What the broker
-        retains is here only after a `subscribe`, and moments later."""
+        heard, and a saved copy until either replaces it. The kept rows the
+        broker sent for a filter are here once `subscribe` has returned. QoS 0
+        does not promise each of them."""
         with self._lock:
             return dict(self._last_values)
 
     def subscribe(self, topic_filter: str, handler: Handler) -> None:
-        """Returns once the broker has acknowledged, so an event published next
-        is not missed, or after `SUBSCRIBE_TIMEOUT_S`. While disconnected it
-        returns at once, and the filter is subscribed when the connection lands.
+        """Returns after the kept rows the broker sent for the filter. They are
+        in `last_values`, and an event published next is not missed. QoS 0 does
+        not promise each kept row: one the broker drops is missed.
+
+        The wait has no time limit. A lost connection ends it. While
+        disconnected `subscribe` returns at once, and the filter is subscribed
+        when the connection lands.
 
         A second handler on a filter has the broker send the filter's retained
         values again, to the first handler too.
@@ -141,7 +150,7 @@ class MqttBus:
         with self._lock:
             self._subscriptions.append((topic_filter, handler))
         if self.connected:
-            self._acknowledged_subscribe(topic_filter)
+            self._subscribe_and_wait(topic_filter)
 
     def publish(self, topic: str, payload: Payload) -> None:
         """Raises where the payload does not encode as JSON."""
@@ -215,18 +224,40 @@ class MqttBus:
         self._client.disconnect()
         self._client.loop_stop()
 
-    def _acknowledged_subscribe(self, topic_filter: str) -> None:
+    def _subscribe_and_wait(self, topic_filter: str) -> None:
         """Never call this on the network thread, which is what reads the
-        acknowledgement."""
+        answers."""
+        with self._answered:
+            losses = self._losses
         code, mid = self._client.subscribe(topic_filter, qos=QOS)
         if code != MQTTErrorCode.MQTT_ERR_SUCCESS or mid is None:
             self._say(f"subscription to {topic_filter} refused: {code}")
             return
-        with self._acknowledgements:
-            self._acknowledgements.wait_for(
-                lambda: mid in self._acknowledged, timeout=SUBSCRIBE_TIMEOUT_S
+        # Not before the acknowledgement: `connected` is true before
+        # `_on_connect` has subscribed the marker's topic.
+        if not self._wait_answer(mid, losses):
+            return
+        # Mosquitto sends the marker behind the rows. MQTT promises an order
+        # only within one topic.
+        marker = str(mid).encode()
+        self._client.publish(self._marker_topic, marker, qos=QOS)
+        self._wait_answer(marker, losses)
+
+    def _wait_answer(self, answer: int | bytes, losses: int) -> bool:
+        """Whether `answer` came. Blocks until it does, or until more
+        connections than `losses` have been lost."""
+        with self._answered:
+            self._answered.wait_for(
+                lambda: answer in self._answers or self._losses != losses
             )
-            self._acknowledged.discard(mid)
+            came = answer in self._answers
+            self._answers.discard(answer)
+            return came
+
+    def _add_answer(self, answer: int | bytes) -> None:
+        with self._answered:
+            self._answers.add(answer)
+            self._answered.notify_all()
 
     def _on_subscribe(
         self,
@@ -236,9 +267,7 @@ class MqttBus:
         reason_codes: list[ReasonCode],
         properties: Properties | None = None,
     ) -> None:
-        with self._acknowledgements:
-            self._acknowledged.add(mid)
-            self._acknowledgements.notify_all()
+        self._add_answer(mid)
 
     def _on_connect(
         self,
@@ -252,6 +281,7 @@ class MqttBus:
             self._say(f"refused by {self._where}: {reason_code}")
             return
         # A reconnect starts a clean session, so every filter goes again.
+        client.subscribe(self._marker_topic, qos=QOS)
         with self._lock:
             filters = list(dict.fromkeys(one for one, _ in self._subscriptions))
         for topic_filter in filters:
@@ -265,17 +295,22 @@ class MqttBus:
         reason_code: ReasonCode,
         properties: Properties | None = None,
     ) -> None:
-        if not reason_code.is_failure:
-            return
-        if self._rejoin:
-            self._say(f"connection to {self._where} lost: {reason_code}, retrying")
-        else:
-            self._lost = True
+        if reason_code.is_failure:
+            if self._rejoin:
+                self._say(f"connection to {self._where} lost: {reason_code}, retrying")
+            else:
+                self._lost = True
+        with self._answered:
+            self._losses += 1
+            self._answered.notify_all()
 
     def _on_message(
         self, client: paho.Client, userdata: object, message: paho.MQTTMessage
     ) -> None:
         topic = message.topic
+        if topic == self._marker_topic:
+            self._add_answer(message.payload)
+            return
         if not message.payload:
             # A retained value was cleared, so there is no value to deliver.
             with self._lock:
