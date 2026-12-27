@@ -101,10 +101,10 @@ def test_after_a_pause_the_reason_stands_until_the_first_result(tmp_path: Path) 
 
 
 def test_a_scorer_that_hangs_after_a_pause_reads_scoring_stalled(tmp_path: Path) -> None:
-    source = FakeSource()
+    clock = Clock()
+    source = FakeSource(clock)
     source.show(picture())
     scorer = FakeScorer({"s1": 0.9})
-    clock = Clock()
     loop = _loop(tmp_path, source, scorer, clock=clock, stalled_after=1)
     step(loop)
     loop.pause(True)

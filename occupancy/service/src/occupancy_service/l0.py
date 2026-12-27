@@ -84,7 +84,8 @@ class L0Loop:
     ``clear`` drops the newest L0, and a run in progress then keeps none. ``runs`` records each
     run. ``set_every`` changes the wait, the one in progress included. ``set_paused(True)`` starts
     no run, clears, and drops the stats until the first run after ``set_paused(False)``, which
-    takes the newest frame at once. ``clock`` counts the seconds of the wait and of the rate."""
+    takes the newest frame at once. ``clock`` is the source's. The wait, the rate, a run's time and
+    an L0's age count on it."""
 
     def __init__(
         self,
@@ -107,7 +108,7 @@ class L0Loop:
         self._stats_shown = True  # False from a pause until the first run after it.
         self._detect_ms: float | None = None
         self._runs = Rate(_RATE_WINDOW)
-        self.runs = Runs()
+        self.runs = Runs(clock)
         self._seen: int | None = None  # The id of the newest frame a step took.
         self._ran: float | None = None  # When the last run ended. None with no wait to count.
 
@@ -135,9 +136,10 @@ class L0Loop:
         """The newest L0, however old, and the stats at this moment: None while paused and until
         the first run after it."""
         with self._lock:
-            rate = self._runs.per_second(self._clock())
+            now = self._clock()
+            rate = self._runs.per_second(now)
             l0 = self._l0
-            age_ms = None if l0 is None else l0.frame.age_ms()
+            age_ms = None if l0 is None else (now - l0.frame.arrival) * 1000
             return l0, L0Stats(self._detect_ms, rate, age_ms) if self._stats_shown else None
 
     def step(self) -> float | None:
@@ -170,13 +172,13 @@ class L0Loop:
             image = decode(frame.jpeg)
             if image is None or (image.shape[1], image.shape[0]) != size:
                 return
-            start = time.perf_counter()
+            start = self._clock()
             try:
                 detections = tuple(self._detector.detect(image, dpt))
             except Exception:  # As with a hang, L0 goes stale and the classifier goes on.
                 _log.exception("the detector failed on a frame")
                 return
-            detect_ms = (time.perf_counter() - start) * 1000
+            detect_ms = (self._clock() - start) * 1000
         if homography is not None:
             back = inverse(homography)
             detections = tuple(_in_reference(d, back) for d in detections)
@@ -197,9 +199,9 @@ def _in_reference(detection: Detection, back: Sequence[float]) -> Detection:
     return dataclasses.replace(detection, x=x, y=y, angle=angle)
 
 
-def is_fresh(l0: L0, limit: float) -> bool:
-    """Whether ``l0``'s frame reached the service at most ``limit`` seconds ago."""
-    return l0.frame.age_ms() <= limit * 1000
+def is_fresh(l0: L0, limit: float, now: float) -> bool:
+    """Whether ``l0``'s frame reached the service at most ``limit`` seconds before ``now``."""
+    return now - l0.frame.arrival <= limit
 
 
 @dataclass(frozen=True)

@@ -61,15 +61,14 @@ class CaptureSettings:
 
 @dataclass(frozen=True)
 class Frame:
-    """A complete JPEG. ``id`` grows with each frame; ``arrived_at`` is when it reached Python."""
+    """A complete JPEG. ``id`` grows with each frame. ``arrived_at`` is the time of day it reached
+    Python, and ``arrival`` the same moment on its source's clock, which the loop's delays and ages
+    count from."""
 
     jpeg: bytes
     id: int
     arrived_at: datetime
-
-    def age_ms(self) -> float:
-        """Milliseconds since the frame reached Python."""
-        return max((datetime.now(UTC) - self.arrived_at).total_seconds() * 1000, 0.0)
+    arrival: float
 
 
 class FrameSource(Protocol):
@@ -256,7 +255,7 @@ class Capture:
         self._next_id = 1
         self._arrivals = Rate(_RATE_WINDOW)
         # The id and arrival of each of the newest frames, oldest first. Ids are consecutive.
-        self._arrived: deque[tuple[int, datetime]] = deque(maxlen=_ARRIVALS_KEPT)
+        self._arrived: deque[tuple[int, float]] = deque(maxlen=_ARRIVALS_KEPT)
         self._last_arrival: float | None = None
         self._stopping = threading.Event()
         self._thread: threading.Thread | None = None
@@ -291,9 +290,9 @@ class Capture:
         with self._lock:
             return self._latest
 
-    def arrival_after(self, frame_id: int) -> datetime | None:
-        """When the first frame after ``frame_id`` arrived, or the oldest frame kept when that one
-        is no longer kept. None with no newer frame."""
+    def arrival_after(self, frame_id: int) -> float | None:
+        """The ``arrival`` of the first frame after ``frame_id``, or of the oldest frame kept when
+        that one is no longer kept. None with no newer frame."""
         with self._lock:
             if not self._arrived or frame_id >= self._arrived[-1][0]:
                 return None
@@ -396,8 +395,8 @@ class Capture:
         with self._lock:
             if size is not None:
                 self._frame_size = size
-            self._latest = Frame(jpeg, self._next_id, arrived_at)
-            self._arrived.append((self._next_id, arrived_at))
+            self._latest = Frame(jpeg, self._next_id, arrived_at, now)
+            self._arrived.append((self._next_id, now))
             for frames in self._queues:
                 frames.put(self._latest)
             self._next_id += 1

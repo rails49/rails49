@@ -248,15 +248,18 @@ class CaptureSource(FrameSource, Protocol):
 
     def status(self) -> CaptureStatus: ...
 
-    def arrival_after(self, frame_id: int) -> datetime | None:
-        """When the first frame after ``frame_id`` reached the service. None with none kept."""
+    def arrival_after(self, frame_id: int) -> float | None:
+        """The ``arrival`` of the first frame after ``frame_id``. None with none kept."""
         ...
 
 
 class _ClassifierScorer:
-    """``classifier.Classifier``, timing the cut and the model apart."""
+    """``classifier.Classifier``, timing the cut and the model apart on ``clock``."""
 
-    def __init__(self, model: Path, engine: Engine, device: str) -> None:
+    def __init__(
+        self, model: Path, engine: Engine, device: str, clock: Callable[[], float]
+    ) -> None:
+        self._clock = clock
         self._classifier = classifier.Classifier(model, engine, device)
         self._classify_ms = 0.0
         # score() is one call with no public way to time its two stages, so this wraps the model
@@ -264,9 +267,9 @@ class _ClassifierScorer:
         run = self._classifier._run
 
         def timed_run(patches: npt.NDArray[np.floating]) -> object:
-            start = time.perf_counter()
+            start = clock()
             scores = run(patches)
-            self._classify_ms = (time.perf_counter() - start) * 1000
+            self._classify_ms = (clock() - start) * 1000
             return scores
 
         self._classifier._run = timed_run
@@ -283,9 +286,9 @@ class _ClassifierScorer:
         self, frame: npt.NDArray[np.uint8], sensors: Sequence[classifier.Sensor], dpt: float
     ) -> Scoring:
         self._classify_ms = 0.0
-        start = time.perf_counter()
+        start = self._clock()
         results = self._classifier.score(frame, sensors, dpt)
-        total_ms = (time.perf_counter() - start) * 1000
+        total_ms = (self._clock() - start) * 1000
         return Scoring(results, total_ms - self._classify_ms, self._classify_ms)
 
 
@@ -385,10 +388,6 @@ class _Timed:
     service_ms: float
 
 
-def _ms_between(start: datetime, end: datetime) -> float:
-    return max((end - start).total_seconds() * 1000, 0.0)
-
-
 def _mean(values: Sequence[float | None]) -> float | None:
     """The mean of the values that are not None, None with none."""
     known = [value for value in values if value is not None]
@@ -432,14 +431,17 @@ def _moved(
     ]
 
 
-def load_scorer(settings: L1Settings) -> tuple[Scorer, Choice]:
+def load_scorer(
+    settings: L1Settings, clock: Callable[[], float] = time.monotonic
+) -> tuple[Scorer, Choice]:
     """The model ``settings`` names, on the engine and device they give or ``engine_choice``
-    picks, and where it runs. Raises what the model or the engine raises."""
+    picks, and where it runs. Its stage times count on ``clock``. Raises what the model or the
+    engine raises."""
     return engine_choice.choose_classifier(
         settings.engine,
         settings.device,
         engine_choice.openvino_devices,
-        lambda engine, device: _ClassifierScorer(settings.model, engine, device),
+        lambda engine, device: _ClassifierScorer(settings.model, engine, device, clock),
     )
 
 
@@ -525,8 +527,9 @@ class L1Loop:
         ``scorer`` stands in for the model the settings name, and ``make_drift_check`` for the
         drift check the settings describe. ``detector`` stands in for the detector model the
         settings name, and is reported as running where the settings would run that model.
-        ``clock`` counts the seconds until ``scoring stalled``, of the window of ``L1Stats`` and
-        between the detector's runs. A frame's age and the delays come from the time of day.
+        ``clock`` is the one ``source`` gives each frame's ``arrival`` on. Every delay and every
+        time ``L1Stats`` gives counts on it, and so do the seconds until ``scoring stalled``, of the
+        window and between the runs of the detector and of the drift check.
         """
         self._clock = clock
         self._settings = settings
@@ -921,13 +924,13 @@ class L1Loop:
     def _newest_l0(self) -> L0 | None:
         return None if self._l0_loop is None else self._l0_loop.newest()[0]
 
-    def _l0_to_combine(self, scored: _Scored, l0: L0 | None) -> L0 | None:
+    def _l0_to_combine(self, scored: _Scored, l0: L0 | None, now: float) -> L0 | None:
         """``l0`` when it is combined with ``scored``: with ``combine_l0`` on, ``l0`` no older than
         ``l0_limit``, and ``scored``'s frame at ``camera.resolution``."""
         settings = self._settings
         if not settings.combine_l0 or l0 is None or scored.wrong_frame_size:
             return None
-        return l0 if is_fresh(l0, settings.l0_limit) else None
+        return l0 if is_fresh(l0, settings.l0_limit, now) else None
 
     def _combined(self, scored: _Scored, l0: L0 | None) -> Mapping[str, L1Entry]:
         """The classifier's L1 of ``scored`` with what ``l0`` says, under that result's manifest,
@@ -948,7 +951,7 @@ class L1Loop:
 
     def _load_scorer(self) -> Scorer | None:
         try:
-            scorer, self._classifier_choice = load_scorer(self._settings)
+            scorer, self._classifier_choice = load_scorer(self._settings, self._clock)
         except Exception:  # What a model or an engine raises is theirs to choose.
             _log.exception("the model did not load")
             return None
@@ -977,7 +980,7 @@ class L1Loop:
             geometry = self._geometry
             homography = _homography(self._drift_reading())
             after = None if self._taken is None else self._source.arrival_after(self._taken)
-            since = frame.arrived_at if after is None else after
+            since = frame.arrival if after is None else after
             previous, self._taken = self._taken, frame.id
         scored = self._score(frame, geometry, homography, since)
         if scored is None or scored.cut_ms is None:
@@ -993,7 +996,7 @@ class L1Loop:
                 self._power_off_shown = self._classifier_shown = False
                 self._results.add(now)
                 self._advance()
-                ready = datetime.now(UTC)
+                ready = self._clock()
                 timed = _Timed(
                     scored.frame.id,
                     scored.capture_ms,
@@ -1001,14 +1004,14 @@ class L1Loop:
                     scored.cut_ms,
                     scored.classify_ms,
                     scored.sensors,
-                    _ms_between(since, ready),
+                    (ready - since) * 1000,
                 )
                 self._window.append((now, timed))
                 self._forget(now)
                 if timed.cut_ms is not None and timed.classify_ms is not None:
                     self._period.add(
                         ScoredResult(
-                            ready,
+                            datetime.now(UTC),
                             timed.service_ms,
                             timed.capture_ms,
                             timed.decode_ms,
@@ -1030,14 +1033,14 @@ class L1Loop:
         frame: Frame,
         geometry: _Geometry,
         homography: tuple[float, ...] | None,
-        since: datetime,
+        since: float,
     ) -> _Scored | None:
         """The result of ``frame``, with each sensor where ``homography`` puts it, and its wait
         counted from ``since``. None when it is dropped."""
-        capture_ms = _ms_between(since, datetime.now(UTC))
-        start = time.perf_counter()
+        taken = self._clock()
+        capture_ms = (taken - since) * 1000
         image = decode(frame.jpeg)
-        decode_ms = (time.perf_counter() - start) * 1000
+        decode_ms = (self._clock() - taken) * 1000
         if image is None:
             return None
         if geometry.size is not None and (image.shape[1], image.shape[0]) != geometry.size:
@@ -1128,7 +1131,7 @@ class L1Loop:
         l0 = None if self._archive is None else self._newest_l0()
         drift = self._drift_reading()
         if live_reason is None and scored is not None:
-            l1 = self._combined(scored, self._l0_to_combine(scored, l0))
+            l1 = self._combined(scored, self._l0_to_combine(scored, l0, now))
         else:
             l1 = {
                 id: L1Entry("unknown", reason=geometry.unknown.get(id, live_reason))

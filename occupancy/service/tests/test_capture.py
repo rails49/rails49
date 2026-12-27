@@ -95,10 +95,13 @@ def is_alive(pid: int) -> bool:
 def test_a_frame_from_the_pipe_is_the_latest_frame(tmp_path: Path) -> None:
     first = noise_jpeg()
     fake = install(tmp_path, [send(first), HANG])
-    with capturing(fake) as capture:
+    clock = Clock()
+    clock.now = 5.0
+    with capturing(fake, clock) as capture:
         frame = wait_for(capture.latest)
     assert frame.jpeg == first
     assert frame.arrived_at.tzinfo is not None
+    assert frame.arrival == 5
 
 
 def test_a_frame_wakes_those_that_wait_once_it_is_the_latest(
@@ -188,8 +191,8 @@ def test_capture_keeps_when_the_frame_after_one_arrived(tmp_path: Path) -> None:
         after_before = capture.arrival_after(taken.id)
         after_first = capture.arrival_after(arrived[0].id)
         after_newest = capture.arrival_after(arrived[1].id)
-    assert after_before == arrived[0].arrived_at
-    assert after_first == arrived[1].arrived_at
+    assert after_before == arrived[0].arrival
+    assert after_first == arrived[1].arrival
     assert after_newest is None
 
 
