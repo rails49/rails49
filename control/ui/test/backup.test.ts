@@ -20,6 +20,7 @@ import "../src/ui/tc-backup.js";
 import "../src/ui/tc-app.js";
 import { ASK_MS, Backing, type BackupStore } from "../src/model/backup.js";
 import type { BackupDoc } from "../src/model/store.js";
+import type { ViewId } from "../src/model/views.js";
 import type { TcApp } from "../src/ui/tc-app.js";
 import type { TcBackup } from "../src/ui/tc-backup.js";
 import type { TcSettings } from "../src/ui/tc-settings.js";
@@ -28,6 +29,7 @@ import {
   edited,
   mounted,
   named,
+  power,
   serving,
   session,
   settings,
@@ -1043,6 +1045,32 @@ describe("the note in the band", () => {
   });
 });
 
+/** The two events a browser tells a page it is going by, each alone. */
+const GOING: [string, (shell: TcApp) => Promise<void>][] = [
+  [
+    "pagehide",
+    async (shell) => {
+      window.dispatchEvent(new Event("pagehide"));
+      await settled(shell);
+    },
+  ],
+  [
+    "visibilitychange",
+    async (shell) => {
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        get: () => "hidden",
+      });
+      try {
+        document.dispatchEvent(new Event("visibilitychange"));
+        await settled(shell);
+      } finally {
+        Reflect.deleteProperty(document, "visibilityState");
+      }
+    },
+  ],
+];
+
 /**
  * After a restore, everything that read the store before it reads it again:
  * the page, reloaded so the editor cannot save back what it read before, and
@@ -1108,6 +1136,8 @@ describe("what follows a restore", () => {
       backup,
       read: stored,
       review: () => Promise.resolve(DERIVES),
+      catalogue: { hopper: { model: "hopper", kind: "freight", length: 100 } },
+      documentOf: (roster) => ({ roster, trains: {}, cars: { "hopper-1": { model: "hopper" } } }),
     });
     const page = await joined("edit");
     await said(page, "tc49/layout/state/power", { power: "off" });
@@ -1249,58 +1279,163 @@ describe("what follows a restore", () => {
     expect(asking()).toBe("reversing-loops");
   });
 
+  function draws(page: TcApp): void {
+    session(page).place("block", [8, 0]);
+    edited(page);
+  }
+
+  /** An edit the apps build from, whose save names the railroad again. */
+  function addresses(page: TcApp): void {
+    const railroad = stocking(page).railroad!;
+    railroad.stock!.carAddress("hopper-1", "7");
+    railroad.edited();
+  }
+
+  /** The edits, each with the view it is made in and the path that takes it. */
+  const EDITS: [string, (page: TcApp) => void, ViewId, string][] = [
+    ["drawing", draws, "edit", "/drawings/toy"],
+    ["roster", addresses, "stock", "/rosters/toy"],
+  ];
+
+  /** *Discard and restore* pressed, and what `restores` answers. `sent` runs
+   *  once the request is out. */
+  async function discards(page: TcApp, sent = () => {}): Promise<(string | null)[]> {
+    const reloads = await restores(page);
+    expect(reads(open(page)!)).toContain("restoring discards them");
+    press(open(page)!, "Discard and restore");
+    sent();
+    await settled(page);
+    return reloads;
+  }
+
   /** Edits a person discarded are not written over what the restore wrote. */
-  describe("over edits that were discarded", () => {
+  describe.each(EDITS)("over a %s that was discarded", (_, edit, view, path) => {
     const REFUSED = { ...RESTORED, ok: false, said: "refused: toy changed since the last backup" };
 
-    function draws(page: TcApp): void {
-      session(page).place("block", [8, 0]);
-      edited(page);
+    it.each(GOING)("writes nothing on %s", async (_, goes) => {
+      const { page, store } = await loaded();
+      edit(page);
+      await settled(page);
+      expect(await discards(page)).toEqual(["toy"]);
+      await goes(page);
+      expect(store.saved).toEqual([]);
+    });
+
+    it("writes nothing on leaving the view", async () => {
+      const { page, store } = await loaded();
+      await shows(page, view);
+      edit(page);
+      await settled(page);
+      await discards(page);
+      await shows(page, "run");
+      expect(store.saved).toEqual([]);
+    });
+
+    it.each(GOING)("writes it on %s where the store refused", async (_, goes) => {
+      const { page, store } = await loaded(REFUSED);
+      edit(page);
+      await settled(page);
+      expect(await discards(page)).toEqual([]);
+      expect(asking()).toBeNull();
+      await goes(page);
+      expect(store.saved.map((one) => one.path)).toEqual([path]);
+    });
+  });
+
+  /** A save whose `PUT` the store has not answered when the restore works. */
+  describe("over a save under way", () => {
+    /** The `PUT` on `path` held in flight until what this answers is called. */
+    function holding(page: TcApp, store: Answers, path: string): () => Promise<void> {
+      let answer = () => {};
+      store.held = (asked) =>
+        asked === path ? new Promise<void>((resolve) => (answer = resolve)) : null;
+      return async () => {
+        answer();
+        await settled(page);
+      };
     }
 
-    function adds(page: TcApp): void {
+    /** `edit` made and its view left, with the `PUT` on `path` held. */
+    async function saving(edit: (page: TcApp) => void, view: ViewId, path: string) {
+      const { page, store } = await loaded();
+      await shows(page, view);
+      edit(page);
+      await settled(page);
+      const answer = holding(page, store, path);
+      await shows(page, "run");
+      return { page, answer, saved: () => store.saved.map((one) => one.path) };
+    }
+
+    /** Two models made here, one with a photo: a save of four writes. */
+    function models(page: TcApp): void {
       const railroad = stocking(page).railroad!;
-      railroad.stock!.addTrain("ore");
+      const stock = railroad.stock!;
+      for (const name of ["a", "b"]) stock.renameModel(stock.newModel(), name);
+      stock.setPhoto(stock.modelRows().find((row) => row.name === "b")!.model, {
+        jpeg: new Uint8Array([1]),
+        shown: "data:,",
+      });
       railroad.edited();
     }
 
-    const EDITS: [string, (page: TcApp) => void, string][] = [
-      ["drawing", draws, "/drawings/toy"],
-      ["roster", adds, "/rosters/toy"],
-    ];
+    const WRITES = ["/catalogue/a", "/catalogue/b", "/catalogue/b/photo", "/rosters/toy"];
 
-    /** `edit` made, and *Discard and restore* pressed over it: the page, the
-     *  paths written since and what the storage held at each reload. */
-    async function discards(edit: (page: TcApp) => void, backup = RESTORED) {
-      const { page, store } = await loaded(backup);
-      edit(page);
-      await settled(page);
-      const reloads = await restores(page);
-      expect(reads(open(page)!)).toContain("restoring discards them");
-      press(open(page)!, "Discard and restore");
-      await settled(page);
-      return { page, reloads, saved: () => store.saved.map(({ path }) => path) };
-    }
-
-    it.each(EDITS)("does not write the %s as the page goes", async (_, edit) => {
-      const { page, reloads, saved } = await discards(edit);
-      await hides(page);
-      expect(saved()).toEqual([]);
-      expect(reloads).toEqual(["toy"]);
+    it.each(WRITES)("writes nothing after %s", async (path) => {
+      const { page, answer, saved } = await saving(models, "stock", path);
+      expect(await discards(page)).toEqual(["toy"]);
+      await answer();
+      expect(saved()).toEqual(WRITES.slice(0, WRITES.indexOf(path) + 1));
     });
 
-    it("does not write the drawing on leaving the Edit view", async () => {
-      const { page, saved } = await discards(draws);
-      await shows(page, "run");
-      expect(saved()).toEqual([]);
-    });
-
-    it.each(EDITS)("writes the %s where the store refused", async (_, edit, path) => {
-      const { page, reloads, saved } = await discards(edit, REFUSED);
-      expect(reloads).toEqual([]);
-      expect(asking()).toBeNull();
-      await hides(page);
+    it.each(EDITS)("names nothing once the %s lands", async (_, edit, view, path) => {
+      const { page, answer, saved } = await saving(edit, view, path);
+      expect(await discards(page)).toEqual(["toy"]);
+      await answer();
       expect(saved()).toEqual([path]);
+      expect(written()).toEqual([]);
+      expect(asking()).toBe("toy");
+    });
+
+    it("names nothing once the second of ON's saves lands", async () => {
+      const { page, store } = await loaded();
+      draws(page);
+      addresses(page);
+      await settled(page);
+      const answer = holding(page, store, "/drawings/toy");
+      pressOn(power(page), "toggle");
+      await settled(page);
+      expect(store.saved.map((one) => one.path)).toEqual(["/rosters/toy"]);
+
+      expect(await discards(page)).toEqual(["toy"]);
+      await answer();
+      expect(store.saved).toHaveLength(2);
+      expect(written()).toEqual([]);
+    });
+
+    it("keeps the name where the save lands with the broker gone, and the broker returns", async () => {
+      const { page, answer } = await saving(draws, "edit", "/drawings/toy");
+      expect(await discards(page, () => Broker.last!.closes())).toEqual(["toy"]);
+      await answer();
+      Broker.last!.opens();
+      await settled(page);
+      expect(written()).toEqual([]);
+      expect(asking()).toBe("toy");
+    });
+
+    it("keeps the name where the save landed before the restore, with the broker gone", async () => {
+      const { page, answer } = await saving(draws, "edit", "/drawings/toy");
+      const restore = answering();
+      const reloads = await discards(page, () => Broker.last!.closes());
+      await answer();
+      expect(reloads).toEqual([]);
+      restore();
+      await settled(page);
+      expect(reloads).toEqual(["toy"]);
+
+      Broker.last!.opens();
+      await settled(page);
+      expect(written()).toEqual([]);
+      expect(asking()).toBe("toy");
     });
   });
 
@@ -1417,19 +1552,17 @@ describe("what follows a restore", () => {
   });
 });
 
-/** The page going, as a browser says it: `pagehide`, then hidden. */
-async function hides(shell: TcApp): Promise<void> {
-  window.dispatchEvent(new Event("pagehide"));
-  Object.defineProperty(document, "visibilityState", {
-    configurable: true,
-    get: () => "hidden",
-  });
-  try {
-    document.dispatchEvent(new Event("visibilitychange"));
-    await settled(shell);
-  } finally {
-    Reflect.deleteProperty(document, "visibilityState");
-  }
+/** The store's answer to a restore, held until what this answers is
+ *  called. */
+function answering(): () => void {
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  const inner = globalThis.fetch;
+  globalThis.fetch = ((path: string, init?: RequestInit) =>
+    path === "/backup/restore"
+      ? held.then(() => inner(path, init))
+      : inner(path, init)) as typeof fetch;
+  return () => answer();
 }
 
 /** Every request the page sends from here, as `METHOD path`, through the
