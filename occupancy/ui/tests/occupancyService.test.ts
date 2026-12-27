@@ -387,14 +387,13 @@ describe('occupancyService', () => {
 
       let frame: SourceFrame | null | undefined;
       void source.next().then(answer => (frame = answer));
-      await new Promise(resolve => setTimeout(resolve, 10));
+      await vi.waitFor(() => expect(decodes).toHaveLength(1), { timeout: 5000 });
 
       expect(frame).toBeUndefined();
       expect(latestAsks()).toHaveLength(1);
 
       decodes[0].resolve();
-      await new Promise(resolve => setTimeout(resolve, 10));
-      expect(frame?.src).toBe('blob:frame-0');
+      await vi.waitFor(() => expect(frame?.src).toBe('blob:frame-0'), { timeout: 5000 });
       source.close();
     });
   });
@@ -647,16 +646,16 @@ describe('occupancyService', () => {
       // `shutdown()` releases what it knows about, and a frame decoding when
       // the view was left is not among it yet — so the decode releases its own
       // handle rather than pinning a blob for the page's lifetime.
-      let finish!: () => void;
+      let finish: (() => void) | undefined;
       HTMLImageElement.prototype.decode = () => new Promise<void>(resolve => (finish = resolve));
       const { source } = await opened([multipartAnswer(payload())]);
 
       const pending = source.next();
-      await new Promise(resolve => setTimeout(resolve, 10));
+      await vi.waitFor(() => expect(finish).toBeDefined(), { timeout: 5000 });
       expect(created).toEqual(['blob:frame-0']);
 
       source.close();
-      finish();
+      finish!();
 
       expect(await pending).to.be.null;
       expect(revoked).toEqual(['blob:frame-0']);
