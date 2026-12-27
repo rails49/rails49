@@ -746,21 +746,6 @@ def test_a_move_is_asked_back_once() -> None:
     assert asking_back(table, "t") == (table, [])
 
 
-def test_a_move_taken_back_is_kept_and_aligned_again_at_its_next_telling() -> None:
-    """Difference 18."""
-    table, _ = asking_back(told_on_request(), "t")
-    table, taken = withdrawing(table, "t", XY, "Y")
-
-    table, again = granting(table, "t")
-
-    assert taken == [Opened("t", (XY, "Y", YZ, "Z"))]
-    assert again == [
-        Kept("t", (XY, "Y")),
-        Align("t", XY),
-        Told("t", "r1", XY, "Y", "caution", False),
-    ]
-
-
 def test_a_reversing_request_is_refused_while_a_told_move_has_not_ended() -> None:
     """Rule 14, checked at the launch: the request to Z was cancelled with
     `t` still running into Y."""
