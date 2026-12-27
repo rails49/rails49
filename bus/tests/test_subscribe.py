@@ -37,8 +37,8 @@ class Client:
         self.kept: dict[str, Payload] = {}
         self.filters: set[str] = set()
         self.loses_at = ""
-        """The call whose answer is a lost connection: `subscribe`, `publish`
-        or none."""
+        """The call whose answer is a lost connection, `subscribe` or
+        `publish`; or `is_connected`, where it is lost just after a yes."""
         self.due: deque[Callable[[], None]] = deque()
         self.last: Callable[[], None] = lambda: None
         """The answer that came last."""
@@ -58,10 +58,15 @@ class Client:
         self.on_disconnect(self, None, None, lost, None)
 
     def is_connected(self) -> bool:
-        return self._connected
+        connected = self._connected
+        if connected and self.loses_at == "is_connected":
+            self.loses()
+        return connected
 
     def subscribe(self, topic: str, qos: int) -> tuple[MQTTErrorCode, int]:
         mid = next(self._mids)
+        if not self._connected:
+            return MQTTErrorCode.MQTT_ERR_SUCCESS, mid  # Queued, and never sent.
         self.filters.add(topic)
         if self.loses_at == "subscribe":
             self.due.append(self.loses)
@@ -117,6 +122,8 @@ def client(monkeypatch: pytest.MonkeyPatch) -> Client:
     made_on(monkeypatch, made)
 
     def wait(condition: threading.Condition, timeout: float | None = None) -> bool:
+        # Every `Condition.wait` comes here, `Event.wait` included, and one of 0
+        # only looks.
         if timeout == 0:
             return False
         made.answers()
@@ -140,7 +147,7 @@ def test_a_subscribe_returns_with_the_row_the_broker_keeps(client: Client) -> No
 
 
 @pytest.mark.parametrize("rejoin", (True, False))
-@pytest.mark.parametrize("loses_at", ("subscribe", "publish"))
+@pytest.mark.parametrize("loses_at", ("is_connected", "subscribe", "publish"))
 def test_a_connection_lost_during_a_subscribe_ends_it(
     client: Client, loses_at: str, rejoin: bool
 ) -> None:
@@ -226,4 +233,5 @@ def test_two_clients_given_no_id_share_no_topic(
         MqttBus()
         client.connects()
 
+    assert (len(one.filters), len(other.filters)) == (1, 1)
     assert one.filters.isdisjoint(other.filters)
