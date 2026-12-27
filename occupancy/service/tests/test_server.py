@@ -2337,14 +2337,16 @@ def test_the_archive_served_is_the_one_the_loop_opened(tmp_path: Path) -> None:
         assert json.loads(response.read())["id"] == "archive-1"
 
 
+@pytest.mark.usefixtures("a_second_a_line")
 def test_the_checker_passes_with_no_archive_with_the_camera_on_and_off(tmp_path: Path) -> None:
+    # Comment lines with no wait between them: with no sensor, ``events`` holds nothing else.
     with live(
-        tmp_path / "nothing-here", {}, railroad=lambda: "Riverton", comment_every=0.05
+        tmp_path / "nothing-here", {}, railroad=lambda: "Riverton", comment_every=0
     ) as service:
-        assert check(service.base, timeout=5, events_for=0) == []  # Before any frame.
+        assert check(service.base, timeout=5, events_for=4) == []  # Before any frame.
 
         wait_until_served(service, service.source.show(jpeg(WIDTH * 2, HEIGHT * 2)))
-        assert check(service.base, timeout=5, events_for=0, save=True) == []
+        assert check(service.base, timeout=5, events_for=4, save=True) == []
 
         service.source.state = "lost"
-        assert check(service.base, timeout=5, events_for=0) == []
+        assert check(service.base, timeout=5, events_for=4) == []
