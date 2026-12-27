@@ -931,16 +931,18 @@ describe('rr-app', () => {
       it('stays on Setup, says no railroad is loaded, opens no archive and offers no Live (#1903)', async () => {
         named(null);
         const { el } = await mounted(null);
-        await new Promise(resolve => setTimeout(resolve, 20));
-        await el.updateComplete;
+        await vi.waitFor(
+          () =>
+            expect(editor(el).shadowRoot!.querySelector('.placeholder')!.textContent!.trim()).toBe(
+              NO_RAILROAD_MESSAGE
+            ),
+          { timeout: 5000 }
+        );
 
         expect(currentView(el)).toBe('Setup');
         expect(viewLabels(el)).not.toContain('Live');
         expect(session(el)).to.be.null;
         expect(files(el)).to.be.null;
-        expect(editor(el).shadowRoot!.querySelector('.placeholder')!.textContent!.trim()).toBe(
-          NO_RAILROAD_MESSAGE
-        );
         expect(writes()).toEqual([]);
       });
 

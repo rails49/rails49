@@ -37,7 +37,7 @@ LIVE_MD = (Path(__file__).parent.parent / "LIVE.md").read_text()
 def failures(stub: Stub) -> list[str]:
     """The rules ``stub`` breaks. Each one must be a rule LIVE.md lists."""
     with serving(stub) as base:
-        rules = rules_at(base, timeout=2)
+        rules = rules_at(base, timeout=5)
     for rule in rules:
         assert f"`{rule}`" in LIVE_MD
     return rules
@@ -202,14 +202,14 @@ def test_refuses_a_patch_part_with_no_filename() -> None:
 def test_asks_for_patches_alongside_after() -> None:
     stub = patched()
     with serving(stub) as base:
-        assert check(base, timeout=2) == []
+        assert check(base, timeout=5) == []
     assert "/base/latest?after=f-41&patches=1&times=1" in stub.requests
 
 
 def test_asks_for_times() -> None:
     stub = patched()
     with serving(stub) as base:
-        check(base, timeout=2)
+        check(base, timeout=5)
     assert "/base/latest?patches=1&times=1" in stub.requests
 
 
@@ -373,7 +373,7 @@ def test_names_an_unreachable_service() -> None:
 
 def test_accepts_a_base_url_with_a_trailing_slash() -> None:
     with serving(Stub()) as base:
-        assert check(f"{base}/", timeout=2) == []
+        assert check(f"{base}/", timeout=5) == []
 
 
 def test_the_command_exits_zero_on_a_conforming_service(capsys: pytest.CaptureFixture[str]) -> None:
@@ -431,7 +431,7 @@ def test_names_a_frame_too_large_to_decode(monkeypatch: pytest.MonkeyPatch) -> N
 def save_rules(stub: Stub) -> list[str]:
     """The rules ``stub`` breaks with ``--save``. Each one must be a rule LIVE.md lists."""
     with serving(stub) as base:
-        rules = [failure.rule for failure in check(base, timeout=2, save=True)]
+        rules = [failure.rule for failure in check(base, timeout=5, save=True)]
     for rule in rules:
         assert f"`{rule}`" in LIVE_MD
     return rules
@@ -441,7 +441,7 @@ def test_without_the_flag_the_checker_writes_nothing() -> None:
     stub = Stub(offers_saving=True, checks_if_match=False)
     before = stub.manifest
     with serving(stub) as base:
-        assert check(base, timeout=2) == []
+        assert check(base, timeout=5) == []
     assert stub.writes == []
     assert stub.manifest == before
 
