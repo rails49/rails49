@@ -39,8 +39,7 @@ from rails49_testing.broker import Broker, until
 from rails49_testing.ports import free_port
 from rails49_testing.waits import stopped_in_a_wait
 
-from dccex import __main__ as dccex_main
-from dccex.__main__ import retained, serve
+from dccex.__main__ import serve
 from dccex.journal import Journal
 from dccex.store import Scripts
 from tests.brokers import drained, settle
@@ -67,19 +66,6 @@ BACKOFF_S = 0.01
 second and doubles to eight: a station that appears three lines after the app
 went looking for it is what these tests wait on, and waiting out a deployed
 backoff to see it would be waiting on nothing else."""
-
-RETAINED_S = 0.5
-"""How long the app waits for the broker's retained rows — the railroad, and
-the desired picture — before it opens the link, where the deployment gives
-each of them a second.
-
-Room enough for the railroad row, which is the one with a consequence: an
-app that opened its link before that row landed would have asked the store
-for no railroad's script, and the power ON it then refuses is not replayed
-when the script arrives a moment later (ADR-0013 d.6). The desired picture
-wants none of this room here — everything is on loopback and already queued
-by the time the subscription is acknowledged — and what the window costs a
-test is what it spends rather than what it proves."""
 
 SCRIPT_S = 0.05
 """How often the suite's app asks the store for its script, where the
@@ -219,7 +205,6 @@ class App:
                 "journal": self._journal,
                 "id": self.id,
                 "period_s": self.period_s,
-                "retained_s": RETAINED_S,
                 "script_s": SCRIPT_S,
                 "first_backoff_s": BACKOFF_S,
                 "max_backoff_s": BACKOFF_S,
@@ -268,19 +253,6 @@ def app(
         running.stop()
 
 
-@pytest.fixture
-def railroad_first(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The app comes up once the row that names its railroad has landed,
-    however late that is: for a test that has published one."""
-
-    def waited(
-        bus: MqttBus, topic: str, stop: threading.Event, timeout_s: float
-    ) -> None:
-        retained(bus, topic, stop, timeout_s=30.0)
-
-    monkeypatch.setattr(dccex_main, "retained", waited)
-
-
 def watching(broker: Broker) -> tuple[MqttBus, list[tuple[str, Payload]]]:
     """Another client of the same broker, and everything it hears: the app is
     only visible where anything else on the railroad sees it."""
@@ -303,6 +275,13 @@ def wanting(broker: Broker) -> MqttBus:
     bus = MqttBus(port=broker.port)
     assert bus.wait_connected(), "the writer never reached the broker"
     return bus
+
+
+def on_the_broker(hand: MqttBus) -> None:
+    """Return once the broker holds the rows `hand` has published: it takes
+    one client's messages in order, and answers this subscription behind
+    them."""
+    hand.subscribe(RAILROAD, lambda topic, payload: None)
 
 
 def test_a_cold_start_publishes_the_apps_own_rows(
@@ -365,6 +344,7 @@ def test_it_applies_the_desired_state_it_finds_on_the_broker(
     hand.publish(RAILROAD, {"name": "bench"})
     hand.publish(WANTED_TRACTION, {"addr": "10", "speed": 0.5})
     hand.publish(WANTED_TRACK, {"power": "on"})
+    on_the_broker(hand)
     station.opens()
     app.start()
 
@@ -554,7 +534,6 @@ def test_a_desired_value_it_cannot_read_leaves_it_running(
     witness.close()
 
 
-@pytest.mark.usefixtures("railroad_first")
 @pytest.mark.parametrize("app", [PERIOD_S, LONG_PERIOD_S], indirect=True)
 def test_it_runs_the_script_the_store_has_for_the_running_railroad(
     broker: Broker, station: Station, store: Store, app: App
@@ -567,6 +546,7 @@ def test_it_runs_the_script_the_store_has_for_the_running_railroad(
     store.opens()
     hand = wanting(broker)
     hand.publish(RAILROAD, {"name": "bench"})
+    on_the_broker(hand)
     station.opens()
     app.start()
     assert app.up.wait(TIMEOUT_S), "it never came up"
@@ -582,7 +562,6 @@ def test_it_runs_the_script_the_store_has_for_the_running_railroad(
     hand.close()
 
 
-@pytest.mark.usefixtures("railroad_first")
 @pytest.mark.parametrize("app", [PERIOD_S, LONG_PERIOD_S], indirect=True)
 def test_a_new_script_text_stands_the_railroad_down_and_ends_the_process(
     broker: Broker, station: Station, store: Store, app: App
@@ -595,6 +574,7 @@ def test_a_new_script_text_stands_the_railroad_down_and_ends_the_process(
     store.opens()
     hand = wanting(broker)
     hand.publish(RAILROAD, {"name": "bench"})
+    on_the_broker(hand)
     station.opens()
     app.start()
     assert app.up.wait(TIMEOUT_S), "it never came up"
@@ -613,7 +593,6 @@ def test_a_new_script_text_stands_the_railroad_down_and_ends_the_process(
     hand.close()
 
 
-@pytest.mark.usefixtures("railroad_first")
 @pytest.mark.parametrize("app", [PERIOD_S, LONG_PERIOD_S], indirect=True)
 def test_a_railroad_that_gives_the_same_text_leaves_it_running(
     broker: Broker, station: Station, store: Store, app: App
@@ -627,6 +606,7 @@ def test_a_railroad_that_gives_the_same_text_leaves_it_running(
     witness, heard = watching(broker)
     hand = wanting(broker)
     hand.publish(RAILROAD, {"name": "bench"})
+    on_the_broker(hand)
     station.opens()
     app.start()
     assert app.up.wait(TIMEOUT_S), "it never came up"

@@ -202,7 +202,7 @@ took from the rest is copied from `control` at `8950c92`:
 | In `control` at `8950c92` | Here |
 | --- | --- |
 | `src/tc49/lib/payload.py`: `commanded_power`, `desired_speed`, `desired_position`, `desired_aspect`, `desired_function` | `src/dccex/rows.py` |
-| `src/tc49/lib/startup.py`: `connected`, `retained`, `command_line`, `PERIOD_S`, `BROKER_S`, `RETAINED_S`, `TICK_S` | `src/dccex/__main__.py` |
+| `src/tc49/lib/startup.py`: `connected`, `command_line`, `PERIOD_S`, `BROKER_S` | `src/dccex/__main__.py` |
 | `src/tc49/lib/loading.py`: `RAILROAD` | `src/dccex/translator.py` |
 
 `command_line` takes `--broker` only; `__main__.py` adds `--store` itself.
