@@ -139,9 +139,10 @@ class MqttBus:
         in `last_values`, and an event published next is not missed. QoS 0 does
         not promise each kept row: one the broker drops is missed.
 
-        The wait has no time limit. A lost connection ends it. While
-        disconnected `subscribe` returns at once, and the filter is subscribed
-        when the connection lands.
+        The wait ends when a marker the client sends itself is back. It has no
+        time limit: a marker the broker drops leaves the caller waiting until
+        the connection is lost. While disconnected `subscribe` returns at once,
+        and the filter is subscribed when the connection lands.
 
         A second handler on a filter has the broker send the filter's retained
         values again, to the first handler too.
@@ -149,8 +150,11 @@ class MqttBus:
         validate_filter(topic_filter)
         with self._lock:
             self._subscriptions.append((topic_filter, handler))
+        # Read before `connected`, so that a connection lost after it said yes
+        # ends the wait.
+        losses = self._losses
         if self.connected:
-            self._subscribe_and_wait(topic_filter)
+            self._subscribe_and_wait(topic_filter, losses)
 
     def publish(self, topic: str, payload: Payload) -> None:
         """Raises where the payload does not encode as JSON."""
@@ -224,11 +228,9 @@ class MqttBus:
         self._client.disconnect()
         self._client.loop_stop()
 
-    def _subscribe_and_wait(self, topic_filter: str) -> None:
+    def _subscribe_and_wait(self, topic_filter: str, losses: int) -> None:
         """Never call this on the network thread, which is what reads the
         answers."""
-        with self._answered:
-            losses = self._losses
         code, mid = self._client.subscribe(topic_filter, qos=QOS)
         if code != MQTTErrorCode.MQTT_ERR_SUCCESS or mid is None:
             self._say(f"subscription to {topic_filter} refused: {code}")
