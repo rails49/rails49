@@ -951,21 +951,19 @@ def withdrawing(
 ) -> tuple[Table, list[Result]]:
     """`layout` took back the move of `train` over `transit` into `into`, with
     the train still in the block it left (`move_withdrawn`). Taken only for
-    the last telling of the train, asked back, from a block still kept for
-    it, whether or not the train has a request; anything else comes back as
-    the table given, with no result. A request under way is told that move
-    again at its next grant."""
+    the last telling of the train, asked back and not ended, from a block
+    still kept for it; anything else comes back as the table given, with no
+    result."""
     chain = table.chains[train]
     at = _last_block(chain)
     if (
-        not chain.asked_back
+        chain.ended
+        or not chain.asked_back
         or at < 2
         or chain.pieces[at - 1 : at + 1] != (transit, into)
     ):
         return table, []
     back, opened = rule_7_taken_back(chain)
-    if back.active is not None:
-        back = replace(back, active=replace(back.active, at=back.active.at - 1))
     return _judged(table, _with(table, train, back), [Opened(train, opened)])
 
 

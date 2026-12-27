@@ -152,6 +152,22 @@ def test_a_request_launches_when_a_reading_ends_the_told_move() -> None:
     assert yard.launched()["second"][:3] == ["dn_w", SECOND, "dn_e"]
 
 
+def test_a_take_back_that_comes_after_the_move_ended_is_dropped() -> None:
+    """The nose at dn_w.B ends the move with the tail still in yard_w.
+    `second` is under way from dn_w by then, and keeps its track."""
+    yard = TwoRequests("dn_w.A", ("dn_w.B", "yard_e.A"), FIRST)
+    yard.cancels_first()
+    for sensor in ("yard_w.B", "dn_w.A", "dn_w.B"):
+        deliver(yard.bus, *settled(sensor))
+    track = yard.track()
+    assert track == ["yard_w", FIRST, "dn_w", SECOND, "dn_e"]
+
+    yard.takes_the_move_back()
+
+    assert yard.since("move_withdrawn") == []
+    assert yard.track() == track
+
+
 def test_a_bare_end_launches_from_the_block_the_train_never_left() -> None:
     """`B` is yard_w.B once the move is taken back. The track into dn_w is
     kept and aligned again and the move is told again (difference 18)."""

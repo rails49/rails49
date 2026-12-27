@@ -1683,9 +1683,8 @@ class Dispatcher:
         in its block: nothing had driven it since `layout` acted on the move
         (#1068), or it runs on short of its block's far sensor and `layout`
         stops it there (#1495). The table takes it (`rules.withdrawing`, rule
-        7): it is taken only for the train's last telling, asked back, whether
-        or not the train has a request, and the pieces the train was told onto
-        open.
+        7): it is taken only for the train's last telling, asked back and not
+        ended, and the pieces the train was told onto open.
 
         Anything else is dropped (#1080): the answer is about a move this
         dispatcher no longer holds."""
