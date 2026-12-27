@@ -108,8 +108,8 @@ class UnstalledSettings(L1Settings):
 
 
 class Clock:
-    """A clock a test sets. ``looks`` counts its readings. At 0, where it starts, a frame shown at
-    an age in ms has that age exactly, with no rounding."""
+    """A clock a test sets. ``looks`` counts its readings. It starts at 0, where a frame's age in
+    whole ms comes back as it was given up to 1000, and mostly past that: 1001 does not."""
 
     def __init__(self) -> None:
         self.now = 0.0

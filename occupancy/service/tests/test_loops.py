@@ -1,5 +1,6 @@
-"""The threads of the scoring loop, the detector's loop and the drift check: what wakes each, and
-that a stop ends each wait. What one step of them does is in the tests of each."""
+"""The threads of the scoring loop, the detector's loop and the drift check: what wakes each, that a
+stop ends each wait, and that a slow drift check delays no L1. What one step of them does is in the
+tests of each."""
 
 import threading
 from collections.abc import Callable
@@ -153,6 +154,23 @@ def test_a_lost_camera_is_told_with_no_frame_and_no_read(tmp_path: Path) -> None
         loops.source.state = "lost"
         change = subscription.get(5)
     assert change == L1Change("s1", L1Entry("unknown", reason="no frames"))
+
+
+def test_a_slow_drift_check_does_not_delay_l1(tmp_path: Path) -> None:
+    loops = Loops(tmp_path)
+    release = loops.checks.gate = threading.Event()
+    with running(loops.loop):
+        try:
+            loops.source.show()
+            assert loops.took_one("drift") and loops.took_one("l1")
+            for _ in range(3):  # The check is still on its one reading.
+                loops.source.show()
+                assert loops.took_one("l1")
+                wait_for(lambda: loops.loop.latest().frame == loops.source.frame)
+                assert loops.loop.latest().l1["s1"].state == "occupied"
+            assert loops.taken("drift") == 1
+        finally:
+            release.set()  # Before the loop stops, which waits for the check.
 
 
 def no_frame(loops: Loops) -> None:

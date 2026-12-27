@@ -1,6 +1,5 @@
 """The drift monitor over the L1 loop, with the real check and with a fake one."""
 
-import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -23,14 +22,11 @@ from fake_l1 import (
     loaded,
     picture,
     png,
-    running,
     step,
     step_each,
-    wait_for,
     write_archive,
 )
 
-from occupancy_service.capture import Frame
 from occupancy_service.drift import Alignment, DriftReading, DriftUnmeasured, FailedFit
 from occupancy_service.l1 import L1Entry, L1Loop, L1Result
 from occupancy_service.l1_changes import L1Change
@@ -67,16 +63,6 @@ def _loop(
     settings = {"drift_every": 0, "drift_min_blocks": 4, **settings}
     l1 = UnstalledSettings(archive, **settings)
     return loaded(L1Loop(l1, source, FakeScorer(SCORES), make_drift_check=checks, clock=clock))
-
-
-def _served(loop: L1Loop, frame: Frame) -> L1Result:
-    """Wait until a loop on its threads has a result of ``frame``."""
-
-    def found() -> L1Result | None:
-        result = loop.latest()
-        return result if result.frame == frame else None
-
-    return wait_for(found)
 
 
 def _alignment(result: L1Result) -> Alignment:
@@ -596,17 +582,3 @@ def test_a_reading_begun_before_a_reload_is_not_taken(tmp_path: Path) -> None:
     assert loop.latest().drift == DriftUnmeasured("no reference image")
     assert step(loop, "drift") is None
     assert checks.reads == 1
-
-
-def test_a_slow_check_does_not_delay_l1(tmp_path: Path) -> None:
-    source = FakeSource()
-    checks = FakeChecks()
-    checks.gate = threading.Event()
-    with running(_loop(_archive(tmp_path), source, checks)) as loop:
-        source.show()
-        assert checks.started.acquire(timeout=5)
-        for _ in range(3):  # The check is still on its one reading.
-            result = _served(loop, source.show())
-            assert result.l1 == REPORTING
-        assert checks.reads == 1
-        checks.gate.set()
