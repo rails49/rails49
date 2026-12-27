@@ -221,15 +221,23 @@ def picks(bus: MqttBus, railroad: str, running: Process) -> None:
 
 
 def dropped(bus: MqttBus, railroad: str, running: Process) -> None:
-    """The gesture made while the rails have power, and nothing loaded by it.
+    """The gesture made while the rails have power: nothing is loaded by it and
+    the row does not name it.
 
-    The app takes gestures in the order they are made and prints each load. So
-    the one it does take, made next with the power off, shows what it did with
-    this one."""
+    The app takes gestures in the order they are made. So the one it does take,
+    made next with the power off, comes behind all that it did with this one:
+    in what it prints, and on the row."""
+    rows: list[Payload] = []
+    bus.subscribe(RAILROAD, lambda _topic, payload: rows.append(payload))
+    bus.drain()
     pick(bus, railroad)
     bus.publish("tc49/layout/power_wanted", {"power": OFF})
     dark(bus)
     picks(bus, WAS, running)
+    assert drained(
+        bus, lambda: rows[-1]["name"] == WAS and rows[-1]["at"] != rows[0]["at"], UP_S
+    ), "the row was not published again"
+    assert {row["name"] for row in rows} == {WAS}, "the row moved"
     assert railroad not in running.said(), running.said()
 
 

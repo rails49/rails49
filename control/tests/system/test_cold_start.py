@@ -33,11 +33,14 @@ rule and is `test_reload.py`.
 
 import shutil
 import urllib.request
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
 from json import loads
 from pathlib import Path
 
 import pytest
+from bus.bus import Payload
+from bus.inventory import is_state_topic
 from bus.mqtt import MqttBus
 from rails49_testing.broker import Broker, until
 
@@ -52,8 +55,48 @@ RAILROAD = "crossover-yard"
 theirs. Which one it is decides nothing here — what is under test is the
 process — so it is the one the rest of the suite draws on."""
 
-ALIVE_CONFIRMED = "tc49/layout/alive_confirmed"
-"""What either binding of the layout interface says from its loop."""
+
+@dataclass(frozen=True)
+class Asked:
+    """A message an app that is up answers each time it comes, and the topic
+    of the answer."""
+
+    topic: str
+    payload: Callable[[int], Payload]
+    """The `n`th message: some are answered only where they change something."""
+    answer: str
+
+
+def _gap(n: int) -> Payload:
+    return {"point_gap": 1 + n / 10}
+
+
+SETTINGS = Asked("tc49/layout/settings_wanted", _gap, "tc49/layout/state/settings")
+ASKED = {
+    "scheduler": Asked(
+        "tc49/dispatch/train_placed",
+        lambda n: {"train": "freight_1", "block": ("yard_w", "yard_e")[n % 2]},
+        "tc49/schedule/state/facing",
+    ),
+    "dispatcher": Asked(
+        "tc49/dispatch/request_submitted",
+        lambda n: {"id": f"r-{n}"},
+        "tc49/dispatch/request_rejected",
+    ),
+    "curves": Asked(
+        "tc49/curves/decoder_wanted",
+        lambda n: {"addr": "99", "action": "setup"},
+        "tc49/curves/state/setup/99",
+    ),
+    "layout": SETTINGS,
+    "simulator": SETTINGS,
+}
+"""What each app of `APPS` is asked: `curves` for a locomotive that is not
+there, which it answers on a row of its own."""
+
+TURNS = 5
+"""How many messages an app answers, one after another, before what it has
+left on the broker is read: as many turns of its loop at least."""
 
 GONE_S = 30.0
 """How long an app is given to end once its broker has restarted, before it
@@ -122,6 +165,24 @@ def name(app: App, running: Process, broker: Broker) -> None:
     hand.close()
 
 
+def answers(app: App, broker: Broker) -> None:
+    """Return once `app` has answered `TURNS` messages, each sent once the one
+    before was answered, so that each is taken in a later turn."""
+    hand = MqttBus(port=broker.port)
+    assert hand.wait_connected(), "the hand never reached the broker"
+    asked = ASKED[app.name]
+    heard: list[Payload] = []
+    hand.subscribe(asked.answer, lambda _topic, payload: heard.append(payload))
+    hand.drain()
+    for n in range(TURNS):
+        before = len(heard)
+        hand.publish(asked.topic, asked.payload(n))
+        assert drained(
+            hand, lambda before=before: len(heard) > before, UP_S
+        ), f"'{app.name}' did not answer {asked.payload(n)}"
+    hand.close()
+
+
 def standing_rows(app: App) -> dict[str, object]:
     """What an app leaves retained while it stands: the binding of the layout
     interface names no railroad on the row it writes, and every other app
@@ -171,26 +232,16 @@ def test_an_app_comes_up_alone_and_leaves_its_rows_retained(
         waiting(app, running)
         if app.store:
             store.start()
-        witness = MqttBus(port=broker.port)
-        assert witness.wait_connected(), "the witness never reached the broker"
-        heard: list[str] = []
-        witness.subscribe("tc49/#", lambda topic, payload: heard.append(topic))
         name(app, running, broker)
-        # A follower prints `up on` once the broker has taken what it opens
-        # with. A binding says that it is up behind what it opens with.
-        opens = {*app.rows, ALIVE_CONFIRMED} if app.answers else set(app.rows)
-        assert drained(
-            witness, lambda: opens <= set(heard), timeout=UP_S
-        ), f"'{app.name}' never published {sorted(opens)}:\n{running.said()}"
-        witness.close()
+        answers(app, broker)
 
         # Its rows and nothing else: with no other app running, every row the
         # broker holds is this one's (ADR-0035) — or the row the railroad was
         # named on, which a binding wrote itself and a follower was handed.
-        assert set(picture(broker)) == {
-            *app.rows,
-            ROW,
-        }, f"'{app.name}' left a row it does not own"
+        owned = {*app.rows, ROW}
+        if is_state_topic(ASKED[app.name].answer):
+            owned.add(ASKED[app.name].answer)
+        assert set(picture(broker)) == owned, f"'{app.name}' left a row it does not own"
         assert running.running, f"'{app.name}' stopped on its own:\n{running.said()}"
     finally:
         running.stop()
@@ -289,6 +340,11 @@ def test_an_app_stands_on_a_box_whose_store_is_empty(
                 lambda: late.last_values[ROW].get("name") == RAILROAD,
                 timeout=UP_S,
             ), f"'{app.name}' never named the railroad drawn on the row"
+        # What it published in a turn of standing is on the broker before them.
+        assert set(late.last_values) == {
+            *app.rows,
+            ROW,
+        }, f"'{app.name}' left a row it does not own"
         assert running.running, f"'{app.name}' stopped on its own:\n{running.said()}"
         late.close()
     finally:
