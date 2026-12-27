@@ -1071,12 +1071,8 @@ const GOING: [string, (shell: TcApp) => Promise<void>][] = [
   ],
 ];
 
-/**
- * After a restore, everything that read the store before it reads it again:
- * the page, reloaded so the editor cannot save back what it read before, and
- * the running apps, which the page that comes up asks for the loaded railroad
- * by name (#688, #2268).
- */
+/** The page and the running apps after a restore (store/BACKUP.md,
+ *  Restoring). */
 describe("what follows a restore", () => {
   const RESTORED: BackupDoc = {
     ...KEPT,
