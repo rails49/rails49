@@ -207,7 +207,7 @@ class LiveServer:
 
     def stop(self) -> None:
         self.stopping.set()
-        self.loop.wakes.wake()
+        self.loop.result_wakes.wake()
         if self._thread is not None:
             self._http.shutdown()
             self._thread.join()
@@ -350,7 +350,7 @@ class _Handler(BaseHTTPRequestHandler):
         frame within ``after_wait``, or else the newest at the end of that or as the server
         stops."""
         seen = 0 if after is None else self.live.seen_frame(after)
-        wakes = self.live.loop.wakes
+        wakes = self.live.loop.result_wakes
         deadline = self.live.clock() + self.live.settings.after_wait
         while True:
             count = wakes.count

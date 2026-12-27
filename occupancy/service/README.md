@@ -97,7 +97,9 @@ Each frame is judged through the newest [alignment](#drift). A sensor's position
 
 Once a frame is scored, the loop takes the camera's newest frame at once if there is a newer one, and sleeps only when there is none. `Capture` holds the newest complete frame and replaces it whole, so the loop reads no frame that is still arriving.
 
-The loop, the detector, the drift check and each `latest?after=` request sleep on one `occupancy_service.wakes.Wakes`, the capture's. A new frame wakes them, and so does all else that changes what they do: a new result, a pause or a resume, a reload, a new interval of the detector, and a stop. Each then looks again for something to do.
+The loop, the detector and the drift check sleep on one `occupancy_service.wakes.Wakes`, the capture's. A new frame wakes them, and so does all else that changes what they do: a pause or a resume, a reload, a new interval of the detector, and a stop. Each then looks again for something to do.
+
+A `latest?after=` request sleeps on another, `L1Loop.result_wakes`, so a frame does not send every request to the loop's lock as the loop takes it. It wakes once there is a newer frame to read: at a new result, at a pause or a reload, and at each camera frame while scoring is paused. The server's stop wakes it too.
 
 A frame's arrival, a result's stages and the runs of the detector and of the drift check are read from one monotonic clock, so setting the box's time of day changes no delay. `captured_at`, `since` and `at` in [LIVE.md](LIVE.md#timings) are times of day.
 
