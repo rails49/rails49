@@ -20,6 +20,8 @@ import json, os, sys, time
 
 here = os.path.dirname(sys.argv[0])
 if "-list_formats" in sys.argv:
+    with open(os.path.join(here, "listings.txt"), "a") as log:
+        log.write("listed\\n")
     with open(os.path.join(here, "formats.txt")) as formats:
         sys.stderr.write(formats.read())
     sys.exit(1)
@@ -103,6 +105,11 @@ class FakeFfmpeg:
             return []
         lines = log.read_text().splitlines()
         return [Start(**json.loads(line)) for line in lines if line.endswith("}")]
+
+    def listings(self) -> int:
+        """How often it has been asked for the camera's sizes."""
+        log = self.directory / "listings.txt"
+        return log.read_text().count("\n") if log.exists() else 0
 
 
 def formats(*sizes: str) -> str:
