@@ -33,9 +33,9 @@ class Camera:
     """One fake camera, listening on a port of its own.
 
     `answer` is what it does with a request: `"stream"` sends a frame every
-    `period_s` — `end_after` of them and then ends the body, or forever where
-    that is `None` — `"refuse"` answers 401, and `"silent"` answers 200 and
-    then sends nothing. Any path but `path` is 404.
+    `period_s` until `ends` is set and then ends the body, `"refuse"` answers
+    401, and `"silent"` answers 200 and then sends nothing. Any path but
+    `path` is 404.
     """
 
     def __init__(
@@ -44,14 +44,13 @@ class Camera:
         *,
         period_s: float = 0.02,
         size: int = 1024,
-        end_after: int | None = None,
         path: str = PATH,
     ) -> None:
         self.answer = answer
         self.path = path
         self.period_s = period_s
         self.size = size
-        self.end_after = end_after
+        self.ends = threading.Event()
         self.port = free_port()
         self.sent: list[bytes] = []
         self.authorizations: list[str | None] = []
@@ -78,14 +77,12 @@ class Camera:
 
     def numbered(self) -> Iterator[bytes]:
         """The frames one connection is sent, each numbered across them all."""
-        count = 0
-        while self.end_after is None or count < self.end_after:
+        while not self.ends.is_set():
             with self._lock:
                 self._numbered += 1
                 frame = jpeg(self._numbered, self.size)
                 self.sent.append(frame)
             yield frame
-            count += 1
             time.sleep(self.period_s)
 
 

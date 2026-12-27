@@ -9,7 +9,6 @@ many connections the camera was given, with which login, and when they went.
 
 import http.client
 import threading
-import time
 from collections.abc import Callable
 from urllib.parse import quote
 
@@ -140,9 +139,14 @@ def test_the_connection_outlives_its_last_reader_by_the_wait(
     assert [wait.seconds for wait in waits] == [LINGER_S, LINGER_S]
     assert camera.connections == 1, "a request during the wait opened another"
     waits[0].over()
-    time.sleep(0.2)
-    assert camera.gone == 0, "the second reader's wait was cut short by the first's"
-    waits[1].over()
+    answer = asked(face, picture("ore"))
+    next(parts(answer))
+    assert (
+        camera.connections == 1
+    ), "the second reader's wait was cut short by the first's"
+    answer.close()
+    assert until(lambda: len(waits) == 3), "no wait was begun"
+    waits[2].over()
     assert until(lambda: camera.gone == 1)
     assert camera.connections == 1
 
@@ -201,12 +205,13 @@ def test_a_camera_that_sends_no_first_frame_is_502_in_time(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """`elsewhere` is a camera asked at a path it does not serve. `silent` is
-    given up on after `silence_s`, and the others at once."""
+    given up on once `silence_s` is over, and the others at once."""
     join = cameras.join
 
     def impatient(camera: str) -> Stream:
-        cameras.silence_s = 0.3  # From here on: the request has been read.
-        return join(camera)
+        stream = join(camera)
+        cameras.silence_s = 0.0
+        return stream
 
     if answer == "away":
         url = away()
@@ -225,7 +230,8 @@ def test_a_camera_that_sends_no_first_frame_is_502_in_time(
 def test_a_stream_that_ends_ends_every_reader(
     railroad: Railroad, fake: Fake, face: int
 ) -> None:
-    railroad.roster({"ore": fake(period_s=0.1, end_after=10).url})
+    camera = fake()
+    railroad.roster({"ore": camera.url})
     readers = [asked(face, picture("ore")) for _ in range(2)]
     read: list[int] = []
 
@@ -235,6 +241,7 @@ def test_a_stream_that_ends_ends_every_reader(
     threads = [threading.Thread(target=drain, args=(one,)) for one in readers]
     for thread in threads:
         thread.start()
+    camera.ends.set()
     for thread in threads:
         thread.join(timeout=10)
     assert not any(thread.is_alive() for thread in threads), "a response never ended"
