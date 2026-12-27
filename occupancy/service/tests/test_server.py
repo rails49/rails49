@@ -5,6 +5,7 @@ import hashlib
 import http.client
 import io
 import json
+import queue
 import socket
 import struct
 import sys
@@ -47,6 +48,7 @@ from PIL import Image
 from occupancy_service.active_profile import LastMessage
 from occupancy_service.capture import Frame, Mode
 from occupancy_service.l1 import L1Loop, L1Result, L1Stats
+from occupancy_service.l1_changes import L1Subscription
 from occupancy_service.live_check import check
 from occupancy_service.server import LiveServer, ServerSettings
 from occupancy_service.setup import Processor
@@ -1876,12 +1878,16 @@ def test_events_then_sends_only_changes_and_none_for_a_new_confidence(tmp_path: 
 
 
 def test_events_sends_a_comment_line_every_so_often(tmp_path: Path) -> None:
-    with live(folder_archive(tmp_path), comment_every=0.05) as service:
+    clock = Clock()
+    with live(folder_archive(tmp_path), comment_every=15, clock=clock) as service:
         wait_until_served(service, service.source.show())
+        looks = clock.looks
         with event_stream(service) as stream:
             stream.next_event()
-            assert stream.next_block().startswith(b":")
-            assert stream.next_block().startswith(b":")
+            wait_for(lambda: clock.looks > looks)  # The first line's time is set.
+            for _ in range(2):
+                clock.now += 15
+                assert stream.next_block().startswith(b":")
 
 
 def test_comments_come_every_15_seconds_by_default() -> None:
@@ -1889,28 +1895,41 @@ def test_comments_come_every_15_seconds_by_default() -> None:
 
 
 @contextmanager
-def stalled_client(service: Live) -> Iterator[tuple[socket.socket, threading.Thread]]:
-    """A client of ``events`` that reads nothing, and the server's thread that writes to it."""
-    before = set(threading.enumerate())
+def stalled_client(
+    service: Live, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[tuple[socket.socket, threading.Thread]]:
+    """A client of ``events`` that reads nothing, and the server's thread that writes to it, which
+    may have ended."""
+    writers: queue.SimpleQueue[threading.Thread] = queue.SimpleQueue()
+    subscribe = service.loop.subscribe
+
+    def subscribed() -> L1Subscription:
+        writers.put(threading.current_thread())
+        return subscribe()
+
+    monkeypatch.setattr(service.loop, "subscribe", subscribed)
     with socket.socket() as stalled:
         stalled.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
         stalled.connect(("127.0.0.1", service.server.port))
         stalled.sendall(b"GET /live/events HTTP/1.1\r\nHost: test\r\n\r\n")
-        # `enumerate` also gives a thread that has yet to start, which no one can join.
-        (writer,) = wait_for(lambda: {t for t in threading.enumerate() if t.is_alive()} - before)
-        yield stalled, writer
+        yield stalled, writers.get(timeout=5)
 
 
 # Long ids make each event 16 kB, so 100 of them are far more than any socket holds.
 LONG_IDS = [f"{n}-{'x' * 16000}" for n in range(100)]
 
 
-def test_a_stalled_client_holds_up_neither_the_others_nor_the_loop(tmp_path: Path) -> None:
+def test_a_stalled_client_holds_up_neither_the_others_nor_the_loop(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     archive = folder_archive(tmp_path, dict.fromkeys(LONG_IDS, (160.0, 120.0)))
     scores = {"occupied": dict.fromkeys(LONG_IDS, 0.9), "clear": dict.fromkeys(LONG_IDS, 0.1)}
     with live(archive, scores["occupied"], write_timeout=60, loop_clock=Clock()) as service:
         wait_until_served(service, service.source.show())
-        with stalled_client(service) as (_, writer), event_stream(service) as reader:
+        with (
+            stalled_client(service, monkeypatch) as (_, writer),
+            event_stream(service) as reader,
+        ):
             for _ in LONG_IDS:
                 reader.next_event()
             for state in ["clear", "occupied"] * 5:
@@ -1920,11 +1939,12 @@ def test_a_stalled_client_holds_up_neither_the_others_nor_the_loop(tmp_path: Pat
             assert writer.is_alive()  # The stalled client was there all along.
 
 
-def test_a_stalled_client_is_dropped(tmp_path: Path) -> None:
+def test_a_stalled_client_is_dropped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     archive = folder_archive(tmp_path, dict.fromkeys(LONG_IDS, (160.0, 120.0)))
-    with live(archive, dict.fromkeys(LONG_IDS, 0.9), write_timeout=0.2) as service:
+    # The time for an event is over as soon as the client's socket is full.
+    with live(archive, dict.fromkeys(LONG_IDS, 0.9), write_timeout=0) as service:
         wait_until_served(service, service.source.show())
-        with stalled_client(service) as (stalled, writer):
+        with stalled_client(service, monkeypatch) as (stalled, writer):
             writer.join(5)
             assert not writer.is_alive()
             # What the server had sent is still there to read, and then the stream ends.
@@ -2321,10 +2341,10 @@ def test_the_checker_passes_with_no_archive_with_the_camera_on_and_off(tmp_path:
     with live(
         tmp_path / "nothing-here", {}, railroad=lambda: "Riverton", comment_every=0.05
     ) as service:
-        assert check(service.base, timeout=5, events_for=0.1) == []  # Before any frame.
+        assert check(service.base, timeout=5, events_for=0) == []  # Before any frame.
 
         wait_until_served(service, service.source.show(jpeg(WIDTH * 2, HEIGHT * 2)))
-        assert check(service.base, timeout=5, events_for=0.1, save=True) == []
+        assert check(service.base, timeout=5, events_for=0, save=True) == []
 
         service.source.state = "lost"
-        assert check(service.base, timeout=5, events_for=0.1) == []
+        assert check(service.base, timeout=5, events_for=0) == []

@@ -7,9 +7,11 @@ import urllib.request
 from collections.abc import Iterator
 from email.message import Message
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from fake_l1 import Clock
 from PIL import Image
 from stub import (
     EVENTS,
@@ -29,6 +31,7 @@ from stub import (
     serving,
 )
 
+from occupancy_service import live_check
 from occupancy_service.live_check import check, main
 
 LIVE_MD = (Path(__file__).parent.parent / "LIVE.md").read_text()
@@ -267,29 +270,49 @@ class Silent:
         raise TimeoutError(self.timeout)
 
 
-def test_refuses_events_missing_a_sensor_when_the_stream_stays_open(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def events_are(stream: type[Silent], monkeypatch: pytest.MonkeyPatch) -> list[Silent]:
+    """Every ``events`` opened from now on is a ``stream``. Gives those opened."""
     streams: list[Silent] = []
     urlopen = urllib.request.urlopen
 
     def opened(url: Any, timeout: float) -> Any:
         if not str(url).endswith("/events"):
             return urlopen(url, timeout=timeout)
-        streams.append(Silent(timeout))
+        streams.append(stream(timeout))
         return streams[-1]
 
     monkeypatch.setattr(urllib.request, "urlopen", opened)
+    return streams
+
+
+def test_refuses_events_missing_a_sensor_when_the_stream_stays_open(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    streams = events_are(Silent, monkeypatch)
     with serving(Stub()) as base:
         assert rules_at(base, timeout=5) == ["events/missing-sensor"]
     assert [stream.timeout for stream in streams] == [5]
 
 
-def test_refuses_a_stream_of_only_keep_alives_by_the_deadline() -> None:
-    stub = Stub(raw_events=b": keep-alive\n\n", repeat_events=True)
-    with serving(stub) as base:
-        found = rules_at(base, timeout=5, events_for=0.2)
-        assert found == ["events/missing-sensor"] * len(SENSORS)
+def test_refuses_a_stream_of_only_keep_alives_by_the_deadline(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    clock = Clock()
+
+    class KeptAlive(Silent):
+        """One line before the deadline and one after it."""
+
+        def __iter__(self) -> Iterator[bytes]:
+            for now in (4.0, 6.0):
+                clock.now = now
+                yield b": keep-alive\n"
+            raise AssertionError("it read on past the deadline")
+
+    events_are(KeptAlive, monkeypatch)
+    monkeypatch.setattr(live_check, "time", SimpleNamespace(monotonic=clock))
+    with serving(Stub()) as base:
+        found = rules_at(base, timeout=60, events_for=5)
+    assert found == ["events/missing-sensor"] * len(SENSORS)
 
 
 def test_refuses_named_events_which_onmessage_does_not_see() -> None:
@@ -368,7 +391,7 @@ def test_refuses_a_required_url_that_is_not_there(path: str, rule: str) -> None:
 def test_names_an_unreachable_service() -> None:
     with serving(Stub()) as base:
         pass
-    assert rules_at(base, timeout=0.2) == ["http/unreachable"]
+    assert rules_at(base, timeout=5) == ["http/unreachable"]
 
 
 def test_accepts_a_base_url_with_a_trailing_slash() -> None:
