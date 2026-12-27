@@ -239,6 +239,16 @@ a train that arrived on a dispatcher route the departure end is a fact about
 and states a real end, and a reversal at rest cannot slip in between the two
 — the pending scan runs in the same grant phase that applies the completion.
 
+A cancel can leave the train short of the block its route ends in. A request
+of the train that waits then launches only once the train's last told move has
+ended: a reading ends it, or `layout` takes it back. Until then the request
+stays listed and nothing is published for it. After a reading it is judged
+from the block the train was told into, and after `move_withdrawn` from the
+block the train never left. Where it states an end in another block, the end
+the cancelled route would have left by replaces it only if that end is in the
+block the train departs from. Otherwise the request is rejected
+`wrong_origin`.
+
 The departure end, not facing, is what the dispatcher routes from, and the two
 may disagree ([ADR-0019](../adr/0019-facing-is-scheduler-state.md)). A
 disagreement means the train is propelled: it leaves through the end its tail
