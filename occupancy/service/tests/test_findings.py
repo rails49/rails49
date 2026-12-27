@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from fake_corpus import bare_r49, git
 from fake_github import FakeGitHub
-from fake_l1 import wait_for, write_archive
+from fake_l1 import Clock, wait_for, write_archive
 from test_corpus import serving
 from test_saving import Service
 
@@ -23,14 +23,6 @@ ROUTES = {
 
 def tag(model: str, day: str) -> str:
     return f"{model}-model-2026-12-{day}"
-
-
-class Clock:
-    def __init__(self) -> None:
-        self.now = 1000.0
-
-    def __call__(self) -> float:
-        return self.now
 
 
 @pytest.fixture

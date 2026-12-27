@@ -85,7 +85,8 @@ class L0Loop:
     one that hangs holds up only this thread. ``clear`` drops the newest L0, and a run in
     progress then keeps none. ``runs`` records each run. ``set_every`` changes the wait, the one
     in progress included. ``set_paused(True)`` starts no run, clears, and drops the stats until
-    the first run after ``set_paused(False)``, which takes the newest frame at once."""
+    the first run after ``set_paused(False)``, which takes the newest frame at once. ``clock``
+    counts the seconds of the wait and of the rate."""
 
     def __init__(
         self,
