@@ -32,6 +32,7 @@ from fake_l1 import (
     FakeScorer,
     FakeSource,
     aligned,
+    comes_true,
     detection,
     jpeg,
     picture,
@@ -1715,11 +1716,8 @@ def test_without_the_option_no_patch_is_encoded(
 
 
 def still_waits(answer: Future[Latest], clock: Clock) -> bool:
-    """Whether the server, looking at ``clock`` as it stands, goes on waiting. Of three more looks
-    the first may have begun before this call, and the third shows what came of the second."""
-    looks = clock.looks
-    wait_for(lambda: answer.done() or clock.looks >= looks + 3)
-    return not answer.done()
+    """Whether the server, looking at ``clock`` as it stands, goes on waiting."""
+    return not comes_true(answer.done, clock)
 
 
 def test_after_returns_as_soon_as_a_newer_frame_exists(tmp_path: Path) -> None:
