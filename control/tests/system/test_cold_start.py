@@ -193,8 +193,9 @@ def test_an_app_comes_up_alone_and_leaves_its_rows_retained(
         # And nothing else: with no other app running, every row the broker
         # holds is this one's (ADR-0035) — or the row the railroad was named
         # on, which a binding wrote itself and a follower was handed.
-        settle(late)
         owned = set(app.rows) | {ROW}
+        assert drained(late, lambda: owned <= set(late.last_values)), "no railroad row"
+        settle(late)
         assert (
             set(late.last_values) == owned
         ), f"'{app.name}' left a row it does not own"
@@ -274,6 +275,9 @@ def test_an_app_stands_on_a_box_whose_store_is_empty(
         late = MqttBus(port=broker.port)
         assert late.wait_connected(), "the witness never reached the broker"
         late.subscribe("tc49/#", lambda topic, payload: None)
+        assert drained(
+            late, lambda: set(standing_rows(app)) <= set(late.last_values)
+        ), f"'{app.name}' did not say that it stands"
         settle(late)
         assert {
             topic: payload.get("name") for topic, payload in late.last_values.items()

@@ -76,7 +76,9 @@ from tests.apps import WINDOW_S
 from tests.brokers import (
     BEAT_S,
     drained,
+    picture,
     settle,
+    taken_off,
 )
 from tests.harness import ASSETS, catalogued
 
@@ -887,8 +889,7 @@ def test_short_blocks_a_person_sets_is_kept_and_a_layout_started_after_says_it(
     finally:
         first.stop()
         # The row the first one left would say true whatever the next one read.
-        witness.clear(SETTINGS)
-        settle(witness)
+        taken_off(witness, broker, SETTINGS)
         witness.close()
 
     witness, heard = watching(broker)
@@ -988,8 +989,7 @@ def test_a_sensor_silence_a_person_sets_is_kept_and_a_layout_started_after_says_
     finally:
         first.stop()
         # The row the first one left would say 10 whatever the next one read.
-        witness.clear(SETTINGS)
-        settle(witness)
+        taken_off(witness, broker, SETTINGS)
         witness.close()
 
     witness, heard = watching(broker)
@@ -1038,8 +1038,7 @@ def test_an_arrival_allowance_a_person_sets_is_kept_and_a_layout_started_after_s
     finally:
         first.stop()
         # The row the first one left would say 120 whatever the next one read.
-        witness.clear(SETTINGS)
-        settle(witness)
+        taken_off(witness, broker, SETTINGS)
         witness.close()
 
     witness, heard = watching(broker)
@@ -1086,8 +1085,7 @@ def test_a_confirm_time_and_clear_hold_a_person_sets_are_kept_and_a_layout_start
     finally:
         first.stop()
         # The row the first one left would say 2 whatever the next one read.
-        witness.clear(SETTINGS)
-        settle(witness)
+        taken_off(witness, broker, SETTINGS)
         witness.close()
 
     witness, heard = watching(broker)
@@ -1135,8 +1133,7 @@ def test_a_scale_a_person_sets_is_kept_and_a_layout_started_after_says_it(
     finally:
         first.stop()
         # The row the first one left would say 0 whatever the next one read.
-        witness.clear(SETTINGS)
-        settle(witness)
+        taken_off(witness, broker, SETTINGS)
         witness.close()
 
     witness, heard = watching(broker)
@@ -1301,11 +1298,9 @@ def test_a_settled_reading_the_last_process_left_is_gone_coming_up(
     app.start()
 
     assert drained(witness, lambda: rows(heard, TAKEN) != []), "it never came up"
-    settle(witness)
-    late, _ = watching(broker)
-    settle(late)
-    assert SETTLED not in late.last_values, "the last run's reading is still held"
-    late.close()
+    assert until(
+        lambda: SETTLED not in picture(broker)
+    ), "the last run's reading is still held"
     witness.close()
 
 
@@ -1341,11 +1336,9 @@ def test_a_load_clears_the_settled_readings(
             and rows(heard, RAILROAD)[-1].get(BUILT) is True
         ),
     ), "the railroad was never loaded"
-    settle(witness)
-    late, _ = watching(broker)
-    settle(late)
-    assert SETTLED not in late.last_values, "the reading outlived the load"
-    late.close()
+    assert until(
+        lambda: SETTLED not in picture(broker)
+    ), "the reading outlived the load"
     witness.close()
 
 

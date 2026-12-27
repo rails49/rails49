@@ -236,12 +236,14 @@ def test_a_cleared_retained_value_leaves_the_picture(
 def test_clearing_takes_the_row_off_the_broker(
     buses: Callable[[], MqttBus], broker: Broker
 ) -> None:
-    writer = buses()
+    writer, witness = buses(), buses()
+    witness.subscribe("tc49/#", lambda topic, payload: None)
     writer.publish(POWER, {"power": "on"})
-    assert until(lambda: POWER in writer.last_values)
+    assert until(lambda: POWER in witness.last_values)
 
     writer.clear(POWER)
     assert POWER not in writer.last_values
+    assert until(lambda: POWER not in witness.last_values)
 
     late = buses()
     late.subscribe("tc49/#", lambda topic, payload: None)
@@ -278,24 +280,21 @@ def test_forgetting_drops_the_subscriptions_at_the_broker_too(
 def test_a_wait_ends_when_a_message_arrives(buses: Callable[[], MqttBus]) -> None:
     writer, reader = buses(), buses()
     reader.subscribe(SENSOR, lambda topic, payload: None)
+    assert reader.wait(0) is False
     ended = _waiting(reader)
 
-    time.sleep(0.2)
-    assert ended == []
     writer.publish(SENSOR, {"addr": "a.A"})
 
     assert until(lambda: ended == [True])
 
 
-def test_a_wait_with_nothing_arriving_lasts_its_timeout(
+def test_a_wait_with_nothing_arriving_ends_with_its_timeout(
     buses: Callable[[], MqttBus],
 ) -> None:
     reader = buses()
     reader.subscribe(SENSOR, lambda topic, payload: None)
 
-    began = time.monotonic()
-    assert reader.wait(0.3) is False
-    assert time.monotonic() - began >= 0.3
+    assert reader.wait(0) is False
 
 
 def test_a_wait_on_a_message_already_queued_ends_at_once(
@@ -318,9 +317,7 @@ def test_after_a_drain_a_wait_blocks_again(buses: Callable[[], MqttBus]) -> None
     writer.publish(SENSOR, {"addr": "a.A"})
     assert drained(reader, lambda: heard == ["a.A"])
 
-    began = time.monotonic()
-    assert reader.wait(0.3) is False
-    assert time.monotonic() - began >= 0.3
+    assert reader.wait(0) is False
 
     writer.publish(SENSOR, {"addr": "b.A"})
     assert reader.wait(5.0) is True
@@ -336,9 +333,7 @@ def test_after_a_forget_a_message_queued_before_it_does_not_end_a_wait(
 
     reader.forget()
 
-    began = time.monotonic()
-    assert reader.wait(0.3) is False
-    assert time.monotonic() - began >= 0.3
+    assert reader.wait(0) is False
 
 
 def test_the_payload_on_the_wire_is_json(

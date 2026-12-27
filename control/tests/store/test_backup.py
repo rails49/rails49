@@ -18,7 +18,6 @@ import os
 import shutil
 import subprocess
 import threading
-import time
 from pathlib import Path
 
 import pytest
@@ -1354,21 +1353,20 @@ def test_the_watch_lets_the_timers_fire(repository: Path) -> None:
     and that stopping it stops the ticking."""
     ticked = threading.Event()
 
-    class Counted(Backup):
+    class Ticked(Backup):
         def due(self) -> None:
-            self.ticks += 1
             ticked.set()
 
-        ticks = 0
-
-    backup = Counted(repository, log=lambda _: None)
-    watch = Watch(backup, period=0.01)
+    watch = Watch(Ticked(repository, log=lambda _: None), period=0.01)
+    before = set(threading.enumerate())
     watch.start()
     assert ticked.wait(5.0)
+    (ticking,) = [
+        one for one in set(threading.enumerate()) - before if one.name == "backup"
+    ]
     watch.stop()
-    stopped = backup.ticks
-    time.sleep(0.05)
-    assert backup.ticks == stopped
+    ticking.join(5.0)
+    assert not ticking.is_alive()
 
 
 @pytest.mark.parametrize("lock", [".git/index.lock", ".git/refs/heads/main.lock"])
