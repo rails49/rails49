@@ -22,24 +22,9 @@ from fake_l1 import (
 from occupancy_service import l1
 from occupancy_service.l1 import L1Entry, L1Loop
 from occupancy_service.l1_changes import L1Change
-from occupancy_service.wakes import Wakes
 
 SENSORS = {"s1": (160.0, 120.0)}
 LOOPS = ["l1", "l0", "drift"]
-
-
-class Falling(Wakes):
-    """Calls what ``asleep`` holds for a thread's name, once, on that thread, as it is about to
-    sleep: after its look, and before its wait begins."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.asleep: dict[str, Callable[[], object]] = {}
-
-    def wait(self, count: int, seconds: float | None = None) -> None:
-        if seconds != 0:
-            self.asleep.pop(threading.current_thread().name, lambda: None)()
-        super().wait(count, seconds)
 
 
 class Loops:
@@ -49,7 +34,7 @@ class Loops:
         self.folder = write_archive(tmp_path / "a", SENSORS)
         (self.folder / "first.png").write_bytes(picture())
         self.source = FakeSource()
-        self.source.wakes = self.wakes = Falling()
+        self.wakes = self.source.wakes
         self.clock = Clock()
         self.scorer = FakeScorer({"s1": 0.9})
         self.detector = FakeDetector()
