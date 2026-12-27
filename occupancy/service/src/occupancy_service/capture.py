@@ -23,12 +23,13 @@ import numpy.typing as npt
 import r49
 from PIL import Image
 
+from occupancy_service.wakes import Wakes
+
 _log = logging.getLogger(__name__)
 
 _KILL_WAIT = 1.0  # Seconds to wait for a killed ffmpeg, which may be stuck in a USB call.
 _RATE_WINDOW = 2.0  # Seconds of arrivals the capture rate is measured over.
 _POLL = 0.05  # Seconds between looks at the pipe, the hang limit and stop().
-_FRAME_POLL = 0.01  # Seconds between looks for a new frame.
 _ARRIVALS_KEPT = 1000  # Frames whose arrival is kept: over 30 s at 30 fps.
 _READ_SIZE = 1 << 16
 _SOI, _EOI, _SOS = 0xD8, 0xD9, 0xDA
@@ -72,25 +73,12 @@ class Frame:
 
 
 class FrameSource(Protocol):
-    """Where frames come from: a ``Capture``, or a test's fake."""
+    """Where frames come from: a ``Capture``, or a test's fake. ``wakes`` wakes at each new frame.
+    Whatever else a thread that sleeps there has to see wakes it there too."""
+
+    wakes: Wakes
 
     def latest(self) -> Frame | None: ...
-
-
-def each_new_frame(
-    source: FrameSource, stopping: threading.Event, handle: Callable[[Frame], None], every: float
-) -> None:
-    """Calls ``handle`` with each newest frame it has not had, and waits ``every`` seconds after
-    each call, until ``stopping`` is set."""
-    seen: int | None = None
-    while not stopping.is_set():
-        frame = source.latest()
-        if frame is None or frame.id == seen:
-            stopping.wait(_FRAME_POLL)
-            continue
-        seen = frame.id
-        handle(frame)
-        stopping.wait(every)
 
 
 class Rate:
@@ -252,6 +240,7 @@ class Capture:
     One slot holds the latest frame, so a slow reader only misses frames and never holds up
     capture. Only a reader inside ``every_frame()`` gets each one. status() works from the clock
     when it is called, so a blocked read of the camera cannot hold up ``lost``.
+    ``wakes`` wakes at each frame, once ``latest()`` gives it.
     """
 
     def __init__(
@@ -259,6 +248,7 @@ class Capture:
     ) -> None:
         self._settings = settings
         self._clock = clock
+        self.wakes = Wakes()
         self._lock = threading.Lock()
         self._latest: Frame | None = None
         self._queues: list[queue.SimpleQueue[Frame]] = []
@@ -412,6 +402,7 @@ class Capture:
             self._next_id += 1
             self._last_arrival = now
             self._arrivals.add(now)
+        self.wakes.wake()
 
 
 class _JpegSplitter:

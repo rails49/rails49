@@ -1,4 +1,4 @@
-"""How the camera has moved since the archive's reference image, sampled on its own thread.
+"""How the camera has moved since the archive's reference image, sampled at an interval.
 
 The check fits an alignment: the homography that takes a point of the reference image to the same
 point of the layout in a frame. Both images go to Rec. 601 luma at a working width and are cut into
@@ -12,6 +12,7 @@ import io
 import logging
 import math
 import threading
+import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import ClassVar, Protocol
@@ -21,7 +22,7 @@ import numpy.typing as npt
 import r49
 from PIL import Image
 
-from occupancy_service.capture import Frame
+from occupancy_service.capture import Frame, FrameSource
 from occupancy_service.delays import Runs
 
 _log = logging.getLogger(__name__)
@@ -45,8 +46,6 @@ _PEAK_OVER_CHANCE = 10.0
 _INLIER_LAG = 2.0  # Working pixels from the fit within which a block's shift agrees with it.
 _TRIES = 200  # Sets of four blocks the robust fit tries.
 _REFITS = 3
-_POLL = 0.05  # Seconds between looks for a first frame, or for a reload to give a reference.
-_JOIN_WAIT = 2.0  # Seconds stop() waits for the thread, which may be in the middle of a reading.
 
 _NO_READING_YET = "no reading yet"
 _NO_REFERENCE_IMAGE = "no reference image"
@@ -400,7 +399,8 @@ class _Reference:
 
 
 class DriftMonitor:
-    """Reads the newest frame every ``every`` seconds on its own thread, and keeps the last answer.
+    """Reads the newest frame of ``source`` every ``every`` seconds of ``clock``, on the thread that
+    calls ``step``, and keeps the last answer.
 
     ``reading()`` only takes that answer, so a slow check holds up nothing that asks for it. Each
     answer replaces the last, with no smoothing. An answer lasts through a reload until the next
@@ -412,24 +412,27 @@ class DriftMonitor:
         self,
         every: float,
         tolerance_g: float,
-        latest: Callable[[], Frame | None],
+        source: FrameSource,
         make_check: Callable[[Gray, Sequence[Point]], Check] = DriftCheck,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._every = every
         self._tolerance_g = tolerance_g
-        self._latest = latest
+        self._source = source
         self._make_check = make_check
+        self._clock = clock
         self._lock = threading.Lock()
         self._reference: _Reference | None = None
         self._reading: DriftReading | DriftUnmeasured = DriftUnmeasured(_NO_READING_YET)
         self.runs = Runs()
-        self._stopping = threading.Event()
-        self._thread: threading.Thread | None = None
+        self._built_for: _Reference | None = None
+        self._check: Check | None = None
+        self._ended: float | None = None  # When the last reading ended. None before the first.
 
     def use(self, archive: r49.R49Archive | None, dpt: float | None) -> None:
         """Measure against the image this archive's manifest names as its reference from now on,
-        with its DPT. The thread builds the check, so this does not wait for the image to decode.
-        None is no archive."""
+        with its DPT. The next step builds the check, so this does not wait for the image to
+        decode. None is no archive. The caller then wakes the source's ``wakes``."""
         held = archive is not None and archive.manifest.reference in archive.entries()
         if archive is None or not held or dpt is None:
             reason = (
@@ -463,33 +466,24 @@ class DriftMonitor:
         check = self._make_check(gray_of(image), ())
         return DriftReading(check.read(frame), reference.tolerance_px)
 
-    def start(self) -> None:
-        self._stopping.clear()
-        self._thread = threading.Thread(target=self._run, name="drift", daemon=True)
-        self._thread.start()
-
-    def stop(self) -> None:
-        self._stopping.set()
-        if self._thread is not None:
-            self._thread.join(_JOIN_WAIT)
-            self._thread = None
-
-    def _run(self) -> None:
-        built_for: _Reference | None = None
-        check: Check | None = None
-        while not self._stopping.is_set():
-            with self._lock:
-                reference = self._reference
-            if reference is not built_for:
-                built_for, check = reference, None if reference is None else self._build(reference)
-            frame = self._latest()
-            if reference is None or check is None or frame is None:
-                self._stopping.wait(_POLL)
-                continue
-            with self.runs.run():
-                reading = self._read(check, frame, reference)
-            self._settle(reference, reading)
-            self._stopping.wait(self._every)
+    def step(self) -> float | None:
+        """Reads the newest frame, unless the interval is not over or there is no frame or nothing
+        to measure against. The seconds until the next look, as ``run_steps`` takes them."""
+        if self._ended is not None and (left := self._ended + self._every - self._clock()) > 0:
+            return left
+        with self._lock:
+            reference = self._reference
+        if reference is not self._built_for:
+            self._built_for = reference
+            self._check = None if reference is None else self._build(reference)
+        frame = self._source.latest()
+        if reference is None or self._check is None or frame is None:
+            return None
+        with self.runs.run():
+            reading = self._read(self._check, frame, reference)
+        self._settle(reference, reading)
+        self._ended = self._clock()
+        return 0.0
 
     def _build(self, reference: _Reference) -> Check | None:
         """The check against ``reference``. None, with the reading saying why, when there is none.

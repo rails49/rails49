@@ -27,7 +27,6 @@ from occupancy_service.capture import (
     FrameSource,
     Rate,
     decode,
-    each_new_frame,
     jpeg_size,
 )
 from occupancy_service.delays import Delays, Period, ScoredResult
@@ -59,12 +58,13 @@ from occupancy_service.l0 import (
 )
 from occupancy_service.l1_changes import L1Changes, L1Subscription
 from occupancy_service.row import SENSOR_UNKNOWN, UNSCORED, Row, RowPoint, RowRefused, place
+from occupancy_service.wakes import run_steps
 
 _log = logging.getLogger(__name__)
 
 _WATCH_EVERY = 0.05  # Seconds between looks for a change that no new result brings.
 _RATE_WINDOW = 2.0  # Seconds of results the rate and the times of ``L1Stats`` are taken over.
-_JOIN_WAIT = 2.0  # Seconds stop() waits for a thread, which may be stuck in a scorer.
+_JOIN_WAIT = 2.0  # Seconds stop() waits for a thread, which may be stuck in a model.
 
 _NO_FRAMES = "no frames"
 _SCORING_STALLED = "scoring stalled"
@@ -483,6 +483,7 @@ class _Unpaused:
     """The frames of ``source``, and none while ``paused()``."""
 
     def __init__(self, source: FrameSource, paused: Callable[[], bool]) -> None:
+        self.wakes = source.wakes
         self._source = source
         self._paused = paused
 
@@ -491,9 +492,11 @@ class _Unpaused:
 
 
 class L1Loop:
-    """Scores the newest frame on its own thread, skipping one already scored.
+    """Scores the newest frame on its own thread, skipping one already scored. The detector and the
+    drift check have a thread each. ``wakes``, the source's, wakes whoever waits for a frame or for
+    a result: at a new one, and at all else that changes what the waiting thread does.
 
-    A read works from the clock when it is called, and a second thread looks as often for the
+    A read works from the clock when it is called, and another thread looks as often for the
     changes that no new result brings, so a scorer that hangs cannot hold up ``scoring stalled``
     or ``no frames``. The loop's lock is not held while a frame is scored: a lock of the scorer's
     own keeps it to one frame at a time, the loop's or a row's.
@@ -516,7 +519,7 @@ class L1Loop:
     ) -> None:
         """Reads the manifest, and raises what ``r49.load`` raises when it cannot be read, but for
         a path with nothing at it, which is no archive. The model the settings name loads in
-        ``start()``. ``camera`` is given the ``camera.resolution`` of each archive opened, here
+        ``load()``. ``camera`` is given the ``camera.resolution`` of each archive opened, here
         and in ``open``, and None for no archive.
 
         ``scorer`` stands in for the model the settings name, and ``make_drift_check`` for the
@@ -528,6 +531,7 @@ class L1Loop:
         self._clock = clock
         self._settings = settings
         self._source = source
+        self.wakes = source.wakes
         self._scorer = scorer
         self._model_to_load = scorer is None
         self._detector = detector
@@ -554,7 +558,7 @@ class L1Loop:
             else DriftMonitor(
                 settings.drift_every,
                 settings.drift_tolerance_g,
-                self._frames.latest,
+                self._frames,
                 make_drift_check
                 or functools.partial(
                     DriftCheck,
@@ -562,6 +566,7 @@ class L1Loop:
                     block_size=settings.drift_block_size,
                     min_blocks=settings.drift_min_blocks,
                 ),
+                clock,
             )
         )
         self._archive_path, archive = _opened(settings.archive)
@@ -570,6 +575,7 @@ class L1Loop:
         if self._drift is not None:
             self._drift.use(archive, self._geometry.dpt)
         self._tell_camera(archive)
+        self._seen: int | None = None  # The id of the newest frame a step took.
         self._scored: _Scored | None = None
         self._scored_at = 0.0
         # The id of the frame the scorer ran on last, or the one in hand. None at start, after a
@@ -587,7 +593,8 @@ class L1Loop:
         with self._lock:
             self._advance()
 
-    def start(self) -> None:
+    def load(self) -> None:
+        """Loads the model and the detector the settings name. ``start`` calls it."""
         if self._model_to_load:
             scorer = self._load_scorer()
             with self._lock:
@@ -596,32 +603,42 @@ class L1Loop:
                 if scorer is None and self._archive is not None:
                     self._geometry = self._geometry_of(self._archive)
                     self._advance()
-        self._start_detector()
-        self._stopping.clear()
+        self._load_detector()
+
+    def steps(self) -> dict[str, Callable[[], float | None]]:
+        """What each loop does at one look, for ``run_steps``, by the name of its thread: ``l1``
+        scores, ``l0`` runs the detector, with one loaded, and ``drift`` the drift check, unless
+        it is turned off."""
+        steps = {"l1": self._step}
+        if self._l0_loop is not None:
+            steps["l0"] = self._l0_loop.step
+        if self._drift is not None:
+            steps["drift"] = self._drift.step
+        return steps
+
+    def start(self) -> None:
+        self.load()
+        # A thread that outlives a stop has to see that stop still, so each start has its own.
+        stopping = self._stopping = threading.Event()
         self._threads = [
             threading.Thread(
-                target=each_new_frame,
-                args=(self._scoring_frames, self._stopping, self._handle, 0.0),
-                name="l1",
-                daemon=True,
-            ),
-            threading.Thread(target=self._watch, name="l1-watch", daemon=True),
+                target=run_steps, args=(step, self.wakes, stopping), name=name, daemon=True
+            )
+            for name, step in self.steps().items()
         ]
+        self._threads.append(
+            threading.Thread(target=self._watch, args=(stopping,), name="l1-watch", daemon=True)
+        )
         for thread in self._threads:
             thread.start()
-        if self._drift is not None:
-            self._drift.start()
 
     def stop(self) -> None:
         self._stopping.set()
-        if self._drift is not None:
-            self._drift.stop()
-        if self._l0_loop is not None:
-            self._l0_loop.stop()
-            self._l0_loop = None
+        self.wakes.wake()
         for thread in self._threads:
             thread.join(_JOIN_WAIT)
         self._threads = []
+        self._l0_loop = None
 
     def latest(self) -> L1Result:
         """The newest result, with the state of the camera and of scoring at this moment."""
@@ -650,6 +667,7 @@ class L1Loop:
                 # A reason that no result will clear while the other pause holds.
                 self._power_off_shown &= not self._classifier_paused
             self._advance()
+        self.wakes.wake()
 
     def set_classifier_paused(self, paused: bool) -> None:
         """Pause the classifier or set it running again. A pause scores no frame from the next
@@ -667,6 +685,7 @@ class L1Loop:
                 self._scored_at = self._clock()
                 self._classifier_shown &= not self._paused
             self._advance()
+        self.wakes.wake()
         self.reset_delays()
 
     def reset_delays(self) -> None:
@@ -734,6 +753,7 @@ class L1Loop:
             if self._drift is not None:
                 self._drift.use(opened, geometry.dpt)
             self._advance()
+        self.wakes.wake()
         self._tell_camera(opened)
 
     def _tell_camera(self, archive: r49.R49Archive | None) -> None:
@@ -850,9 +870,11 @@ class L1Loop:
         while self._window and self._window[0][0] < now - _RATE_WINDOW:
             self._window.popleft()
 
-    def _start_detector(self) -> None:
-        """Loads the detector once, as the model loads, and starts its loop. A detector that does
-        not load is reported, and L1 comes from the classifier alone."""
+    def _load_detector(self) -> None:
+        """Loads the detector once, as the model loads. A detector that does not load is reported,
+        and L1 comes from the classifier alone."""
+        if self._l0_loop is not None:
+            return
         given, model = self._detector, self._settings.detector_model
         if given is not None:
             load = functools.partial(_stand_in, given)
@@ -882,15 +904,13 @@ class L1Loop:
             dpt=self._detector.dpt,
             every_s=self._settings.detect_every,
         )
-        if self._l0_loop is None:
-            self._l0_loop = L0Loop(
-                self._detector,
-                self._frames,
-                self._l0_view,
-                self._settings.detect_every,
-                self._clock,
-            )
-        self._l0_loop.start()
+        self._l0_loop = L0Loop(
+            self._detector,
+            self._frames,
+            self._l0_view,
+            self._settings.detect_every,
+            self._clock,
+        )
 
     def _l0_view(self) -> L0View:
         with self._lock:  # With no archive there is no DPT, so the size is not used.
@@ -941,6 +961,17 @@ class L1Loop:
         has_model = self._scorer is not None or self._model_to_load
         return _geometry_of(archive, self._settings.no_track_limit_g, has_model)
 
+    def _step(self) -> float | None:
+        """Scores the newest frame, unless a step has taken it or scoring is paused. After one it
+        gives 0, so a frame that arrived meanwhile is taken at once."""
+        frame = self._scoring_frames.latest()
+        if frame is None or frame.id == self._seen:
+            return None
+        self._seen = frame.id
+        self._handle(frame)
+        self.wakes.wake()
+        return 0.0
+
     def _handle(self, frame: Frame) -> None:
         with self._lock:
             geometry = self._geometry
@@ -989,8 +1020,8 @@ class L1Loop:
                         )
                     )
 
-    def _watch(self) -> None:
-        while not self._stopping.wait(_WATCH_EVERY):
+    def _watch(self, stopping: threading.Event) -> None:
+        while not stopping.wait(_WATCH_EVERY):
             with self._lock:
                 self._advance()
 

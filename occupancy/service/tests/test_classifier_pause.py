@@ -1,10 +1,6 @@
 """Pausing the classifier: it scores no frame, and the detector and the drift check go on."""
 
-import threading
-import time
-from collections.abc import Callable
 from pathlib import Path
-from typing import Any
 
 from fake_l1 import (
     FakeChecks,
@@ -12,19 +8,19 @@ from fake_l1 import (
     FakeScorer,
     FakeSource,
     UnstalledSettings,
+    loaded,
     picture,
-    running,
-    wait_for,
+    step,
+    step_each,
     write_archive,
 )
 
-from occupancy_service.l1 import L1Entry, L1Loop, L1Result
+from occupancy_service.l1 import L1Entry, L1Loop, L1Result, L1Stats
 
 SENSORS = {"s1": (160.0, 120.0)}
 OCCUPIED = {"s1": L1Entry("occupied", confidence=0.9)}
 PAUSED = {"s1": L1Entry("unknown", reason="classifier paused")}
 POWER_OFF = {"s1": L1Entry("unknown", reason="track power off")}
-SETTLE = 0.1  # Seconds for a call already under way to finish.
 
 
 def _loop(
@@ -33,26 +29,19 @@ def _loop(
     scorer: FakeScorer,
     checks: FakeChecks | None = None,
     detector: FakeDetector | None = None,
-    **settings: Any,
 ) -> L1Loop:
+    """A loop with no thread, whose detector and drift check take a frame at each step."""
     folder = write_archive(tmp_path / "archive", SENSORS)
     (folder / "first.png").write_bytes(picture())
-    settings = {"drift_every": 0.01, "detect_every": 0.01, **settings}
-    return L1Loop(
-        UnstalledSettings(folder, **settings),
-        source,
-        scorer,
-        make_drift_check=checks or FakeChecks(),
-        detector=detector or FakeDetector(),
+    return loaded(
+        L1Loop(
+            UnstalledSettings(folder, drift_every=0, detect_every=0),
+            source,
+            scorer,
+            make_drift_check=checks or FakeChecks(),
+            detector=detector or FakeDetector(),
+        )
     )
-
-
-def _where(loop: L1Loop, holds: Callable[[L1Result], bool]) -> L1Result:
-    def found() -> L1Result | None:
-        result = loop.latest()
-        return result if holds(result) else None
-
-    return wait_for(found)
 
 
 def test_a_paused_classifier_scores_nothing_and_the_detector_and_drift_check_go_on(
@@ -61,95 +50,76 @@ def test_a_paused_classifier_scores_nothing_and_the_detector_and_drift_check_go_
     source = FakeSource()
     source.show(picture())
     scorer, checks, detector = FakeScorer({"s1": 0.9}), FakeChecks(), FakeDetector()
-    with running(_loop(tmp_path, source, scorer, checks, detector)) as loop:
-        _where(loop, lambda r: r.l1 == OCCUPIED)
+    loop = _loop(tmp_path, source, scorer, checks, detector)
+    assert step_each(loop).l1 == OCCUPIED
 
-        loop.set_classifier_paused(True)
-        result = loop.latest()
-        assert result.l1 == PAUSED
-        assert not result.scores
-        calls, reads, runs = scorer.calls, checks.reads, detector.runs
-
-        def go_on() -> bool:
-            source.show(picture())
-            return checks.reads >= reads + 2 and detector.runs >= runs + 2
-
-        wait_for(go_on)
-        # A look for a frame that was under way at the pause may take the first one shown.
-        assert scorer.calls <= calls + 1
-        assert loop.latest().l1 == PAUSED
-        assert loop.stats().classifier_paused
+    loop.set_classifier_paused(True)
+    result = loop.latest()
+    assert result.l1 == PAUSED
+    assert not result.scores
+    source.show(picture())
+    assert {name: step(loop, name) for name in loop.steps()} == {"l1": None, "l0": 0, "drift": 0}
+    assert (scorer.calls, checks.reads, detector.runs) == (1, 2, 2)
+    assert loop.latest().l1 == PAUSED
+    assert loop.stats().classifier_paused
 
 
 def test_after_a_pause_the_reason_stands_until_the_first_result(tmp_path: Path) -> None:
     source = FakeSource()
     source.show(picture())
-    gate = threading.Event()
-    gate.set()
-    scorer = FakeScorer({"s1": 0.9}, gate)
-    with running(_loop(tmp_path, source, scorer)) as loop:
-        _where(loop, lambda r: r.l1 == OCCUPIED)
-        loop.set_classifier_paused(True)
-        gate.clear()
-        calls = scorer.calls
+    scorer = FakeScorer({"s1": 0.9})
+    loop = _loop(tmp_path, source, scorer)
+    step(loop)
+    loop.set_classifier_paused(True)
+    loop.set_classifier_paused(False)
 
-        loop.set_classifier_paused(False)
-        frame = source.show(picture())
-        wait_for(lambda: scorer.calls > calls)
-        assert loop.latest().l1 == PAUSED
-        assert not loop.stats().classifier_paused
+    frame = source.show(picture())
+    during: list[tuple[L1Result, L1Stats]] = []
+    scorer.meanwhile = lambda: during.append(loop.read())
+    step(loop)
+    result = loop.latest()
 
-        gate.set()
-        assert _where(loop, lambda r: r.frame == frame and bool(r.scores)).l1 == OCCUPIED
+    ((read, stats),) = during
+    assert read.l1 == PAUSED
+    assert not stats.classifier_paused
+    assert (result.frame, result.l1) == (frame, OCCUPIED)
 
 
 def test_a_result_scored_as_the_classifier_paused_is_dropped(tmp_path: Path) -> None:
     source = FakeSource()
-    gate = threading.Event()
-    scorer = FakeScorer({"s1": 0.9}, gate)
-    with running(_loop(tmp_path, source, scorer)) as loop:
-        source.show(picture())
-        wait_for(lambda: scorer.calls)
+    source.show(picture())
+    scorer = FakeScorer({"s1": 0.9})
+    loop = _loop(tmp_path, source, scorer)
+    scorer.meanwhile = lambda: loop.set_classifier_paused(True)
+    step(loop)
 
-        loop.set_classifier_paused(True)
-        gate.set()
-        time.sleep(SETTLE)
-
-        result = loop.latest()
-        assert result.l1 == PAUSED
-        assert not result.scores
+    result = loop.latest()
+    assert scorer.calls == 1
+    assert result.l1 == PAUSED
+    assert not result.scores
 
 
 def test_track_power_and_a_paused_classifier_are_separate_flags(tmp_path: Path) -> None:
     source = FakeSource()
+    loop = _loop(tmp_path, source, FakeScorer({"s1": 0.9}))
+    loop.set_classifier_paused(True)
+    loop.pause(True)
+    assert loop.latest().l1 == POWER_OFF
+
+    loop.pause(False)
     source.show(picture())
-    scorer = FakeScorer({"s1": 0.9})
-    with running(_loop(tmp_path, source, scorer)) as loop:
-        _where(loop, lambda r: r.l1 == OCCUPIED)
-        loop.set_classifier_paused(True)
-        loop.pause(True)
-        assert loop.latest().l1 == POWER_OFF
+    assert step(loop) is None
+    assert loop.latest().l1 == PAUSED
 
-        loop.pause(False)
-        time.sleep(SETTLE)
-        calls = scorer.calls
-        source.show(picture())
-        time.sleep(SETTLE)
-        assert scorer.calls == calls
-        assert loop.latest().l1 == PAUSED
+    loop.pause(True)
+    loop.set_classifier_paused(False)
+    source.show(picture())
+    assert step(loop) is None
+    assert loop.latest().l1 == POWER_OFF
 
-        loop.pause(True)
-        loop.set_classifier_paused(False)
-        time.sleep(SETTLE)
-        calls = scorer.calls
-        source.show(picture())
-        time.sleep(SETTLE)
-        assert scorer.calls == calls
-        assert loop.latest().l1 == POWER_OFF
-
-        loop.pause(False)
-        source.show(picture())
-        _where(loop, lambda r: r.l1 == OCCUPIED)
+    loop.pause(False)
+    assert step(loop) == 0
+    assert loop.latest().l1 == OCCUPIED
 
 
 def test_each_switch_starts_a_new_delays_period_and_the_state_in_use_changes_nothing(
@@ -157,20 +127,18 @@ def test_each_switch_starts_a_new_delays_period_and_the_state_in_use_changes_not
 ) -> None:
     source = FakeSource()
     source.show(picture())
-    with running(_loop(tmp_path, source, FakeScorer({"s1": 0.9}))) as loop:
-        _where(loop, lambda r: r.l1 == OCCUPIED)
-        wait_for(lambda: loop.stats().delays)
-        since = loop.stats().delays
-        assert since is not None
+    loop = _loop(tmp_path, source, FakeScorer({"s1": 0.9}))
+    step(loop)
+    first = loop.stats().delays
+    assert first is not None and first.count == 1
 
-        loop.set_classifier_paused(True)
-        assert loop.stats().delays is None
-        loop.set_classifier_paused(True)
-        source.show(picture())
-        time.sleep(SETTLE)
-        assert loop.stats().delays is None
-
-        loop.set_classifier_paused(False)
-        source.show(picture())
-        delays = wait_for(lambda: loop.stats().delays)
-        assert delays.since > since.since
+    loop.set_classifier_paused(False)
+    assert loop.stats().delays == first
+    loop.set_classifier_paused(True)
+    assert loop.stats().delays is None
+    loop.set_classifier_paused(False)
+    source.show(picture())
+    step(loop)
+    second = loop.stats().delays
+    assert second is not None and second.count == 1
+    assert second.since > first.since

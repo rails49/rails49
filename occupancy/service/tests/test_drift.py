@@ -11,6 +11,7 @@ import pytest
 from fake_l1 import (
     HEIGHT,
     WIDTH,
+    Clock,
     FakeChecks,
     FakeDetector,
     FakeScorer,
@@ -19,9 +20,12 @@ from fake_l1 import (
     aligned,
     detection,
     jpeg,
+    loaded,
     picture,
     png,
     running,
+    step,
+    step_each,
     wait_for,
     write_archive,
 )
@@ -51,42 +55,32 @@ def _archive(tmp_path: Path, **replaced: Any) -> Path:
 
 
 def _loop(
-    archive: Path, source: FakeSource, checks: FakeChecks | None = None, **settings: Any
+    archive: Path,
+    source: FakeSource,
+    checks: FakeChecks | None = None,
+    clock: Callable[[], float] = time.monotonic,
+    **settings: Any,
 ) -> L1Loop:
+    """A loop with no thread, whose drift check reads a frame at each step, unless ``settings`` give
+    it an interval."""
     # The test pictures hold 8 blocks, fewer than the check needs by default.
-    settings = {"drift_every": 0.01, "drift_min_blocks": 4, **settings}
-    scorer = FakeScorer(SCORES)
-    if checks is None:
-        return L1Loop(UnstalledSettings(archive, **settings), source, scorer)
-    return L1Loop(UnstalledSettings(archive, **settings), source, scorer, make_drift_check=checks)
+    settings = {"drift_every": 0, "drift_min_blocks": 4, **settings}
+    l1 = UnstalledSettings(archive, **settings)
+    return loaded(L1Loop(l1, source, FakeScorer(SCORES), make_drift_check=checks, clock=clock))
 
 
-def _result_where(loop: L1Loop, holds: Callable[[L1Result], bool]) -> L1Result:
+def _served(loop: L1Loop, frame: Frame) -> L1Result:
+    """Wait until a loop on its threads has a result of ``frame``."""
+
     def found() -> L1Result | None:
         result = loop.latest()
-        return result if holds(result) else None
+        return result if result.frame == frame else None
 
     return wait_for(found)
 
 
-def _served(loop: L1Loop, frame: Frame) -> L1Result:
-    return _result_where(loop, lambda result: result.frame == frame)
-
-
-def _l1_is(loop: L1Loop, l1: dict[str, L1Entry]) -> L1Result:
-    return _result_where(loop, lambda result: result.l1 == l1)
-
-
-def _alignment_where(loop: L1Loop, holds: Callable[[Alignment], bool]) -> Alignment:
-    def found(result: L1Result) -> bool:
-        drift = result.drift
-        return (
-            isinstance(drift, DriftReading)
-            and isinstance(drift.fit, Alignment)
-            and holds(drift.fit)
-        )
-
-    drift = _result_where(loop, found).drift
+def _alignment(result: L1Result) -> Alignment:
+    drift = result.drift
     assert isinstance(drift, DriftReading) and isinstance(drift.fit, Alignment)
     return drift.fit
 
@@ -95,23 +89,26 @@ def test_the_check_follows_a_moved_camera_and_refuses_a_view_it_cannot_fit(
     tmp_path: Path,
 ) -> None:
     source = FakeSource()
+    loop = _loop(_archive(tmp_path), source)
+
     source.show(picture())
-    with running(_loop(_archive(tmp_path), source)) as loop:
-        _l1_is(loop, REPORTING)
-        still = _alignment_where(loop, lambda _: True)
-        assert still.px == pytest.approx(0, abs=0.1)
+    still = step_each(loop)
+    assert still.l1 == REPORTING
+    assert _alignment(still).px == pytest.approx(0, abs=0.1)
 
-        source.show(picture(dx=20))
-        moved = _alignment_where(loop, lambda fit: fit.px > 10)
-        assert moved.px == pytest.approx(20, abs=0.5)
-        assert moved.homography[2] == pytest.approx(-20, abs=0.5)
-        _l1_is(loop, REPORTING)
+    source.show(picture(dx=20))
+    moved = step_each(loop)
+    assert moved.l1 == REPORTING
+    assert _alignment(moved).px == pytest.approx(20, abs=0.5)
+    assert _alignment(moved).homography[2] == pytest.approx(-20, abs=0.5)
 
-        source.show(jpeg())
-        assert _l1_is(loop, REFUSED).drift == DriftReading(TOO_FEW, TOLERANCE_PX)
+    source.show(jpeg())
+    refused = step_each(loop)
+    assert refused.l1 == REFUSED
+    assert refused.drift == DriftReading(TOO_FEW, TOLERANCE_PX)
 
-        source.show(picture())
-        _l1_is(loop, REPORTING)
+    source.show(picture())
+    assert step_each(loop).l1 == REPORTING
 
 
 @pytest.mark.parametrize(
@@ -128,42 +125,39 @@ def test_the_blocks_and_the_working_width_are_settings(
     """A test picture holds 8 blocks of 128 px and 54 of 64 px, but 2 of 64 px at 100 px wide."""
     source = FakeSource()
     source.show(picture())
-    with running(_loop(_archive(tmp_path), source, **settings)) as loop:
-        drift = _result_where(loop, lambda r: isinstance(r.drift, DriftReading)).drift
+    drift = step_each(_loop(_archive(tmp_path), source, **settings)).drift
     assert isinstance(drift, DriftReading)
     assert isinstance(drift.fit, Alignment) is fits
 
 
 def test_the_check_is_built_with_the_sensors(tmp_path: Path) -> None:
     source = FakeSource()
+    source.show()
     checks = FakeChecks()
-    with running(_loop(_archive(tmp_path), source, checks)):
-        source.show()
-        wait_for(lambda: checks.reads)
+    step_each(_loop(_archive(tmp_path), source, checks))
     assert checks.sensors == list(SENSORS.values())
 
 
 def test_each_new_fit_replaces_the_last(tmp_path: Path) -> None:
     source = FakeSource()
-    checks = FakeChecks(aligned(dx=5))
-    with running(_loop(_archive(tmp_path), source, checks)) as loop:
-        source.show()
-        _alignment_where(loop, lambda fit: fit == aligned(dx=5))
-        checks.fit = aligned(dx=-3)
-        _alignment_where(loop, lambda fit: fit == aligned(dx=-3))
+    source.show()
+    checks = FakeChecks()
+    loop = _loop(_archive(tmp_path), source, checks)
+    for fit in (aligned(dx=5), aligned(dx=-3)):
+        checks.fit = fit
+        assert _alignment(step_each(loop)) == fit
 
 
 def test_the_classifier_judges_each_sensor_where_the_alignment_puts_it(tmp_path: Path) -> None:
     # Tilted away along x, and moved 10 pixels right and 5 up.
     tilted = Alignment((1.0, 0.0, 10.0, 0.0, 1.0, -5.0, 0.001, 0.0, 1.0), 0.0, 0.0, (WIDTH, HEIGHT))
     source = FakeSource()
+    source.show()
     scorer = FakeScorer(SCORES)
-    settings = UnstalledSettings(_archive(tmp_path), drift_every=0.01)
-    with running(L1Loop(settings, source, scorer, make_drift_check=FakeChecks(tilted))) as loop:
-        source.show()
-        _alignment_where(loop, lambda fit: fit == tilted)
-        _served(loop, source.show())
-    s1, s2 = scorer.sensors[-1]
+    settings = UnstalledSettings(_archive(tmp_path))
+    loop = loaded(L1Loop(settings, source, scorer, make_drift_check=FakeChecks(tilted)))
+    step_each(loop)
+    ((s1, s2),) = scorer.sensors
     assert (s1.id, s1.x, s1.y) == ("s1", pytest.approx(146.5517), pytest.approx(99.1379))
     assert (s2.id, s2.x, s2.y) == ("s2", pytest.approx(153.8462), pytest.approx(98.2906))
     assert (s1.heading, s2.heading) == (pytest.approx(-0.1156433), pytest.approx(-0.1156433))
@@ -175,11 +169,8 @@ def test_a_sensor_whose_patch_the_alignment_moves_past_the_frame_edge_is_outside
     # A patch reaches 49.5 pixels each way along the track. s1 goes to x = 265, its patch to
     # 314.5, and s2 to 275, its patch to 324.5, past the frame's 320.
     source = FakeSource()
-    checks = FakeChecks(aligned(dx=105))
-    with running(_loop(_archive(tmp_path), source, checks)) as loop:
-        source.show()
-        _alignment_where(loop, lambda fit: fit == aligned(dx=105))
-        result = _served(loop, source.show())
+    source.show()
+    result = step_each(_loop(_archive(tmp_path), source, FakeChecks(aligned(dx=105))))
     assert result.l1 == {
         "s1": L1Entry("occupied", confidence=0.9),
         "s2": L1Entry("unknown", reason="outside the frame"),
@@ -193,36 +184,20 @@ def test_a_sensor_whose_patch_the_alignment_moves_past_the_frame_edge_is_outside
 TURNED = Alignment((0.0, -1.0, 280.0, 1.0, 0.0, -40.0, 0.0, 0.0, 1.0), 0.0, 10.0, (WIDTH, HEIGHT))
 
 
-def _l0_after_alignment(loop: L1Loop, source: FakeSource, alignment: Alignment) -> L1Result:
-    """The result of a frame shown once ``alignment`` is in, with that frame's L0."""
-    _alignment_where(loop, lambda fit: fit == alignment)
-    frame = source.show()
-    return _result_where(
-        loop, lambda r: r.frame == frame and r.l0 is not None and r.l0.frame == frame
-    )
-
-
 def test_l0_is_in_reference_pixels_and_the_detector_judges_there(tmp_path: Path) -> None:
     # Across the track in the frame at (160, 140): along it at (180, 120) in the reference. The
     # box covers s2 only, there. Unmapped, or mapped with its angle kept, it covers s1.
     found = detection(160, 140, length=10, angle=0.0)
     source = FakeSource()
-    settings = UnstalledSettings(
-        _archive(tmp_path),
-        drift_every=0.01,
-        detect_every=0.01,
-        combine_l0=True,
-    )
+    source.show()
     loop = L1Loop(
-        settings,
+        UnstalledSettings(_archive(tmp_path), combine_l0=True),
         source,
         FakeScorer({"s1": 0.1, "s2": 0.1}),
         make_drift_check=FakeChecks(TURNED),
         detector=FakeDetector([found]),
     )
-    with running(loop):
-        source.show()
-        result = _l0_after_alignment(loop, source, TURNED)
+    result = step_each(loaded(loop))
     assert result.l0 is not None
     (mapped,) = result.l0.detections
     assert (mapped.x, mapped.y) == (pytest.approx(180), pytest.approx(120))
@@ -239,17 +214,15 @@ def test_an_exclusion_zone_moves_with_the_camera(tmp_path: Path) -> None:
     archive = write_archive(tmp_path / "archive", {"s1": (160.0, 120.0)}, exclusion_zones=[zone])
     (archive / "first.png").write_bytes(picture())
     source = FakeSource()
-    settings = UnstalledSettings(archive, drift_every=0.01, detect_every=0.01)
+    source.show()
     loop = L1Loop(
-        settings,
+        UnstalledSettings(archive),
         source,
         FakeScorer({"s1": 0.1}),
         make_drift_check=FakeChecks(aligned(dx=30)),
         detector=FakeDetector([detection(150, 120), detection(120, 120)]),
     )
-    with running(loop):
-        source.show()
-        result = _l0_after_alignment(loop, source, aligned(dx=30))
+    result = step_each(loaded(loop))
     assert result.l0 is not None
     assert [(d.x, d.y) for d in result.l0.detections] == [(pytest.approx(90), pytest.approx(120))]
 
@@ -259,16 +232,15 @@ def test_the_dpt_stays_the_reference_images_through_an_alignment_that_scales(
 ) -> None:
     larger = Alignment((1.5, 0.0, 0.0, 0.0, 1.5, 0.0, 0.0, 0.0, 1.0), 0.0, 100.0, (WIDTH, HEIGHT))
     source = FakeSource()
+    source.show()
     scorer = FakeScorer(SCORES)
     detector = FakeDetector()
-    settings = UnstalledSettings(_archive(tmp_path), drift_every=0.01, detect_every=0.01)
+    settings = UnstalledSettings(_archive(tmp_path))
     loop = L1Loop(settings, source, scorer, make_drift_check=FakeChecks(larger), detector=detector)
-    with running(loop):
-        source.show()
-        _l0_after_alignment(loop, source, larger)
+    step_each(loaded(loop))
     assert scorer.sensors[-1][0].x == pytest.approx(240)
     dpt: Any = pytest.approx(16.494, abs=1e-3)
-    assert (scorer.dpts[-1], detector.dpts[-1]) == (dpt, dpt)
+    assert (scorer.dpts, detector.dpts) == ([dpt], [dpt])
 
 
 @pytest.mark.parametrize(
@@ -286,24 +258,16 @@ def test_with_no_alignment_frames_are_used_as_if_the_camera_had_not_moved(
     fit: Alignment | Exception,
     drift: DriftUnmeasured | None,
 ) -> None:
+    settings = dict(settings)
     reference = settings.pop("reference", "first.png")
     source = FakeSource()
+    source.show()
     scorer = FakeScorer(SCORES)
     detector = FakeDetector([detection(160, 120)])
-    l1 = UnstalledSettings(
-        _archive(tmp_path, reference=reference),
-        drift_every=0.01,
-        detect_every=0.01,
-        **settings,
-    )
+    l1 = UnstalledSettings(_archive(tmp_path, reference=reference), **settings)
     loop = L1Loop(l1, source, scorer, make_drift_check=FakeChecks(fit), detector=detector)
-    with running(loop):
-        source.show()
-        _result_where(loop, lambda r: r.drift == drift)
-        frame = source.show()
-        result = _result_where(
-            loop, lambda r: r.frame == frame and r.l0 is not None and r.l0.frame == frame
-        )
+    result = step_each(loaded(loop))
+    assert result.drift == drift
     assert [(s.x, s.y) for s in scorer.sensors[-1]] == list(SENSORS.values())
     assert result.l0 is not None and result.l0.detections == (detection(160, 120),)
 
@@ -319,17 +283,15 @@ def test_the_detector_says_nothing_of_a_sensor_the_alignment_puts_outside_the_fr
     )
     (archive / "first.png").write_bytes(picture())
     source = FakeSource()
-    settings = UnstalledSettings(archive, drift_every=0.01, detect_every=0.01, combine_l0=True)
+    source.show()
     loop = L1Loop(
-        settings,
+        UnstalledSettings(archive, combine_l0=True),
         source,
         FakeScorer({"s1": 0.1}),
         make_drift_check=FakeChecks(aligned(dx=30)),
         detector=FakeDetector([detection(330, 20)]),
     )
-    with running(loop):
-        source.show()
-        result = _l0_after_alignment(loop, source, aligned(dx=30))
+    result = step_each(loaded(loop))
     assert result.l1 == {"s1": L1Entry("clear"), "far": L1Entry("unknown", reason="no track")}
 
 
@@ -342,39 +304,34 @@ def test_a_result_keeps_the_alignment_its_frame_was_scored_through(tmp_path: Pat
     )
     (archive / "first.png").write_bytes(picture())
     source = FakeSource()
+    source.show()
     checks = FakeChecks(aligned())
-    settings = UnstalledSettings(archive, drift_every=0.01, detect_every=0.01, combine_l0=True)
     loop = L1Loop(
-        settings,
+        UnstalledSettings(archive, drift_every=0, combine_l0=True),
         source,
         FakeScorer({"s1": 0.1}),
         make_drift_check=checks,
         detector=FakeDetector([detection(300, 20)]),
     )
-    scored = {"s1": L1Entry("clear"), "far": L1Entry("occupied", confidence=0.8)}
-    with running(loop):
-        source.show()
-        result = _l0_after_alignment(loop, source, aligned())
-        checks.fit = aligned(dx=30)
-        _alignment_where(loop, lambda fit: fit == aligned(dx=30))
-        later = loop.latest()
-    assert result.l1 == scored
-    assert (later.frame, later.l1) == (result.frame, scored)
+    result = step_each(loaded(loop))
+    checks.fit = aligned(dx=30)
+    step(loop, "drift")
+    later = loop.latest()
+    assert _alignment(later) == aligned(dx=30)
+    assert result.l1 == {"s1": L1Entry("clear"), "far": L1Entry("occupied", confidence=0.8)}
+    assert (later.frame, later.l1) == (result.frame, result.l1)
 
 
 def test_models_and_sampling_keep_running_while_refused(tmp_path: Path) -> None:
     source = FakeSource()
     checks = FakeChecks(PAST)
-    scorer = FakeScorer(SCORES)
-    settings = UnstalledSettings(_archive(tmp_path), drift_every=0.01)
-    with running(L1Loop(settings, source, scorer, make_drift_check=checks)) as loop:
+    loop = _loop(_archive(tmp_path), source, checks)
+    for count in (1, 2):
         source.show()
-        _l1_is(loop, REFUSED)
-        calls, reads = scorer.calls, checks.reads
-        frame = source.show()
-        assert _served(loop, frame).scores == SCORES
-        assert scorer.calls > calls
-        wait_for(lambda: checks.reads > reads)
+        result = step_each(loop)
+        assert result.l1 == REFUSED
+        assert result.frame == source.frame and result.scores == SCORES
+        assert checks.reads == count
 
 
 @pytest.mark.parametrize("refusing", [PAST, TOO_FEW], ids=["past the tolerance", "failed fit"])
@@ -382,79 +339,91 @@ def test_a_subscriber_hears_the_refusal_and_its_end(
     tmp_path: Path, refusing: Alignment | FailedFit
 ) -> None:
     source = FakeSource()
+    source.show()
     checks = FakeChecks()
-    with running(_loop(_archive(tmp_path), source, checks)) as loop:
-        source.show()
-        _l1_is(loop, REPORTING)
-        subscription = loop.subscribe()
-        checks.fit = refusing
-        heard = {subscription.get(5), subscription.get(5)}
-        assert heard == {L1Change("s1", DRIFT), L1Change("s2", DRIFT)}
-        checks.fit = aligned()
-        heard = {subscription.get(5), subscription.get(5)}
-        assert heard == {L1Change(id, entry) for id, entry in REPORTING.items()}
-        subscription.close()
+    loop = _loop(_archive(tmp_path), source, checks)
+    step_each(loop)
+    subscription = loop.subscribe()
+    checks.fit = refusing
+    step_each(loop)
+    heard = {subscription.get(0), subscription.get(0)}
+    assert heard == {L1Change("s1", DRIFT), L1Change("s2", DRIFT)}
+    checks.fit = aligned()
+    step_each(loop)
+    heard = {subscription.get(0), subscription.get(0)}
+    assert heard == {L1Change(id, entry) for id, entry in REPORTING.items()}
 
 
 def test_an_error_exactly_at_the_tolerance_passes_and_one_past_it_refuses(
     tmp_path: Path,
 ) -> None:
     source = FakeSource()
+    source.show()
     checks = FakeChecks()
-    with running(_loop(_archive(tmp_path), source, checks)) as loop:
-        source.show()
-        _l1_is(loop, REPORTING)
-        reading = _result_where(loop, lambda r: isinstance(r.drift, DriftReading)).drift
-        assert isinstance(reading, DriftReading)
-        assert reading.tolerance_px == TOLERANCE_PX
+    loop = _loop(_archive(tmp_path), source, checks)
+    reading = step_each(loop).drift
+    assert isinstance(reading, DriftReading)
+    assert reading.tolerance_px == TOLERANCE_PX
 
-        at = reading.tolerance_px
-        checks.fit = aligned(error_px=at)
-        result = _result_where(loop, lambda r: r.drift == DriftReading(aligned(error_px=at), at))
-        assert result.l1 == REPORTING
-        assert result.drift is not None and not result.drift.past
+    at = reading.tolerance_px
+    checks.fit = aligned(error_px=at)
+    result = step_each(loop)
+    assert result.drift == DriftReading(aligned(error_px=at), at)
+    assert result.l1 == REPORTING
+    assert result.drift is not None and not result.drift.past
 
-        past = aligned(error_px=np.nextafter(at, np.inf).item())
-        checks.fit = past
-        assert _l1_is(loop, REFUSED).drift == DriftReading(past, at)
+    past = aligned(error_px=np.nextafter(at, np.inf).item())
+    checks.fit = past
+    result = step_each(loop)
+    assert result.drift == DriftReading(past, at)
+    assert result.l1 == REFUSED
 
 
 def test_the_tolerance_is_a_setting(tmp_path: Path) -> None:
     source = FakeSource()
     source.show()
     checks = FakeChecks(aligned(error_px=1.0))
-    with running(_loop(_archive(tmp_path), source, checks, drift_tolerance_g=0.01)) as loop:
-        refused = _l1_is(loop, REFUSED)
+    refused = step_each(_loop(_archive(tmp_path), source, checks, drift_tolerance_g=0.01))
     tolerance: Any = pytest.approx(0.16494, abs=1e-3)
+    assert refused.l1 == REFUSED
     assert refused.drift == DriftReading(aligned(error_px=1.0), tolerance)
 
 
 def test_the_check_samples_the_newest_frame_at_the_interval(tmp_path: Path) -> None:
     source = FakeSource()
     source.show()
-    rarely, often = FakeChecks(), FakeChecks()
-    with running(_loop(_archive(tmp_path), source, rarely, drift_every=60)):
-        wait_for(lambda: rarely.reads)
-        time.sleep(0.2)
-        assert rarely.reads == 1
-    with running(_loop(tmp_path / "archive", source, often, drift_every=0.01)):
-        wait_for(lambda: often.reads >= 3)
+    checks = FakeChecks()
+    clock = Clock()
+    loop = _loop(_archive(tmp_path), source, checks, clock, drift_every=60)
+    assert [step(loop, "drift"), step(loop, "drift")] == [0, 60]
+    clock.now += 59.75
+    assert step(loop, "drift") == 0.25
+    assert checks.reads == 1
+    clock.now += 0.25
+    assert step(loop, "drift") == 0
+    assert checks.reads == 2
 
 
 def test_before_any_reading_l1_reports_and_drift_says_so(tmp_path: Path) -> None:
     source = FakeSource()
-    with running(_loop(_archive(tmp_path), source, FakeChecks())) as loop:
-        assert loop.latest().drift == DriftUnmeasured("no reading yet")
-        frame = source.show()
-        wait_for(lambda: loop.latest().drift != DriftUnmeasured("no reading yet"))
-        assert _served(loop, frame).l1 == REPORTING
+    loop = _loop(_archive(tmp_path), source, FakeChecks())
+    assert step(loop, "drift") is None  # It has no frame.
+    source.show()
+    step(loop)
+    before = loop.latest()
+    step(loop, "drift")
+    assert before.drift == DriftUnmeasured("no reading yet")
+    assert before.l1 == REPORTING
+    assert _alignment(loop.latest()) == aligned()
 
 
 def test_with_no_reference_image_l1_reports_and_drift_says_why(tmp_path: Path) -> None:
     source = FakeSource()
+    source.show()
     checks = FakeChecks(PAST)
-    with running(_loop(_archive(tmp_path, reference="absent.png"), source, checks)) as loop:
-        result = _served(loop, source.show())
+    loop = _loop(_archive(tmp_path, reference="absent.png"), source, checks)
+    assert step(loop, "drift") is None
+    result = step_each(loop)
     assert result.l1 == REPORTING
     assert result.drift == DriftUnmeasured("no reference image")
     assert checks.built == 0
@@ -462,9 +431,9 @@ def test_with_no_reference_image_l1_reports_and_drift_says_why(tmp_path: Path) -
 
 def test_with_no_dpt_drift_says_why_and_never_refuses(tmp_path: Path) -> None:
     source = FakeSource()
+    source.show()
     checks = FakeChecks(PAST)
-    with running(_loop(_archive(tmp_path, calibration={}), source, checks)) as loop:
-        result = _served(loop, source.show())
+    result = step_each(_loop(_archive(tmp_path, calibration={}), source, checks))
     assert result.drift == DriftUnmeasured("DPT unresolved")
     assert {entry.reason for entry in result.l1.values()} == {"DPT unresolved"}
     assert checks.reads == 0
@@ -472,53 +441,56 @@ def test_with_no_dpt_drift_says_why_and_never_refuses(tmp_path: Path) -> None:
 
 def test_a_first_image_that_does_not_decode_is_a_failed_check(tmp_path: Path) -> None:
     source = FakeSource()
+    source.show()
     archive = _archive(tmp_path)
     (archive / "first.png").write_bytes(b"not an image")
-    with running(_loop(archive, source)) as loop:
-        frame = source.show()
-        wait_for(lambda: loop.latest().drift == DriftUnmeasured("check failed"))
-        assert _served(loop, frame).l1 == REPORTING
+    result = step_each(_loop(archive, source))
+    assert result.drift == DriftUnmeasured("check failed")
+    assert result.l1 == REPORTING
 
 
 def test_a_first_image_too_small_to_read_is_a_failed_check(tmp_path: Path) -> None:
     source = FakeSource()
+    source.show()
     archive = _archive(tmp_path)
     (archive / "first.png").write_bytes(png(np.zeros((16, 64, 3), np.uint8)))
-    with running(_loop(archive, source)) as loop:
-        frame = source.show()
-        wait_for(lambda: loop.latest().drift == DriftUnmeasured("check failed"))
-        assert _served(loop, frame).l1 == REPORTING
+    result = step_each(_loop(archive, source))
+    assert result.drift == DriftUnmeasured("check failed")
+    assert result.l1 == REPORTING
 
 
 def test_a_check_that_raises_ends_a_refusal_and_a_good_fit_is_taken_again(
     tmp_path: Path,
 ) -> None:
     source = FakeSource()
+    source.show()
     checks = FakeChecks(PAST)
-    with running(_loop(_archive(tmp_path), source, checks)) as loop:
-        source.show()
-        _l1_is(loop, REFUSED)
-        checks.fit = RuntimeError("the check failed")
-        assert _l1_is(loop, REPORTING).drift == DriftUnmeasured("check failed")
-        checks.fit = PAST
-        _l1_is(loop, REFUSED)
+    loop = _loop(_archive(tmp_path), source, checks)
+    assert step_each(loop).l1 == REFUSED
+    checks.fit = RuntimeError("the check failed")
+    raised = step_each(loop)
+    assert raised.l1 == REPORTING
+    assert raised.drift == DriftUnmeasured("check failed")
+    checks.fit = PAST
+    assert step_each(loop).l1 == REFUSED
 
 
 def test_a_frame_that_does_not_decode_is_a_failed_check(tmp_path: Path) -> None:
     source = FakeSource()
-    with running(_loop(_archive(tmp_path), source, FakeChecks())) as loop:
-        source.show(b"not an image")
-        wait_for(lambda: loop.latest().drift == DriftUnmeasured("check failed"))
+    source.show(b"not an image")
+    result = step_each(_loop(_archive(tmp_path), source, FakeChecks()))
+    assert result.drift == DriftUnmeasured("check failed")
 
 
 def test_turned_off_there_is_no_reading_and_no_refusal(tmp_path: Path) -> None:
     source = FakeSource()
+    source.show()
     checks = FakeChecks(PAST)
-    with running(_loop(_archive(tmp_path), source, checks, drift_tolerance_g=None)) as loop:
-        result = _served(loop, source.show())
-        loop.reload()
-        time.sleep(0.05)
-        assert loop.latest().l1 == REPORTING
+    loop = _loop(_archive(tmp_path), source, checks, drift_tolerance_g=None)
+    result = step_each(loop)
+    loop.reload()
+    assert "drift" not in loop.steps()
+    assert loop.latest().l1 == REPORTING
     assert result.drift is None
     assert result.l1 == REPORTING
     assert (checks.built, checks.reads) == (0, 0)
@@ -528,12 +500,11 @@ def test_a_reload_measures_against_the_new_reference_image(tmp_path: Path) -> No
     archive = _archive(tmp_path)
     source = FakeSource()
     source.show(picture())
-    with running(_loop(archive, source)) as loop:
-        assert _alignment_where(loop, lambda _: True).px == pytest.approx(0, abs=0.1)
-        write_archive(archive, SENSORS, reference="second.png")
-        loop.reload()
-        moved = _alignment_where(loop, lambda fit: fit.px > 10)
-        assert moved.homography[2] == pytest.approx(20, abs=0.5)
+    loop = _loop(archive, source)
+    assert _alignment(step_each(loop)).px == pytest.approx(0, abs=0.1)
+    write_archive(archive, SENSORS, reference="second.png")
+    loop.reload()
+    assert _alignment(step_each(loop)).homography[2] == pytest.approx(20, abs=0.5)
 
 
 def test_the_check_measures_against_the_image_the_manifest_names(tmp_path: Path) -> None:
@@ -544,8 +515,7 @@ def test_the_check_measures_against_the_image_the_manifest_names(tmp_path: Path)
     (archive / "z.png").write_bytes(picture(dx=20))
     source = FakeSource()
     source.show(picture())
-    with running(_loop(archive, source)) as loop:
-        moved = _alignment_where(loop, lambda _: True)
+    moved = _alignment(step_each(_loop(archive, source)))
     assert moved.homography[2] == pytest.approx(20, abs=0.5)
 
 
@@ -555,13 +525,12 @@ def test_a_reload_that_names_an_absent_reference_image_drops_the_fit_at_once(
 ) -> None:
     archive = _archive(tmp_path)
     source = FakeSource()
-    checks = FakeChecks(fit)
-    with running(_loop(archive, source, checks)) as loop:
-        source.show()
-        _alignment_where(loop, lambda found: found == fit)
-        write_archive(archive, SENSORS, reference="absent.png")
-        loop.reload()
-        assert loop.latest().drift == DriftUnmeasured("no reference image")
+    source.show()
+    loop = _loop(archive, source, FakeChecks(fit))
+    assert _alignment(step_each(loop)) == fit
+    write_archive(archive, SENSORS, reference="absent.png")
+    loop.reload()
+    assert loop.latest().drift == DriftUnmeasured("no reference image")
 
 
 @pytest.mark.parametrize("fit", [aligned(dx=5), PAST], ids=["alignment", "refusal"])
@@ -569,14 +538,20 @@ def test_a_fit_lasts_through_a_reload_until_the_next_reading(
     tmp_path: Path, fit: Alignment
 ) -> None:
     source = FakeSource()
+    source.show()
     checks = FakeChecks(fit)
-    with running(_loop(_archive(tmp_path), source, checks, drift_every=60)) as loop:
-        source.show()
-        before = _alignment_where(loop, lambda _: True)
-        loop.reload()
-        reading = loop.latest().drift
-    assert before == fit
-    assert reading == DriftReading(fit, TOLERANCE_PX)
+    clock = Clock()
+    loop = _loop(_archive(tmp_path), source, checks, clock, drift_every=60)
+    step_each(loop)
+    loop.reload()
+    checks.fit = aligned(dx=1)
+    assert step(loop, "drift") == 60
+    kept = loop.latest().drift
+    clock.now += 60
+    step(loop, "drift")
+    assert kept == DriftReading(fit, TOLERANCE_PX)
+    assert _alignment(loop.latest()) == aligned(dx=1)
+    assert checks.built == 2
 
 
 def test_a_fit_kept_through_a_reload_takes_the_new_tolerance(tmp_path: Path) -> None:
@@ -589,13 +564,12 @@ def test_a_fit_kept_through_a_reload_takes_the_new_tolerance(tmp_path: Path) -> 
         ]
     }
     source = FakeSource()
-    checks = FakeChecks(aligned(error_px=3.0))
-    with running(_loop(archive, source, checks, drift_every=60)) as loop:
-        source.show()
-        _alignment_where(loop, lambda _: True)
-        write_archive(archive, SENSORS, calibration=half_dpt)
-        loop.reload()
-        reading = loop.latest().drift
+    source.show()
+    loop = _loop(archive, source, FakeChecks(aligned(error_px=3.0)))
+    step_each(loop)
+    write_archive(archive, SENSORS, calibration=half_dpt)
+    loop.reload()
+    reading = loop.latest().drift
     tolerance: Any = pytest.approx(2.0617, abs=1e-3)
     assert reading == DriftReading(aligned(error_px=3.0), tolerance)
     assert reading is not None and reading.past
@@ -604,18 +578,19 @@ def test_a_fit_kept_through_a_reload_takes_the_new_tolerance(tmp_path: Path) -> 
 def test_a_reading_begun_before_a_reload_is_not_taken(tmp_path: Path) -> None:
     archive = _archive(tmp_path)
     source = FakeSource()
+    source.show()
     checks = FakeChecks(PAST)
-    checks.gate = threading.Event()
-    with running(_loop(archive, source, checks)) as loop:
-        source.show()
-        assert checks.reading.wait(5)
+    loop = _loop(archive, source, checks)
+
+    def reload() -> None:
         write_archive(archive, SENSORS, reference="absent.png")
         loop.reload()
-        reads = checks.reads
-        checks.gate.set()
-        time.sleep(0.05)
-        assert loop.latest().drift == DriftUnmeasured("no reference image")
-        assert checks.reads == reads
+
+    checks.meanwhile = reload
+    step(loop, "drift")
+    assert loop.latest().drift == DriftUnmeasured("no reference image")
+    assert step(loop, "drift") is None
+    assert checks.reads == 1
 
 
 def test_a_slow_check_does_not_delay_l1(tmp_path: Path) -> None:
@@ -624,7 +599,7 @@ def test_a_slow_check_does_not_delay_l1(tmp_path: Path) -> None:
     checks.gate = threading.Event()
     with running(_loop(_archive(tmp_path), source, checks)) as loop:
         source.show()
-        assert checks.reading.wait(5)
+        assert checks.started.acquire(timeout=5)
         for _ in range(3):  # The check is still on its one reading.
             result = _served(loop, source.show())
             assert result.l1 == REPORTING
