@@ -785,17 +785,18 @@ has an opinion about these, and what the station is asked, how long it may go
 without answering before the link falls, how often a lost link is retried and
 how often a script is asked for are this app's own.
 
-Coming up is the broker, then the railroad, then the script, then the desired
-picture, then the link. The two rows the constructor states are publishes, and
-a publish made to a broker that is not there is dropped rather than queued, so
-the broker is waited for first. The **railroad** row is waited for by name,
-because there is one of it and the script cannot be asked for without it, and
-the script is asked for once on that thread — a store that has not answered is
-a state this app comes up in and says on its row, not one it waits out. The
-desired rows the broker has retained are waited for last and **before** the
-link is opened, for a second: a value arriving over a link that is already up
-is acted on as it arrives, so the whole picture has to be held before a
-connection is handed it
+Coming up is the broker, then the rows it has kept, then the script, then the
+link. The two rows the constructor states are publishes, and a publish made to
+a broker that is not there is dropped rather than queued, so the broker is
+waited for first. The constructor subscribes to the **railroad** row and to the
+desired rows, and a subscription returns after the rows the broker has kept
+([BUS.md](../../../bus/docs/BUS.md#the-bus)), so one drain hands over all of
+them. The script cannot be asked for without the railroad row, and it is asked
+for once on that thread — a store that has not answered is a state this app
+comes up in and says on its row, not one it waits out. The desired rows are
+held **before** the link is opened: a value arriving over a link that is
+already up is acted on as it arrives, so the whole picture has to be held
+before a connection is handed it
 ([control#333](https://github.com/rails49/control/issues/333),
 [ADR-0054](https://github.com/rails49/rails49/blob/main/control/docs/adr/0054-the-railroad-comes-up-at-rest-and-points-replay.md)).
 
