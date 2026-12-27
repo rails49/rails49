@@ -52,9 +52,12 @@ def test_a_broker_that_misses_the_first_sigterm_is_told_again(tmp_path: Path) ->
     )
     binary.chmod(0o755)
     broker = Broker(tmp_path, str(binary))
-    broker.start()
-    broker.stop()
-    assert broker.process is None
+    try:
+        broker.start()
+        broker.stop()
+        assert broker.process is None
+    finally:
+        broker.kill()
 
 
 def test_a_subscriber_hears_what_is_published(broker: Broker) -> None:
