@@ -45,7 +45,7 @@ from rails49_testing.broker import Broker, until
 from tc49.lib.loading import Loaded
 from tc49.store import AssetStore
 from tests.apps import APPS, WINDOW_S, App, Process, Store
-from tests.brokers import drained, settle
+from tests.brokers import drained, picture, settle
 from tests.harness import ASSETS, catalogued, kept_pieces
 
 WAS = "crossover-yard"
@@ -240,30 +240,6 @@ def up_on(running: Process, railroad: str) -> None:
     assert until(
         lambda: f"up on '{railroad}'" in running.said(), UP_S
     ), f"it never came up on '{railroad}':\n{running.said()}"
-
-
-WITNESSED = "tc49/test/witnessed"
-"""An event the witness below publishes to itself once it has subscribed. No
-app reads it, and being an event the broker keeps none of it."""
-
-
-def picture(broker: Broker) -> dict[str, Payload]:
-    """Everything the broker holds, as a client that connects now is handed
-    it: the whole retained state of the railroad, which is what a page opened
-    after the reload reads (ADR-0032).
-
-    The broker sends the retained values as it acknowledges the
-    subscription, and handles one client's packets in order, so the event
-    published after the acknowledgement comes back behind the last of them."""
-    late = MqttBus(port=broker.port)
-    assert late.wait_connected(), "the witness never reached the broker"
-    heard: list[str] = []
-    late.subscribe("tc49/#", lambda topic, payload: heard.append(topic))
-    late.publish(WITNESSED, {})
-    assert drained(late, lambda: WITNESSED in heard), "the witness never heard itself"
-    held = late.last_values
-    late.close()
-    return held
 
 
 def no_trace_of_the_old_railroad(held: dict[str, Payload]) -> None:

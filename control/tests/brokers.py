@@ -39,6 +39,30 @@ def settle(bus: MqttBus, seconds: float = 0.5) -> None:
         time.sleep(0.01)
 
 
+WITNESSED = "tc49/test/witnessed"
+"""An event the witness below publishes to itself once it has subscribed. No
+app reads it, and being an event the broker keeps none of it."""
+
+
+def picture(broker: Broker) -> dict[str, Payload]:
+    """Everything the broker holds, as a client that connects now is handed
+    it: the whole retained state of the railroad, which is what a page opened
+    after the reload reads (ADR-0032).
+
+    The broker sends the retained values as it acknowledges the
+    subscription, and handles one client's packets in order, so the event
+    published after the acknowledgement comes back behind the last of them."""
+    late = MqttBus(port=broker.port)
+    assert late.wait_connected(), "the witness never reached the broker"
+    heard: list[str] = []
+    late.subscribe("tc49/#", lambda topic, payload: heard.append(topic))
+    late.publish(WITNESSED, {})
+    assert drained(late, lambda: WITNESSED in heard), "the witness never heard itself"
+    held = late.last_values
+    late.close()
+    return held
+
+
 BEAT_S = 0.1
 """The beat a test gives an app in place of the deployed second: `ALIVE_S`
 in `lib/startup.py` and `layout/__main__.py`, `CLOCK_S` in
