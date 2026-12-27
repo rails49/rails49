@@ -57,10 +57,14 @@ Rules:
 - No gate reads GitHub or any other network service. One exception: the fetch
   of a pinned, sha256-checked model is an install step, like a package install
   from a lock file.
-- A period, timeout or grace that a passing test waits out is 0.5 s or less.
-- No test fails because something took longer than expected. Where the time is
-  our code's, the test sets the clock. Otherwise it waits for the condition,
-  with a limit that only ends a hang.
+- A gate test checks logic: what happens, in which order, and with which
+  values. No result depends on the speed of the machine, idle or busy.
+- No test waits: no sleep, no period or timeout that a test lets pass, and no
+  pause to see that nothing happens. A test of time sets the clock. A test of a
+  loop calls one step of it. Where a real thread, process or broker is needed,
+  the test goes on at its event, with a limit that only ends a hang.
+- Speed is checked at run time, on the box that controls the railroad. A test
+  that makes sense only there is not in the gate.
 - Every folder's gate fails on a stale lock file.
 - Run one gate at a time on one machine. Implementers under `/implement-spec`,
   each in its own worktree, are the exception.
