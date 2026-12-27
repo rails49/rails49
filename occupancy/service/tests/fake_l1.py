@@ -182,6 +182,15 @@ def wait_for[T](value: Callable[[], T | None], timeout: float = 5) -> T:
     raise AssertionError(f"not within {timeout} s")
 
 
+def comes_true(condition: Callable[[], bool], clock: Clock) -> bool:
+    """Whether ``condition()`` comes true as the thread under test looks at ``clock`` as it stands.
+    Of three more looks the first may have begun before this call, and the third shows what came
+    of the second."""
+    looks = clock.looks
+    wait_for(lambda: condition() or clock.looks >= looks + 3)
+    return condition()
+
+
 class FakeScorer:
     """Scores each sensor from ``scores``, with None for a sensor it holds no number for or that is
     outside the frame, and logs the sensors and DPTs it is asked about. A patch is the frame's 2 × 2
