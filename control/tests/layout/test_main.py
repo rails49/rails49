@@ -9,14 +9,13 @@ main thread and a signal ends it.
 
 The railroad is `crossover-yard`, off the store, where the rest of this suite
 draws its own: what is under test here is the process, and a process reads the
-documents an installation holds. Time is not driven either — the loop is what
-advances the clock, so a level settles by seconds passing, which is the one
-thing about this app that no other app's command line has to do.
+documents an installation holds. A test of time sets the clock the loop reads
+(`held`): a level settles by seconds passing, which is the one thing about this
+app that no other app's command line has to do.
 """
 
 import shutil
 import threading
-import time
 from collections.abc import Callable, Iterator
 from http.server import HTTPServer
 from pathlib import Path
@@ -73,10 +72,12 @@ from tc49.lib.settings import (
 from tc49.store import AssetStore
 from tc49.store.server import make_server
 from tests.brokers import (
-    BEAT_S,
+    Held,
+    Turns,
     drained,
+    passed_on,
     picture,
-    settle,
+    says_it_each_second,
     taken_off,
 )
 from tests.harness import ASSETS, catalogued
@@ -160,8 +161,11 @@ class App:
         period_s: float = 0.01,
     ) -> None:
         self.bus = MqttBus(port=broker.port)
+        self.retried: list[str] = []
+        """What the store client has said: a line for each request the store
+        did not answer."""
         self._documents = Documents(
-            store.url, log=quiet, first_backoff_s=0.01, max_backoff_s=0.05
+            store.url, log=self.retried.append, first_backoff_s=0.01, max_backoff_s=0.05
         )
         self.period_s = period_s
         self.stopping = threading.Event()
@@ -196,25 +200,6 @@ def app(broker: Broker, store: Store) -> Iterator[App]:
 
 
 @pytest.fixture
-def layout_beat(monkeypatch: pytest.MonkeyPatch) -> None:
-    """This app's `ALIVE_S` at `BEAT_S` for the test."""
-    monkeypatch.setattr(layout_main, "ALIVE_S", BEAT_S)
-
-
-class Held:
-    """`time` as the app reads it, with `monotonic` standing until a test moves
-    it."""
-
-    localtime = staticmethod(time.localtime)
-
-    def __init__(self) -> None:
-        self.now = 100.0
-
-    def monotonic(self) -> float:
-        return self.now
-
-
-@pytest.fixture
 def held(monkeypatch: pytest.MonkeyPatch) -> Held:
     """The app's own clock."""
     clock = Held()
@@ -222,26 +207,15 @@ def held(monkeypatch: pytest.MonkeyPatch) -> Held:
     return clock
 
 
-def says_it_each_second(
-    witness: MqttBus, said: Callable[[], list[Payload]], held: Held
-) -> None:
-    """The app, which has said something once, says it again when a second of
-    its clock has passed and not before, with its loop turning."""
-    for count in (1, 2, 3):
-        settle(witness, 0.2)
-        assert len(said()) == count, "said again while the clock stood"
-        held.now += 0.9
-        settle(witness, 0.2)
-        assert len(said()) == count, "said again within the second"
-        held.now += 0.2
-        assert drained(
-            witness, lambda count=count: len(said()) > count
-        ), "not said once the second was over"
+def takes(app: App, writer: MqttBus, turns: Turns) -> None:
+    """Return once the app has taken all that `writer` has published."""
+    passed_on(writer, app.bus)
+    turns.whole()
 
 
 def quiet(line: str) -> None:
-    """The app's log and the store client's, dropped: what they say is for a
-    person watching a container, and the suite asserts on the bus."""
+    """The app's log, dropped: what it says is for a person watching a
+    container, and the suite asserts on the bus."""
 
 
 def watching(broker: Broker) -> tuple[MqttBus, list[tuple[str, Payload]]]:
@@ -303,9 +277,10 @@ def test_it_comes_up_against_a_store_that_is_not_there_yet(
     started before the store it reads and waits rather than exiting."""
     witness, heard = watching(broker)
     app.start()
-    settle(witness)
+    assert until(lambda: app.retried != []), "it never asked the store"
+    passed_on(app.bus, witness)
+    witness.drain()
     assert heard == [], "the app published before it had a railroad"
-    assert app.running, "the app gave up on a store that was not up yet"
 
     store.start()
 
@@ -460,7 +435,11 @@ def test_a_build_says_the_speeds_again_and_no_throttle_holds_a_train(
 
 
 def test_a_level_settles_on_seconds_passing(
-    broker: Broker, store: Store, app: App
+    broker: Broker,
+    store: Store,
+    app: App,
+    held: Held,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The other half of the loop, and the half no other app's has: the clock
     is advanced to wall time and `settle()` called each turn, so a level
@@ -468,24 +447,23 @@ def test_a_level_settles_on_seconds_passing(
 
     A detector publishes a level *change* and nothing else, so a process that
     made that call on a message alone would sit on a quiet
-    railroad holding an arrival nobody was told about. Here the seconds really
-    pass, where the rest of this suite drives the clock.
+    railroad holding an arrival nobody was told about. Here no message
+    arrives once the seconds pass.
     """
     store.start()
     witness, heard = watching(broker)
     app.start()
-    assert drained(witness, lambda: rows(heard, TAKEN) != []), "it never came up"
+    assert drained(witness, lambda: rows(heard, CLOCK) != []), "it never came up"
 
     detector = MqttBus(port=broker.port)
     assert detector.wait_connected()
+    detector.publish(SENSOR, {"addr": END, "occupancy": "occupied"})
+    takes(app, detector, Turns(app.bus, monkeypatch))
+    held.now += 1.0  # More than the confirm time.
 
-    def reported() -> bool:
-        """A report is not retained, so one sent before `layout` subscribes is
-        lost. A sensor reports again, and so does this (#1147)."""
-        detector.publish(SENSOR, {"addr": END, "occupancy": "occupied"})
-        return rows(heard, SETTLED) != []
-
-    assert drained(witness, reported), "the level never settled"
+    assert drained(
+        witness, lambda: rows(heard, SETTLED) != []
+    ), "the level never settled"
     assert rows(heard, SETTLED)[-1]["addr"] == END
     assert app.running, "the app stopped on its own"
     detector.close()
@@ -542,7 +520,11 @@ def crossing_into_up_e(
 
 
 def test_a_far_sensor_report_mid_period_stops_the_train_and_stands_on_time(
-    broker: Broker, store: Store, root: Path, monkeypatch: pytest.MonkeyPatch
+    broker: Broker,
+    store: Store,
+    root: Path,
+    held: Held,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The loop waits on the bus and on the next count: with a period of a
     minute the far sensor's first `occupied` report writes the `0.0` well
@@ -554,6 +536,24 @@ def test_a_far_sensor_report_mid_period_stops_the_train_and_stands_on_time(
     store.start()
     slow = App(broker, store, period_s=60.0)
     witness, heard = watching(broker)
+    idle = threading.Event()
+    wait = slow.bus.wait
+
+    def waits(timeout_s: float) -> bool:
+        """A wait for the next count is over at once, with its time passed on
+        the clock. One for the period goes on until a message ends it."""
+        if wait(0):
+            return True
+        if timeout_s < slow.period_s:
+            # A sum of floats can fall short of the count by less than this.
+            held.now += max(timeout_s, 0.001)
+            return False
+        idle.set()
+        came = wait(timeout_s)
+        idle.clear()
+        return came
+
+    monkeypatch.setattr(slow.bus, "wait", waits)
     try:
         slow.start()
         assert drained(witness, lambda: rows(heard, TAKEN) != []), "it never came up"
@@ -562,9 +562,14 @@ def test_a_far_sensor_report_mid_period_stops_the_train_and_stands_on_time(
         # The head in first: a far sensor's report before it is not the train
         # (#1492).
         hand.publish(SENSOR, {"addr": "up_e.A", "occupancy": "occupied"})
-        settle(witness, 0.5)  # Mid-period: nothing is still being said.
+        assert drained(
+            witness,
+            lambda: rows(heard, f"{SETTLED_SENSOR}/up_e.A")[-1]["occupancy"]
+            == "occupied",
+        ), "the head never settled"
+        assert until(idle.is_set), "it never waited for its period"
 
-        began = time.monotonic()
+        began = held.now
         hand.publish(SENSOR, {"addr": FAR, "occupancy": "occupied"})
 
         assert drained(
@@ -573,8 +578,8 @@ def test_a_far_sensor_report_mid_period_stops_the_train_and_stands_on_time(
         assert drained(
             witness, lambda: rows(heard, settled)[-1]["occupancy"] == "occupied"
         ), "the level that stood waited for the period"
-        stood = time.monotonic() - began
-        assert stood >= CONFIRM_TIME_S, f"said after {stood:.2f} s, before it stood"
+        assert until(idle.is_set), "it never waited for its period"
+        assert held.now - began == pytest.approx(CONFIRM_TIME_S, abs=0.01)
         stopped_in_a_wait(slow.bus, slow.stopping, monkeypatch)
         hand.publish(SENSOR, {})  # It ends the wait of a minute.
         assert until(lambda: not slow.running), "it never ended"
@@ -600,7 +605,11 @@ def test_a_stop_set_mid_period_ends_the_app_within_one_period(
 
 
 def test_a_layout_built_on_a_railroad_says_once_a_second_that_it_is_up(
-    broker: Broker, store: Store, app: App, held: Held
+    broker: Broker,
+    store: Store,
+    app: App,
+    held: Held,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """What something off the box watches to cut track power when the box goes
     silent (#716): said over and over while it is built, at the beat of the
@@ -611,13 +620,23 @@ def test_a_layout_built_on_a_railroad_says_once_a_second_that_it_is_up(
     app.start()
     assert drained(witness, lambda: rows(heard, ALIVE_CONFIRMED) != []), "not said"
 
-    says_it_each_second(witness, lambda: rows(heard, ALIVE_CONFIRMED), held)
+    says_it_each_second(
+        app.bus,
+        witness,
+        lambda: rows(heard, ALIVE_CONFIRMED),
+        Turns(app.bus, monkeypatch),
+        held,
+    )
     assert all(payload == {} for payload in rows(heard, ALIVE_CONFIRMED))
     witness.close()
 
 
 def test_a_layout_built_on_a_railroad_says_the_fast_clock_once_a_second(
-    broker: Broker, store: Store, app: App, held: Held
+    broker: Broker,
+    store: Store,
+    app: App,
+    held: Held,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Every page draws the time it is sent and reads no wall clock of its own
     (ADR-0090): a time of day in whole seconds, and the speed-up, which is 1
@@ -628,7 +647,13 @@ def test_a_layout_built_on_a_railroad_says_the_fast_clock_once_a_second(
     app.start()
     assert drained(witness, lambda: rows(heard, CLOCK) != []), "no clock came"
 
-    says_it_each_second(witness, lambda: rows(heard, CLOCK), held)
+    says_it_each_second(
+        app.bus,
+        witness,
+        lambda: rows(heard, CLOCK),
+        Turns(app.bus, monkeypatch),
+        held,
+    )
     said = rows(heard, CLOCK)
     assert all(set(payload) == {"at", "time", "speed_up"} for payload in said)
     assert all(payload["speed_up"] == 1 for payload in said)
@@ -659,14 +684,14 @@ def test_the_fast_clock_stands_while_power_is_off_and_runs_while_it_is_on(
     store: Store,
     app: App,
     root: Path,
-    layout_beat: None,
+    held: Held,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The rule both bindings keep (`lib/clock_row.py`, #1350), by the power
     this app states: it comes up `off`, so the clock repeats its start time;
     it runs once the supply reports `on`; and after a press of OFF it repeats
-    the time it stood at. At a speed-up of 60 a clock that ran would move a
-    minute between two rows a second apart, and six seconds between two at
-    `BEAT_S`."""
+    the time it stood at. At a speed-up of 60 a clock that runs moves a
+    minute between two rows a second apart."""
     start = 3 * 3600 + 15 * 60
     (root / "layouts" / f"{NAME}.clock.yaml").write_text(
         "start: '03:15'\nspeed_up: 60\n"
@@ -674,8 +699,20 @@ def test_the_fast_clock_stands_while_power_is_off_and_runs_while_it_is_on(
     store.start()
     witness, heard = watching(broker)
     app.start()
-    assert drained(witness, lambda: len(rows(heard, CLOCK)) >= 2), "no clock came"
-    assert {row["time"] for row in rows(heard, CLOCK)} == {start}
+    assert drained(witness, lambda: rows(heard, CLOCK) != []), "no clock came"
+    assert rows(heard, CLOCK)[-1]["time"] == start
+    turns = Turns(app.bus, monkeypatch)
+
+    def a_second_on() -> object:
+        """What the clock reads a second after what the app has published so
+        far, its power among it."""
+        takes(app, app.bus, turns)
+        said = len(rows(heard, CLOCK))
+        held.now += 1.0
+        assert drained(witness, lambda: len(rows(heard, CLOCK)) > said), "no clock came"
+        return rows(heard, CLOCK)[-1]["time"]
+
+    assert a_second_on() == start
 
     hand = MqttBus(port=broker.port)
     assert hand.wait_connected()
@@ -685,21 +722,15 @@ def test_the_fast_clock_stands_while_power_is_off_and_runs_while_it_is_on(
     ), "the press was dropped"
     hand.publish(DEVICE_TRACK, {"power": "on"})
     assert drained(
-        witness, lambda: rows(heard, CLOCK)[-1]["time"] > start
-    ), "the clock stood with power on"
+        witness, lambda: rows(heard, POWER)[-1]["power"] == "on"
+    ), "the power never came on"
+    assert a_second_on() == start + 60, "the clock stood with power on"
 
     hand.publish(POWER_WANTED, {"power": "off"})
     assert drained(
         witness, lambda: rows(heard, POWER)[-1]["power"] == "off"
     ), "the press was dropped"
-    settle(witness, 0.2)
-    began = len(rows(heard, CLOCK))
-    assert drained(
-        witness, lambda: len(rows(heard, CLOCK)) >= began + 2
-    ), "no clock came"
-    stood = {row["time"] for row in rows(heard, CLOCK)[began:]}
-    assert len(stood) == 1, f"the clock ran with power off: {sorted(stood)}"
-    assert stood.pop() > start
+    assert a_second_on() == start + 60, "the clock ran with power off"
     hand.close()
     witness.close()
 
@@ -709,13 +740,18 @@ def test_a_railroad_that_keeps_no_clock_has_none_written(
     store: Store,
     app: App,
     root: Path,
-    layout_beat: None,
 ) -> None:
-    """Started at the box's time, which is not kept until somebody sets it."""
+    """Started at the box's time, which is not kept until somebody sets it.
+    What is kept is written in order, so a clock kept at the start would be
+    there before the settings are."""
     store.start()
     witness, heard = watching(broker)
     app.start()
-    assert drained(witness, lambda: len(rows(heard, CLOCK)) >= 2), "no clock came"
+    assert drained(witness, lambda: rows(heard, CLOCK) != []), "no clock came"
+    witness.publish(SETTINGS_WANTED, {"point_gap": 1.5})
+    assert until(
+        (root / "layouts" / f"{NAME}.settings.yaml").exists
+    ), "the settings were never kept"
     assert not (root / "layouts" / f"{NAME}.clock.yaml").exists()
     witness.close()
 
@@ -764,7 +800,7 @@ def test_a_rebuild_keeps_the_fast_clock_and_another_railroad_starts_on_day_0(
     store: Store,
     app: App,
     root: Path,
-    layout_beat: None,
+    held: Held,
 ) -> None:
     """A rebuild under the same name starts the clock where the last build's
     stood, day included, at its speed-up (#1372). A build of another railroad
@@ -784,8 +820,12 @@ def test_a_rebuild_keeps_the_fast_clock_and_another_railroad_starts_on_day_0(
 
     witness.publish(RAILROAD_WANTED, {"railroad": NAME})
     assert drained(
-        witness, lambda: len(built(heard, CLOCK, 2)) >= 2
+        witness, lambda: built(heard, CLOCK, 2) != []
     ), "the rebuild said no clock"
+    held.now += 1.0
+    assert drained(
+        witness, lambda: len(built(heard, CLOCK, 2)) == 2
+    ), "the rebuild said its clock only once"
     assert {(row["time"], row["speed_up"]) for row in built(heard, CLOCK, 2)} == {
         (DAY_3_10, 8)
     }
@@ -1305,7 +1345,13 @@ def test_a_settled_reading_the_last_process_left_is_gone_coming_up(
 
 @pytest.mark.parametrize("railroad", ["facing-pair", NAME])
 def test_a_load_clears_the_settled_readings(
-    broker: Broker, store: Store, app: App, root: Path, railroad: str
+    broker: Broker,
+    store: Store,
+    app: App,
+    root: Path,
+    held: Held,
+    railroad: str,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Another railroad's name for a sensor says nothing here, and a rebuild
     under the same name starts every sensor on the list again (#1168)."""
@@ -1313,15 +1359,13 @@ def test_a_load_clears_the_settled_readings(
     store.start()
     witness, heard = watching(broker)
     app.start()
-    assert drained(witness, lambda: rows(heard, TAKEN) != []), "it never came up"
-
-    def reported() -> bool:
-        """A report sent before `layout` subscribes is lost, and a sensor
-        reports again (#1147)."""
-        witness.publish(SENSOR, {"addr": END, "occupancy": "occupied"})
-        return SETTLED in witness.last_values
-
-    assert drained(witness, reported), "the reading never settled"
+    assert drained(witness, lambda: rows(heard, CLOCK) != []), "it never came up"
+    witness.publish(SENSOR, {"addr": END, "occupancy": "occupied"})
+    takes(app, witness, Turns(app.bus, monkeypatch))
+    held.now += 1.0  # More than the confirm time.
+    assert drained(
+        witness, lambda: rows(heard, SETTLED) != []
+    ), "the reading never settled"
     assert witness.last_values[SETTLED]["occupancy"] == "occupied"
     built = rows(heard, RAILROAD)[-1]["at"]
 
@@ -1342,32 +1386,36 @@ def test_a_load_clears_the_settled_readings(
 
 
 def test_a_report_naming_a_wildcard_does_not_take_the_app_down(
-    broker: Broker, store: Store, app: App
+    broker: Broker,
+    store: Store,
+    app: App,
+    held: Held,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A name that reaches a topic is a name a broker's client can refuse with
     a raise, and whoever typed it must not be able to end the app (#1168)."""
     store.start()
     witness, heard = watching(broker)
     app.start()
-    assert drained(witness, lambda: rows(heard, TAKEN) != []), "it never came up"
+    assert drained(witness, lambda: rows(heard, CLOCK) != []), "it never came up"
+    witness.publish(SENSOR, {"addr": "up+w.A", "occupancy": "occupied"})
+    witness.publish(SENSOR, {"addr": END, "occupancy": "occupied"})
+    takes(app, witness, Turns(app.bus, monkeypatch))
+    held.now += 1.0  # More than the confirm time.
 
-    def reported() -> bool:
-        witness.publish(SENSOR, {"addr": "up+w.A", "occupancy": "occupied"})
-        witness.publish(SENSOR, {"addr": END, "occupancy": "occupied"})
-        return rows(heard, SETTLED) != []
-
-    assert drained(witness, reported), "the reports never settled"
-    settle(witness)
-
-    assert app.running, "the app stopped on a report"
+    # The two settle in the order they were reported.
+    assert drained(
+        witness, lambda: rows(heard, SETTLED) != []
+    ), "the app stopped on a report"
     witness.close()
 
 
 def test_a_layout_standing_with_no_railroad_says_nothing(
-    broker: Broker, store: Store, layout_beat: None
+    broker: Broker, store: Store
 ) -> None:
     """Standing is up with nothing built, and nothing a cut of track power
-    would interrupt: loading a railroad needs the power off anyway."""
+    would interrupt: loading a railroad needs the power off anyway. Until it
+    is built on one it says that it is on none, and nothing else."""
     store.start()
     said: list[str] = []
     app = App(broker, store, railroad="nowhere", log=said.append)
@@ -1375,11 +1423,13 @@ def test_a_layout_standing_with_no_railroad_says_nothing(
     try:
         app.start()
         assert until(lambda: any("standing" in line for line in said)), "never stood"
-        settle(witness)
-        assert rows(heard, ALIVE_CONFIRMED) == [], "it said it was up on no railroad"
-        assert rows(heard, CLOCK) == [], "it said the time on no railroad"
-        assert rows(heard, SETTINGS) == [], "it said settings on no railroad"
-        assert app.running, "the app stopped on its own"
+        witness.publish(RAILROAD_WANTED, {"railroad": NAME})
+        assert drained(
+            witness, lambda: built(heard, CLOCK, 2) != []
+        ), "it was not built on the railroad named"
+        topics = [topic for topic, _ in heard]
+        assert topics[:3] == [RAILROAD, RAILROAD_WANTED, RAILROAD]
+        assert [row["name"] for row in rows(heard, RAILROAD)] == ["", NAME]
     finally:
         app.stop()
         witness.close()

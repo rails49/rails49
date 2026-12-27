@@ -1,7 +1,7 @@
 """`Alive`, an app saying it is up, held to its rate without a broker.
 
-The apps' own suites hold each one to it against a real broker and wall time
-(#1113); this holds the one rule they share on a clock the test turns.
+The apps' own suites hold each one to it against a real broker (#1113); this
+holds the one rule they share.
 """
 
 from bus.bus import InProcessBus, Payload
