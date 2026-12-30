@@ -220,6 +220,9 @@ class Request:
     # Where its train is on its trip at the end of its route so far, once it
     # has started.
     spot: Spot | None = None
+    # What its legs depend on, fixed when it starts, so that it finishes as it
+    # began.
+    trip: Trip | None = None
 
 
 def resolve_departure(depart: str, origin: str) -> str:
@@ -2046,8 +2049,9 @@ class Dispatcher:
         route may end in or pass through a block shorter than the train
         (#1287). A row whose field does not read leaves that value held.
 
-        `short_blocks` is read for routing and admission alone: what is
-        already routed keeps its route, and no request ends.
+        `short_blocks` is read for routing and admission alone: a request
+        that has started goes on with the value it started with
+        (`Request.trip`), and no request ends.
         """
         said = said_short_blocks(payload)
         if said is not None:
@@ -2134,7 +2138,7 @@ class Dispatcher:
                 continue
             req = self._request(active)
             last = active.at == len(active.route.blocks) - 1
-            if last and (active.whole or not self._extended(req, publish=True)):
+            if last and (active.whole or not self._extended(req, chain.ended)):
                 continue
             self._granted(req, granting(state.table, train))
         # The list in its order (ADR-0080): each waiting request is offered
@@ -2239,22 +2243,23 @@ class Dispatcher:
         active = self._active(train)
         assert active is not None
         req = self._request(active)
-        assert req.spot is not None  # set when it started
-        return self._trip_of(req), req.spot
+        assert req.trip is not None and req.spot is not None  # set when it started
+        return req.trip, req.spot
 
     def _board(self, going: Mapping[str, tuple[Trip, Spot]]) -> Board:
         """What the check is told now, with `going` the trains it brings to
         their destinations."""
-        table = self._state.table
+        table, named = self._state.table, self._state.named_by_join
         return Board(
-            {train: rule_6_told(table, train) for train in table.chains}, going
+            {train: rule_6_told(table, train, named) for train in table.chains},
+            going,
         )
 
     def _next_leg(self, req: Request, spot: Spot) -> tuple[Leg, Order] | Refused | None:
         """The first leg of `req` from `spot` that may be given, with the
         finishing order it leaves; else why the first leg may not be; None
         where no way leads on from there."""
-        trip = self._trip_of(req)
+        trip = self._trip_of(req) if req.trip is None else req.trip
         legs = self._ways.legs(trip, spot)
         if not legs:
             return None
@@ -2286,7 +2291,8 @@ class Dispatcher:
     def _closed_leg(self, train: str, leg: Leg, board: Board) -> Refused | None:
         """Why `leg` may not be given to `train` whatever the check says, or
         None: rule 5 refuses the train, rule 1 refuses the first transit of a
-        train at rest, a block of the leg is disputed or has a sensor
+        train at rest, the leg's first move enters the block it leaves, which
+        the train stands in, a block of the leg is disputed or has a sensor
         `unknown`, its place is not free, a piece of it is held by another
         train, or a train under way comes the other way on it. Each is `held`
         but rule 1's, which gives its own reason."""
@@ -2303,6 +2309,8 @@ class Dispatcher:
             refused = rule_1_open(table, train, first)
             if refused is not None:
                 return refused
+        if leg.route.blocks[1] == leg.route.blocks[0]:
+            return held(leg.route.blocks[0], "")
         out_of_use = stuck(table)
         for block in leg.route.blocks:
             if block in out_of_use:
@@ -2466,7 +2474,7 @@ class Dispatcher:
         ):
             return False
         # The request stays where it is in the list, started (ADR-0080).
-        req.spot = spot
+        req.spot, req.trip = spot, self._trip_of(req)
         self._chosen(req)
         if route.transits:
             self._granted(req, granting(self._state.table, req.train))

@@ -281,9 +281,8 @@ def test_a_route_back_onto_the_trains_own_tail_waits_for_the_tail() -> None:
 
 def test_a_route_back_into_the_trains_block_over_one_transit_waits_for_it() -> None:
     """On a balloon of one block, joined end to end by one transit, the route
-    comes back into `x` while the train stands in it. The leg is given, its
-    first move is refused `held`, naming `x` and no holder, and nothing
-    moves."""
+    comes back into `x` while the train stands in it. The launch is refused
+    `held`, naming `x` and no holder, and nothing moves."""
     layout = Layout.from_document(
         {
             "layout": "balloon",
@@ -312,9 +311,7 @@ def test_a_route_back_into_the_trains_block_over_one_transit_waits_for_it() -> N
     assert {(line["reason"], str(line["obstacles"])) for line in refused} == {
         ("held", str([{"resource": "x", "holder": ""}]))
     }
-    assert [line["route"] for line in events(assembly.trace, "route_chosen")] == [
-        ["x", "loop.t", "x"]
-    ]
+    assert events(assembly.trace, "route_chosen", rid="t-1") == []
     assert events(assembly.trace, "move_granted") == []
 
 

@@ -8,6 +8,7 @@ order does not cover stands for good where it holds.
 """
 
 from collections.abc import Mapping
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 
 from tc49.dispatcher.legs import Leg, Spot, Trip, Ways
@@ -48,14 +49,19 @@ class Board:
         return frozenset(self.held.items()), frozenset(self.going.items())
 
 
-def rule_6_told(table: Table, train: str) -> frozenset[str]:
+def rule_6_told(
+    table: Table, train: str, named_by_join: AbstractSet[str]
+) -> frozenset[str]:
     """What the check is told of `train` (rule 6): the place of the leg it is
     on while it is under way, and at rest every piece kept for it, each transit
-    with the transits it conflicts with."""
+    with the transits it conflicts with. A train in `named_by_join`, which a
+    listed join names, counts where it stands."""
     chain = table.chains[train]
     active = chain.active
-    if active is not None and (
-        not chain.ended or active.at + 1 < len(active.route.blocks)
+    if (
+        active is not None
+        and train not in named_by_join
+        and (not chain.ended or active.at + 1 < len(active.route.blocks))
     ):
         return frozenset({active.route.arrival_block})
     layout = table.layout
@@ -107,8 +113,8 @@ def giving(ways: Ways, board: Board, train: str, leg: Leg, kept: Order) -> Order
 
 def in_the_way(ways: Ways, board: Board, train: str, leg: Leg) -> list[str]:
     """The trains in the way once `train` is given `leg`: each that holds a
-    block `train` may take on to its destination, and each going that may take
-    the block `train` would hold or one `train` may take."""
+    piece `train` may take on to its destination, and each going that may take
+    the block `train` would hold or a piece `train` may take."""
     then = board.after(train, leg)
 
     def reach(each: str) -> frozenset[str]:

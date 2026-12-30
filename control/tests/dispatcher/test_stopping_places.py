@@ -11,6 +11,8 @@ from bus.inventory import OFF, ON, Refusal
 from tc49.bench.runner import Assembly, assemble_live
 from tc49.lib.layout import Layout
 from tc49.lib.scenario import TrainSpec
+from tests.dispatcher.test_deadlock_check import Railroad
+from tests.dispatcher.test_lock_rules import deliver
 from tests.dispatcher.test_out_of_use import lists
 from tests.harness import events, power, press, stock, ticks
 from tests.invariants import check
@@ -18,6 +20,7 @@ from tests.invariants import check
 REQUEST_WANTED = "tc49/schedule/request_wanted"
 PLACEMENT_WANTED = "tc49/dispatch/placement_wanted"
 ALLOCATION = "tc49/dispatch/state/allocation"
+SETTINGS = "tc49/layout/state/settings"
 
 
 def passing_station() -> Layout:
@@ -182,6 +185,122 @@ def test_a_train_that_could_not_leave_the_station_it_goes_to_is_refused_unsafe()
     assert refused["b"]["reason"] == Refusal.UNSAFE
     assert refused["b"]["obstacles"] == [{"resource": "W1", "holder": "a"}]
     assert events(assembly.trace, "route_chosen") == []
+
+
+def test_an_unsafe_refusal_names_a_train_whose_kept_transit_crosses_the_way() -> None:
+    """`a` is told from W into S1 over j.a1, which crosses j.b2, the only way
+    into S2, and its request is cancelled while it moves. `b` asks for S2 by
+    way of M. It is refused `unsafe`, naming `a` in W."""
+    layout = Layout.from_document(
+        {
+            "layout": "one-junction",
+            "blocks": {b: {"length": 2000} for b in ("V", "M", "W", "S1", "S2")},
+            "connections": {
+                "c": {"transits": {"vm": ["V.B", "M.A"]}},
+                "j": {"transits": {"b2": ["M.B", "S2.A"], "a1": ["W.B", "S1.A"]}},
+            },
+        }
+    )
+    railroad = Railroad(layout, {"a": "W", "b": "V"}, {"a": 500, "b": 500})
+    railroad.wants("a", "W.B", "S1.A")
+    railroad.reads("W.B occupied")
+    assert railroad.told("a") == ["S1"]
+    deliver(railroad.bus, "tc49/dispatch/cancel_wanted", {"id": "a-1"})
+
+    railroad.wants("b", "V.B", "S2.A", "M.A")
+
+    assert railroad.told("b") == []
+    assert railroad.refusals("b") == [
+        (Refusal.UNSAFE, [{"resource": "W", "holder": "a"}])
+    ]
+
+
+def test_a_leg_refused_during_the_last_move_publishes_nothing_until_the_train_is_at_rest() -> (
+    None
+):
+    """`a` runs from V to S by way of M, and `b` is told from S into T but has
+    not moved. While `a`'s move into M runs, its leg on to S is refused and
+    nothing is published. Once the move has ended, the refusal is published:
+    `held`, naming S and `b`."""
+    layout = Layout.from_document(
+        {
+            "layout": "line",
+            "blocks": {b: {"length": 2000} for b in ("V", "M", "S", "T")},
+            "connections": {
+                "c": {"transits": {"vm": ["V.B", "M.A"]}},
+                "d": {"transits": {"ms": ["M.B", "S.A"]}},
+                "e": {"transits": {"st": ["S.B", "T.A"]}},
+            },
+        }
+    )
+    railroad = Railroad(layout, {"a": "V", "b": "S"}, {"a": 500, "b": 500})
+    railroad.wants("b", "S.B", "T.A")
+    railroad.wants("a", "V.B", "S.A", "M.A")
+    railroad.reads("V.B occupied", "M.A occupied")
+
+    assert railroad.told("a") == ["M"]
+    assert railroad.refusals("a") == []
+
+    railroad.reads("V.B clear", "M.A clear")
+
+    assert railroad.refusals("a")[-1] == (
+        Refusal.HELD,
+        [{"resource": "S", "holder": "b"}],
+    )
+
+
+def test_short_blocks_switched_off_on_the_way_leaves_the_request_as_it_began() -> None:
+    """`a`, 900 mm, is sent from W1 to E1 with `short_blocks` on, over M2 of
+    700 mm. With its route to P1, `short_blocks` goes off. `a` goes on over
+    M2 and arrives."""
+    blocks: dict[str, dict[str, int]] = {
+        b: {"length": 1000} for b in ("W1", "M1", "P1", "P2", "E1")
+    }
+    blocks["M2"] = {"length": 700}
+    layout = Layout.from_document(
+        {
+            "layout": "short-line",
+            "blocks": blocks,
+            "connections": {
+                "west": {"transits": {"w1": ["W1.B", "M1.A"]}},
+                "pw": {"transits": {"p1": ["M1.B", "P1.A"], "p2": ["M1.B", "P2.A"]}},
+                "pe": {"transits": {"p1": ["P1.B", "M2.A"], "p2": ["P2.B", "M2.A"]}},
+                "east": {"transits": {"e1": ["M2.B", "E1.A"]}},
+            },
+        }
+    )
+    assembly = assemble_live(layout, stock(a=900), {"a": TrainSpec("W1", "A-to-B")})
+    check(assembly)
+    press(assembly, SETTINGS, {"short_blocks": True})
+    wants(assembly, "a", "E1.A")
+    assert routes(assembly)["a"][-1] == "P1"
+
+    press(assembly, SETTINGS, {"short_blocks": False})
+    ticks(assembly, 60)
+
+    assert routes(assembly)["a"][-3:] == ["M2", "east.e1", "E1"]
+    assert len(events(assembly.trace, "request_completed")) == 1
+
+
+def test_a_train_a_listed_join_names_counts_where_it_stands() -> None:
+    """`b` runs from W1 to E2 and stops in M1 with its route to P1 when the
+    power goes off. `a` in W2 is to join it there. With the power on, `d` in
+    E1 asks for M1, where `b` stands for good while the join is listed. No
+    leg is given, and the refusal names `b`."""
+    assembly = railroad(passing_station(), b="W1", a="W2", d="E1")
+    wants(assembly, "b", "E2.A")
+    press(assembly, *power(OFF))
+    ticks(assembly, 10)
+    assert routes(assembly)["b"][-1] == "P1"
+    assert assembly.bus.last_values[ALLOCATION]["trains"]["b"] == "M1"
+    press(assembly, REQUEST_WANTED, {"train": "a", "dest": ["M1.A"], "join": "b"})
+    press(assembly, *power(ON))
+
+    wants(assembly, "d", "M1.B")
+
+    assert "d" not in routes(assembly)
+    refused = events(assembly.trace, "grant_refused", "d-bench-1")[-1]
+    assert {each["holder"] for each in refused["obstacles"]} == {"b"}
 
 
 def test_no_leg_is_given_over_a_block_out_of_use_and_the_train_goes_on_once_it_clears() -> (

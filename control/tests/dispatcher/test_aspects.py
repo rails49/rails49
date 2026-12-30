@@ -480,6 +480,7 @@ def test_a_signal_shows_stop_over_a_train_refused_its_next_move(
     arrives_in_dn_w(assembly)
     press(assembly, *settled("dn_w.B"))
     reading(assembly, OCCUPIED, "dn_e")
+    press(assembly, *settled("dn_e.B"))
 
     assert granted(assembly) == ["dn_w", "dn_e"]
     refused = events(assembly.trace, "grant_refused")[-1]
