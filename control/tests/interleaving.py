@@ -13,8 +13,12 @@ A channel is (publisher, topic, subscriber), and each is a FIFO queue.
 The subscriber is the object a handler is bound to, or the handler itself
 where it is bound to none. The publisher is the subscriber whose handler is
 running when `publish` is called, or `OUTSIDE` when none is — the
-simulator's fired events and a test's gestures. A retained value handed on
-`subscribe` comes from `RETAINED`.
+simulator's fired events and a test's gestures. Every value of a state topic,
+the retained one handed on `subscribe` too, comes from its one `WRITER`.
+
+An event published since the last `drain` reaches an app that subscribes
+after it, as on `InProcessBus`: the harness builds the scheduler, which
+submits a scenario's requests, before the dispatcher.
 """
 
 from collections import deque
@@ -28,8 +32,10 @@ from bus.inventory import is_state_topic
 OUTSIDE = "outside"
 """The publisher of what no handler published: a fired event, a gesture."""
 
-RETAINED = "retained"
-"""The publisher of a retained value handed to a late subscriber."""
+WRITER = "writer"
+"""The publisher of every value of a state topic. A subscriber gets them in
+order: a stamp does not tell an older value from a newer one where the run
+clock stands still, as it does while a run starts."""
 
 Choose = Callable[[int], int]
 """Given the number of non-empty channels, the index of the one to deliver
@@ -59,6 +65,7 @@ class InterleavingBus(InProcessBus):
         self._choose = choose
         self._after = after
         self._channels: dict[_Channel, deque[_Queued]] = {}
+        self._undelivered: list[tuple[str, Payload]] = []  # events from OUTSIDE
         self._sequence = count()
         self._running: object = OUTSIDE
 
@@ -67,21 +74,30 @@ class InterleavingBus(InProcessBus):
         self._subscriptions.append((topic_filter, handler))
         for topic, payload in self._last_values.items():
             if matches(topic_filter, topic):
-                self._enqueue(RETAINED, topic, payload, handler)
+                self._enqueue(WRITER, topic, payload, handler)
+        for topic, payload in self._undelivered:
+            if matches(topic_filter, topic):
+                self._enqueue(OUTSIDE, topic, payload, handler)
 
     def publish(self, topic: str, payload: Payload) -> None:
+        publisher = self._running
         if is_state_topic(topic):
+            publisher = WRITER
             payload = self._stamped(payload)
             self._last_values[topic] = payload
+        elif self._running is OUTSIDE:
+            self._undelivered.append((topic, payload))
         for topic_filter, handler in self._subscriptions:
             if matches(topic_filter, topic):
-                self._enqueue(self._running, topic, payload, handler)
+                self._enqueue(publisher, topic, payload, handler)
 
     def forget(self) -> None:
         super().forget()
         self._channels.clear()
+        self._undelivered.clear()
 
     def drain(self) -> None:
+        self._undelivered.clear()
         while self._channels:
             heads = sorted(self._channels, key=lambda key: self._channels[key][0][0])
             index = self._choose(len(heads))
