@@ -15,16 +15,32 @@ from bus.bus import InProcessBus, Payload
 from bus.clock import Clock
 from bus.inventory import ON
 
+from tc49.bench.runner import Assembly, assemble_live
 from tc49.dispatcher import Dispatcher
 from tc49.dispatcher.dispatch import SETTINGS
 from tc49.dispatcher.rules import broken
+from tc49.lib.layout import Layout
+from tc49.lib.scenario import TrainSpec
+from tc49.store import AssetStore
 from tests.dispatcher.test_lock_rules import SET, a_bus_dispatcher, every_transit
 from tests.dispatcher.test_power import Reordering
-from tests.harness import POWER, load, retaining, settled
+from tests.harness import (
+    ASSETS,
+    POWER,
+    events,
+    load,
+    press,
+    retaining,
+    settled,
+    stock,
+    ticks,
+)
+from tests.invariants import check
 from tests.kept_track import kept_for, placed_in
 
 REQUEST_SUBMITTED = "tc49/dispatch/request_submitted"
 ALLOCATION = "tc49/dispatch/state/allocation"
+SETTINGS_WANTED = "tc49/layout/settings_wanted"
 T1 = "west_ladder.to_dn"
 
 
@@ -111,6 +127,42 @@ def test_a_change_of_the_row_leaves_every_listed_request_listed() -> None:
     listed = [request["id"] for request in bus.last_values[ALLOCATION]["requests"]]
     assert listed == ["r-1", "r-2"]
     assert not [topic for topic, _ in heard if topic.endswith("/request_cancelled")]
+
+
+def through_the_loop(short_blocks: bool) -> Assembly:
+    """`t`, 2000 long, sent from `w_main` to `e_main`, 2400 each, over one of
+    the two loop tracks between them, 1600 each."""
+    layout = AssetStore(ASSETS).get("single-track-meet")
+    assert isinstance(layout, Layout)
+    assembly = assemble_live(
+        layout, stock(t=2000), {"t": TrainSpec("w_main", "A-to-B")}
+    )
+    check(assembly)
+    press(assembly, SETTINGS_WANTED, said(short_blocks))
+    press(
+        assembly,
+        REQUEST_SUBMITTED,
+        {"id": "t-1", "train": "t", "depart": "w_main.B", "dest": ["e_main.A"]},
+    )
+    ticks(assembly, 20)
+    return assembly
+
+
+def test_a_train_is_not_sent_through_a_block_shorter_than_itself() -> None:
+    assembly = through_the_loop(short_blocks=False)
+
+    [rejected] = events(assembly.trace, "request_rejected", rid="t-1")
+    assert rejected["reason"] == "unreachable"
+    assert events(assembly.trace, "move_granted") == []
+
+
+def test_with_short_blocks_a_train_is_sent_through_a_shorter_block() -> None:
+    assembly = through_the_loop(short_blocks=True)
+
+    through, arrival = [line["into"] for line in events(assembly.trace, "move_granted")]
+    assert through in ("loop_dn", "loop_up")
+    assert arrival == "e_main"
+    assert events(assembly.trace, "request_completed", rid="t-1")
 
 
 def test_a_tail_that_never_clears_the_entry_sensor_keeps_its_transit() -> None:

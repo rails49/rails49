@@ -3,7 +3,9 @@
 A block whose sensor has stopped reporting is treated as if it did not exist:
 no train is sent into it or out of it and the rest of the railroad runs. A train
 already on a route through it waits at its signal, and when the sensor returns
-the block is back in use with no press.
+the block is back in use with no press. A request is sent around a disputed
+block with no train in it, or waits for it, in the same way (difference 8 of
+docs/dispatcher/RULES.md).
 
 Driven at the bus where a request's fate is the question, on a live railroad
 under each locking discipline, `state/unknown_sensors` published as `layout`
@@ -12,7 +14,7 @@ one way through `w_main` and `e_main` and two round its loops, and
 `crossover-yard` has parallel tracks for a train on free track.
 """
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import replace
 from typing import cast
 
@@ -24,8 +26,14 @@ from bus.inventory import DRAINING, ON, Aspect, Refusal
 from tc49.bench.runner import Assembly, assemble_live
 from tc49.dispatcher import Dispatcher
 from tc49.dispatcher.dispatch import State
-from tc49.dispatcher.routing import Route, candidates
-from tc49.dispatcher.rules import Table, aspects, keeping, launching, placing
+from tc49.dispatcher.rules import (
+    Route,
+    Table,
+    aspects,
+    keeping,
+    launching,
+    placing,
+)
 from tc49.lib.layout import Layout, transit_ends
 from tc49.lib.scenario import TrainSpec
 from tc49.store import AssetStore
@@ -39,6 +47,7 @@ from tests.harness import (
     power,
     press,
     retaining,
+    settled,
     stock,
     ticks,
 )
@@ -49,8 +58,21 @@ SET = "tc49/layout/state/set"
 REQUEST_WANTED = "tc49/schedule/request_wanted"
 PLACEMENT_WANTED = "tc49/dispatch/placement_wanted"
 CANCEL_WANTED = "tc49/dispatch/cancel_wanted"
+ALLOCATION = "tc49/dispatch/state/allocation"
 MEET = "single-track-meet"
 YARD = "crossover-yard"
+
+WEST_1_TO_EAST_1 = Route(
+    ("west_1", "w_main", "loop_up", "e_main", "east_1"),
+    (
+        "west_throat.from_1",
+        "west_switch.to_up",
+        "east_switch.from_up",
+        "east_throat.to_1",
+    ),
+)
+W_MAIN_TO_EAST_1 = Route(WEST_1_TO_EAST_1.blocks[1:], WEST_1_TO_EAST_1.transits[1:])
+"""Two routes on `single-track-meet`."""
 
 
 def drawing(name: str) -> Layout:
@@ -95,6 +117,19 @@ def routes(assembly: Assembly) -> list[list[str]]:
     ]
 
 
+def entered(assembly: Assembly, train: str) -> list[str]:
+    """The blocks `train` was told into, in order."""
+    return [
+        cast(str, granted["into"])
+        for granted in leaves(assembly, "move_granted")
+        if granted["train"] == train
+    ]
+
+
+def stands_in(assembly: Assembly, train: str) -> str:
+    return assembly.bus.last_values[ALLOCATION]["trains"][train]
+
+
 def last_refusal(assembly: Assembly) -> tuple[object, object]:
     refused = leaves(assembly, "grant_refused")[-1]
     return refused["reason"], refused["obstacles"]
@@ -107,32 +142,55 @@ def held(block: str, holder: str = "") -> tuple[object, object]:
 # -- no grant in, and no route through ---------------------------------------
 
 
-def test_a_route_around_the_block_is_the_one_launched() -> None:
-    assembly = runner_in_the_west()
-    lists(assembly, "loop_dn.A")
-    wants(assembly, "runner", "east_1.A")
-
-    assert "loop_up" in routes(assembly)[0]
-    assert "loop_dn" not in routes(assembly)[0]
+def reads_occupied(assembly: Assembly, sensor: str) -> None:
+    press(assembly, *settled(sensor))
 
 
-def test_a_request_whose_only_route_crosses_the_block_waits_for_it() -> None:
-    """It is not rejected: `None` from a launch means unreachable, and this
-    request is waiting on a failed sensor. The sensor returning is the whole
-    of what launches it."""
-    assembly = runner_in_the_west()
-    lists(assembly, "e_main.B")
-    wants(assembly, "runner", "east_1.A")
+def reads_clear(assembly: Assembly, sensor: str) -> None:
+    press(assembly, *settled(sensor, False))
 
-    assert routes(assembly) == []
-    assert leaves(assembly, "request_rejected") == []
-    assert [req.train for req in assembly.dispatcher.pending] == ["runner"]
-    assert last_refusal(assembly) == held("e_main")
 
+def reports_again(assembly: Assembly, sensor: str) -> None:
     lists(assembly)
 
-    assert len(routes(assembly)) == 1
-    assert "e_main" in routes(assembly)[0]
+
+Failure = Callable[[Assembly, str], None]
+FAILURES = ["unknown", "disputed"]
+
+
+@pytest.mark.parametrize("fails", [lists, reads_occupied], ids=FAILURES)
+def test_a_train_is_sent_around_the_block(fails: Failure) -> None:
+    assembly = runner_in_the_west()
+    fails(assembly, "loop_dn.A")
+    wants(assembly, "runner", "east_1.A")
+    ticks(assembly, 30)
+
+    assert entered(assembly, "runner") == ["w_main", "loop_up", "e_main", "east_1"]
+
+
+@pytest.mark.parametrize(
+    ("fails", "recovers"),
+    [(lists, reports_again), (reads_occupied, reads_clear)],
+    ids=FAILURES,
+)
+def test_a_request_whose_only_way_crosses_the_block_waits_for_it(
+    fails: Failure, recovers: Failure
+) -> None:
+    """It is not rejected `unreachable`: it waits `held`, naming the block and
+    no holder. The block coming back is the whole of what sends the train."""
+    assembly = runner_in_the_west()
+    fails(assembly, "w_main.B")
+    wants(assembly, "runner", "east_1.A")
+    ticks(assembly, 5)
+
+    assert leaves(assembly, "request_rejected") == []
+    assert entered(assembly, "runner") == []
+    assert last_refusal(assembly) == held("w_main")
+
+    recovers(assembly, "w_main.B")
+    ticks(assembly, 30)
+
+    assert stands_in(assembly, "runner") == "east_1"
 
 
 def test_a_request_whose_destination_is_the_block_waits_the_same_way() -> None:
@@ -159,27 +217,6 @@ def test_with_every_route_barred_the_first_route_names_the_block() -> None:
     assert last_refusal(assembly) == held("loop_dn")
 
 
-def test_the_budget_is_spent_on_routes_that_can_run() -> None:
-    """Filtered before `k`, or the two routes a budget of one or two tries
-    could be the ones that cross the block, and another route is never found."""
-    layout = drawing(YARD)
-    barred = frozenset({"dn_w"})
-    found = candidates(
-        layout, "yard_w", "yard_w.B", ("yard_e.A",), 600, 1, frozenset(), barred
-    )
-    assert [route.blocks for route in found] == [("yard_w", "up_w", "dn_e", "yard_e")]
-
-
-def test_the_origin_is_not_one_of_the_blocks_a_route_is_left_out_for() -> None:
-    """Leaving the origin is `launch`'s refusal, so `candidates` answers
-    the same with the origin in the set as without it."""
-    layout = drawing(YARD)
-    found = candidates(
-        layout, "yard_w", "yard_w.B", ("yard_e.A",), 600, 4, frozenset(), {"yard_w"}
-    )
-    assert len(found) == 4
-
-
 # -- no grant out ------------------------------------------------------------
 
 
@@ -201,15 +238,46 @@ def test_an_idle_train_standing_in_the_block_launches_nothing(sensor: str) -> No
     assert placed_in(assembly.dispatcher, "runner") == "loop_up"
 
 
-def standing(layout: Layout, *blocks: str) -> Route:
-    """The route running through `blocks`."""
-    origin, arrival = blocks[0], blocks[-1]
-    for depart in (f"{origin}.A", f"{origin}.B"):
-        for end in (f"{arrival}.A", f"{arrival}.B"):
-            for route in candidates(layout, origin, depart, (end,), 600, 8):
-                if route.blocks == blocks:
-                    return route
-    raise AssertionError(f"no route through {blocks}")
+def stopped_in_dn_w() -> Assembly:
+    """`runner`, on its way from `yard_w` to `dn_e`, brought to a stand in
+    `dn_w` by a drain, and `other` in `up_w`."""
+    assembly = railroad(YARD, runner=("yard_w", "A-to-B"), other=("up_w", "A-to-B"))
+    wants(assembly, "runner", "dn_e.A")
+    press(assembly, *power(DRAINING))
+    ticks(assembly, 8)
+    assert entered(assembly, "runner") == ["dn_w"]
+    return assembly
+
+
+@pytest.mark.parametrize("sensor", ["dn_w.B", "dn_w.A"])
+def test_a_train_on_its_way_standing_in_the_block_is_told_nothing(sensor: str) -> None:
+    """The sensor `unknown` is the one it leaves by, or the one behind it
+    (rule 5)."""
+    assembly = stopped_in_dn_w()
+    lists(assembly, sensor)
+    press(assembly, *power(ON))
+    ticks(assembly, 8)
+
+    assert entered(assembly, "runner") == ["dn_w"]
+    assert last_refusal(assembly) == held("dn_w")
+
+    lists(assembly)
+    ticks(assembly, 20)
+
+    assert stands_in(assembly, "runner") == "dn_e"
+
+
+def test_a_train_the_block_stops_does_not_stop_the_others() -> None:
+    """`runner` cannot finish while `dn_e` is out of use. `other` needs none of
+    its track."""
+    assembly = stopped_in_dn_w()
+    lists(assembly, "dn_e.B")
+    press(assembly, *power(ON))
+    wants(assembly, "other", "up_e.A")
+    ticks(assembly, 20)
+
+    assert stands_in(assembly, "other") == "up_e"
+    assert stands_in(assembly, "runner") == "dn_w"
 
 
 def test_a_committed_train_waits_with_its_route_and_others_run() -> None:
@@ -285,7 +353,7 @@ def held_all_along(layout: Layout, route: Route, listed: Iterable[str]) -> State
 
 def test_a_signal_at_the_entry_to_the_block_shows_stop() -> None:
     layout = drawing(MEET)
-    route = standing(layout, "west_1", "w_main", "loop_up", "e_main", "east_1")
+    route = WEST_1_TO_EAST_1
 
     assert (
         shown_along(route, held_all_along(layout, route, ["w_main.A"]))
@@ -297,7 +365,7 @@ def test_a_block_out_of_use_anywhere_on_the_kept_route_stops_every_signal() -> N
     """Rule 5: the train is told nothing while a block kept for it is out of
     use."""
     layout = drawing(MEET)
-    route = standing(layout, "west_1", "w_main", "loop_up", "e_main", "east_1")
+    route = WEST_1_TO_EAST_1
 
     assert shown_along(route, held_all_along(layout, route, [])) == [
         Aspect.CLEAR,
@@ -316,7 +384,7 @@ def test_a_signal_over_a_train_that_will_not_be_let_out_shows_stop() -> None:
     """The aspect answers whether a train may leave by that end (ADR-0093), and
     out of a block out of use none may."""
     layout = drawing(MEET)
-    route = standing(layout, "w_main", "loop_up", "e_main", "east_1")
+    route = W_MAIN_TO_EAST_1
 
     assert (
         shown_along(route, held_all_along(layout, route, ["w_main.B"]))

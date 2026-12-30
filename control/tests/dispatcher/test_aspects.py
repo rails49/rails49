@@ -11,8 +11,8 @@ from bus.inventory import DRAINING, OFF, ON
 
 from tc49.bench.runner import Assembly, assemble, assemble_live
 from tc49.dispatcher.dispatch import State
-from tc49.dispatcher.routing import Route, candidates
 from tc49.dispatcher.rules import (
+    Route,
     Table,
     aspects,
     disputed,
@@ -40,27 +40,12 @@ SET = "tc49/layout/state/set"
 UNKNOWN_SENSORS = "tc49/layout/state/unknown_sensors"
 VACATED = False
 
-
-def a_route(layout: Layout) -> Route:
-    """The first route of at least four blocks the layout offers, so there is
-    room to hold two ahead and still have route left."""
-    for block in sorted(layout.blocks):
-        for end in ("A", "B"):
-            for arrival in sorted(layout.blocks):
-                if arrival == block:
-                    continue
-                for route in candidates(
-                    layout,
-                    block,
-                    f"{block}.{end}",
-                    (f"{arrival}.A",),
-                    500,
-                    4,
-                    frozenset(),
-                ):
-                    if len(route.blocks) >= 4:
-                        return route
-    raise AssertionError("no route of four blocks in this layout")
+ROUTE = Route(
+    ("yard_w", "dn_w", "dn_e", "yard_e"),
+    ("west_ladder.to_dn", "crossover.dn_straight", "east_ladder.from_dn"),
+)
+"""A route on `crossover-yard` with room to hold two blocks ahead and still
+have route left."""
 
 
 def a_state(layout: Layout, route: Route, ahead: int) -> State:
@@ -80,7 +65,7 @@ def test_only_ends_something_can_leave_by_carry_a_signal() -> None:
     never clear is furniture. Such an end is in no connection, so it simply
     does not appear."""
     layout, _roster, _ = load("crossover-yard/meet")
-    shown = aspects(a_state(layout, a_route(layout), 0).table, ON, frozenset())
+    shown = aspects(a_state(layout, ROUTE, 0).table, ON, frozenset())
 
     assert "yard_e.A" in shown  # the end trains enter and leave by
     assert "yard_e.B" not in shown  # the buffer stop
@@ -89,7 +74,7 @@ def test_only_ends_something_can_leave_by_carry_a_signal() -> None:
 
 def test_the_aspect_is_how_far_ahead_the_dispatcher_has_locked() -> None:
     layout, _roster, _ = load("crossover-yard/meet")
-    route = a_route(layout)
+    route = ROUTE
     ends = transit_ends(layout, route.blocks[0], route.transits[0])
     assert ends is not None
     end = ends[0]
@@ -111,7 +96,7 @@ def test_an_end_no_train_is_leaving_by_shows_stop() -> None:
     beyond the end. Only the exits along the train's locked blocks move
     (ADR-0093), and not the other end of the very block it stands in."""
     layout, _roster, _ = load("crossover-yard/meet")
-    route = a_route(layout)
+    route = ROUTE
     shown = aspects(a_state(layout, route, 2).table, ON, frozenset())
 
     assert {e for e, a in shown.items() if a != "stop"} == {
@@ -127,7 +112,7 @@ def test_every_signal_along_the_locked_blocks_shows_its_aspect() -> None:
     `caution` leaving the next, and `stop` leaving the last it holds — each
     counted from its own block (ADR-0093)."""
     layout, _roster, _ = load("crossover-yard/meet")
-    route = a_route(layout)
+    route = ROUTE
     shown = aspects(a_state(layout, route, 2).table, ON, frozenset())
 
     assert shown[exit_of(layout, route, 0)] == "clear"
@@ -140,7 +125,7 @@ def test_a_committed_block_that_is_not_locked_shows_stop() -> None:
     until the blocks beyond them are locked: an unlocked block can still go
     to another train."""
     layout, _roster, _ = load("crossover-yard/meet")
-    route = a_route(layout)
+    route = ROUTE
     shown = aspects(a_state(layout, route, 1).table, ON, frozenset())
 
     assert shown[exit_of(layout, route, 0)] == "caution"
@@ -167,7 +152,7 @@ def test_a_passed_signal_shows_stop_once_the_next_block_reads_occupied() -> None
     block's exit its own aspect (ADR-0093). The nose is shown at the sensor
     it leaves by first (difference 12)."""
     layout, _roster, _ = load("crossover-yard/meet")
-    route = a_route(layout)
+    route = ROUTE
     state = a_state(layout, route, 3)
     state.table = told_into_the_next(state.table, route)
     entry = transit_ends(layout, route.blocks[0], route.transits[0])
@@ -192,7 +177,7 @@ def test_a_train_with_a_disputed_block_on_its_kept_track_shows_stop() -> None:
     shown, so a reading on the sensor behind it once it read clear, or ahead
     of its nose, is not explained (difference 12)."""
     layout, _roster, _ = load("crossover-yard/meet")
-    route = a_route(layout)
+    route = ROUTE
     state = a_state(layout, route, 2)
     table = told_into_the_next(state.table, route)
 
@@ -214,7 +199,7 @@ def test_power_not_on_puts_every_signal_to_stop() -> None:
     a gate over the reading, not a rewrite of it, so nothing about the locks
     has to be undone and put back."""
     layout, _roster, _ = load("crossover-yard/meet")
-    state = a_state(layout, a_route(layout), 2)
+    state = a_state(layout, ROUTE, 2)
     routing = aspects(state.table, state.power, frozenset())
     assert "clear" in routing.values()
 

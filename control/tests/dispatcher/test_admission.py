@@ -173,14 +173,18 @@ def station(**stood: TrainSpec) -> Assembly:
     `stood` places beside it, each 500 long, on a loop of
     `home`, `east`, one of the station tracks `s1`, `s2` and `short` (300
     long), then `west` and back into `home`. `yard` is a terminal block off
-    `east.B`, entered by `yard.A`."""
+    `east.B`, entered by `yard.A`. `neck` is off `east.B` too, entered by
+    `neck.A`, and leads into `stub`, a terminal block."""
     layout = Layout.from_document(
         {
             "layout": "station",
             "blocks": {
                 **{
                     block: {"length": 1000}
-                    for block in ("home", "east", "s1", "s2", "west", "yard")
+                    for block in (
+                        *("home", "east", "s1", "s2", "west", "yard"),
+                        *("neck", "stub"),
+                    )
                 },
                 "short": {"length": 300},
             },
@@ -189,7 +193,7 @@ def station(**stood: TrainSpec) -> Assembly:
                 "ej": {
                     "transits": {
                         track: ["east.B", f"{track}.A"]
-                        for track in ("s1", "s2", "short", "yard")
+                        for track in ("s1", "s2", "short", "yard", "neck")
                     }
                 },
                 "wj": {
@@ -199,6 +203,7 @@ def station(**stood: TrainSpec) -> Assembly:
                     }
                 },
                 "wh": {"transits": {"t": ["west.B", "home.A"]}},
+                "ns": {"transits": {"t": ["neck.B", "stub.A"]}},
             },
         }
     )
@@ -265,11 +270,14 @@ def test_a_via_end_nothing_connects_at_or_no_route_goes_through_is_pruned(
     assert answer["pruned"] == [{"end": end, "reason": cause, "via": 0}]
 
 
-def test_a_via_in_a_terminal_block_rejects_the_request_unreachable() -> None:
-    """Entered by `yard.A`, the via is left by `yard.B`, the buffer."""
+@pytest.mark.parametrize("via", ["yard.A", "neck.A"])
+def test_a_via_a_train_cannot_go_on_from_rejects_the_request(via: str) -> None:
+    """Entered by `yard.A`, the via is left by `yard.B`, the buffer. Beyond
+    `neck.B` lies only `stub`. `home.B` is reached from either only by the end
+    the train came in by."""
     assembly = station()
 
-    submit_t(assembly, "t-1", ["yard.A"])
+    submit_t(assembly, "t-1", [via], dest=("home.B",))
 
     assert reason(assembly, "t-1") == "unreachable"
 

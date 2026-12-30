@@ -9,6 +9,8 @@ what the train is written, `layout` drives it on a loop of the four blocks
 `test_following_on_one_bus.py` has them.
 """
 
+import pytest
+
 from tc49.bench.runner import Assembly, assemble_live
 from tc49.lib.layout import Layout
 from tc49.lib.scenario import TrainSpec
@@ -72,6 +74,11 @@ def submit(
             **({"after": after} if after else {}),
         },
     )
+
+
+def entered(assembly: Assembly) -> list[str]:
+    """The blocks `t` was told into, in order."""
+    return [line["into"] for line in events(assembly.trace, "move_granted")]
 
 
 def loop() -> Layout:
@@ -160,6 +167,48 @@ def test_a_loop_through_a_via_back_to_the_trains_own_block_runs_once() -> None:
         "home",
     ]
     assert len(events(assembly.trace, "request_completed", rid="t-1")) == 1
+
+
+@pytest.mark.parametrize("tracks", [["s1", "s2"], ["s2", "s1"]])
+def test_vias_are_passed_in_the_order_given(tracks: list[str]) -> None:
+    assembly = railroad()
+
+    submit(assembly, "t-1", "home.A", *([f"{track}.A"] for track in tracks))
+    ticks(assembly, 60)
+
+    first, second = tracks
+    assert entered(assembly) == [
+        *("east", first, "west", "home"),
+        *("east", second, "west", "home"),
+    ]
+    assert events(assembly.trace, "request_completed", rid="t-1")
+
+
+@pytest.mark.parametrize(
+    ("via", "blocks"),
+    [("m.A", ["m", "n", "home"]), ("m.B", ["n", "m", "home"])],
+)
+def test_a_via_is_entered_by_the_end_named(via: str, blocks: list[str]) -> None:
+    """`home` leads into a loop of `m` and `n`, which a train runs round
+    either way."""
+    layout = Layout.from_document(
+        {
+            "layout": "loop-of-two",
+            "blocks": {block: {"length": 1000} for block in ("home", "m", "n")},
+            "connections": {
+                "j": {"transits": {"m": ["home.B", "m.A"], "n": ["home.B", "n.A"]}},
+                "mn": {"transits": {"t": ["m.B", "n.B"]}},
+            },
+        }
+    )
+    assembly = assemble_live(layout, stock(t=500), {TRAIN: TrainSpec("home", "A-to-B")})
+    check(assembly)
+
+    submit(assembly, "t-1", "home.B", [via])
+    ticks(assembly, 30)
+
+    assert entered(assembly) == blocks
+    assert events(assembly.trace, "request_completed", rid="t-1")
 
 
 def test_nothing_is_published_for_the_request_as_the_train_passes_the_via() -> None:
@@ -272,8 +321,7 @@ def test_a_via_of_two_tracks_goes_through_the_one_no_idle_train_stands_on() -> N
     submit(assembly, "t-1", "home.A", ["s1.A", "s2.A"])
     ticks(assembly, 30)
 
-    [chosen] = events(assembly.trace, "route_chosen", rid="t-1")
-    assert chosen["route"][::2] == ["home", "east", "s2", "west", "home"]
+    assert entered(assembly) == ["east", "s2", "west", "home"]
     assert len(events(assembly.trace, "request_completed", rid="t-1")) == 1
 
 
