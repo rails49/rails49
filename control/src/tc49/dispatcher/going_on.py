@@ -1,5 +1,9 @@
-"""Which leg a train is given next, and the finishing order the dispatcher
-keeps (`finishing.py`).
+"""Which trains start, which leg a train is given next, and the finishing
+order the dispatcher keeps (`finishing.py`).
+
+A train starts when the order kept can cover it: from then on every leg given
+leaves an order in which it arrives too. Until its first leg it waits as
+before.
 
 A train gets a leg when all of these hold: rule 5 lets it be told; for a train
 at rest, rule 1 opens the leg's first transit; the leg's first move does not
@@ -15,11 +19,19 @@ finishing order alone.
 """
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from itertools import combinations
 
 from bus.inventory import Refusal
 
-from tc49.dispatcher.finishing import Board, Order, finishing, giving, in_the_way
+from tc49.dispatcher.finishing import (
+    Board,
+    Order,
+    finishing,
+    for_all,
+    giving,
+    in_the_way,
+)
 from tc49.dispatcher.legs import Leg, Legs, Spot, stopping_places
 from tc49.dispatcher.rules import (
     Refused,
@@ -34,14 +46,18 @@ from tc49.dispatcher.rules import (
 )
 from tc49.lib.layout import Layout, block_of, opposite_end
 
+DETOUR = 4
+"""How many blocks more than a shortest route a longer way may enter."""
+
 
 @dataclass(frozen=True)
 class Now:
     """What the choice reads of the dispatcher at one moment: the rules'
     table, the trains a listed join names, each train whose route does not
     reach its destination yet and that no listed join names, the highest
-    priority first, with where it is on its request, and each train with a
-    request under way with the blocks it takes where its route ends."""
+    priority first and then the trains started with no leg, with where it is
+    on its request, and each train with a request under way with the blocks it
+    takes where its route ends."""
 
     table: Table
     named_by_join: frozenset[str]
@@ -81,13 +97,70 @@ class GoingOn:
         kept = tuple(step for step in self._order if step[0] in going)
         self._order = finishing(self._legs, _board(now, going), kept)
 
+    def start(self, now: Now, waiting: Mapping[str, Spot]) -> dict[str, Spot]:
+        """The trains of `waiting`, each with where it stands on its request,
+        that start: the order kept covers them from then on, and each is
+        given with where it starts from. They are tried in the order of
+        `waiting`: each alone, then together with the waiting trains that
+        stand where it may go, then with those that stand where these may
+        go. Where no train is under way and none of them starts, every
+        combination of them is tried, the smaller first, by the shortest legs
+        and then by legs up to `DETOUR` blocks longer."""
+        covered = {train for train, _ in self._order}
+        going = {t: where for t, where in now.going.items() if t in covered}
+        held = _board(now, {}).held
+        started: dict[str, Spot] = {}
+        for train, spot in waiting.items():
+            group = {train: spot}
+            while train not in started:
+                order = for_all(self._legs, _board(now, {**going, **started, **group}))
+                if order is not None:
+                    started |= group
+                    self._order = order
+                    break
+                wanted = frozenset[str]().union(
+                    *(
+                        self._legs.ahead(s).union(*self._legs.last_places(s.terms))
+                        for s in group.values()
+                    )
+                )
+                more = {
+                    other: where
+                    for other, where in waiting.items()
+                    if other not in group
+                    and other not in started
+                    and not held[other].isdisjoint(wanted)
+                }
+                if not more:
+                    break
+                group |= more
+        under_way = any(chain.active for chain in now.table.chains.values())
+        if started or now.going or under_way:
+            return started
+        for detour in (0, DETOUR):
+            spots = {
+                train: spot._replace(terms=replace(spot.terms, detour=detour))
+                for train, spot in waiting.items()
+            }
+            for n in range(1, len(spots) + 1):
+                for trains in combinations(spots, n):
+                    group = {train: spots[train] for train in trains}
+                    order = for_all(self._legs, _board(now, group))
+                    if order is not None:
+                        self._order = order
+                        return group
+        return started
+
     def offer(self, now: Now, train: str, spot: Spot) -> Offer | Refused | None:
         """The first leg of `train` from `spot` that may be given, with the
         order it leaves; else why the first leg may not be; None where no
-        route leads on from there."""
+        route leads on from there. A train on a longer way that the order
+        covers takes its next leg in the order, so that it does not circle."""
         legs = self._legs.at(spot)
         if not legs:
             return None
+        if spot.terms.detour:
+            legs = self.expected(train)[:1] or legs
         covered = {each for each, _ in self._order}
         going = {
             t: where for t, where in now.going.items() if t != train and t in covered

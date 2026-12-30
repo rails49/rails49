@@ -97,13 +97,15 @@ class Terms:
     are the ends of each via in route order, and last the arrival ends.
     `closed` are the blocks the train does not take for its kind
     (`closed_to`). `chance` is the request's id, from which chance picks
-    between equal legs."""
+    between equal legs. `detour` is how many blocks more than a shortest
+    route to the destination a leg's route may enter."""
 
     points: tuple[frozenset[str], ...]
     length: int
     closed: frozenset[str]
     short_blocks: bool
     chance: str
+    detour: int = 0
 
 
 class Spot(NamedTuple):
@@ -162,22 +164,31 @@ class Legs:
         self._last_places: dict[Terms, frozenset[frozenset[str]]] = {}
 
     def at(self, spot: Spot) -> tuple[Leg, ...]:
-        """The legs from `spot` that lie on a shortest route to the
-        destination. Between them chance decides, drawn from `chance` and the
-        spot, so the same request at the same spot takes the same leg."""
+        """The legs from `spot` on a route to the destination that enters at
+        most `detour` blocks more than a shortest one, the shorter first.
+        Between equal ones chance decides, drawn from `chance` and the spot,
+        so the same request at the same spot takes the same leg."""
         if spot not in self._at:
             total = self.distance(spot)
             found = (
                 []
                 if total is None
                 else sorted(
-                    self._every_leg(spot, total),
+                    self._every_leg(spot, total + spot.terms.detour),
                     key=lambda leg: leg.route.blocks,
                 )
             )
             Random(f"{spot.terms.chance} {spot.end} {spot.passed}").shuffle(found)
+            found.sort(key=self._blocks_to_go)
             self._at[spot] = tuple(found)
         return self._at[spot]
+
+    def _blocks_to_go(self, leg: Leg) -> int:
+        """How many blocks the train enters to its destination by way of
+        `leg` and a shortest route on from its end."""
+        rest = 0 if leg.arrives else self.distance(leg.then)
+        assert rest is not None  # `_every_leg` gives no leg that ends nowhere
+        return len(leg.route.transits) + rest
 
     def reaches(self, spot: Spot) -> bool:
         """Whether any route leads from `spot` to the destination."""

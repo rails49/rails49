@@ -65,6 +65,11 @@ def finishing(legs: Legs, board: Board, kept: Order) -> Order:
     return order
 
 
+def for_all(legs: Legs, board: Board) -> Order | None:
+    """An order for every train going on `board`, or None."""
+    return _search(legs, board, None)
+
+
 def giving(legs: Legs, board: Board, train: str, leg: Leg, kept: Order) -> Order | None:
     """The order left once `train`, going on `board`, is given `leg`, or None
     where the leg may not be given. For a train `kept` covers it is shorter

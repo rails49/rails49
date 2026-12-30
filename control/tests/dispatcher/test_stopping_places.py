@@ -169,22 +169,30 @@ def one_track_each_end() -> Layout:
 def test_a_train_that_could_not_leave_the_station_it_goes_to_is_refused_unsafe() -> (
     None
 ):
-    """`a` in W1 wants E1, where `b` stands, and `b` wants W1. Sent on to the
+    """`a` in W1 wants E1, where `b` stands with no request. Sent on to the
     passing station, `a` could go no further: it is refused `unsafe`, naming
-    `b` in E1, and so is `b`, naming `a` in W1."""
+    `b` in E1."""
+    assembly = railroad(one_track_each_end(), a="W1", b="E1")
+    wants(assembly, "a", "E1.A")
+
+    [refused] = events(assembly.trace, "grant_refused")
+    assert refused["reason"] == Refusal.UNSAFE
+    assert refused["obstacles"] == [{"resource": "E1", "holder": "b"}]
+    assert events(assembly.trace, "route_chosen") == []
+
+
+def test_trains_at_the_two_ends_of_a_single_line_change_places() -> None:
+    """`a` in W1 wants E1, where `b` stands, and `b` wants W1. They start
+    together, pass at the passing station and both arrive."""
     assembly = railroad(one_track_each_end(), a="W1", b="E1")
     wants(assembly, "a", "E1.A")
     wants(assembly, "b", "W1.B")
 
-    refused = {
-        line["id"].split("-")[0]: line
-        for line in events(assembly.trace, "grant_refused")
-    }
-    assert refused["a"]["reason"] == Refusal.UNSAFE
-    assert refused["a"]["obstacles"] == [{"resource": "E1", "holder": "b"}]
-    assert refused["b"]["reason"] == Refusal.UNSAFE
-    assert refused["b"]["obstacles"] == [{"resource": "W1", "holder": "a"}]
-    assert events(assembly.trace, "route_chosen") == []
+    ticks(assembly, 80)
+
+    assert len(events(assembly.trace, "request_completed")) == 2
+    route = routes(assembly)
+    assert route["a"][-1] == "E1" and route["b"][-1] == "W1"
 
 
 def test_an_unsafe_refusal_names_a_train_whose_kept_transit_crosses_the_way() -> None:

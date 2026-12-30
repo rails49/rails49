@@ -140,9 +140,10 @@ def test_grants_are_pinned_where_nothing_has_failed() -> None:
     the search never runs, so not one grant may move. Recorded again when the
     dispatcher came to follow a train by its sensors (#1171), which moves the
     grants, the search still not running, when a grant came to wait for
-    its transit to be set (#1425), and when chance drawn from the request's
-    id came to pick between equal legs (#2293). Regenerate like the goldens,
-    with TC49_REGEN_GOLDENS=1, and read the diff before committing it."""
+    its transit to be set (#1425), when chance drawn from the request's id
+    came to pick between equal legs, and when trains that want each other's
+    tracks came to start together (#2293). Regenerate like the goldens, with
+    TC49_REGEN_GOLDENS=1, and read the diff before committing it."""
     layout, roster, scenario = load("reversing-loops/saturation")
     trace = run_scenario(layout, roster, scenario)
     grants = "".join(
@@ -162,9 +163,7 @@ STATION_A = ("A1.A", "A1.B", "A2.A", "A2.B", "A3.A", "A3.B")
 at."""
 
 
-def test_saturation_widened_to_six_arrival_ends_completes_thirteen_of_eighteen() -> (
-    None
-):
+def test_saturation_widened_to_six_arrival_ends_completes_sixteen_of_eighteen() -> None:
     """The `|dest| = 6, k = 2` criterion of #33 and #34, met in two steps and
     given back by ADR-0080.
 
@@ -182,13 +181,14 @@ def test_saturation_widened_to_six_arrival_ends_completes_thirteen_of_eighteen()
     That account is `reversing-loops-v0`'s history and its counts are v0's.
     ADR-0080 retired the aging rule: the waiting requests are a list a person
     orders, and the person is the bound refusal counts were. A batch run has
-    nobody to order it. Since a train takes the shortest route and, between
-    equal ones, the one by the smallest block names, `t4` parks in
-    `C3b` and then `t5` in `C3a`, the two halves of track 3, each in the way
-    of the other's next working. Neither is under way, so the deadlock check
-    does not hold either back. The widened workload completes thirteen of its
-    eighteen workings. A stall and not a deadlock: no train is part-way along
-    its route.
+    nobody to order it. Trains that want each other's tracks start
+    together, so two trains parked in the two halves of track 3 no longer
+    hold each other up. Between equal tracks chance decides, drawn from the
+    requests' ids: `t4` parks in `C3b`, and `t1` ends its last working, the
+    shunt, in `C3a`, in front of it. `t4`'s next working leaves through
+    `C3a`, where `t1`, with no request, stands for good. The widened
+    workload completes sixteen of its eighteen workings. A stall and
+    not a deadlock: no train is part-way along its route.
 
     Two of the eighteen workings are the track-3 shunt, `C3b` to `C3a`, which
     the rotation cannot avoid — station-C has four station tracks and station-A three,
@@ -223,13 +223,10 @@ def test_saturation_widened_to_six_arrival_ends_completes_thirteen_of_eighteen()
     assert sum(a is not b for a, b in zip(scenario.requests, widened.requests)) == 16
     m = metrics(run_scenario(layout, _roster, widened))
     assert m.status == "stalled"
-    assert len(m.completed) == 13
-    assert [(stall.id, stall.resource) for stall in m.stalls] == [
-        ("t1-3", "A1"),
-        ("t4-2", "C3a"),
-        ("t4-3", ""),
-        ("t5-3", "C3b"),
-        ("t6-3", "C2"),
+    assert len(m.completed) == 16
+    assert [(stall.id, stall.resource, stall.holder) for stall in m.stalls] == [
+        ("t4-2", "C3a", "t1"),
+        ("t4-3", "", ""),
     ]
 
 
