@@ -269,7 +269,7 @@ Number 14, running without sensors, was removed before these rules.
 | 2. A reversing train's block opens at the `clear` of the sensor it leaves by, with the nose in the next block. | 11, with 13 and 15 |
 | 4. A removal opens everything kept for the train, the transit it was crossing included. A block with a sensor that still reads `occupied` is disputed. | 8 and 20 |
 | 7. A train whose move reads a sensor that goes `unknown` is stopped at once and stands until the sensor reports. | none: `layout` does it |
-| 8. The route search leaves out a disputed block with no train in it. Where every route crosses one, the request waits `held` and names the block. | 4, as the route search applies it |
+| 8. No leg is given over a disputed block. Where every leg crosses one, the train waits `held` and the refusal names the block. | 4, as the choice of a leg applies it |
 | 10. A kept transit orders the trains that need a conflicting one. This can refuse a train its second block or put off a grant. | 1 and 6 |
 | 11. A piece is never kept ahead of a train while it is still kept behind it. On an oval of two blocks the signal counts one block until the tail has left. | 1 |
 | 12. A placed train follows the reversal's rule. One placed with its nose beyond the sensor it leaves by disputes the next block, and its block stays kept until a person places it again. | 15, 16 and 20 |

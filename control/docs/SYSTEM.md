@@ -94,9 +94,9 @@ One turn of the machine (ADR-0047):
 
 1. The scheduler submits a request — the scenario's requests at the start of a
    run, a person's gesture whenever it lands.
-2. The dispatcher admits it and sweeps: it chooses routes, keeps track for
-   them, and publishes granted moves, each followed by a `move`. It sends
-   `align` for each transit it keeps, before the move over it is granted
+2. The dispatcher admits it and sweeps: it gives trains their next legs, keeps
+   track for them, and publishes granted moves, each followed by a `move`. It
+   sends `align` for each transit it keeps, before the move over it is granted
    ([RULES.md](dispatcher/RULES.md) rule 3).
 3. The layout interface executes the `move` and reports what its sensors read: the head
    into the next block, then the tail off the last one.
@@ -1251,7 +1251,7 @@ sends an `align` of its own
 the grant's train and block with its transit split into `connection` and
 `transit`, and no speed; a grant at `stop` gets none
 ([#1664](https://github.com/rails49/control/issues/1664)). The `move` says in
-`last` whether that block is the last of the request's route. `layout` ends
+`last` whether the request ends in that block. `layout` ends
 a move in a centered stop only where it is, and a train whose route goes on
 runs to the far sensor of every block
 ([#1681](https://github.com/rails49/control/issues/1681)).
@@ -1301,9 +1301,9 @@ publishes nothing.
 ([#1152](https://github.com/rails49/control/issues/1152), [DISPATCH.md](dispatcher/DISPATCH.md#out-of-use)): while either of
 its sensors is on `state/unknown_sensors`: rules 4 and 5 of
 [RULES.md](dispatcher/RULES.md) say what a train is told into, out of and
-through it, and the rest of the railroad runs. A route round it is found. A
-request with none waits, refused `held` and not rejected. A train already on a
-route through it waits at its signal, and a
+through it, and the rest of the railroad runs. No leg is given over it. A train
+with no other leg waits, refused `held` and not rejected. A train whose route
+already leads through it waits at its signal, and a
 signal over a move into it shows `stop`. A placement on it is accepted. The list
 changing sweeps, so a sensor returning routes at once with no press; a row that
 changes nothing sweeps nothing, and an unreadable one is dropped.
@@ -1334,11 +1334,9 @@ on `state/disputed`
 ([#1154](https://github.com/rails49/control/issues/1154)), which is what a detector firing under a train somebody has moved by
 hand should do.
 
-Naming a **block** puts the train there. The block has to exist, fit the
-train, and be free of every claim: no placed train's lock on it, and not on
-a committed route, which are not the same set. That is
-what makes a placement safe while the dispatcher routes: no grant is about to
-send a train into a free block. Where the train stands
+Naming a **block** puts the train there. The block has to exist and be free of
+every claim ([DISPATCH.md](dispatcher/DISPATCH.md#time-model)). Its length is
+not asked. Where the train stands
 now is not a precondition at all. A train adopted with no placement is exactly
 the one a person has to say something about, and it has no standing lock to
 move, only one to take. Having accepted, the dispatcher moves the train's
@@ -1506,12 +1504,10 @@ to date before any grant that follows, and the aspects row goes out before a
 released ([#2194](https://github.com/rails49/rails49/issues/2194)). The reading that ends a request's last move ends
 the request. Every changed reading ends in a **sweep** over the whole waiting set, as does
 anything else that changes the kept track or the waiting set: a request admitted, the
-power reading `on` again, the list of unknown sensors changing. Every grant is `safe()`-checked
-before it commits, so arrival order picks among safe options and never
-reaches an unsafe state; under MQTT a sensor that arrives late delays a grant
-rather than producing a wrong one. After a failure leaves a train unable to
-finish, only that train and those needing its blocks wait
-([SAFETY.md](dispatcher/SAFETY.md#why-it-is-deadlock-free)).
+power reading `on` again, the list of unknown sensors changing. Every leg
+passes the deadlock check before it is given, in whatever order the readings
+come, and a sensor that reports late delays a grant rather than producing a
+wrong one ([SAFETY.md](dispatcher/SAFETY.md#the-check)).
 
 The aspect of every signalled block end goes on the `state/aspects` state
 topic, republished whenever any of them changes. Signal heads, the panel and a
@@ -1766,7 +1762,7 @@ silent, as is the sensor silence for who has gone unheard
 ([#1151](https://github.com/rails49/control/issues/1151)).
 `short_blocks` is whether a route may end in or pass through a block shorter
 than the train: `layout` keeps and says it and runs on nothing, a placement
-keeping its length check whatever it says, and the dispatcher routes on it
+does not ask it, and the dispatcher routes on it
 ([#1286](https://github.com/rails49/control/issues/1286),
 [#1287](https://github.com/rails49/control/issues/1287)). The gap and
 `short_blocks` are kept with the

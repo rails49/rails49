@@ -65,8 +65,8 @@ the trains a failure strands. A person repairs.
   [ADR-0050](../control/docs/adr/0050-broken-hardware-is-reported-never-worked-around.md)).
 - **The failure clearing resumes use with no press.** Its consequences wait
   for a person: a placement, a cancel, a throttle, a hand. The software
-  undoes no consequence by itself: no rerouting, no retry, no guess which
-  train a reading belongs to.
+  undoes no consequence by itself: no change to a route given, no retry, no
+  guess which train a reading belongs to.
 - **A person is never refused.** A throttle and a hand work on any block
   during any failure. The software reports what it then sees.
 - **A program that loses something keeps doing what it still can**, and
@@ -91,8 +91,10 @@ the trains a failure strands. A person repairs.
   the rest, and a person cancels or places.
 - The software prevents the collisions it can see coming, by taking a block
   out of use and granting nothing into a disputed one. The rest are kind 4.
-- A train on a committed route through a block out of use waits at its
-  signal and is not rerouted. A person can cancel its request.
+- A train whose route already leads through a block out of use waits at its
+  signal and is not rerouted. A person can cancel its request. No train is
+  given more route over such a block
+  (control's [DISPATCH.md](../control/docs/dispatcher/DISPATCH.md#out-of-use)).
 - The scheduler's generator does not know which blocks are out of use. Its
   requests wait in the list and run when the sensor returns.
 - Degraded running is tested by publishing the device rows and events in
