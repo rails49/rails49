@@ -44,7 +44,9 @@ avoidance at high throughput. Terminology follows [GLOSSARY.md](../../GLOSSARY.m
 - **Event-driven** — the dispatcher reacts to bus events and never reads a
   clock — it never learns what time it is
   ([BUS.md](../../../bus/docs/BUS.md#time)) — so a simulator and a physical layout drive
-  it the same way.
+  it the same way. It is handed a stopwatch, which gives a length of time and
+  never a time: the search for a finishing order ends 1 s after the grant pass
+  began.
 - **Signalled** — how far the dispatcher has locked ahead of a train is what
   the signal it faces shows. The aspect is published on the grant and on a
   last-value topic carrying every signalled end, and `layout` reads the far
@@ -584,6 +586,19 @@ The dispatcher grants on **the events that arrive**
 ([ADR-0047](../adr/0047-the-dispatcher-grants-on-events-and-the-boundary-leaves-the-contract.md)):
 there is no grant beat, no sensor buffer and no clock — a simulator and a
 physical railroad drive it the same way, each pacing its own sensor stream.
+
+**The search ends after 1 s.** The dispatcher is handed a stopwatch, a
+function that gives seconds, and reads differences of it alone. The searches
+of one grant pass, together, end 1 s after the pass began. Then a leg that is
+not the next one of the kept order is refused `unsafe` with no obstacles, and
+the train is tried again at the next pass that something causes; no timer is
+set. The next leg of the kept order needs no search and is still given, so the
+trains under way arrive while nothing breaks that order. Where a person's act
+has broken it and the time runs out before another is found, the trains it
+covered wait and stay covered, and the search is tried again at the next pass.
+The process hands the dispatcher a stopwatch that runs; the bench and the tests
+hand it one that stands still or that they set, so that a run gives the same
+result each time.
 
 **A reading applies where it lands.** A sensor reports a level on
 `state/settled/sensor`, so a repeated reading re-asserts what the dispatcher already
