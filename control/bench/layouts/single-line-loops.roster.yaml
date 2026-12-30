@@ -1,0 +1,17 @@
+# single-line-loops — the cars this railroad owns and the trains made up from
+# them (GLOSSARY.md, Roster). The activity run (docs/bench/BENCHMARKS.md) places
+# all of them.
+
+roster: single-line-loops
+
+cars:
+  t1_car: { model: bench-1000 }
+  t2_car: { model: bench-1000 }
+  t3_car: { model: bench-1000 }
+  t4_car: { model: bench-1000 }
+
+trains:
+  t1: { cars: [{ car: t1_car }], colour: orange }
+  t2: { cars: [{ car: t2_car }], colour: purple }
+  t3: { cars: [{ car: t3_car }], colour: brown }
+  t4: { cars: [{ car: t4_car }], colour: teal }

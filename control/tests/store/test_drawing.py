@@ -219,6 +219,55 @@ def test_station_c_west_keeps_its_names_and_gains_the_pairs_its_ladder_allows() 
     )
 
 
+def joined(layout: Layout) -> set[frozenset[str]]:
+    """Every pair of block ends a transit joins."""
+    return {
+        frozenset(ends)
+        for connection in layout.connections.values()
+        for ends in connection.transits.values()
+    }
+
+
+def pairs(*ends: tuple[str, str]) -> set[frozenset[str]]:
+    return {frozenset(pair) for pair in ends}
+
+
+def test_dog_bone_is_one_way_from_station_to_station_and_back() -> None:
+    layout = committed("dog-bone")
+    west, east = ("W1", "W2", "W3"), ("E1", "E2", "E3")
+    eastbound, westbound = ("WE1", "WE2", "WE3"), ("EW1", "EW2", "EW3")
+    blocks = {*west, *east, *eastbound, *westbound}
+    assert layout.blocks == dict.fromkeys(blocks, 1200)
+    assert layout.one_way == dict.fromkeys(blocks, "A-to-B")
+    assert layout.max_train_length == 1000
+    assert joined(layout) == pairs(
+        *((f"{track}.B", "WE1.A") for track in west),
+        ("WE1.B", "WE2.A"),
+        ("WE2.B", "WE3.A"),
+        *(("WE3.B", f"{track}.A") for track in east),
+        *((f"{track}.B", "EW1.A") for track in east),
+        ("EW1.B", "EW2.A"),
+        ("EW2.B", "EW3.A"),
+        *(("EW3.B", f"{track}.A") for track in west),
+    )
+
+
+def test_single_line_loops_has_a_loop_at_each_end_and_three_passing_stations() -> None:
+    layout = committed("single-line-loops")
+    north, south = ("N1", "N2", "N3", "N4"), ("S1", "S2", "S3", "S4")
+    line = ("L1", "L2", "L3", "L4")
+    passing = ("P1a", "P1b", "P2a", "P2b", "P3a", "P3b")
+    assert layout.blocks == dict.fromkeys((*north, *south, *line, *passing), 1200)
+    assert layout.one_way == {}
+    assert layout.max_train_length == 1000
+    assert joined(layout) == pairs(
+        *(("L1.A", f"{track}.{end}") for track in north for end in "AB"),
+        *((f"L{n}.B", f"P{n}{track}.A") for n in (1, 2, 3) for track in "ab"),
+        *((f"P{n}{track}.B", f"L{n + 1}.A") for n in (1, 2, 3) for track in "ab"),
+        *(("L4.B", f"{track}.{end}") for track in south for end in "AB"),
+    )
+
+
 # --- pass 1: components give the connections -------------------------------
 
 
@@ -683,7 +732,7 @@ def test_a_committed_drawing_signals_no_end_and_says_nothing_about_it(
     name: str,
 ) -> None:
     assert all(
-        list(spec) == ["length"]
+        "signals" not in spec
         for spec in derive(read(f"{name}.drawing.yaml"))["blocks"].values()
     )
 
