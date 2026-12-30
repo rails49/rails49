@@ -58,7 +58,7 @@ from dataclasses import dataclass, field, replace
 from bus.bus import Bus, Payload
 from bus.inventory import DRAINING, OFF, ON, split_device
 
-from tc49.dispatcher.routing import candidates
+from tc49.dispatcher.routing import candidates, closed_to
 from tc49.dispatcher.rules import (
     Active,
     Align,
@@ -203,6 +203,9 @@ class Request:
     # The train a join names, which stands in the block of every arrival end.
     # The train's route runs to the block before.
     join: str | None = None
+    # The blocks its `dest` and `via` name, those of pruned ends included:
+    # its train is routed over them whatever its kind.
+    named: frozenset[str] = frozenset()
 
 
 def resolve_departure(depart: str, origin: str) -> str:
@@ -238,12 +241,11 @@ class State:
     through."""
 
     layout: Layout
-    # train -> its length: the railroad's roster, and the whole of what
-    # the dispatcher knows about stock. Being in it is what makes a train
-    # known, which is separate from being placed — a request naming a
-    # train that is not here is answered `unknown_train`, and one naming a
-    # train that is here and has no track kept is answered `no_origin`
-    # (ADR-0039).
+    # train -> its length, over the railroad's roster. Being in it is what
+    # makes a train known, which is separate from being placed — a request
+    # naming a train that is not here is answered `unknown_train`, and one
+    # naming a train that is here and has no track kept is answered
+    # `no_origin` (ADR-0039).
     roster: dict[str, int]
     table: Table
     # `on`, `draining` or `off`: what the layout last said about the one
@@ -511,6 +513,13 @@ class Submission:
     vias: tuple[tuple[str, ...], ...] = ()
     join: str | None = None
 
+    @property
+    def named(self) -> frozenset[str]:
+        """The blocks of its arrival ends and via ends."""
+        return frozenset(
+            block_of(end) for ends in (self.dest, *self.vias) for end in ends
+        )
+
 
 def submission(payload: Payload, rid: str) -> Submission | None:
     """The request the payload states, or None where it states none —
@@ -604,11 +613,9 @@ class Dispatcher:
         self._priority = {
             name: train.priority_key for name, train in roster.trains.items()
         }
-        # The trains that list no cars: each keeps a block and gets no
-        # request.
-        self._carless = {
-            name for name, train in roster.trains.items() if not train.cars
-        }
+        # train -> its kind, None for a train that lists no cars: such a
+        # train keeps a block and gets no request.
+        self._kinds = {name: train.kind for name, train in roster.trains.items()}
         # The stamps held against the state topics this app consumes, which
         # are `state/power`, `state/unknown_sensors`, `state/overdue`,
         # `state/set` and `state/taken` (#240). Two power
@@ -819,7 +826,7 @@ class Dispatcher:
         if request.train not in self._state.roster:
             self._reject(rid, Reason.UNKNOWN_TRAIN)
             return
-        if request.train in self._carless:
+        if self._kinds[request.train] is None:
             self._reject(rid, Reason.NO_CARS, request.train)
             return
         if request.join is not None and not self._joinable(request):
@@ -902,7 +909,7 @@ class Dispatcher:
                 for end in via:
                     through = (*vias[:index], (end,), *vias[index + 1 :])
                     if self._reaches(
-                        origin, depart, arrivals(surviving), request.train, through
+                        origin, depart, arrivals(surviving), request, through
                     ):
                         kept.append(end)
                     else:
@@ -929,7 +936,7 @@ class Dispatcher:
                         )
                     )
                 ) or self._reaches(
-                    origin, depart, arrivals((end,)), request.train, tuple(vias)
+                    origin, depart, arrivals((end,)), request, tuple(vias)
                 ):
                     reachable.append(end)
                 else:
@@ -949,6 +956,7 @@ class Dispatcher:
             after=request.after,
             vias=tuple(vias),
             join=request.join,
+            named=request.named,
         )
         self._list(admitted)
         self._bus.publish(
@@ -1046,10 +1054,9 @@ class Dispatcher:
         fact only the dispatcher holds, so it is answered rather than raised,
         and it is not `wrong_origin`: the train is not standing there, but
         neither is anything else."""
-        blocks = [block_of(end) for end in request.dest]
-        blocks += [block_of(end) for via in request.vias for end in via]
+        blocks = set(request.named)
         if request.depart is not None and "." in request.depart:
-            blocks.append(block_of(request.depart))
+            blocks.add(block_of(request.depart))
         return any(block not in self._state.layout.blocks for block in blocks)
 
     def _unenterable(self, end: str, train: str, fit: bool = True) -> Reason | None:
@@ -1152,21 +1159,17 @@ class Dispatcher:
         origin: str,
         depart: str,
         arrivals: tuple[str, ...],
-        train: str,
+        request: Submission,
         vias: tuple[tuple[str, ...], ...],
     ) -> bool:
         """Whether any whole route out of `origin` by `depart` through `vias`
         arrives at one of `arrivals`.
 
-        A pure function of layout, origin, departure end, vias, arrival ends,
-        train length and `short_blocks`: asked with no block out of use,
-        `candidates` prunes only on fit, which that setting lifts, and on the
-        rule against a repeat between points, congestion enters solely as a
-        sort key and `k` only caps the list, so one route is all this has to
-        find. `short_blocks` changes at
-        run time: turned off between admission and the launch, it can leave
-        the request with no route to any end admitted, and the launch rejects
-        it `unreachable`.
+        Asked with no block out of use: a request that has to wait for one is
+        not rejected. `short_blocks` and, at a join, the train's length and
+        kind change at run time. Changed between admission and the launch,
+        they can leave the request with no route to any end admitted, and the
+        launch rejects it `unreachable`.
         """
         return bool(
             candidates(
@@ -1174,12 +1177,18 @@ class Dispatcher:
                 origin,
                 depart,
                 arrivals,
-                self._state.roster[train],
+                self._state.roster[request.train],
                 1,
                 vias=[frozenset(via) for via in vias],
                 short_blocks=self._state.short_blocks,
+                closed=self._closed(request),
             )
         )
+
+    def _closed(self, request: Submission | Request) -> frozenset[str]:
+        """The blocks the request's train is not routed over for its kind."""
+        kind = self._kinds[request.train]
+        return closed_to(self._state.layout, kind, request.named)
 
     # -- what is addressed to the dispatcher --------------------------------
 
@@ -1312,10 +1321,11 @@ class Dispatcher:
 
     def _learn(self) -> None:
         """The trains the store's roster has and this dispatcher lacks, added
-        (ADR-0092, decision 1). A train it already has keeps the length and
-        priority it was built with until the next build (ADR-0071): a placed
-        train whose length changed under it is a rule nobody has written. A
-        store that does not answer, or a roster it refuses, adds nothing."""
+        (ADR-0092, decision 1). A train it already has keeps the length, kind
+        and priority it was built with until the next build (ADR-0071): a
+        placed train whose length changed under it is a rule nobody has
+        written. A store that does not answer, or a roster it refuses, adds
+        nothing."""
         if self._reread is None:
             return
         roster = self._reread()
@@ -1324,9 +1334,8 @@ class Dispatcher:
         for name, train in roster.trains.items():
             if name not in self._state.roster:
                 self._state.roster[name] = train.length
+                self._kinds[name] = train.kind
                 self._priority[name] = train.priority_key
-                if not train.cars:
-                    self._carless.add(name)
         self._named()
 
     def _named(self) -> None:
@@ -1465,8 +1474,8 @@ class Dispatcher:
         0, and the store asked to add it (`add_train`) for as long as it is in
         `_adds`."""
         self._state.roster[name] = 0
+        self._kinds[name] = None
         self._priority[name] = (1, 0)
-        self._carless.add(name)
         self._named()
         if self._add_train is not None:
             self._adds.add(name)
@@ -1651,19 +1660,16 @@ class Dispatcher:
         or a roster that lacks `train`, leaves the copy it had."""
         state = self._state
         state.roster.pop(joined, None)
+        self._kinds.pop(joined, None)
         self._priority.pop(joined, None)
-        self._carless.discard(joined)
         self._named()
         roster = None if self._reread is None else self._reread()
         stock = None if roster is None else roster.trains.get(train)
         if stock is None:
             return
         state.roster[train] = stock.length
+        self._kinds[train] = stock.kind
         self._priority[train] = stock.priority_key
-        if stock.cars:
-            self._carless.discard(train)
-        else:
-            self._carless.add(train)
 
     def _on_facing(self, topic: str, payload: Payload) -> None:
         """The scheduler's facing row, kept for `_met` and `_stand`, and
@@ -2173,7 +2179,8 @@ class Dispatcher:
                 # Standing in the block before: a route of that block alone.
                 result = Launched(Route((origin,), ()))
             else:
-                result = launch(self._to_launch(req), origin, depart, state)
+                asked = self._to_launch(req)
+                result = launch(asked, origin, depart, state, self._closed(req))
             if result is None:
                 self._requests.remove(req)
                 self._reject(req.id, Reason.UNREACHABLE)
