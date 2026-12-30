@@ -146,10 +146,9 @@ def test_shared_destination_refusal_names_the_committed_train() -> None:
     assert refused[0]["obstacles"] == [{"resource": "station_c_1", "holder": "t_blue"}]
 
 
-def test_between_equal_legs_the_one_by_the_smallest_block_names_is_given() -> None:
-    # t2's two legs tie at two transits, and the one over the crossover into
-    # dn_e goes by the smaller block names. It is given though t1's route runs
-    # through dn_e, so t1 waits in dn_w until t2 has left dn_e. See the
+def test_a_train_is_given_a_leg_that_ends_where_another_goes() -> None:
+    # t2 goes by dn_e, which its request names. It is given that leg though t1
+    # is going to dn_e, so t1 waits in dn_w until t2 has left it. See the
     # scenario file.
     layout, _roster, scenario = load("crossover-yard/route-blindness")
     trace = run(layout, _roster, scenario)

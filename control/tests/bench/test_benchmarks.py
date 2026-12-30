@@ -135,14 +135,7 @@ def test_batch_trace_is_pinned_byte_identical() -> None:
 
 def test_grants_are_pinned_where_nothing_has_failed() -> None:
     """What the dispatcher grants and refuses over the most contended
-    scenario, recorded before the deadlock check left out a train that
-    cannot finish (#1150): with no failure, every active train can finish and
-    the search never runs, so not one grant may move. Recorded again when the
-    dispatcher came to follow a train by its sensors (#1171), which moves the
-    grants, the search still not running, when a grant came to wait for
-    its transit to be set (#1425), when chance drawn from the request's id
-    came to pick between equal legs, and when trains that want each other's
-    tracks came to start together (#2293). Regenerate like the goldens, with
+    scenario, with no failure in it. Regenerate like the goldens, with
     TC49_REGEN_GOLDENS=1, and read the diff before committing it."""
     layout, roster, scenario = load("reversing-loops/saturation")
     trace = run_scenario(layout, roster, scenario)
@@ -164,31 +157,13 @@ at."""
 
 
 def test_saturation_widened_to_six_arrival_ends_completes_sixteen_of_eighteen() -> None:
-    """The `|dest| = 6, k = 2` criterion of #33 and #34, met in two steps and
-    given back by ADR-0080.
+    """Each line working asks for all six ends of its station, where the
+    committed scenario asks for two.
 
-    Before congestion-aware costing (#33) the widened workload stalled
-    outright — every train tried `station_c_1` then `station_c_2`, both occupied,
-    and the rotation never started (0 of 15 workings, dead at once).
-    Costing started the rotation but left it at 11 of 15: the last station-A
-    slots went to older trains parking there for good, because no candidate
-    ordering can stop an older pending request from taking a free slot.
-    That is queue order, and the aging rule (#34) finishes the job — the
-    starved through-traffic outranks the fresher final parks once its
-    refusals accumulate, and the workload drains.
-    The committed scenario stays at `|dest| = 2`.
-
-    That account is `reversing-loops-v0`'s history and its counts are v0's.
-    ADR-0080 retired the aging rule: the waiting requests are a list a person
-    orders, and the person is the bound refusal counts were. A batch run has
-    nobody to order it. Trains that want each other's tracks start
-    together, so two trains parked in the two halves of track 3 no longer
-    hold each other up. Between equal tracks chance decides, drawn from the
-    requests' ids: `t4` parks in `C3b`, and `t1` ends its last working, the
-    shunt, in `C3a`, in front of it. `t4`'s next working leaves through
-    `C3a`, where `t1`, with no request, stands for good. The widened
-    workload completes sixteen of its eighteen workings. A stall and
-    not a deadlock: no train is part-way along its route.
+    `t4` parks in `C3b`, and `t1` ends its last working, the shunt, in `C3a`,
+    in front of it. `t4`'s next working leaves through `C3a`, where `t1`, with
+    no request, stands for good. So sixteen of the eighteen workings complete.
+    A stall and not a deadlock: no train is part-way along its route.
 
     Two of the eighteen workings are the track-3 shunt, `C3b` to `C3a`, which
     the rotation cannot avoid — station-C has four station tracks and station-A three,

@@ -1,10 +1,10 @@
-"""The search for a finishing order ends 1 s after the decision began, at the
+"""The search for a finishing order ends 1 s after the sweep began, at the
 bus.
 
 The dispatcher is handed a stopwatch the test sets. When the time is up, a leg
 that is not the next one of the kept order is refused `unsafe` with no
-obstacles, and the train waits until a later decision has time. The trains
-under way go on by the order kept.
+obstacles, and the train waits until a later sweep has time. The trains under
+way go on by the order kept.
 """
 
 from bus.inventory import OFF, ON, Refusal
@@ -13,19 +13,23 @@ from tc49.bench.runner import Assembly, assemble_live
 from tc49.lib.layout import Layout
 from tc49.lib.roster import Roster
 from tc49.lib.scenario import TrainSpec
-from tests.dispatcher.test_stopping_places import REQUEST_WANTED, routes, wants
+from tests.dispatcher.test_stopping_places import (
+    PLACEMENT_WANTED,
+    REQUEST_WANTED,
+    railroad,
+    routes,
+    wants,
+)
 from tests.dispatcher.test_which_trains_start import completed, station_on_a_loop
 from tests.harness import events, minted, power, press, stock, ticks, train
 from tests.invariants import check
 from tests.track_plans import dog_bone, single_line
 
-PLACEMENT_WANTED = "tc49/dispatch/placement_wanted"
-
 
 class Stopwatch:
     """A stopwatch the test sets: each look at it gives `step` seconds more
     than the one before. A step of 0 stands still; a step of 1 s has the time
-    up at the first look of every decision."""
+    up at the first look of every sweep."""
 
     def __init__(self) -> None:
         self.seconds = 0.0
@@ -34,24 +38,6 @@ class Stopwatch:
     def __call__(self) -> float:
         self.seconds += self.step
         return self.seconds
-
-
-def railroad(layout: Layout, stopwatch: Stopwatch, **at: str | None) -> Assembly:
-    """`layout` with a train of 400 mm in each block of `at`, facing B, or off
-    the layout where the block is None, under the invariants, its dispatcher
-    on `stopwatch`."""
-    assembly = assemble_live(
-        layout,
-        stock(**dict.fromkeys(at, 400)),
-        {
-            train: TrainSpec(block, "A-to-B")
-            for train, block in at.items()
-            if block is not None
-        },
-        stopwatch=stopwatch,
-    )
-    check(assembly)
-    return assembly
 
 
 def refusals(assembly: Assembly, train: str) -> list[tuple[str, list[object]]]:
@@ -67,7 +53,7 @@ def refusals(assembly: Assembly, train: str) -> list[tuple[str, list[object]]]:
 def under_way_when_the_time_runs_out(stopwatch: Stopwatch) -> Assembly:
     """`a` in S1 asks for S2, on a loop through a station of four tracks,
     while the stopwatch stands: it is given its legs to L1 and L2. Then the
-    time is up at every decision, and `b` in S3 asks for S4. `b` waits for
+    time is up at every sweep, and `b` in S3 asks for S4. `b` waits for
     `a`'s tail to leave L1 for three readings, refused for that."""
     assembly = railroad(station_on_a_loop(4), stopwatch, a="S1", b="S3")
     wants(assembly, "a", "S2.A")
@@ -235,9 +221,8 @@ def four_on_a_single_line(looks: int) -> Assembly:
 
 
 def test_a_search_that_found_nothing_leaves_the_time_to_the_ones_after_it() -> None:
-    """To see that no order covers all four takes some 25,000 looks. With
-    64,000 a pass, the pass that found it out goes on to the trains that can
-    start."""
+    """With 64,000 looks a sweep, the one that sees that no order covers all
+    four goes on to the trains that can start."""
     assembly = four_on_a_single_line(looks=64_000)
 
     ticks(assembly, 100)
@@ -246,9 +231,9 @@ def test_a_search_that_found_nothing_leaves_the_time_to_the_ones_after_it() -> N
 
 
 def test_a_search_the_time_cut_off_goes_on_where_it_stopped() -> None:
-    """With 8,000 looks a pass no pass sees that no order covers all four, and
-    no train starts. The passes after it, one each time the power comes on,
-    go on with the search, and the three start."""
+    """With 8,000 looks a sweep no sweep sees that no order covers all four,
+    and no train starts. The sweeps after it, one each time the power comes
+    on, go on with the search, and the three start."""
     assembly = four_on_a_single_line(looks=8_000)
     assert routes(assembly) == {}
 

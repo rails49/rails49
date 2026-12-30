@@ -4,11 +4,13 @@ Its route grows by one leg at a time, and a leg is given only where an order
 remains in which every train under way arrives.
 """
 
+from collections.abc import Callable
 from typing import Any
 
 from bus.inventory import OFF, ON, Refusal
 
 from tc49.bench.runner import Assembly, assemble_live
+from tc49.dispatcher import stands_still
 from tc49.lib.layout import Layout
 from tc49.lib.scenario import TrainSpec
 from tests.dispatcher.test_deadlock_check import Railroad
@@ -43,9 +45,12 @@ def passing_station() -> Layout:
     )
 
 
-def railroad(layout: Layout, **at: str | None) -> Assembly:
+def railroad(
+    layout: Layout, stopwatch: Callable[[], float] = stands_still, /, **at: str | None
+) -> Assembly:
     """`layout` with a train of 400 mm in each block of `at`, facing B, or off
-    the layout where the block is None, under the invariants."""
+    the layout where the block is None, under the invariants, its dispatcher
+    on `stopwatch`."""
     assembly = assemble_live(
         layout,
         stock(**dict.fromkeys(at, 400)),
@@ -54,6 +59,7 @@ def railroad(layout: Layout, **at: str | None) -> Assembly:
             for train, block in at.items()
             if block is not None
         },
+        stopwatch=stopwatch,
     )
     check(assembly)
     return assembly

@@ -1,15 +1,9 @@
 # single-track-meet/shared-destination — SAFETY.md boundary condition 3 (#29).
 #
 # Both trains name the same two arrival ends, in the same order, so nothing but
-# route selection separates them. The two tracks are equally far, so chance
-# gives the first train one of them, and the second is given the other. Both
-# complete, on different tracks, and at no point are two committed routes aimed
-# at one block.
-#
-# The refusal half of the condition — two active trains committed to one block
-# never coexisting — is asserted over the whole trace rather than at one event:
-# route_chosen opens a commitment and request_completed closes it, and no block
-# is ever the destination of two open commitments at once.
+# route selection separates them. One finishing order covers both, each ending
+# on a track of its own: the second sets off before the first has arrived, and
+# both complete, on different tracks.
 
 scenario: shared-destination
 layout: single-track-meet

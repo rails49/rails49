@@ -17,22 +17,14 @@
 # working states a departure block and the rest state only an end.
 #
 # `|dest| = 2` throughout — one track, either way round, BENCHMARKS.md's
-# continuity point. Before congestion-aware costing (#33) it was also what
-# kept the run alive at `k = 2`: at `|dest| = 6` every train tried station_c_1 then
-# station_c_2 and nothing else — the lexicographic bias BENCHMARKS.md predicted
-# — and the run stalled outright at once. Costing removed that bias and carried
-# the rotation to 11 of 15 workings; the aging rule (#34) removed the residue
-# (older trains parking on the last free station-A tracks for good), and the
-# widened workload now drains fully (test_benchmarks.py). The committed
-# scenario stays at `|dest| = 2`.
+# continuity point.
 #
 # Departure ends alternate deliberately rather than uniformly. At station-C the
 # east end of a track is served by a blue line and the west end by the yellow,
 # so a workload that always departs the same way never touches one of the three
 # line sections; departing both ways is what puts all three under load.
 # Departing station-A the choice is real either way, since all three lines meet
-# at WX310 — and that is where `k = 2` earns its keep, choosing between two
-# lines rather than two ends of one track.
+# at WX310.
 
 scenario: saturation
 layout: reversing-loops-v0
