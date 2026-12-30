@@ -6,12 +6,13 @@ A train counts where its leg ends: once given a leg, it holds that leg's place
 alone. A train at rest holds every piece kept for it (rule 6). Each train the
 order does not cover stands for good where it holds.
 
-A search looks before each board it takes up whether its time is up, and
-raises `OutOfTime` once it is: a search cut off is not one that found nothing.
+A search looks again and again whether its time is up, and raises `OutOfTime`
+once it is: a search cut off is not one that found nothing.
 """
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from functools import cache
 
 from tc49.dispatcher.legs import Leg, Legs, Spot
 
@@ -220,10 +221,13 @@ class Check:
             key=len,
         )
 
+        @cache
         def give(n: int, taken: frozenset[str]) -> bool:
+            if self._late():
+                raise OutOfTime
             return n == len(choices) or any(
                 place.isdisjoint(taken) and give(n + 1, taken | place)
                 for place in choices[n]
             )
 
-        return give(0, frozenset())
+        return give(0, frozenset[str]())
