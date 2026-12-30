@@ -267,7 +267,8 @@ src/tc49/
                             the sensor reports a detector would publish (#315,
                             #1147), and `serve`, the same keyboard as a client
                             of the broker: `tc49 readings` (ADR-0059, #379)
-                cli.py      `tc49 bench <scenario>`; `tc49 layout show`;
+                cli.py      `tc49 bench <scenario>`; `tc49 activity <layout>`;
+                            `tc49 layout show`;
                             `tc49 serve` runs the store's HTTP face;
                             `tc49 readings --broker … --railroad … --store …`
                             publishes what a person types;
@@ -277,6 +278,8 @@ src/tc49/
                             and draws their figure, as the layout doc's SVG
                             and as the PDF the UI links to
                 metrics.py  metrics(trace) -> Metrics
+                activity.py run — a layout whose trains keep asking for work;
+                            activity(trace, seconds) -> Activity
                 speed_profiles.py  profiles() — `layout`, the scheduler and
                             the dispatcher on a line of blocks with a model of
                             the train, run through twelve scenarios
@@ -306,10 +309,10 @@ ui/                         the layout editor: TypeScript, pnpm, Lit
                             netlist, properties, menu
               test/         the Vitest tests
 
-bench/                      the harness's inputs, the store `tc49 bench`
-                            and `tc49 layout show` root themselves at. The
-                            store server reads an installation's own store
-                            instead (#320)
+bench/                      the harness's inputs, the store `tc49 bench`,
+                            `tc49 activity` and `tc49 layout show` root
+                            themselves at. The store server reads an
+                            installation's own store instead (#320)
   layouts/                  <layout>.drawing.yaml — the drawn railroads,
                             the only committed topology; the store derives
                             each layout from its drawing

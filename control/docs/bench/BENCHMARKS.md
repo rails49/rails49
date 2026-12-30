@@ -14,6 +14,8 @@ The scenarios are written by hand and committed, with golden numbers in CI.
 | `reversing-loops` | headline benchmark — 15 blocks, two stations, three line sections between them |
 | `reversing-loops-v0` | superseded, frozen; the netlist the ADRs measured, kept reproducible (#161) |
 | `crossover-yard` | fast smoke benchmark — 6 blocks |
+| `dog-bone` | the activity run — 12 blocks, two stations of 3 tracks, 3 line blocks each way between them; every block is one-way, all in the direction of travel |
+| `single-line-loops` | the activity run — 18 blocks, a station of 4 tracks in a reversing loop at each end, three passing stations of 2 tracks between them, one line block between neighbours; no block is one-way |
 | `facing-pair`, `single-track-meet` | property tests only |
 
 `facing-pair` is deliberately **excluded** from the benchmark set: its two
@@ -120,7 +122,40 @@ a live-lock bug, never as the normal stop condition.
 | `reversing-loops/loop` | coverage of a route that comes to a block twice. `t1` runs from C1 through `via: [A1]`, round the reversing loop at A1 and back through CW to C3a, so its route comes to CW twice and its second visit waits for its own tail. `t2` runs A2 to C2 across the same junction at the same time, so the deadlock check is asked with a remaining route that repeats. |
 | `crossover-yard/meet` | small and fast; one `concurrent` pair, composed from a scissors crossover |
 
+## The activity run
+
+A scenario asks for a fixed list of trips. The activity run counts the trains
+that move while every train keeps asking for work. It has no scenario file.
+`src/tc49/bench/activity.py` places the trains and asks.
+
+- It runs on `dog-bone` with 5 trains and on `single-line-loops` with 4. Every
+  block is 1200 mm and every train 1000 mm, the maximum train length of both
+  drawings.
+- One random source, made from the seed, places each train on a track of its own
+  at an end station and draws its facing. In a one-way block a train faces the
+  block's direction.
+- Each train asks for every track of the other end station, once at the start
+  and again each time its request has completed. It asks as a person's drag
+  does, on `tc49/schedule/request_wanted`.
+- The run lasts 3 h of simulated time. A run that comes to rest before that
+  counts as standing to the end.
+
+It reports *moving*, *arrivals* and *longest stand*
+([METRICS.md](METRICS.md#the-activity-run)). With seed 0:
+
+| Layout | Recorded in | Moving | Arrivals | Longest stand |
+| --- | --- | --- | --- | --- |
+| `dog-bone` | [#2285](https://github.com/rails49/rails49/issues/2285) | 2.40 of 5 | 214 | 180 s |
+| `single-line-loops` | [#2285](https://github.com/rails49/rails49/issues/2285) | 1.66 of 4 | 74 | 480 s |
+
+The numbers of #2285 are those of the dispatcher that
+[#2281](https://github.com/rails49/rails49/issues/2281) replaces.
+
 ## Output
+
+**`tc49 activity <layout> [--seed N]`** makes an activity run and prints its
+three numbers. The seed is 0 where none is given. pytest asserts those of seed 0
+against `benchmarks/expected/activity-<layout>.json`.
 
 **`tc49 bench <scenario>`** runs one scenario and prints its metrics; pytest
 asserts them against a committed `benchmarks/expected/<name>.json`. There is no

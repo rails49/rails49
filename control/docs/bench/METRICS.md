@@ -37,3 +37,19 @@ required.
 Metrics reads traces but is not itself an app: it runs offline over a
 recorded file. The trace tap that produces the file is `lib/trace.py`, since
 a future UI reads the same format ([ARCHITECTURE.md](../ARCHITECTURE.md)).
+
+## The activity run
+
+`activity(trace, seconds) -> Activity` is a pure function too, of the trace and
+of how long the run lasted ([BENCHMARKS.md](BENCHMARKS.md#the-activity-run)).
+What the trace says later than that is not counted. A trace that ends earlier
+counts as unchanged to the end of the run.
+
+- **Moving** — the number of trains on `crossing` in
+  `tc49/dispatch/state/allocation`, averaged over the run.
+- **Arrivals** — the number of `request_completed`.
+- **Longest stand** — the longest time in which one train had a request and was
+  not on `crossing`, in seconds. The requests are those of `requests` in the
+  same row. A request completes when the tail is clear, so the time from the
+  head's arrival to that counts too. The stand goes on where the next request
+  comes at the moment the last one completes.
