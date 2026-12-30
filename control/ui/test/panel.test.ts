@@ -1013,6 +1013,150 @@ describe("a route that comes to a block twice", () => {
   });
 });
 
+/**
+ * The rest of a train's way after its route, `expected` on `state/allocation`
+ * (#2287). t1 stands in `a` with a route to `b`, and is expected to go on by
+ * the joint to `c`.
+ */
+describe("the expected rest of a route", () => {
+  const picture = (
+    request: Record<string, unknown> = {},
+    more: Partial<TraceEvent> = {},
+  ): Partial<TraceEvent> => ({
+    event: "allocation",
+    trains: { t1: "a" },
+    kept: { t1: { pieces: ["a"], told: 1 } },
+    requests: [
+      {
+        id: "t1-1",
+        train: "t1",
+        depart: "a.B",
+        dest: ["c.B"],
+        route: ["a", "sw.main", "b"],
+        expected: ["jt.back", "c"],
+        standing: 0,
+        ...request,
+      },
+    ],
+    ...more,
+  });
+
+  it("is lit after the route, with a claim of its own", () => {
+    const model = panel();
+    feed(model, picture());
+    expect(model.blocks().get("b")).toEqual({ state: "committed", train: "t1" });
+    expect(model.blocks().get("c")).toEqual({ state: "expected", train: "t1" });
+    const lit = model.lit();
+    expect(claims(lit, "sw1")).toEqual(["committed"]);
+    expect(lit.legs.get("p2")).toEqual(new Map([[WHOLE, { claim: "expected", train: "t1" }]]));
+    expect(lit.wires.get(wire("sw1.straight", "b.A"))).toEqual({ claim: "committed", train: "t1" });
+    expect(lit.wires.get(wire("b.B", "p2.P"))).toEqual({ claim: "expected", train: "t1" });
+    expect(lit.wires.get(wire("p2.P", "c.B"))).toEqual({ claim: "expected", train: "t1" });
+  });
+
+  it("leaves the picture as it is without one, absent or empty", () => {
+    const route = { route: ["a", "sw.main", "b"], dest: ["b.A"] };
+    const [absent, empty] = [undefined, []].map((expected) => {
+      const model = panel();
+      feed(model, picture({ ...route, expected }));
+      return model;
+    });
+    expect(absent!.blocks().get("c")).toEqual({ state: "free" });
+    expect(absent!.lit().legs.has("p2")).toBe(false);
+    expect(empty!.blocks()).toEqual(absent!.blocks());
+    expect(empty!.lit()).toEqual(absent!.lit());
+    expect(empty!.ahead()).toEqual(absent!.ahead());
+  });
+
+  /** From `a` to `b`, and on by `c` and `a` to `b` again. */
+  it("shows the route's claim where the train passes twice", () => {
+    const model = panel();
+    feed(
+      model,
+      picture({ expected: ["jt.back", "c", "sw.side", "a", "sw.main", "b"], dest: ["b.B"] }),
+    );
+    expect(model.blocks().get("a")).toMatchObject({ state: "occupied" });
+    expect(model.blocks().get("b")).toEqual({ state: "committed", train: "t1" });
+    expect(model.blocks().get("c")).toEqual({ state: "expected", train: "t1" });
+    const lit = model.lit();
+    expect(lit.legs.get("sw1")).toEqual(
+      new Map([
+        ["straight", { claim: "committed", train: "t1" }],
+        ["diverging", { claim: "expected", train: "t1" }],
+      ]),
+    );
+    expect(lit.wires.get(wire("a.B", "sw1.toe"))).toEqual({ claim: "committed", train: "t1" });
+  });
+
+  it("gives way to a later request's route, and to an earlier request's expected rest", () => {
+    const other = (request: Record<string, unknown>) => ({
+      id: "t2-1",
+      train: "t2",
+      depart: "b.B",
+      dest: ["c.B"],
+      standing: 0,
+      ...request,
+    });
+    const first = (picture().requests as Record<string, unknown>[])[0]!;
+    for (const [request, claim, train] of [
+      [{ route: ["b", "jt.back", "c"] }, "committed", "t2"],
+      [{ route: ["b"], expected: ["jt.back", "c"] }, "expected", "t1"],
+    ] as const) {
+      const model = panel();
+      feed(
+        model,
+        picture({}, {
+          trains: { t1: "a", t2: "b" },
+          kept: { t1: { pieces: ["a"], told: 1 }, t2: { pieces: ["b"], told: 1 } },
+          requests: [first, other(request)],
+        }),
+      );
+      expect(model.blocks().get("c")).toEqual({ state: claim, train });
+      expect(model.lit().legs.get("p2")!.get(WHOLE)).toEqual({ claim, train });
+    }
+  });
+
+  it("becomes route as the route grows, and the train stays where it is", () => {
+    const model = panel();
+    feed(model, facing("a.A-to-B"), picture({ route: ["a"], expected: ["sw.main", "b", "jt.back", "c"] }));
+    const at = model.blocks().get("a");
+    expect(at).toMatchObject({ state: "occupied", named: "t1", toward: "B" });
+    expect(model.blocks().get("b")).toMatchObject({ state: "expected" });
+    expect(claims(model.lit(), "sw1")).toEqual(["expected"]);
+    feed(model, picture());
+    expect(model.blocks().get("a")).toEqual(at);
+    expect(model.blocks().get("b")).toEqual({ state: "committed", train: "t1" });
+    expect(claims(model.lit(), "sw1")).toEqual(["committed"]);
+    expect(model.blocks().get("c")).toEqual({ state: "expected", train: "t1" });
+  });
+
+  /** `route_chosen` carries no `expected`, so what the picture said of it
+   *  no longer follows the route. */
+  it("goes when the route grows on route_chosen, until the next picture", () => {
+    const model = panel();
+    const second = {
+      trains: { t1: "b" },
+      kept: { t1: { pieces: ["b"], told: 1 } },
+    };
+    feed(
+      model,
+      picture({ standing: 2, expected: ["jt.back", "c", "sw.side", "a"] }, second),
+      { event: "route_chosen", id: "t1-1", route: ["a", "sw.main", "b", "jt.back", "c"] },
+    );
+    expect(model.blocks().get("c")).toEqual({ state: "committed", train: "t1" });
+    expect(model.blocks().get("a")).toEqual({ state: "free" });
+    expect(model.lit().legs.has("sw1")).toBe(false);
+    feed(
+      model,
+      picture(
+        { standing: 2, route: ["a", "sw.main", "b", "jt.back", "c"], expected: ["sw.side", "a"] },
+        second,
+      ),
+    );
+    expect(model.blocks().get("a")).toEqual({ state: "expected", train: "t1" });
+  });
+});
+
 /** The colour each train's route and marks are drawn in, off the roster the
  *  pane's photos come from (#1409). A train the roster does not have, such
  *  as the holder of a lock left behind, has none. */

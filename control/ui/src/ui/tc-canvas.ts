@@ -52,7 +52,9 @@ import {
 } from "../model/inspect.js";
 import type { Machine, Outcome } from "../model/machine.js";
 import {
+  lights,
   strength,
+  thin,
   type Aspect,
   type Held,
   type Marker,
@@ -103,8 +105,8 @@ const NAMED_FOR = 3000;
  * Both modes light a way, and one rule emits it. The editor lights the transit
  * chosen in the netlist pane, or the way a refusal is about, in the red that
  * means derivation stopped (ADR-0024); the run view lights a committed route
- * in its train's colour, at the width the dispatcher's claim on it reads in
- * (ui/PANEL.md).
+ * and the expected rest after it in its train's colour, at the width the
+ * dispatcher's claim on it reads in (ui/PANEL.md).
  *
  * A way and not a route (GLOSSARY.md): what is drawn is the path
  * through a connection, symbol by symbol and leg by leg, whoever asked for it.
@@ -380,9 +382,10 @@ export class TcCanvas extends LitElement {
    * that means derivation stopped (ADR-0024). The two never arrive together: a
    * drawing that refuses has no netlist to choose from.
    *
-   * In run mode it is the committed routes, already walked by the panel
-   * model, each leg and wire with its claim and its train's colour — the same
-   * claim, made by the dispatcher instead of the pointer.
+   * In run mode it is the committed routes and the expected rest after each,
+   * already walked by the panel model, each leg and wire with its claim and
+   * its train's colour — the same claim, made by the dispatcher instead of the
+   * pointer.
    */
   private lighting(): LitWay {
     const live = this.running;
@@ -423,14 +426,14 @@ export class TcCanvas extends LitElement {
    *  curve for each corner (`wiring`) — in the order `inspect.litLast` puts
    *  them in: the unlit, then the lit, and on a run from the weakest claim to
    *  the strongest, so a wider line is always over a thinner one. A committed
-   *  stroke is a thin line along the middle of the wire, so it is also drawn
-   *  plain among the unlit ones, where no plain end can cover a thin line. A
-   *  wire sits outside every symbol's group, so a lit wire on a way a refusal
-   *  is about wears `offending` itself. */
+   *  or an expected stroke is a thin line along the middle of the wire, so it
+   *  is also drawn plain among the unlit ones, where no plain end can cover a
+   *  thin line. A wire sits outside every symbol's group, so a lit wire on a
+   *  way a refusal is about wears `offending` itself. */
   private wires(strokes: readonly Stroke[], refused: boolean): unknown {
     const layer = ({ lit }: Stroke) => (lit === undefined ? 0 : 1 + strength(lit.claim));
     const drawn = strokes.flatMap((stroke) =>
-      stroke.lit?.claim === "committed" ? [{ ...stroke, lit: undefined }, stroke] : [stroke],
+      thin(stroke.lit?.claim) ? [{ ...stroke, lit: undefined }, stroke] : [stroke],
     );
     return litLast(drawn, layer).map(({ from, to, round, lit }) => {
       const wears =
@@ -531,11 +534,11 @@ export class TcCanvas extends LitElement {
   }
 
   /** Where a point is drawn lying, `undefined` for a symbol drawn with every
-   *  road plain. A point on a lit road is one: the road says how it lies, and
+   *  road plain. A lit point (`lights`) is one: the road says how it lies, and
    *  a lit leg the `align` has not reached yet is the route chosen rather than
    *  a road not on offer (ADR-0068). Edit mode has no positions at all. */
   private lying(name: string, lighting: LitWay): Position | undefined {
-    if (lighting.legs.has(name)) return undefined;
+    if (lights(lighting.legs.get(name))) return undefined;
     return this.running?.positions.get(name);
   }
 

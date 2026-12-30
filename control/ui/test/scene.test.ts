@@ -170,10 +170,22 @@ describe("pointsOffered", () => {
     // sw1 is on a lit road and sw2 wears the same address, so a throw of
     // either would throw sw1 under the route: the dispatcher drops it, and
     // the panel offers no click to be dropped.
-    const lit = new Map([["sw1", new Set(["straight"])]]);
-    expect([...pointsOffered(drawing, lit, commanded).keys()]).toEqual([
-      "sw3",
-      "sw4",
-    ]);
+    for (const claim of ["occupied", "locked", "committed"] as const) {
+      const lit = new Map([["sw1", new Map([["straight", { claim }]])]]);
+      expect([...pointsOffered(drawing, lit, commanded).keys()]).toEqual([
+        "sw3",
+        "sw4",
+      ]);
+    }
+  });
+
+  /** The dispatcher drops a throw on a locked or a committed transit, and
+   *  not on one a train is only expected over (#2287). */
+  it("offers a point on an expected road", () => {
+    const lit = new Map([["sw4", new Map([["straight", { claim: "expected" as const }]])]]);
+    expect(pointsOffered(drawing, lit, commanded).get("sw4")).toEqual({
+      addr: "14",
+      position: "thrown",
+    });
   });
 });

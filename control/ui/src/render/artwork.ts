@@ -39,7 +39,7 @@ import {
   type Point,
 } from "../model/geometry.js";
 import { WHOLE } from "../model/inspect.js";
-import { strength, type Claim } from "../model/panel.js";
+import { strength, thin, type Claim } from "../model/panel.js";
 import {
   ansi,
   editorRuns,
@@ -100,7 +100,7 @@ export type Reading = "occupied" | "clear" | "unknown";
  *
  * `position` is where a point lies, as `layout`'s `wanted/point` row says
  * (ui/PANEL.md): the roads only the other position offers are drawn set
- * against. The run view hands none for a point on a lit road, the road being
+ * against. The run view hands none for a lit point (`lights`), the road being
  * the position. It defaults to none, which is edit mode and a symbol nothing has
  * commanded yet — a drawing says what a point is, never where it lies.
  *
@@ -209,8 +209,9 @@ type Lit = (...legs: string[]) => Lighting | undefined;
 
 /**
  * A stroke of track, plain or lit as `lighting` says: `lit`, and on a run the
- * claim, with the train's colour as `--train`. A committed stroke is a thin
- * line along the middle of the track, so the plain track is drawn under it.
+ * claim, with the train's colour as `--train`. A committed or an expected
+ * stroke is a thin line along the middle of the track, so the plain track is
+ * drawn under it.
  */
 function track(
   classes: string,
@@ -224,7 +225,7 @@ function track(
   const lit = svg`<path class=${`${classes} lit${claim === undefined ? "" : ` ${claim}`}`}
     style=${claim === undefined ? nothing : trainStyle(colour)}
     clip-path=${clip ?? nothing} d=${d} />`;
-  return claim === "committed" ? svg`${plain}${lit}` : lit;
+  return thin(claim) ? svg`${plain}${lit}` : lit;
 }
 
 /** Whether a stroke is set against: every leg over it wants the position the
@@ -524,10 +525,9 @@ function roads(
   set: Against = NEITHER,
 ): SVGTemplateResult[] {
   const layer = (legs: string[]) => {
-    if (set(legs)) return 0;
     const lighting = on(...legs);
-    if (lighting === undefined) return 1;
-    return 2 + strength(lighting.claim);
+    if (lighting !== undefined) return 2 + strength(lighting.claim);
+    return set(legs) ? 0 : 1;
   };
   return [...drawn]
     .sort((a, b) => layer(a.legs) - layer(b.legs))

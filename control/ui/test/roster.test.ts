@@ -692,6 +692,37 @@ describe("its drags", () => {
     expect(written()).toEqual([]);
   });
 
+  /** Nothing is kept for a train on the expected rest after its route
+   *  (#2287). */
+  it("places a train into a block another train is only expected in", async () => {
+    const shell = await joined();
+    await said(shell, "tc49/layout/state/power", { power: "on" });
+    await said(shell, "tc49/dispatch/state/allocation", {
+      trains: { goods: "a" },
+      kept: { goods: { pieces: ["a"], told: 1 } },
+      requests: [
+        {
+          id: "r1",
+          train: "goods",
+          depart: "a.B",
+          dest: ["b.A"],
+          route: ["a"],
+          expected: ["j.over", "b"],
+          standing: 0,
+        },
+      ],
+    });
+
+    await dragRow(shell, "shunter", MIDDLE.b);
+
+    expect(written()).toEqual([
+      {
+        topic: "tc49/dispatch/placement_wanted",
+        payload: { train: "shunter", block: "b" },
+      },
+    ]);
+  });
+
   /** Nor a block a train stands in. */
   it("places nothing into a block a train stands in", async () => {
     const shell = await held();
