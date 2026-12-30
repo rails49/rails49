@@ -170,7 +170,7 @@ def test_between_equal_legs_the_one_by_the_smallest_block_names_is_given() -> No
 
 
 def test_transits_are_never_held_across_a_wait() -> None:
-    # Lemma 1 made observable: every lock grant beyond the
+    # Every lock grant beyond the
     # startup standing locks is one transit with its far block, atomically,
     # and every release is a block the tail has left, or a transit with
     # whatever of the train is still behind it (#1171).

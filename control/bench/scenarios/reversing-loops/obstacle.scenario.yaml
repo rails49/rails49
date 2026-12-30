@@ -11,9 +11,8 @@
 # changes nothing.
 #
 # Expected status `stalled`, with the obstacle named: `CE1`, held by `stock`.
-# This is SAFETY.md's conditional-liveness proviso failing in the open —
-# nothing in the dispatcher will move `stock`, so its block is permanently
-# unavailable — turned from a paragraph into a visible, tested output.
+# Nothing in the dispatcher will move `stock`, so its block is permanently
+# unavailable.
 #
 # Ported from `reversing-loops-v0/obstacle` in #161. `station_c_3.B` is `C3b.A`
 # on the drawn railroad, and the choice of half is forced: `C3a` has no east

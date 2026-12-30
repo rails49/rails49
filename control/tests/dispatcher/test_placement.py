@@ -647,8 +647,8 @@ def test_a_placement_into_a_committed_block_is_dropped() -> None:
     fixed route runs on ahead of its locks, so reading kept track alone would
     call those blocks free.
 
-    Placing a train into one strands the request that owns it: the route is
-    fixed (ADR-0002), and the placed train is idle, so its standing lock is a
+    Placing a train into one strands the request that owns it: a leg given is
+    not changed, and the placed train is idle, so its standing lock is a
     permanent obstacle (SAFETY.md) and the committed train would be refused
     for the rest of the session. A placement cancels its own train's
     request (ADR-0049) and never another's, so what is refused here is a

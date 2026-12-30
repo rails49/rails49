@@ -1,11 +1,5 @@
 # single-track-meet/arrival-obstruction — SAFETY.md boundary condition 2 (#29).
 #
-# "An arrival block held by an idle train is unroutable-to until that train
-# leaves. Two trains cannot park in one block, so this is correct rather than
-# merely conservative. What arrival-end sets change is only how often it
-# matters: the request is held back when EVERY one of its arrival blocks is
-# obstructed, not when one is."
-#
 # `squatter` sits in east_1 with no request, so east_1 is permanently
 # unavailable. Two trains then ask for the east end of the railroad, and the
 # only difference between them is how many arrival blocks they name:
@@ -16,11 +10,9 @@
 #                                          more. Completes, at east_2.
 #
 # The pair is the whole boundary condition in one run: the obstruction is real
-# and the set is what routes around it. Route selection does all the work —
-# flexible's candidates tie at four transits, and congestion-aware costing
-# (#33) sorts the obstructed east_1 last, so east_2 is taken at the first
-# candidate. (Before #33 the lexicographic tie-break offered east_1 first and
-# the `k = 2` budget was what reached east_2.)
+# and the set is what routes around it. Route selection does all the work: the
+# two tracks are equally far, no leg is given into the obstructed east_1, and
+# flexible is given the one into east_2.
 
 scenario: arrival-obstruction
 layout: single-track-meet

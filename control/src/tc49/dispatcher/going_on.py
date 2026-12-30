@@ -5,8 +5,8 @@ A train starts when the order kept can cover it: from then on every leg given
 leaves an order in which it arrives too. Until its first leg it waits as
 before.
 
-A train gets a leg when all of these hold: rule 5 lets it be told; for a train
-at rest, rule 1 opens the leg's first transit; the leg's first move does not
+A train gets a leg when all of these hold: rule 5 lets it be told; for its
+first leg, rule 1 opens the leg's first transit; the leg's first move does not
 go back into the block the train stands in; no block of the leg is disputed or
 has a sensor `unknown`; no other train has a claim on its place
 (`rules.claimant`); no other train holds a piece of it in the check's sense; no
