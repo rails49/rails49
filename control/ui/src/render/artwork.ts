@@ -26,6 +26,7 @@ import {
 } from "../symbols.generated.js";
 import {
   motorised,
+  type OneWay,
   type SymbolSpec,
   type WidgetKind,
   type WidgetSpec,
@@ -285,7 +286,18 @@ function block(
           ${signal(b.x - at, b.y, -1)}</g>`}
     <text class="end-a" font-size=${BLOCK.endA.size}
           transform=${uprightAt(spec, BLOCK.endA)}>A</text>
+    ${spec.one_way === undefined ? nothing : oneWay(spec.one_way)}
   `;
+}
+
+/** The arrow of a one-way block, at the end trains leave by. The one for A is
+ *  the one for B turned about the block's middle, as the two signals are. */
+function oneWay(direction: OneWay): SVGTemplateResult {
+  const { tail, tip, y, barb } = BLOCK.oneWay;
+  const middle = middleOf("block");
+  return svg`<path class="one-way"
+    d=${`M${tail} ${y} H${tip} M${n(tip - barb)} ${n(y - barb)} L${tip} ${y} L${n(tip - barb)} ${n(y + barb)}`}
+    transform=${direction === "A-to-B" ? nothing : `rotate(180 ${middle.x} ${middle.y})`} />`;
 }
 
 /**

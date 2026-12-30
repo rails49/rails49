@@ -338,6 +338,16 @@ describe("the drawing as a standalone file", () => {
     canvas.remove();
   });
 
+  it("carries a one-way block's arrow and its colour", async () => {
+    const oneWay = structuredClone(RAILROAD);
+    oneWay.symbols.east!.one_way = "B-to-A";
+    const canvas = await canvasOn(oneWay, reviewed([]));
+    const written = canvas.exported();
+    expect(written.match(/<path class="one-way"/g)).toHaveLength(1);
+    expect(/\.one-way \{[^}]*stroke: var\(--track\)/.test(written)).toBe(true);
+    canvas.remove();
+  });
+
   /** Lit leaves a marker between the parts of a template, and each carries a
    *  number minted per page load: left in, the same drawing would export
    *  differently every session. */
