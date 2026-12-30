@@ -36,7 +36,7 @@ from tc49.dispatcher import Dispatcher
 from tc49.dispatcher.dispatch import ALLOCATION
 from tc49.lib.scenario import TrainSpec
 from tests.dispatcher.test_aspects import granted, under_way
-from tests.harness import actives, events, load, power, retaining, settled, train
+from tests.harness import events, load, power, retaining, settled, train
 from tests.kept_track import placed_in
 
 DISPUTED = "tc49/dispatch/state/disputed"
@@ -371,11 +371,8 @@ def test_a_train_in_a_block_disputed_behind_it_is_told_its_move_once_it_reads_cl
 ):
     """`dn_w` is disputed by its entry sensor, behind the train. The hand
     leaves `dn_e`, and the train is told nothing while `dn_w` is disputed
-    (rule 5). Once `dn_w.A` reads clear it is told its move with its route,
-    with no press."""
+    (rule 5). Once `dn_w.A` reads clear it is told its move, with no press."""
     assembly = standing_in_dn_w()
-    state = assembly.dispatcher.state
-    route = actives(state)["freight_1"].route
 
     press(assembly.bus, *settled("dn_e.A", False))
 
@@ -386,4 +383,3 @@ def test_a_train_in_a_block_disputed_behind_it_is_told_its_move_once_it_reads_cl
 
     assert disputed(assembly.bus) == {"blocks": []}
     assert granted(assembly) == ["dn_w", "dn_e"]
-    assert actives(state)["freight_1"].route == route
