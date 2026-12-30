@@ -215,8 +215,7 @@ comes up at rest instead
 ([control's control's ADR-0054](../../control/docs/adr/0054-the-railroad-comes-up-at-rest-and-points-replay.md),
 [control's control's ADR-0059](../../control/docs/adr/0059-the-bus-is-a-broker-each-app-is-its-own-process-and-the-bridge-is-deleted.md)
 decision 3). The in-process binding keeps its retained values in memory and
-loses them with the process, which is what leaves `bench` and `sweep`
-unaffected.
+loses them with the process, which is what leaves `bench` unaffected.
 
 So an app does not rejoin a broker that restarted under it. Each app publishes
 a row only when its value moves, and a rejoined app would leave its rows

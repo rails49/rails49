@@ -20,9 +20,8 @@
 # station-C track, so the departure track does not fix the line and the two
 # workings really do face the same choice.
 #
-# This is the sweep's flexibility axis with the sweep taken out: `|dest|` is a
-# property of the request, and here it is the whole difference between a
-# request that completes and one that does not.
+# `|dest|` is a property of the request, and here it is the whole difference
+# between a request that completes and one that does not.
 #
 # Ported from `reversing-loops-v0/flexibility` in #161. `|dest| = 6` is the six
 # ends that face a line, which is still six after track 3 was split: `C3a.A`
