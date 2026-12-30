@@ -895,7 +895,9 @@ _Avoid_: command (the layout interface's imperatives), request, click, action
 **Request id**:
 The identity the scheduler mints for a request, used to drop duplicates and to
 tie a request's events together. It is opaque: uniqueness is the whole
-contract ([SYSTEM.md](docs/SYSTEM.md#scheduler)).
+contract ([SYSTEM.md](docs/SYSTEM.md#scheduler)). One use reads it: the
+dispatcher draws the chance that picks between equal legs from it, so the
+same id on the same state takes the same leg.
 _Avoid_: event id (there is no envelope id)
 
 ### Interruptions

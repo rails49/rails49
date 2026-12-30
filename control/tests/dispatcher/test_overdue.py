@@ -78,9 +78,14 @@ def told(state: State) -> set[str]:
 
 
 def under_way() -> Assembly:
-    """freight_1 granted its move towards `yard_e`, nothing else moving."""
+    """freight_1 granted its move towards `yard_e` by way of `dn_w`, nothing
+    else moving."""
     assembly = live(MEET)
-    wants(assembly, "freight_1", "yard_e.A")
+    press(
+        assembly,
+        REQUEST_WANTED,
+        {"train": "freight_1", "dest": ["yard_e.A"], "via": [["dn_w.A"]]},
+    )
     assert movings(assembly) == [False, True]
     assert crossings(assembly.dispatcher)
     return assembly

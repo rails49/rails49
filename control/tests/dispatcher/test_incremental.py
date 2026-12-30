@@ -188,7 +188,8 @@ def test_transits_are_never_held_across_a_wait() -> None:
 
 
 def test_a_grant_over_a_transit_not_yet_locked_locks_it_and_waits_for_it() -> None:
-    """`crosser` holds j1 while `mover`, in CE2 on its way from C4 to C2, is
+    """`crosser` holds j1 while `mover`, in CE2 on its way from C4 to C2 by
+    way of A2, is
     refused the transit through it, so `mover` holds nothing ahead. Once
     j1 is free, the grant locks that transit and A2 alone and sends no
     `move_granted`; the move, and the increment ahead with it, follow the
@@ -200,7 +201,7 @@ def test_a_grant_over_a_transit_not_yet_locked_locks_it_and_waits_for_it() -> No
         {"crosser": TrainSpec("A1", "B-to-A"), "mover": TrainSpec("C4", "B-to-A")},
         (
             RequestSpec("crosser", "A1.A", ("CW.A",)),
-            RequestSpec("mover", "C4.A", ("C2.A",)),
+            RequestSpec("mover", "C4.A", ("C2.A",), (("A2.A",),)),
         ),
     )
     lines = events(run(layout, stock(crosser=250, mover=250), scenario))

@@ -368,7 +368,11 @@ def test_a_crossing_train_put_back_where_it_stands_ends_its_requests(
     (difference 19)."""
     layout, _roster, _ = load("crossover-yard/meet")
     assembly = assemble_live(layout, STOCK, two_trains())
-    press(assembly, REQUEST_WANTED, {"train": "freight_1", "dest": ["yard_e.A"]})
+    press(
+        assembly,
+        REQUEST_WANTED,
+        {"train": "freight_1", "dest": ["yard_e.A"], "via": [["dn_w.A"]]},
+    )
     press(assembly, REQUEST_WANTED, {"train": "freight_1", "dest": ["up_w.A"]})
     first, second = minted(assembly, "freight_1"), minted(assembly, "freight_1", 2)
     if held:

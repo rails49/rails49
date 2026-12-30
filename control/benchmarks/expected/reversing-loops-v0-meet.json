@@ -1,13 +1,13 @@
 {
   "scenario": "reversing-loops-v0/meet",
   "status": "ok",
-  "makespan": 180.0,
-  "seconds": 180.0,
+  "makespan": 120.0,
+  "seconds": 120.0,
   "completed": 2,
   "rejected": 0,
-  "mean_latency": 150.0,
-  "max_latency": 180.0,
-  "mean_utilization": 0.5667,
-  "moves_per_minute": 1.3333,
+  "mean_latency": 120.0,
+  "max_latency": 120.0,
+  "mean_utilization": 0.8,
+  "moves_per_minute": 2.0,
   "stalls": []
 }

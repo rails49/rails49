@@ -55,8 +55,9 @@ SPLIT_WANTED = "tc49/dispatch/split_wanted"
 LEADING_END_WANTED = "tc49/schedule/leading_end_wanted"
 
 SIDING = ["yard_w.A", "yard_w.B"]
+# Its id draws the way by the down line, `dn_w`, of the two equal ones.
 JOIN: Payload = {
-    "id": "goods-1",
+    "id": "goods-6",
     "train": "goods",
     "depart": "up_e.A",
     "dest": SIDING,
@@ -86,7 +87,7 @@ def submit(assembly: Assembly, payload: Payload) -> None:
 
 
 def reason(assembly: Assembly) -> str:
-    [rejected] = events(assembly.trace, "request_rejected", rid="goods-1")
+    [rejected] = events(assembly.trace, "request_rejected", rid="goods-6")
     return str(rejected["reason"])
 
 
@@ -127,9 +128,9 @@ def test_a_join_is_admitted_and_its_route_ends_in_the_held_block() -> None:
     assembly = railroad()
     submit(assembly, JOIN)
 
-    [admitted] = events(assembly.trace, "request_admitted", rid="goods-1")
+    [admitted] = events(assembly.trace, "request_admitted", rid="goods-6")
     assert admitted["dest"] == ["yard_w.B"]
-    [chosen] = events(assembly.trace, "route_chosen", rid="goods-1")
+    [chosen] = events(assembly.trace, "route_chosen", rid="goods-6")
     assert chosen["route"] == ROUTE
     assert kept_pieces(picture(assembly))["yard_w"] == "ore"
     [row] = picture(assembly)["requests"]
@@ -176,7 +177,7 @@ def test_the_last_move_is_granted_into_the_held_block_at_caution() -> None:
         ("move_granted", "yard_w")
     )
     last = events(assembly.trace, "move_granted")[-1]
-    assert (last["id"], last["transit"], last["aspect"]) == ("goods-1", LAST, "caution")
+    assert (last["id"], last["transit"], last["aspect"]) == ("goods-6", LAST, "caution")
     move = events(assembly.trace, "move")[-1]
     assert move == {
         **move,
@@ -327,7 +328,7 @@ def test_after_the_grant_a_cancel_is_dropped() -> None:
     assembly = joining()
     before = picture(assembly)
 
-    press(assembly, CANCEL_WANTED, {"id": "goods-1"})
+    press(assembly, CANCEL_WANTED, {"id": "goods-6"})
 
     assert not events(assembly.trace, "request_cancelled")
     assert picture(assembly) == before
@@ -339,7 +340,7 @@ def test_after_the_grant_a_placement_in_the_block_before_ends_the_join() -> None
 
     press(assembly, PLACEMENT_WANTED, {"train": "goods", "block": "dn_w"})
 
-    [cancelled] = events(assembly.trace, "request_cancelled", rid="goods-1")
+    [cancelled] = events(assembly.trace, "request_cancelled", rid="goods-6")
     assert cancelled["reason"] == "displaced"
     assert LAST in events(assembly.trace, "track_opened")[-1]["pieces"]
     assert kept_pieces(picture(assembly)) == {"dn_w": "goods", "yard_w": "ore"}
@@ -359,7 +360,7 @@ def test_after_the_grant_a_restart_revokes_the_join() -> None:
     assembly.bus.drain()
     check(assembly)
 
-    [cancelled] = events(assembly.trace, "request_cancelled", rid="goods-1")
+    [cancelled] = events(assembly.trace, "request_cancelled", rid="goods-6")
     assert cancelled["reason"] == "revoked"
     assert picture(assembly)["trains"] == {"goods": "dn_w", "ore": "yard_w"}
     assert picture(assembly)["crossing"] == {"goods": LAST}
@@ -382,7 +383,7 @@ def test_a_train_standing_in_the_block_before_is_granted_the_last_move() -> None
     submit(assembly, {**JOIN, "depart": "dn_w.A"})
     ticks(assembly, 5)
 
-    [chosen] = events(assembly.trace, "route_chosen", rid="goods-1")
+    [chosen] = events(assembly.trace, "route_chosen", rid="goods-6")
     assert chosen["route"] == ["dn_w", LAST, "yard_w"]
     assert granted(assembly) == ["yard_w"]
     [row] = picture(assembly)["requests"]
@@ -460,7 +461,7 @@ def test_the_train_named_waits_until_the_join_ends() -> None:
 
     press(assembly, PLACEMENT_WANTED, {"train": "goods", "block": "dn_w"})
 
-    assert events(assembly.trace, "request_cancelled", rid="goods-1")
+    assert events(assembly.trace, "request_cancelled", rid="goods-6")
     assert events(assembly.trace, "route_chosen", rid="ore-1")
 
 
@@ -473,7 +474,7 @@ def test_the_train_named_moved_by_hand_cancels_the_join(block: str | None) -> No
     ticks(assembly, 20)
     press(assembly, PLACEMENT_WANTED, {"train": "ore", "block": block})
 
-    [cancelled] = events(assembly.trace, "request_cancelled", rid="goods-1")
+    [cancelled] = events(assembly.trace, "request_cancelled", rid="goods-6")
     assert cancelled["reason"] == "no_join"
     assert picture(assembly)["requests"] == []
     said = [line["event"] for line in events(assembly.trace)]
@@ -494,7 +495,7 @@ def test_the_train_named_removed_on_the_last_move_leaves_its_block_kept() -> Non
 
     said = [line["event"] for line in events(assembly.trace)[start:]]
     kept = events(assembly.trace, "track_kept")[-1]
-    [cancelled] = events(assembly.trace, "request_cancelled", rid="goods-1")
+    [cancelled] = events(assembly.trace, "request_cancelled", rid="goods-6")
     assert said[:5] == [
         "placement_wanted",
         "track_opened",
@@ -545,7 +546,7 @@ def test_the_train_named_placed_in_its_own_block_leaves_the_join() -> None:
 
     assert not events(assembly.trace, "request_cancelled")
     [row] = picture(assembly)["requests"]
-    assert row["id"] == "goods-1"
+    assert row["id"] == "goods-6"
 
 
 def test_a_cancel_before_the_grant_ends_the_join_as_any_request() -> None:
@@ -555,10 +556,10 @@ def test_a_cancel_before_the_grant_ends_the_join_as_any_request() -> None:
     assembly = railroad()
     submit(assembly, JOIN)
     ticks(assembly, 2)
-    press(assembly, CANCEL_WANTED, {"id": "goods-1"})
+    press(assembly, CANCEL_WANTED, {"id": "goods-6"})
     ticks(assembly, 20)
 
-    [cancelled] = events(assembly.trace, "request_cancelled", rid="goods-1")
+    [cancelled] = events(assembly.trace, "request_cancelled", rid="goods-6")
     assert cancelled["reason"] == "revoked"
     assert picture(assembly)["requests"] == []
     assert kept_pieces(picture(assembly)) == {"dn_w": "goods", "yard_w": "ore"}
@@ -635,7 +636,7 @@ def granted_last(store: Store, without: AbstractSet[str] = frozenset()) -> Assem
 def say_joined(assembly: Assembly) -> list[dict[str, Any]]:
     """`arrival_wanted` for the join, and the trace lines it brought."""
     before = len(events(assembly.trace))
-    press(assembly, ARRIVAL_WANTED, {"id": "goods-1"})
+    press(assembly, ARRIVAL_WANTED, {"id": "goods-6"})
     return events(assembly.trace)[before:]
 
 
@@ -660,7 +661,7 @@ def test_joined_asks_the_store_once_and_publishes_the_end_in_order() -> None:
     ]
     released, completed, removed, joined, placed = said
     assert (released["train"], released["pieces"]) == ("goods", ["dn_w", LAST])
-    assert completed["id"] == "goods-1"
+    assert completed["id"] == "goods-6"
     assert removed["train"] == "ore"
     assert (joined["train"], joined["joined"], joined["block"]) == (
         "goods",
@@ -896,7 +897,7 @@ def test_a_request_chained_after_the_join_is_launched_from_the_held_block() -> N
             "train": "goods",
             "depart": None,
             "dest": ["dn_w.A", "dn_w.B"],
-            "after": "goods-1",
+            "after": "goods-6",
         },
     )
 
@@ -935,7 +936,7 @@ def test_a_join_to_a_train_that_is_joined_away_is_cancelled() -> None:
     """`coal` joins `ore` in `dn_e` and stands in `dn_w` on its last move
     when `goods` is sent to join it there. "Joined" places `coal` in `dn_e`:
     the join of `goods` is cancelled `no_join`, and `goods` is told nothing
-    into `dn_w`."""
+    into `dn_w`. The id of `coal`'s request draws the way by `dn_w`."""
     store = Store()
     layout, _, _ = load("crossover-yard/meet")
     assembly = assemble_live(
@@ -954,7 +955,7 @@ def test_a_join_to_a_train_that_is_joined_away_is_cancelled() -> None:
     submit(
         assembly,
         {
-            "id": "coal-1",
+            "id": "coal-2",
             "train": "coal",
             "depart": "yard_w.B",
             "dest": ["dn_e.A", "dn_e.B"],
@@ -975,7 +976,7 @@ def test_a_join_to_a_train_that_is_joined_away_is_cancelled() -> None:
     )
     ticks(assembly, 3)
 
-    press(assembly, ARRIVAL_WANTED, {"id": "coal-1"})
+    press(assembly, ARRIVAL_WANTED, {"id": "coal-2"})
     ticks(assembly, 20)
 
     [cancelled] = events(assembly.trace, "request_cancelled", rid="goods-1")

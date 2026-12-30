@@ -316,7 +316,7 @@ def test_no_moving_row_is_a_train_moving() -> None:
 
 def test_a_drain_under_a_train_partway_along_its_route_cuts() -> None:
     """The drain the band's off press makes, under a train with a route of
-    three moves: the move granted runs to its sensor, the train stands in the
+    three moves by way of `dn_w`: the move granted runs to its sensor, the train stands in the
     block it entered with its route and its locks, and nothing stands to be
     stranded, so the supply goes off (#844, ADR-0078 decision 4).
 
@@ -339,7 +339,8 @@ def test_a_drain_under_a_train_partway_along_its_route_cuts() -> None:
             reads(bus, end, "occupied" if block in stood.values() else "clear")
     settle(bus, app, clock)
     bus.publish(
-        "tc49/schedule/request_wanted", {"train": "freight_1", "dest": ["yard_e.A"]}
+        "tc49/schedule/request_wanted",
+        {"train": "freight_1", "dest": ["yard_e.A"], "via": [["dn_w.A"]]},
     )
     bus.drain()
 

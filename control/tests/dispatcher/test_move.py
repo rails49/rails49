@@ -25,7 +25,7 @@ STOOD = {
 
 
 def running_on(dest: str = "yard_e.A") -> Assembly:
-    """`freight_1` asked to `dest`, run from `yard_w` into `dn_w` and granted
+    """`freight_1` asked to `dest` by way of `dn_w`, run from `yard_w` into `dn_w` and granted
     its move on into `dn_e`. Its route to `yard_e.A` has four blocks, and its
     route to `dn_e.A` three: `yard_w`, `dn_w`, `dn_e`. Placed, its nose is
     shown first at `yard_w.B`, the sensor it leaves by (difference 12)."""
@@ -33,7 +33,11 @@ def running_on(dest: str = "yard_e.A") -> Assembly:
     assembly = assemble_live(layout, roster, STOOD)
     for sensor in ("dn_w.B", "dn_e.A", "dn_e.B"):
         press(assembly, *settled(sensor, False))
-    press(assembly, REQUEST_WANTED, {"train": "freight_1", "dest": [dest]})
+    press(
+        assembly,
+        REQUEST_WANTED,
+        {"train": "freight_1", "dest": [dest], "via": [["dn_w.A"]]},
+    )
     press(assembly, *settled("yard_w.B"))
     press(assembly, *settled("dn_w.A"))
     return assembly

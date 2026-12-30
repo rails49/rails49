@@ -8,8 +8,8 @@ route that the train still holds waits for its `align` until the train
 releases the last such transit.
 
 Driven by the batch loop on `reversing-loops`, read off the trace. `looper`
-stands in A1 and goes to A2 round a loop, out through j1 by one transit and
-back through it by another that conflicts with the first.
+stands in A1 and goes to A2 round a loop by way of C2, out through j1 by one
+transit and back through it by another that conflicts with the first.
 """
 
 from typing import Any
@@ -29,14 +29,15 @@ through it."""
 
 def trace_of(*requests: str) -> str:
     """The trace of a batch run with each of `requests` submitted:
-    `looper` from A1 to A2, `crosser` from A1 to CW, `mover` from C4 to A2."""
+    `looper` from A1 to A2 by way of C2, `crosser` from A1 to CW, `mover`
+    from C4 to A2."""
     stood = {
         "looper": TrainSpec("A1", "B-to-A"),
         "crosser": TrainSpec("A1", "B-to-A"),
         "mover": TrainSpec("C4", "B-to-A"),
     }
     asked = {
-        "looper": RequestSpec("looper", "A1.A", ("A2.A",)),
+        "looper": RequestSpec("looper", "A1.A", ("A2.A",), (("C2.A",),)),
         "crosser": RequestSpec("crosser", "A1.A", ("CW.A",)),
         "mover": RequestSpec("mover", "C4.A", ("A2.A",)),
     }

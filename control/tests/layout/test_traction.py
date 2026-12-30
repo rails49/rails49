@@ -663,8 +663,8 @@ def test_a_move_reaching_layout_before_its_facing_still_runs() -> None:
 
 
 def runs_every_move(binding: type[InProcessBus]) -> None:
-    """The route of `crossover-yard/meet` run by the real apps on a `binding`, each
-    origin reading clear before the next block reads occupied. `layout` acts
+    """The route of `crossover-yard/meet` by way of `dn_w`, run by the real
+    apps on a `binding`, each origin reading clear before the next block reads occupied. `layout` acts
     on every move as it is granted, and the train on address `3` runs from
     the first to the far sensor of the last."""
     layout, roster, scenario = load("crossover-yard/meet")
@@ -696,7 +696,8 @@ def runs_every_move(binding: type[InProcessBus]) -> None:
     settle(bus, app, clock)
 
     bus.publish(
-        "tc49/schedule/request_wanted", {"train": "freight_1", "dest": ["yard_e.A"]}
+        "tc49/schedule/request_wanted",
+        {"train": "freight_1", "dest": ["yard_e.A"], "via": [["dn_w.A"]]},
     )
     bus.drain()
     answered = 0

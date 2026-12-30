@@ -344,12 +344,17 @@ STOOD = {
 
 def under_way() -> Assembly:
     """`freight_1` granted its move out of `yard_w`, on its way to `yard_e` by
-    `dn_w` and `dn_e`, with the power on and the invariants checked. Its nose
-    is shown at `yard_w.B`, the sensor it leaves by (difference 12)."""
+    way of `dn_w`, and on by `dn_e`, with the power on and the invariants
+    checked. Its nose is shown at `yard_w.B`, the sensor it leaves by
+    (difference 12)."""
     layout, roster, _ = load("crossover-yard/meet")
     assembly = assemble_live(layout, roster, STOOD)
     check(assembly)
-    press(assembly, REQUEST_WANTED, {"train": "freight_1", "dest": ["yard_e.A"]})
+    press(
+        assembly,
+        REQUEST_WANTED,
+        {"train": "freight_1", "dest": ["yard_e.A"], "via": [["dn_w.A"]]},
+    )
     press(assembly, *settled("yard_w.B"))
     return assembly
 
@@ -555,17 +560,26 @@ def test_a_block_the_train_still_occupies_is_not_locked_ahead() -> None:
 
 
 def back_to_dn_e() -> Assembly:
-    """`t1` run from yard_e toward yard_w and recorded there by early
-    readings, before dn_w.A reads clear, then sent back to dn_e. The
+    """`t1` run from yard_e toward yard_w by way of dn_w and recorded there by
+    early readings, before dn_w.A reads clear, then sent back to dn_e by way
+    of dn_w. The
     readings are yard_w's entry sensor and then its far sensor: the far
     sensor's reading counts only once the head is in (#1492, the order of a
     move's sensors)."""
     layout, roster = LAYOUTS["crossover-yard"], ROSTERS["crossover-yard"]
     assembly = assemble_live(layout, roster, {"t1": TrainSpec("yard_e", "B-to-A")})
     check(assembly)
-    press(assembly, REQUEST_WANTED, {"train": "t1", "dest": ["dn_e.A", "yard_w.B"]})
+    press(
+        assembly,
+        REQUEST_WANTED,
+        {"train": "t1", "dest": ["dn_e.A", "yard_w.B"], "via": [["dn_w.B"]]},
+    )
     ticks(assembly, 2)
     press(assembly, *settled("yard_w.B"))
     press(assembly, *settled("yard_w.A"))
-    press(assembly, REQUEST_WANTED, {"train": "t1", "dest": ["dn_e.A"]})
+    press(
+        assembly,
+        REQUEST_WANTED,
+        {"train": "t1", "dest": ["dn_e.A"], "via": [["dn_w.A"]]},
+    )
     return assembly

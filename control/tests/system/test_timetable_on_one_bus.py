@@ -320,10 +320,10 @@ def test_a_timetable_is_recorded_and_run_again() -> None:
     assert railroad.row()["phase"] == "starting"
     assert railroad.said("clock_wanted", loaded) == []
     assert railroad.stand() == {EXPRESS: "up_e", FREIGHT: "dn_w"}
-    assert [lie for _minute, lie in railroad.faced(FREIGHT, loaded)] == [
-        "yard_w.A-to-B",
-        "dn_w.A-to-B",
-    ]
+    # A row can come before the turn, with the facing the freight stood in.
+    faced = [lie for _minute, lie in railroad.faced(FREIGHT, loaded)]
+    assert faced[-2:] == ["yard_w.A-to-B", "dn_w.A-to-B"]
+    assert faced[:-2] in ([], ["yard_w.B-to-A"])
     assert railroad.bus.last_values[FACING] | {"at": None} == {
         "at": None,
         "facing": {EXPRESS: "up_e.B-to-A", FREIGHT: "dn_w.A-to-B"},

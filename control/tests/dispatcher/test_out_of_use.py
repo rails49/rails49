@@ -107,8 +107,12 @@ def lists(assembly: Assembly, *sensors: str) -> None:
     press(assembly, UNKNOWN_SENSORS, row(*sensors))
 
 
-def wants(assembly: Assembly, train: str, *dest: str) -> None:
-    press(assembly, REQUEST_WANTED, {"train": train, "dest": list(dest)})
+def wants(assembly: Assembly, train: str, *dest: str, via: str | None = None) -> None:
+    """A request to `dest`, by way of the end `via` where it is given."""
+    payload: Payload = {"train": train, "dest": list(dest)}
+    if via is not None:
+        payload["via"] = [[via]]
+    press(assembly, REQUEST_WANTED, payload)
 
 
 def routes(assembly: Assembly) -> list[list[str]]:
@@ -288,7 +292,7 @@ def test_a_committed_train_waits_with_its_route_and_others_run() -> None:
     """No reroute, and the train elsewhere is granted. The sensor returning
     carries the waiting train on with no press."""
     assembly = railroad(YARD, runner=("yard_w", "A-to-B"), other=("up_e", "B-to-A"))
-    wants(assembly, "runner", "yard_e.A")
+    wants(assembly, "runner", "yard_e.A", via="dn_w.A")
     state = assembly.dispatcher.state
     route = actives(state)["runner"].route
     assert route.blocks == ("yard_w", "dn_w", "dn_e")
@@ -318,7 +322,7 @@ def test_a_committed_train_waits_with_its_route_and_others_run() -> None:
 
 def test_a_person_can_cancel_the_request_of_a_train_waiting_for_the_block() -> None:
     assembly = railroad(YARD, runner=("yard_w", "A-to-B"))
-    wants(assembly, "runner", "yard_e.A")
+    wants(assembly, "runner", "yard_e.A", via="dn_e.A")
     lists(assembly, "dn_e.B")
     ticks(assembly, 8)
     request = assembly.dispatcher.requests[0]
