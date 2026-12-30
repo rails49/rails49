@@ -179,7 +179,7 @@ class Symbol:
     stopping_speed: float | None = None
     stop_position: str | None = None
     # The train kinds a block admits, in the order of `TRAIN_KINDS`: None where
-    # the drawing gives none, and then it admits every type.
+    # the drawing gives none, and then it admits every kind.
     admits: list[str] | None = None
     # `A-to-B` or `B-to-A` for a one-way block, None for one run both ways.
     one_way: str | None = None

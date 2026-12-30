@@ -29,7 +29,7 @@
  * carries no signal rather than one with an empty address, and is watched
  * under `<block>.<end>` rather than under nothing. A block is also asked for
  * its train kinds, its direction, and its passing speed, stopping speed and
- * stop position, one set for both directions. Every type, both directions, an
+ * stop position, one set for both directions. Every kind, both directions, an
  * empty speed and the far sensor are what a block that gives none has, and are
  * written out of the document.
  *
