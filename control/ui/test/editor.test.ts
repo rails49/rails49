@@ -1013,7 +1013,7 @@ describe("the properties dialog", () => {
     expect(editor.drawing.symbols.b1!.length).toBe(2400);
   });
 
-  it("sets and clears a block's train types and direction, undone in one step", () => {
+  it("sets and clears a block's train kinds and direction, undone in one step", () => {
     place("block", [0, 0]);
     const plain = { kind: "block", at: [0, 0], length: 1000 } as const;
     const chosen: SymbolSpec = { ...plain, at: [0, 0], admits: ["freight"], one_way: "A-to-B" };

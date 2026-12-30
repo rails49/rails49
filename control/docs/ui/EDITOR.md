@@ -1107,9 +1107,9 @@ none, so a pin, a terminal and a fixed crossing are offered only the transforms.
 New names are minted short — `b1`, `sw1`, `n1`, `e1`, `p1` — a key being read in
 the wire list far more than anywhere else.
 
-`Train types` and `Direction` say which trains run through a block and which way
-([DRAWING.md](../store/DRAWING.md#train-types-one-way-blocks-and-maximum-train-length)).
-`Train types` is a box for each of `Passenger`, `Freight`, `Mixed` and
+`Train kinds` and `Direction` say which trains run through a block and which way
+([DRAWING.md](../store/DRAWING.md#train-kinds-one-way-blocks-and-maximum-train-length)).
+`Train kinds` is a box for each of `Passenger`, `Freight`, `Mixed` and
 `Special`. All four are checked on a block that gives none, and checking all
 four writes `admits` out of the document; otherwise the checked ones are
 written. With none checked the reason stands under the boxes and Apply does
@@ -1224,7 +1224,7 @@ crossing with nothing to set at all.
 ### Maximum train length
 
 `Maximum train length` on the rail edits the drawing's `max_train_length`
-([DRAWING.md](../store/DRAWING.md#train-types-one-way-blocks-and-maximum-train-length),
+([DRAWING.md](../store/DRAWING.md#train-kinds-one-way-blocks-and-maximum-train-length),
 GLOSSARY.md, **Maximum train length**). Its dialog has one field, in mm. An
 empty field is written out of the document, and its placeholder says that the
 longest train on the roster counts. A length that is not a positive whole number

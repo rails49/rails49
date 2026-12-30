@@ -872,7 +872,7 @@ def test_the_derived_block_speeds_reach_the_layout_the_apps_read() -> None:
 # --- the trains a block admits, one-way blocks and the maximum train length ---
 
 
-def test_the_train_types_a_block_admits_reach_the_layout_the_apps_read() -> None:
+def test_the_train_kinds_a_block_admits_reach_the_layout_the_apps_read() -> None:
     derived = derive(paced(admits=["special", "mixed", "freight", "passenger"]))
     assert derived["blocks"] == {
         "east": {"length": 1000},

@@ -463,7 +463,7 @@ of adversarial runs for free. The single-threaded, no-I/O bus keeps
 Hypothesis throughput acceptable.
 
 Properties 1 and 3 run on **drawn cases** (`tests/cases.py`): the layout, the
-train types up to two of its blocks admit, each train's length, kind and
+train kinds up to two of its blocks admit, each train's length, kind and
 priority, where the trains stand, and up to three requests for each train. A
 request names every track of a station, a few ends, the block another train
 stands in or the train's own, and may name a via, which is always of station

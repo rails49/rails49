@@ -28,7 +28,7 @@
  * where the person who knows them is (ADR-0022, ADR-0063). An end left empty
  * carries no signal rather than one with an empty address, and is watched
  * under `<block>.<end>` rather than under nothing. A block is also asked for
- * its train types, its direction, and its passing speed, stopping speed and
+ * its train kinds, its direction, and its passing speed, stopping speed and
  * stop position, one set for both directions. Every type, both directions, an
  * empty speed and the far sensor are what a block that gives none has, and are
  * written out of the document.
@@ -59,11 +59,11 @@ import {
 } from "../model/drawing.js";
 import {
   STOPPING_SPEED_KMH,
-  TRAIN_TYPES,
+  TRAIN_KINDS,
   admitsTrouble,
   lengthTrouble,
   speedTrouble,
-  type TrainType,
+  type TrainKind,
 } from "../model/rules.js";
 import { PINS, type Kind } from "../symbols.generated.js";
 import { speedProfiles } from "./speed-profiles.js";
@@ -72,7 +72,7 @@ import { propertiesStyles } from "./tc-properties.styles.js";
 /** A block's two speeds, the keys its spec holds them under. */
 type SpeedKey = "passing_speed" | "stopping_speed";
 
-const TYPE_WORDS: Record<TrainType, string> = {
+const KIND_WORDS: Record<TrainKind, string> = {
   passenger: "Passenger",
   freight: "Freight",
   mixed: "Mixed",
@@ -203,9 +203,9 @@ export class TcProperties extends LitElement {
     return speedTrouble(kmh);
   }
 
-  /** Why a block's train types will not do, or `null` where they will. */
+  /** Why a block's train kinds will not do, or `null` where they will. */
   private get admitsTrouble(): string | null {
-    return admitsTrouble(this.draft.admits ?? TRAIN_TYPES);
+    return admitsTrouble(this.draft.admits ?? TRAIN_KINDS);
   }
 
   private perKind() {
@@ -250,7 +250,7 @@ export class TcProperties extends LitElement {
 
   private block() {
     return html`
-      ${this.length()} ${this.trainTypes()} ${this.direction()}
+      ${this.length()} ${this.trainKinds()} ${this.direction()}
       ${PINS.block.map((end) => this.signal(end))}
       ${PINS.block.map((end) => this.sensor(end))}
       ${this.speed("passing_speed", "Passing speed", "no limit")}
@@ -304,28 +304,28 @@ export class TcProperties extends LitElement {
     `;
   }
 
-  /** The train types a block allows, a box each. All four checked is what a
+  /** The train kinds a block admits, a box each. All four checked is what a
    *  block that gives none has, and is written out of the document. */
-  private trainTypes() {
-    const admits: readonly TrainType[] = this.draft.admits ?? TRAIN_TYPES;
+  private trainKinds() {
+    const admits: readonly TrainKind[] = this.draft.admits ?? TRAIN_KINDS;
     const trouble = this.admitsTrouble;
     return html`
       <fieldset>
-        <legend>Train types</legend>
-        ${TRAIN_TYPES.map(
-          (type) => html`
+        <legend>Train kinds</legend>
+        ${TRAIN_KINDS.map(
+          (kind) => html`
             <sl-checkbox
-              ?checked=${admits.includes(type)}
+              ?checked=${admits.includes(kind)}
               @sl-change=${(event: Event) => {
                 const { checked } = event.target as HTMLInputElement;
                 const { admits: _gone, ...rest } = this.draft;
-                const kept = TRAIN_TYPES.filter((one) =>
-                  one === type ? checked : admits.includes(one),
+                const kept = TRAIN_KINDS.filter((one) =>
+                  one === kind ? checked : admits.includes(one),
                 );
                 this.draft =
-                  kept.length === TRAIN_TYPES.length ? rest : { ...rest, admits: kept };
+                  kept.length === TRAIN_KINDS.length ? rest : { ...rest, admits: kept };
               }}
-              >${TYPE_WORDS[type]}</sl-checkbox
+              >${KIND_WORDS[kind]}</sl-checkbox
             >
           `,
         )}
@@ -434,7 +434,7 @@ export class TcProperties extends LitElement {
 
   private apply(): void {
     if (this.editing === null) return;
-    // A name the drawing will not take, or a length, train types or a speed
+    // A name the drawing will not take, or a length, train kinds or a speed
     // the store will not, leaves the dialog open holding it, so it can be
     // corrected where it was entered (ADR-0023).
     if (

@@ -2,7 +2,7 @@
 
 `tests/generate.py` draws the work alone, over the library railroads and their
 own rosters. Here the layout is drawn too (`tests/track_plans.py`), with the
-train types some blocks admit and each train's length, kind and priority. The
+train kinds some blocks admit and each train's length, kind and priority. The
 requests are drawn so that trains meet, follow each other, turn, change places
 and wait: most name the tracks of a station, the block another train stands in,
 or the train's own.
@@ -15,11 +15,11 @@ from typing import Any
 import yaml
 from hypothesis import strategies as st
 
-from tc49.lib.layout import Layout, block_of
+from tc49.lib.layout import TRAIN_KINDS, Layout, block_of
 from tc49.lib.roster import LOCOMOTIVE, Car, Colour, Coupled, Roster, Train
 from tc49.lib.scenario import Scenario, validate_scenario
 from tests.generate import LAYOUTS
-from tests.track_plans import LONGEST, Plan, dog_bone, single_line
+from tests.track_plans import MAX_TRAIN_LENGTH, Plan, dog_bone, single_line
 
 DOG_BONE = "dog bone"
 BRANCH = "dog bone with a branch"
@@ -39,8 +39,7 @@ STATIONS = {
 }
 """The tracks of each station of the library railroads."""
 
-LENGTHS = (400, 700, LONGEST)
-TRAIN_TYPES: tuple[str, ...] = ("passenger", "freight", "mixed", "special")
+LENGTHS = (400, 700, MAX_TRAIN_LENGTH)
 HAULED = {
     "light engine": (),
     "passenger": ("passenger",),
@@ -87,18 +86,18 @@ def _plan(draw: st.DrawFn, kind: str) -> Plan:
 def _railroad(
     draw: st.DrawFn, kind: str
 ) -> tuple[Layout, tuple[tuple[str, ...], ...], dict[str, Any]]:
-    """A layout of `kind`, with the train types up to two of its blocks admit,
+    """A layout of `kind`, with the train kinds up to two of its blocks admit,
     the tracks of each of its stations, and what it was drawn from."""
 
     def admitted(blocks: tuple[str, ...]) -> dict[str, list[str]]:
-        types = st.lists(st.sampled_from(TRAIN_TYPES), min_size=1, unique=True)
-        return draw(st.dictionaries(st.sampled_from(blocks), types, max_size=2))
+        kinds = st.lists(st.sampled_from(TRAIN_KINDS), min_size=1, unique=True)
+        return draw(st.dictionaries(st.sampled_from(blocks), kinds, max_size=2))
 
     if kind == LIBRARY:
         # Two blocks let no train past another, so they come less often.
         name = draw(st.sampled_from((*STATIONS, *tuple(STATIONS)[:2])))
         admits = admitted(tuple(sorted(LAYOUTS[name].blocks)))
-        kinds = {block: frozenset(types) for block, types in admits.items()}
+        kinds = {block: frozenset(those) for block, those in admits.items()}
         layout = replace(LAYOUTS[name], admits=kinds)
         return layout, STATIONS[name], {"layout": name, "admits": admits}
     plan = _plan(draw, kind)

@@ -80,12 +80,11 @@ class GoingOn:
     order. The trains it covers are those going."""
 
     def __init__(
-        self, layout: Layout, longest: int, stopwatch: Callable[[], float]
+        self, layout: Layout, max_train_length: int, stopwatch: Callable[[], float]
     ) -> None:
-        """`longest` is the maximum train length, which makes a block long
-        enough to be a stopping place. `stopwatch` gives seconds, read as
-        differences alone."""
-        self._legs = Legs(layout, stopping_places(layout, longest))
+        """`max_train_length` makes a block long enough to be a stopping place.
+        `stopwatch` gives seconds, read as differences alone."""
+        self._legs = Legs(layout, stopping_places(layout, max_train_length))
         self._check = Check(self._legs, self._late)
         self._order: Order = ()
         self._stopwatch = stopwatch

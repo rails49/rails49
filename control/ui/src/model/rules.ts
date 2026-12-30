@@ -53,13 +53,13 @@ export function speedTrouble(kmh: number): string | null {
 }
 
 /** What a block's `admits` may list, in the order the layout document writes
- *  it (`TRAIN_TYPES`, `tc49.lib.layout`). */
-export const TRAIN_TYPES = ["passenger", "freight", "mixed", "special"] as const;
+ *  it (`TRAIN_KINDS`, `tc49.lib.layout`). */
+export const TRAIN_KINDS = ["passenger", "freight", "mixed", "special"] as const;
 
-export type TrainType = (typeof TRAIN_TYPES)[number];
+export type TrainKind = (typeof TRAIN_KINDS)[number];
 
-/** Why a block's train types will not do, or `null` for ones that will: the
+/** Why a block's train kinds will not do, or `null` for ones that will: the
  *  store refuses an empty list (`tc49.lib.layout.check_admits`). */
-export function admitsTrouble(admits: readonly TrainType[]): string | null {
-  return admits.length > 0 ? null : "a block allows at least one train type";
+export function admitsTrouble(admits: readonly TrainKind[]): string | null {
+  return admits.length > 0 ? null : "a block admits at least one train kind";
 }

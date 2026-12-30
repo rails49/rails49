@@ -10,7 +10,7 @@ from typing import Any
 LENGTH = 1200
 """How long a block is, in mm."""
 
-LONGEST = 1000
+MAX_TRAIN_LENGTH = 1000
 """The maximum train length, in mm."""
 
 
@@ -33,10 +33,10 @@ class Plan:
 
     def document(self, admits: Mapping[str, Sequence[str]]) -> dict[str, Any]:
         """The layout document, with each block of `admits` open to those train
-        types alone."""
+        kinds alone."""
         return {
             "layout": "drawn",
-            "max_train_length": LONGEST,
+            "max_train_length": MAX_TRAIN_LENGTH,
             "blocks": {
                 block: {
                     "length": LENGTH,

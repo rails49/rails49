@@ -19,7 +19,7 @@ import {
   type MotorisedKind,
   type Rotation,
 } from "../symbols.generated.js";
-import { isName, type TrainType } from "./rules.js";
+import { isName, type TrainKind } from "./rules.js";
 
 /** A pin, written `<symbol>.<pin>`. */
 export type PinRef = string;
@@ -69,8 +69,8 @@ export interface SymbolSpec {
   /** Where a train stopping in the block comes to rest. Absent is `far`, at
    *  the far sensor. */
   stop_position?: "far" | "centered";
-  /** The train types a block allows. Absent is every type. */
-  admits?: TrainType[];
+  /** The train kinds a block admits. Absent is every kind. */
+  admits?: TrainKind[];
   /** The direction trains run through a one-way block. Absent is both. */
   one_way?: OneWay;
   /** A portal's pairing label: two portals wearing one label join. */

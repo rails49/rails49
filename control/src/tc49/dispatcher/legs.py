@@ -18,9 +18,9 @@ from tc49.lib.layout import Layout, block_of, is_block, opposite_end
 from tc49.lib.roster import LIGHT_ENGINE
 
 
-def stopping_places(layout: Layout, longest: int) -> frozenset[str]:
-    """The blocks at least `longest` mm long that other trains can get
-    around, that are terminal, or that are one-way. A block others can get
+def stopping_places(layout: Layout, max_train_length: int) -> frozenset[str]:
+    """The blocks at least `max_train_length` mm long that other trains can
+    get around, that are terminal, or that are one-way. A block others can get
     around is one without which the track plan still holds together."""
     joins = {
         block: [layout.end_connection.get(f"{block}.{end}") for end in "AB"]
@@ -28,7 +28,7 @@ def stopping_places(layout: Layout, longest: int) -> frozenset[str]:
     }
     found: set[str] = set()
     for block, (a, b) in joins.items():
-        if layout.blocks[block] < longest:
+        if layout.blocks[block] < max_train_length:
             continue
         if a is None or b is None or block in layout.one_way:
             found.add(block)
