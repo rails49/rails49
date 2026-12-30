@@ -78,6 +78,9 @@ export interface Explained {
 export interface Layout {
   layout: string;
   units?: string;
+  /** The longest train the owner lets run, in mm; absent is the longest one on
+   *  the roster. */
+  max_train_length?: number;
   blocks: Record<
     string,
     {

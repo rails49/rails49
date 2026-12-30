@@ -624,6 +624,14 @@ export class Editor {
     return true;
   }
 
+  /** Set the drawing's maximum train length in mm; `null` takes it out of the
+   *  document. */
+  setMaxTrainLength(mm: number | null): void {
+    this.push();
+    if (mm === null) delete this.current.max_train_length;
+    else this.current.max_train_length = mm;
+  }
+
   /**
    * Mint the names the drawing has not settled, folding into the snapshot the
    * edit that caused them. Naming is a consequence of the edit rather than an

@@ -164,6 +164,7 @@ src/
                    run together
     tc-properties.ts  the properties dialog
     tc-widget-properties.ts  a widget's properties dialog, its topic shown
+    tc-max-train-length.ts  the dialog of the railroad's maximum train length
     tc-menu.ts     the right-click menu, and the timetable heading's
     tc-settings.ts the settings dialog behind the band's gear: which railroad
                    is loaded, New and Copy loaded as…, and the way into backup

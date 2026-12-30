@@ -88,6 +88,7 @@ describe("what each view's rail carries", () => {
       ["Export SVG…", ""],
       ["Undo", "Mod+Z"],
       ["Redo", "Shift+Mod+Z"],
+      ["Maximum train length", ""],
     ]);
   });
 
@@ -158,7 +159,7 @@ describe("what a dead command does", () => {
     const dead = commands(shell)
       .filter((one) => one.disabled)
       .map((one) => one.dataset["command"]);
-    expect(dead).toEqual(["netlist", "export-svg", "undo", "redo"]);
+    expect(dead).toEqual(["netlist", "export-svg", "undo", "redo", "max-train-length"]);
   });
 
   it("does nothing when it is pressed", async () => {

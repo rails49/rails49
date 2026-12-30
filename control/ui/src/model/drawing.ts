@@ -148,6 +148,9 @@ export interface WidgetSpec {
 export interface Drawing {
   drawing: string;
   units?: string;
+  /** The longest train the owner lets run, in mm. Absent is the longest one on
+   *  the roster. */
+  max_train_length?: number;
   symbols: Record<string, SymbolSpec>;
   wires: Wire[];
   /** Absent in a drawing that has none. */

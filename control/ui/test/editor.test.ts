@@ -984,6 +984,28 @@ describe("renaming the drawing", () => {
   });
 });
 
+describe("the maximum train length", () => {
+  it("is set, changed and cleared, a cleared one absent from the drawing", () => {
+    editor.setMaxTrainLength(1800);
+    expect(editor.drawing.max_train_length).toBe(1800);
+    editor.setMaxTrainLength(2400);
+    expect(editor.drawing.max_train_length).toBe(2400);
+    editor.setMaxTrainLength(null);
+    expect(editor.drawing).not.toHaveProperty("max_train_length");
+  });
+
+  it("is taken back by undo, one change at a time, and brought back by redo", () => {
+    editor.setMaxTrainLength(1800);
+    editor.setMaxTrainLength(null);
+    editor.undo();
+    expect(editor.drawing.max_train_length).toBe(1800);
+    editor.undo();
+    expect(editor.drawing).not.toHaveProperty("max_train_length");
+    editor.redo();
+    expect(editor.drawing.max_train_length).toBe(1800);
+  });
+});
+
 describe("the properties dialog", () => {
   it("takes a symbol's own properties", () => {
     place("block", [0, 0]);
