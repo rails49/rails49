@@ -2,9 +2,7 @@
 the other, that bring every train under way to its destination; the search for
 one; and whether one is left once a train is given a leg.
 
-A train counts where its leg ends: once given a leg, it holds that leg's place
-alone. A train at rest holds every piece kept for it (rule 6). Each train the
-order does not cover stands for good where it holds.
+Each train the order does not cover stands for good where it counts (rule 6).
 
 A search looks again and again whether its time is up, and raises `OutOfTime`
 once it is: a search cut off is not one that found nothing.
