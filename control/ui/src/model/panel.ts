@@ -58,25 +58,34 @@ export type FacingRef = string;
  * `occupied` on a piece kept for a train up to and including where it is,
  * under or behind it; `locked` on a piece kept for it ahead of that, where
  * the train may move; `committed` on its route beyond the kept track, where
- * the route is chosen and the piece is not kept yet. The same words a block
- * view uses, so blocks, transits and wires are drawn by one rule
- * (ui/PANEL.md).
- *
- * Named for the pair and not for one of them: ui/PANEL.md builds a request out
- * of three layers and defines the third as the locked one specifically, so a
- * union spanning the last two must not wear that layer's name.
+ * the route is chosen and the piece is not kept yet; `expected` on the rest of
+ * its way after the route, which can still change. The same words a block view
+ * uses, so blocks, transits and wires are drawn by one rule (ui/PANEL.md).
  */
-export type Claim = "occupied" | "locked" | "committed";
+export type Claim = "occupied" | "locked" | "committed" | "expected";
 
 /** Strongest first: where two claims land on one leg or wire, the one
  *  earlier here is drawn. */
-export const CLAIMS: readonly Claim[] = ["occupied", "locked", "committed"];
+export const CLAIMS: readonly Claim[] = ["occupied", "locked", "committed", "expected"];
 
 /** How strong a claim is: `0` for a way lit with none, as the editor lights
  *  one, and more for a claim earlier in `CLAIMS`. A stronger claim is drawn
  *  over a weaker one. */
 export function strength(claim: Claim | undefined): number {
   return claim === undefined ? 0 : CLAIMS.length - CLAIMS.indexOf(claim);
+}
+
+/** Whether nothing is kept on the claim's account: it is drawn as a thin line,
+ *  over the plain track. */
+export function thin(claim: Claim | undefined): boolean {
+  return claim === "committed" || claim === "expected";
+}
+
+/** Whether a symbol with these claims on its legs, `undefined` for none, is lit
+ *  (GLOSSARY.md, Lit). One a train is only expected over is not: a point there
+ *  lies as it was last thrown, and may be thrown again. */
+export function lights(legs: ReadonlyMap<string, { claim?: Claim }> | undefined): boolean {
+  return [...(legs?.values() ?? [])].some(({ claim }) => claim !== "expected");
 }
 
 /** One block a train has ahead of it on the route it is committed to, and
@@ -212,7 +221,7 @@ export function roster(
 }
 
 export interface BlockView {
-  state: "free" | "occupied" | "locked" | "committed";
+  state: "free" | Claim;
   /** The train standing, holding or heading here, where one is. */
   train?: string;
   /** The train whose name this block carries, whatever its colour: a block
@@ -443,6 +452,10 @@ interface Request {
   phase: "requested" | "admitted" | "committed" | "rejected";
   reason?: string;
   route?: string[];
+  /** The transits and blocks after `route`, up to the destination, as the
+   *  dispatcher expects them now. Absent where the route ends at the
+   *  destination, and until the next picture on a route `route_chosen` gave. */
+  expected?: string[];
   /** The index in `route` of the block the train is recorded in, from
    *  `state/allocation`. Absent on a route `route_chosen` gave and no
    *  picture has yet. */
@@ -843,6 +856,7 @@ export class Panel {
             via?: EndRef[][];
             after?: string;
             route?: string[];
+            expected?: string[];
             standing?: number;
             refused?: unknown;
             join?: string;
@@ -1192,6 +1206,7 @@ export class Panel {
         if (request === undefined) return;
         request.phase = "committed";
         request.route = route;
+        delete request.expected;
         return;
       }
       case "request_completed": {
@@ -1319,17 +1334,24 @@ export class Panel {
 
   /** Every block of the layout, at the strongest state that holds for it:
    *  kept for a train under or behind it, kept for a train ahead of it, on a
-   *  committed route ahead of its train, or nothing. Occupancy outranks both
-   *  route states — an occupied block is kept too, and the picture must never
-   *  lose which block a train is actually in (ui/PANEL.md). */
+   *  committed route ahead of its train, on the expected rest after one, or
+   *  nothing. Occupancy outranks the others — an occupied block is kept too,
+   *  and the picture must never lose which block a train is actually in
+   *  (ui/PANEL.md). */
   blocks(): Map<string, BlockView> {
     const committed = new Map<string, string>();
+    const expected = new Map<string, string>();
     for (const request of this.requests.values()) {
       if (request.phase !== "committed") continue;
-      for (const resource of this.remaining(request)) {
-        // The earlier request's, as on a leg two committed routes share.
-        if (resource in this.layout.blocks && !committed.has(resource)) {
-          committed.set(resource, request.train);
+      for (const [claimed, resources] of [
+        [committed, this.remaining(request)],
+        [expected, request.expected ?? []],
+      ] as const) {
+        for (const resource of resources) {
+          // The earlier request's, as on a leg two requests share.
+          if (resource in this.layout.blocks && !claimed.has(resource)) {
+            claimed.set(resource, request.train);
+          }
         }
       }
     }
@@ -1393,9 +1415,14 @@ export class Panel {
         views.set(block, { state: "locked", train: holder, ...naming, ...marks });
         continue;
       }
-      const expecting = committed.get(block);
+      const routed = committed.get(block);
+      if (routed !== undefined) {
+        views.set(block, { state: "committed", train: routed, ...naming, ...marks });
+        continue;
+      }
+      const expecting = expected.get(block);
       if (expecting !== undefined) {
-        views.set(block, { state: "committed", train: expecting, ...naming, ...marks });
+        views.set(block, { state: "expected", train: expecting, ...naming, ...marks });
         continue;
       }
       views.set(block, { state: "free", ...naming, ...marks });
@@ -1531,11 +1558,11 @@ export class Panel {
   }
 
   /**
-   * What the committed routes light, each from its train onward: the legs of
-   * the symbols their transits cross, keyed as `inspect.lit` keys them — `""`
-   * from the store means the symbol has no legs of its own and lights whole —
-   * the wires those transits are drawn over, and the claim on each and the
-   * train holding it.
+   * What the committed routes light, each from its train onward, and the
+   * expected rest after each: the legs of the symbols their transits cross,
+   * keyed as `inspect.lit` keys them — `""` from the store means the symbol
+   * has no legs of its own and lights whole — the wires those transits are
+   * drawn over, and the claim on each and the train holding it.
    *
    * `occupied` and `locked` are read from the picture's `kept` alone, not
    * from a route intersected with it, which is how the block view already
@@ -1548,8 +1575,8 @@ export class Panel {
    *
    * Claim and train are kept per leg and per wire. Where one is carried by
    * more than one claim, the strongest wins — occupied over locked over
-   * committed, as the block view rules it — and of two committed routes, the
-   * request earlier in the request list (ui/PANEL.md).
+   * committed over expected, as the block view rules it — and of two requests
+   * with one claim, the earlier in the request list (ui/PANEL.md).
    */
   lit(): LitRoute {
     const legs = new Map<string, Map<string, Held>>();
@@ -1577,6 +1604,9 @@ export class Panel {
       if (request.phase !== "committed") continue;
       for (const resource of this.remaining(request)) {
         light(resource, "committed", request.train);
+      }
+      for (const resource of request.expected ?? []) {
+        light(resource, "expected", request.train);
       }
     }
     return { legs, wires };
@@ -1731,9 +1761,10 @@ export class Panel {
 
   /**
    * Whether `train` may be put in `block` by hand: it is kept for no other
-   * train, and it is on no other train's remaining route — the dispatcher's
-   * own rule, read off `state/allocation` (BUS.md, `placement_wanted`). Power
-   * is not asked: a placement is accepted at any power (ADR-0080).
+   * train, and it is on no other train's remaining route, `expected` not
+   * being part of it — the dispatcher's own rule, read off `state/allocation`
+   * (BUS.md, `placement_wanted`). Power is not asked: a placement is accepted
+   * at any power (ADR-0080).
    *
    * The train's own claims are left out, because a placement ends its own
    * requests and opens the rest of its kept track. The dispatcher stays the

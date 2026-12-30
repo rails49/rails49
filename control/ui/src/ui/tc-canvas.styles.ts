@@ -251,9 +251,10 @@ const running = css`
   /* A route in its train's colour, the claim read in the line's width
      (ui/PANEL.md): widest on the track a train is on, 1.6 W where the
      track is kept for the train, and a thin line along the middle of the plain
-     track where the route is chosen and the claim has not been made yet. The
-     claim is a class on each leg and wire, and the colour is the element's
-     --train (render/units.ts, trainStyle). The artwork and the canvas draw
+     track where the route is chosen and the claim has not been made yet, at
+     40 % where the train is only expected after its route. The claim is a
+     class on each leg and wire, and the colour is the element's --train
+     (render/units.ts, trainStyle). The artwork and the canvas draw
      the weaker claims first, so a wider line is over a thinner one. Track and
      wires are never dashed. */
   .symbol .track.lit.occupied,
@@ -272,6 +273,14 @@ const running = css`
   .wire.lit.committed {
     stroke: var(--train);
     stroke-width: ${0.5 * W};
+  }
+
+  /* Square ends: two lines overlapping at a joint would show a stronger dot. */
+  .symbol .track.lit.expected,
+  .wire.lit.expected {
+    stroke: color-mix(in srgb, var(--train) 40%, transparent);
+    stroke-width: ${0.5 * W};
+    stroke-linecap: butt;
   }
 
   /* A symbol is drawn over the wires, so a round end on its plain track would
@@ -296,11 +305,17 @@ const running = css`
     r: ${0.25 * W};
   }
 
+  .symbol .bend.lit.expected {
+    fill: none;
+  }
+
   /* Block state, strongest first: a train standing there, a lock holding the
-     empty block ahead of it, a committed route not yet locked this far. The
-     colour is the train's, set on the block's group. An occupied block's pale
-     ground is its stroke mixed 18% into --body. A committed block's outline is
-     thin and dashed, a locked one's solid. */
+     empty block ahead of it, a committed route not yet locked this far, the
+     expected rest after a route. The colour is the train's, set on the block's
+     group. An occupied block's pale ground is its stroke mixed 18% into --body.
+     A committed block's outline is thin and dashed, a locked one's solid, and an
+     expected one's is a committed one's at 40 %: a colour, since an opacity
+     would stay under a dispute's stroke. */
   .symbol.occupied .block-body {
     fill: color-mix(in srgb, var(--train) 18%, var(--body));
     stroke: var(--train);
@@ -318,13 +333,21 @@ const running = css`
     stroke-dasharray: ${2 * W} ${W};
   }
 
+  .symbol.expected .block-body {
+    fill: var(--body);
+    stroke: color-mix(in srgb, var(--train) 40%, transparent);
+    stroke-width: ${0.5 * BLOCK.body.border};
+    stroke-dasharray: ${2 * W} ${W};
+  }
+
   /* Where a point lies (GLOSSARY.md): the road its position does not offer is
      drawn faint, so a turnout on a run shows which way it is set and the
      editor's plain drawing keeps saying only what a point is. Fading rather
      than recolouring, because this is not a fault and not a way lit: the road
      is simply not on offer. A point on a lit road is drawn with no fade at
-     all: the lit road is the position it is being set to (ADR-0068). */
-  .symbol .track.against {
+     all: the lit road is the position it is being set to (ADR-0068). An
+     expected line over a faint road is not faded with it. */
+  .symbol .track.against:not(.lit) {
     opacity: 0.25;
   }
 

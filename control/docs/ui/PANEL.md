@@ -619,12 +619,13 @@ blocks and transits in the order it runs. Where the train is is the transit
 to and including where the train is is under or behind it and drawn
 occupied, and stays so with both its sensors clear. A kept piece beyond it is
 ahead and drawn locked. The request's `route` beyond the kept track is
-committed. Where a train is, for the roster and for a drop, is `trains` less
+committed, and its `expected`, the rest of the train's way after the route, is
+drawn as expected. Where a train is, for the roster and for a drop, is `trains` less
 `crossing`. No event patches it: `track_kept`, `track_opened` and
 `train_placed` change nothing drawn until the next picture
 ([#2215](https://github.com/rails49/rails49/issues/2215)).
 
-A request renders in three layers, each appearing when the bus first makes it
+A request renders in layers, each appearing when the bus first makes it
 true. **Requested** (from `request_submitted`): the train, its departure end,
 and the candidate arrival ends, endpoints only, since no route exists yet and
 drawing a predicted one would be a second pathfinder that lies whenever the
@@ -638,9 +639,13 @@ from `via` on `request_admitted` or on the request's entry in
 chosen the markers go, and the route is drawn through the via as any route
 is.
 **Committed** (from `route_chosen`): the route ahead of its train lit as
-committed. **Held** (from the picture's `kept`):
-the stretch of that route kept ahead of the train lit as locked, and the
-signals described below.
+committed. **Expected** (from the picture's `expected`): the blocks and
+transits the dispatcher expects the train to take after its route, up to the
+destination, lit fainter. They can change with every picture, and nothing is
+kept for the train there
+([#2287](https://github.com/rails49/rails49/issues/2287)). **Held** (from the
+picture's `kept`): the stretch of that route kept ahead of the train lit as
+locked, and the signals described below.
 
 **A committed route lights from where its train stands onward.** The route
 ahead is worked out from `standing`, the index in `route` that
@@ -655,8 +660,10 @@ train has left is not lit as committed: the dispatcher counts only a train's
 remaining route, so that track is free for another train, and it draws as
 whatever else holds it — kept track, another train's route, or plain track and a
 free block ([#1423](https://github.com/rails49/control/issues/1423)). A
-route `route_chosen` gives has no `standing` until the next picture, and the
-whole of it lights. Track the train still occupies and its route comes to
+request's first route on `route_chosen` has no `standing` until the next
+picture, and the whole of it lights. A later one, as the route grows, takes the
+place of the route before and keeps its `standing`, and `expected` is gone
+until the next picture. Track the train still occupies and its route comes to
 again ahead of it draws occupied, the stronger of its two claims. The
 throttle's road ahead is counted from `standing` too, and a block there
 that the train holds for an earlier visit reads committed, not locked.
@@ -694,6 +701,8 @@ against plain track `W` wide in the track colour:
 - **Committed**, a `0.5 W` line along the middle of the plain track, where the
   resource is on a committed route ahead of its train and is **not** kept.
   The route is chosen; the claim has not been made yet.
+- **Expected**, the committed line at 40 % opacity, where the resource is on
+  the request's `expected` and on nothing stronger.
 
 The weaker claims are drawn first, so a wider line is always over a thinner
 one.
@@ -701,8 +710,9 @@ one.
 Blocks take the claim from the block view: an **occupied** block is filled
 with the train's colour mixed 18% into the body colour and outlined in it, a
 **locked** one is outlined solid in the train's colour, and a **committed**
-one, on a route ahead of its train, is outlined thin and dashed in it. Track
-and wires are never dashed. Width and dash carry the claim, not hue. No route is drawn in the fault red.
+one, on a route ahead of its train, is outlined thin and dashed in it. An
+**expected** one has the committed outline at 40 % opacity. Track
+and wires are never dashed. Width, dash and opacity carry the claim, not hue. No route is drawn in the fault red.
 
 Locking is incremental
 ([ADR-0026](../adr/0026-two-blocks-ahead-is-full-speed.md)), so the locked
@@ -718,18 +728,21 @@ claim the railroad is freer than it is.
 
 Three precedence rules, written down rather than left to the rendering order:
 
-- **Occupancy outranks both.** A block kept under or behind a train is drawn
+- **Occupancy outranks the rest.** A block kept under or behind a train is drawn
   occupied and the locked route begins at the first piece beyond the train.
   An occupied block is kept too, so this is a choice rather than an
   oversight.
 - **Each leg and wire keeps its own claim and train.** Two routes through one
   junction symbol are each drawn in their own train's colour, leg by leg.
   Where one leg or wire is carried by more than one claim, the strongest
-  wins: occupied over locked over committed. Between two committed routes,
-  the train whose request is earlier in the request list wins. A block two committed routes cross takes its train
-  the same way.
-- **Nothing is predicted.** A request with no committed route still renders
-  as endpoints only.
+  wins: occupied over locked over committed over expected. Between two
+  requests with the same claim, the train whose request is earlier in the
+  request list wins. A block takes its claim and its train the same way, so one
+  the train passes twice, on its route and again on the expected rest, is drawn
+  committed.
+- **The panel predicts nothing.** What it draws after a route is the
+  dispatcher's `expected`, as the picture has it. A request with no committed
+  route still renders as endpoints only.
 
 The train colours are palette entries in `render/units.ts`, `--train-<name>`.
 The colour reaches a leg, a wire or a block as `--train` set on the element,
@@ -797,7 +810,9 @@ road plainly. `closed` takes a turnout's straight road and `thrown` its
 diverging one ([DRAWING.md](../store/DRAWING.md#hardware-ids)). A
 **lit** point (GLOSSARY.md) is drawn with nothing faint: the lit road is the
 position it is being set to, and a lit leg the `align` has not reached yet is
-a route chosen, not a road the point does not offer. The panel infers
+a route chosen, not a road the point does not offer. A point on an expected
+stretch alone is not lit: it is drawn in its position, with the expected line
+over the road it belongs to, and a click throws it. The panel infers
 nothing, which supersedes the inference
 [ADR-0017](../adr/0017-turnout-position-is-inferred-by-the-panel.md) put here.
 For an address the drawing does not list as reported this is commanded
@@ -1012,9 +1027,10 @@ removed, or when its row is picked up again
 
 Placing is **live at any power**, and **only onto a free block**: kept for
 no other train (the block the train stands in is free to it, and a row
-dropped there ends its requests and leaves it standing, #1440), and on no
-other train's remaining route, read from `tc49/dispatch/state/allocation` —
-the dispatcher's own rule
+dropped there ends its requests and leaves it standing, #1440), and not on
+another train's `route` from `standing` on, read from
+`tc49/dispatch/state/allocation`. A block only on another train's `expected`
+is free. This is the dispatcher's own rule
 ([ADR-0080](../adr/0080-the-waiting-requests-are-a-list-a-person-orders.md),
 [BUS.md](../../../bus/docs/BUS.md) `placement_wanted`,
 [#2197](https://github.com/rails49/rails49/issues/2197)). The dragged train's

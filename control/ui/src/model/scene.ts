@@ -9,7 +9,7 @@
 import type { Position } from "../symbols.generated.js";
 import { motorised, pinsOf, type Drawing, type SymbolSpec } from "./drawing.js";
 import { anchorOf, centreOf, type Point } from "./geometry.js";
-import { blockOf, endOf, type EndRef } from "./panel.js";
+import { blockOf, endOf, lights, type Claim, type EndRef } from "./panel.js";
 import type { PointWanted } from "./trace.js";
 import { widgetBounds } from "./widgets.js";
 
@@ -171,14 +171,14 @@ export function stuckBySymbol(
  */
 export function pointsOffered(
   drawing: Drawing,
-  lit: ReadonlyMap<string, unknown>,
+  lit: ReadonlyMap<string, ReadonlyMap<string, { claim?: Claim }>>,
   commanded: ReadonlyMap<string, Position>,
 ): Map<string, PointWanted> {
   const points = Object.entries(drawing.symbols).filter(
     ([, spec]) => motorised(spec.kind) && spec.addr !== undefined,
   );
   const held = new Set(
-    points.filter(([name]) => lit.has(name)).map(([, spec]) => spec.addr),
+    points.filter(([name]) => lights(lit.get(name))).map(([, spec]) => spec.addr),
   );
   const offered = new Map<string, PointWanted>();
   for (const [name, { addr }] of points) {

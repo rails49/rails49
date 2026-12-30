@@ -320,6 +320,29 @@ describe("the widths a route's claim is read in", () => {
     }
   });
 
+  /** The rest of a train's way after its route (#2287): as a committed
+   *  stretch, at 40 %. A colour and no opacity, which a dispute's outline
+   *  over the same block would take on. Two such lines do not overlap where
+   *  they meet, which would show as a stronger dot at every joint. */
+  it("are 0.5 W expected too, and the dash of a committed block, at 40 % of the colour", () => {
+    const faint = `color-mix(in srgb, ${train} 40%, transparent)`;
+    for (const selector of [".symbol .track.lit.expected", ".wire.lit.expected"]) {
+      const rule = declared(selector);
+      expect(rule, selector).toContain(`stroke-width: ${0.5 * W};`);
+      expect(rule, selector).toContain(`stroke: ${faint};`);
+      expect(rule, selector).toContain("stroke-linecap: butt;");
+    }
+    expect(declared(".symbol .bend.lit.expected")).toContain("fill: none;");
+    const block = declared(".symbol.expected .block-body");
+    expect(block).toContain(`stroke: ${faint};`);
+    expect(block).toContain("dasharray");
+  });
+
+  /** An expected leg may be over a road the point does not offer (#2287). */
+  it("keep a line's own strength over a road set against", () => {
+    expect(declared(".symbol .track.against:not(.lit)")).toContain("opacity: 0.25;");
+  });
+
   it("leave the plain track W wide", () => {
     expect(declared(".track")).toContain(`stroke-width: ${W};`);
     expect(declared(".wire")).toContain(`stroke-width: ${W};`);
@@ -610,7 +633,7 @@ describe("the mark on a disputed block", () => {
     // a rule moved above these would take the mark off the blocks that carry
     // it most.
     const disputed = panel.indexOf(".symbol.disputed .block-body");
-    for (const state of ["occupied", "locked", "committed"]) {
+    for (const state of ["occupied", "locked", "committed", "expected"]) {
       expect(disputed).toBeGreaterThan(
         panel.indexOf(`.symbol.${state} .block-body`),
       );

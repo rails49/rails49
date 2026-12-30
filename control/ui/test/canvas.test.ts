@@ -1075,23 +1075,25 @@ describe("what each mode draws", () => {
     run.remove();
   });
 
-  /** A committed wire is a thin line along the middle of the plain one, so the
-   *  plain one is drawn under it (#1409). */
-  it("draws a committed wire over the plain wire", async () => {
-    const run = await running({
-      ...LIVE,
-      lit: {
-        legs: new Map(),
-        wires: new Map([["east.A west.B", { claim: "committed", train: "goods" }]]),
-      },
-      colours: new Map([["goods", "teal"]]),
-    });
-    expect(
-      [...run.renderRoot.querySelectorAll("line.wire")].map((line) =>
-        [...line.classList].join(" "),
-      ),
-    ).toEqual(["wire", "wire lit committed"]);
-    run.remove();
+  /** A committed or an expected wire is a thin line along the middle of the
+   *  plain one, so the plain one is drawn under it (#1409, #2287). */
+  it("draws a committed or an expected wire over the plain wire", async () => {
+    for (const claim of ["committed", "expected"] as const) {
+      const run = await running({
+        ...LIVE,
+        lit: {
+          legs: new Map(),
+          wires: new Map([["east.A west.B", { claim, train: "goods" }]]),
+        },
+        colours: new Map([["goods", "teal"]]),
+      });
+      expect(
+        [...run.renderRoot.querySelectorAll("line.wire")].map((line) =>
+          [...line.classList].join(" "),
+        ),
+      ).toEqual(["wire", `wire lit ${claim}`]);
+      run.remove();
+    }
   });
 
   /** A lock whose train the roster does not have is drawn in `--hint`
@@ -1828,6 +1830,31 @@ describe("a point on a run", () => {
     expect(run.renderRoot.querySelector(`g[data-symbol="lit"]`)!.classList).not.toContain(
       "locked",
     );
+    run.remove();
+  });
+
+  /** Nothing is kept for a train on the expected rest after its route, so a
+   *  point there lies as it was last thrown and may be thrown again (#2287).
+   *  The expected line is over both of its roads. */
+  it("draws an expected leg thin, over a point still drawn in its position", async () => {
+    const run = await running({
+      ...LIVE,
+      lit: {
+        legs: new Map([["known", new Map([["straight", { claim: "expected", train: "goods" }]])]]),
+        wires: new Map(),
+      },
+      colours: new Map([["goods", "teal"]]),
+    });
+    expect(
+      [...run.renderRoot.querySelectorAll(`g[data-symbol="known"] path`)].map((path) => [
+        path.getAttribute("class"),
+        path.getAttribute("style"),
+      ]),
+    ).toEqual([
+      ["track", null],
+      ["track against", null],
+      ["track against lit expected", "--train: var(--train-teal)"],
+    ]);
     run.remove();
   });
 
