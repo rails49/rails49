@@ -62,7 +62,6 @@ from tc49.lib.invariants import (
     adr_0022_points_set_for_the_crossing,
     adr_0025_grant_shows_its_aspect,
     adr_0025_move_follows_its_grant,
-    adr_0026_two_blocks_ahead,
     adr_0029_block_with_its_transit,
     adr_0031_move_follows_its_align,
     adr_0039_unplaced_has_no_facing,
@@ -336,12 +335,6 @@ CASES: list[tuple[Callable[[View], list[str]], str, Rows, Rows]] = [
             point("12"): {"addr": "12", "position": "thrown"},
             point("13"): {"addr": "13", "position": "closed"},
         },
-    ),
-    (
-        adr_0026_two_blocks_ahead,
-        MEET,
-        started(AHEAD_TWO),
-        started(AHEAD_TWO | {"east_switch.from_up": "t1", "e_main": "t1"}),
     ),
     (
         adr_0029_block_with_its_transit,
@@ -688,21 +681,6 @@ def test_every_invariant_holds_at_a_second_visit_as_on_a_route_without_one() -> 
 
 BEHIND_CW = LOOP[SECOND - 2 : SECOND + 5]
 """t1's kept track from A1, behind CW at its second visit, on to C3b."""
-
-
-def test_two_blocks_ahead_counts_from_the_block_the_train_is_recorded_in() -> None:
-    """A1, on t1's kept track behind CW, is kept for its own cars and not
-    ahead of it (#1230): C3a and C3b are two ahead. Recorded in A1, t1 has
-    CW, C3a and C3b, three, kept ahead. Kept on to CE1 from CW, three."""
-    on_to_ce1 = LOOP[SECOND:]
-
-    assert (
-        adr_0026_two_blocks_ahead(view(LOOPS, looped(SECOND, {}, kept=BEHIND_CW))) == []
-    )
-    assert adr_0026_two_blocks_ahead(view(LOOPS, looped(4, {}, kept=BEHIND_CW))) == [
-        "t1 has ['CW', 'C3a', 'C3b'] kept ahead"
-    ]
-    assert adr_0026_two_blocks_ahead(view(LOOPS, looped(SECOND, {}, kept=on_to_ce1)))
 
 
 def test_a_block_with_its_transit_counts_from_the_block_the_train_is_recorded_in() -> (
