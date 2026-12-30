@@ -137,6 +137,32 @@ def test_a_retained_value_reaches_a_late_subscriber() -> None:
     assert bus.last_values["tc49/layout/state/power"]["power"] == "on"
 
 
+def test_a_retained_value_arrives_before_a_later_one_on_its_topic() -> None:
+    _, bus = replaying([5, 5])
+    bus.publish("tc49/layout/state/set", {"n": 1})
+    bus.drain()
+
+    listener = Listener()
+    bus.subscribe("tc49/layout/state/set", listener.on)
+    bus.publish("tc49/layout/state/set", {"n": 2})
+    bus.drain()
+
+    assert listener.seen == ["tc49/layout/state/set 1", "tc49/layout/state/set 2"]
+
+
+def test_an_event_not_yet_delivered_reaches_a_late_subscriber() -> None:
+    bus = InterleavingBus(Clock(), lambda n: 0)
+    bus.publish("tc49/layout/boundary", {"n": 1})
+    bus.drain()
+    bus.publish("tc49/layout/boundary", {"n": 2})
+
+    listener = Listener()
+    bus.subscribe("tc49/layout/boundary", listener.on)
+    bus.drain()
+
+    assert listener.seen == ["tc49/layout/boundary 2"]
+
+
 def test_forget_empties_every_channel() -> None:
     bus = InterleavingBus(Clock(), lambda n: 0)
     listener = Listener()
