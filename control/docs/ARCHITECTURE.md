@@ -389,14 +389,16 @@ tests that drive the real assembly over the bus, with `harness.py`,
 may — `brokers.py` — the bus over a real broker, for the apps that come up
 against one — `apps.py` — the apps as processes, for the suites that start
 what a compose service starts — `invariants.py` — the check of
-`tc49.lib.invariants` over an assembly's bus — and `generate.py` shared at the
-top. The broker itself and the port it listens on come from the dev
-dependency [`rails49-testing`](../../testing/).
+`tc49.lib.invariants` over an assembly's bus — and `generate.py`, `cases.py`
+and `track_plans.py` — what the properties draw — shared at the top. The broker
+itself and the port it listens on come from the dev dependency
+[`rails49-testing`](../../testing/).
 
 ```
 tests/
   harness.py  interleaving.py  invariants.py  brokers.py  apps.py
-  generate.py  test_interleaving  test_invariants_check
+  generate.py  cases.py  track_plans.py
+  test_interleaving  test_invariants_check
   lib/         test_layout  test_bus  test_trace  test_invariants
                test_timetable  test_makes  test_top_speed
   store/       test_store  test_drawing  test_server  test_symbols
@@ -460,12 +462,29 @@ publishing and observing events, so the bus contract itself gets thousands
 of adversarial runs for free. The single-threaded, no-I/O bus keeps
 Hypothesis throughput acceptable.
 
-The generator produces **train placements and request sequences over a fixed
-library of drawn railroads** — deadlock is a property of request
-interleaving, not of exotic topology, so that is where the search pressure
-belongs. Arrival-end *sets* are part of what it draws, and they shrink toward
-singletons, so a counterexample reduces to the tightest request that still
-deadlocks. The library is chosen to be adversarial:
+Properties 1 and 3 run on **drawn cases** (`tests/cases.py`): the layout, the
+train types up to two of its blocks admit, each train's length, kind and
+priority, where the trains stand, and up to three requests for each train. A
+request names every track of a station, a few ends, the block another train
+stands in or the train's own, and may name a via, which is always of station
+tracks. Each property runs on each of four kinds of layout
+(`tests/track_plans.py` has the first three):
+
+- a one-way dog bone, with 2 or 3 stations of 1 to 3 tracks and 1 to 3 line
+  blocks between them;
+- the same with a single-track branch that ends in a reversing loop;
+- a single line with a station of 1 to 3 tracks in a reversing loop at each
+  end, 1 to 3 passing stations, and 1 or 2 line blocks between neighbours;
+- the library below.
+
+Every block is at least as long as the maximum train length, and `short_blocks`
+is off.
+
+The other property and `test_gestures_and_readings` draw **train placements and
+request sequences over a fixed library of drawn railroads**
+(`tests/generate.py`). Arrival-end *sets* are part of what they draw, and they
+shrink toward singletons, so a counterexample reduces to the tightest request
+that still fails. The library:
 
 - `facing-pair` — two facing blocks with no other connection, DISPATCH.md's
   minimal deadlock.
@@ -479,7 +498,9 @@ Three properties:
 
 1. **Every train that sets off arrives** — once a run has come to rest, every
    request that got a route has completed, and no two trains were ever kept
-   the same piece. It is read off what the bus said, so it holds whatever way
+   the same piece. No route enters a block that does not admit the train's
+   kind, unless the request names the block, nor a one-way block by the wrong
+   end. It is read off what the bus said, so it holds whatever way
    the dispatcher finds a route and checks a grant. A request that never got a
    route is no failure: a train that stands for good can be in its way
    ([SAFETY.md](dispatcher/SAFETY.md)).
@@ -498,8 +519,9 @@ Three properties:
    know before reading the suite
    ([ADR-0030](adr/0030-the-physical-railroad-is-the-normative-binding.md)).
    What does survive is what determinism is testing for: that a run is a pure
-   function of its inputs — fixed transit delays, no RNG, one delivery order —
-   and that arrival order picks only among grants that were all safe
+   function of its inputs — fixed transit delays, chance drawn from the
+   request's id alone, one delivery order — and that arrival order picks only
+   among grants that were all safe
    ([ADR-0047](adr/0047-the-dispatcher-grants-on-events-and-the-boundary-leaves-the-contract.md)).
 3. **Any order MQTT delivers** — properties 1 and 2 run on the in-process bus,
    which delivers from one queue, each message to every subscriber before
@@ -512,12 +534,10 @@ Three properties:
    (publisher, topic, subscriber), where the publisher is the app whose
    handler is running when it publishes, `outside` for a fired event or a
    gesture and `writer` for every value of a state topic, the one handed to a
-   late subscriber too — and
-   Hypothesis draws which channel's head goes next. The rules on
-   kept track hold after every message the dispatcher is handed, read in the
-   bus's `after` hook, and property 1 holds.
-   The channels are offered oldest head first and a drawn 0 is the oldest,
-   so a counterexample shrinks to the fewest messages out of order.
+   late subscriber too — and which channel's head goes next is drawn. So is
+   the share of deliveries that need not be the oldest message, which shrinks
+   to none. The rules on kept track hold after every message the dispatcher is
+   handed, read in the bus's `after` hook, and property 1 holds.
 
 `test_gestures_and_readings` draws what the three properties do not: a
 person's gestures, and detector readings no train caused, at any moment of a
