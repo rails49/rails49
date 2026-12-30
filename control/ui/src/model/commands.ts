@@ -27,6 +27,7 @@ export type CommandId =
   | "export-svg"
   | "undo"
   | "redo"
+  | "max-train-length"
   | "rotate"
   | "flip"
   | "delete"
@@ -318,6 +319,11 @@ export const COMMANDS: Record<CommandId, Command> = {
     key: "Shift+Mod+Z",
     enabled: editing(({ redo }) => redo),
   },
+  "max-train-length": {
+    label: "Maximum train length",
+    icon: "rulers",
+    enabled: editing(({ opened }) => opened !== ""),
+  },
   rotate: {
     label: "Rotate",
     icon: "rotate",
@@ -413,7 +419,7 @@ export const RAIL: Record<ViewId, Group[]> = {
   edit: [
     { name: "View", items: ["zoom-out", "zoom-in", "fit", "netlist"] },
     { name: "File", items: ["export-svg"] },
-    { name: "Edit", items: ["undo", "redo"] },
+    { name: "Edit", items: ["undo", "redo", "max-train-length"] },
   ],
   run: [{ name: "View", items: ["zoom-out", "zoom-in", "fit"] }],
   // The throttle draws no document: there is nothing to zoom, and the two gestures it writes are controls in the view itself

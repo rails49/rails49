@@ -874,6 +874,9 @@ export class TcApp extends LitElement {
       case "redo":
         this.act((editor) => editor.redo());
         return;
+      case "max-train-length":
+        this.edit?.editMaxTrainLength();
+        return;
       case "rotate":
         this.act((editor) => editor.rotate());
         return;

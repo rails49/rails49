@@ -45,7 +45,7 @@ describe("the rail", () => {
     expect(RAIL.edit.map((group) => [group.name, group.items])).toEqual([
       ["View", ["zoom-out", "zoom-in", "fit", "netlist"]],
       ["File", ["export-svg"]],
-      ["Edit", ["undo", "redo"]],
+      ["Edit", ["undo", "redo", "max-train-length"]],
     ]);
   });
 
@@ -104,6 +104,7 @@ describe("the key beside the label", () => {
       "export-svg": undefined,
       undo: "Mod+Z",
       redo: "Shift+Mod+Z",
+      "max-train-length": undefined,
       rotate: "R",
       flip: "F",
       delete: "⌫",
@@ -127,6 +128,7 @@ describe("the glyph on the button", () => {
       "export-svg": "box-arrow-up",
       undo: "arrow-counterclockwise",
       redo: "arrow-clockwise",
+      "max-train-length": "rulers",
       rotate: "rotate",
       flip: "symmetry-vertical",
       delete: "trash",
@@ -155,6 +157,12 @@ describe("what a drawing has to be open for", () => {
     expect(on("export-svg")).toBe(false);
     expect(on("export-svg", { opened: "reversing-loops" })).toBe(true);
     expect(on("export-svg", { opened: "reversing-loops", saved: false })).toBe(true);
+  });
+
+  it("takes a maximum train length only on a drawing that is open", () => {
+    const open = { opened: "reversing-loops", loaded: "reversing-loops" };
+    expect(on("max-train-length")).toBe(false);
+    expect(on("max-train-length", open)).toBe(true);
   });
 });
 
@@ -213,6 +221,7 @@ describe("what track power freezes", () => {
   const CHANGES: Partial<Record<CommandId, Partial<Standing>>> = {
     undo: { undo: true },
     redo: { redo: true },
+    "max-train-length": { opened: "toy", loaded: "toy" },
     rotate: { selection: 1, turnable: true },
     flip: { selection: 1, turnable: true },
     delete: { selection: 1 },

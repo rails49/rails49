@@ -43,6 +43,7 @@ import { widgetOf } from "../model/widgets.js";
 import { moved, setKept } from "./divider-size.js";
 import { editorStyles } from "./tc-editor.styles.js";
 import "./tc-canvas.js";
+import "./tc-max-train-length.js";
 import "./tc-menu.js";
 import "./tc-netlist.js";
 import "./tc-palette.js";
@@ -146,6 +147,7 @@ export class TcEditor extends LitElement {
   @state() private menu: MenuAt | null = null;
   @state() private editing: { name: string; spec: SymbolSpec } | null = null;
   @state() private widget: { name: string; spec: WidgetSpec } | null = null;
+  @state() private limiting = false;
   @state() private chosen: Chosen | null = null;
 
   override connectedCallback(): void {
@@ -161,8 +163,8 @@ export class TcEditor extends LitElement {
     // nothing to clear it.
     if (changed.has("netlist") && !this.netlist) this.chosen = null;
     // Power going on freezes the drawing under whatever is open (ADR-0071),
-    // and each of the four would still write to it. The properties dialog
-    // and the right-click menu are edits this view offers outside
+    // and each of these would still write to it. The dialogs and the
+    // right-click menu are edits this view offers outside
     // `model/commands.ts`, so they go rather than standing there with
     // buttons that have stopped meaning anything; the half-drawn wire and the
     // symbol on its way from the palette — a portal's mate included — are the
@@ -172,6 +174,7 @@ export class TcEditor extends LitElement {
     if (changed.has("frozen") && this.frozen) {
       this.editing = null;
       this.widget = null;
+      this.limiting = false;
       this.menu = null;
       this.editor.cancelWire();
       this.editor.cancelPending();
@@ -248,6 +251,16 @@ export class TcEditor extends LitElement {
           this.widget = null;
         }}
       ></tc-widget-properties>
+
+      <tc-max-train-length
+        .open=${this.limiting}
+        .length=${this.editor.drawing.max_train_length ?? null}
+        @max-train-length=${(event: CustomEvent<number | null>) =>
+          this.act((editor) => editor.setMaxTrainLength(event.detail))}
+        @max-train-length-closed=${() => {
+          this.limiting = false;
+        }}
+      ></tc-max-train-length>
     `;
   }
 
@@ -266,6 +279,11 @@ export class TcEditor extends LitElement {
     if (name === null) return;
     const spec = this.editor.drawing.symbols[name];
     if (spec !== undefined) this.editing = { name, spec };
+  }
+
+  /** Open the dialog of the maximum train length. */
+  editMaxTrainLength(): void {
+    this.limiting = true;
   }
 
   zoom(scale: number): void {
