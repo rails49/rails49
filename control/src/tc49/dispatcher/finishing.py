@@ -5,15 +5,23 @@ one; and whether one is left once a train is given a leg.
 A train counts where its leg ends: once given a leg, it holds that leg's place
 alone. A train at rest holds every piece kept for it (rule 6). Each train the
 order does not cover stands for good where it holds.
+
+Each search is handed `late`, which says whether its time is up. It looks
+before each board it takes up, and raises `OutOfTime` once it is: a search cut
+off is not one that found nothing.
 """
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
 from tc49.dispatcher.legs import Leg, Legs, Spot
 
 type Step = tuple[str, Leg]
 type Order = tuple[Step, ...]
+
+
+class OutOfTime(Exception):
+    """A search was cut off because its time was up."""
 
 
 @dataclass(frozen=True)
@@ -46,43 +54,50 @@ class Board:
         return frozenset(self.held.items()), frozenset(self.going.items())
 
 
-def finishing(legs: Legs, board: Board, kept: Order) -> Order:
+def finishing(legs: Legs, board: Board, kept: Order, late: Callable[[], bool]) -> Order:
     """`kept` where it still holds on `board`; otherwise an order for every
     train going, or else for as many as can arrive, tried in board order. A
     train the order leaves out waits as if it had not started."""
     if _holds(legs, board, kept):
         return kept
-    found = _search(legs, board, None)
+    found = _search(legs, board, None, late)
     if found is not None:
         return found
     order: Order = ()
     covered: dict[str, Spot] = {}
     for train, spot in board.going.items():
         trial = Board(board.held, {**covered, train: spot})
-        found = _search(legs, trial, None)
+        found = _search(legs, trial, None, late)
         if found is not None:
             order, covered = found, dict(trial.going)
     return order
 
 
-def for_all(legs: Legs, board: Board) -> Order | None:
+def for_all(legs: Legs, board: Board, late: Callable[[], bool]) -> Order | None:
     """An order for every train going on `board`, or None."""
-    return _search(legs, board, None)
+    return _search(legs, board, None, late)
 
 
-def giving(legs: Legs, board: Board, train: str, leg: Leg, kept: Order) -> Order | None:
+def giving(
+    legs: Legs,
+    board: Board,
+    train: str,
+    leg: Leg,
+    kept: Order,
+    late: Callable[[], bool],
+) -> Order | None:
     """The order left once `train`, going on `board`, is given `leg`, or None
     where the leg may not be given. For a train `kept` covers it is shorter
     than `kept`; the train's next leg in `kept` leaves `kept` less that leg
-    where that still holds."""
+    where that still holds, with no search."""
     moved = board.after(train, leg)
     mine = next((i for i, (t, _) in enumerate(kept) if t == train), None)
     if mine is None:
-        return _search(legs, moved, None)
+        return _search(legs, moved, None, late)
     rest = kept[:mine] + kept[mine + 1 :]
     if kept[mine][1] == leg and _holds(legs, moved, rest):
         return rest
-    return _search(legs, moved, len(kept))
+    return _search(legs, moved, len(kept), late)
 
 
 def in_the_way(legs: Legs, board: Board, train: str, leg: Leg) -> list[str]:
@@ -120,12 +135,16 @@ def _holds(legs: Legs, board: Board, order: Order) -> bool:
     return not board.going
 
 
-def _search(legs: Legs, board: Board, limit: int | None) -> Order | None:
+def _search(
+    legs: Legs, board: Board, limit: int | None, late: Callable[[], bool]
+) -> Order | None:
     """An order for every train going on `board`, shorter than `limit` where
     it is given, or None."""
     seen: dict[object, int] = {}
     todo: list[tuple[Board, Order]] = [(board, ())]
     while todo:
+        if late():
+            raise OutOfTime
         board, order = todo.pop()
         if not _last_places_suffice(legs, board):
             continue

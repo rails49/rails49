@@ -40,6 +40,7 @@ import contextlib
 import signal
 import sys
 import threading
+import time
 from collections.abc import Callable
 
 from bus.mqtt import MqttBus, address
@@ -146,6 +147,7 @@ def serve(
             reread=reread_roster(documents, loaded.name, log),
             add_train=adding_train(documents, loaded.name, log),
             join=joining_trains(documents, loaded.name, log),
+            stopwatch=time.monotonic,
         )
         # After the app is built and not before: the row is retained, so
         # subscribing here is handed whatever it holds, and nothing this app

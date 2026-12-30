@@ -23,6 +23,7 @@ from bus.clock import Clock
 from bus.inventory import ON
 
 from tc49.dispatcher import Dispatcher
+from tc49.dispatcher.going_on import stands_still
 from tc49.lib.layout import Layout
 from tc49.lib.roster import Roster
 from tc49.lib.scenario import Scenario, TrainSpec
@@ -193,6 +194,7 @@ def assemble_live(
     reread: Callable[[], Roster | None] | None = None,
     add_train: Callable[[str, Callable[[], bool]], None] | None = None,
     join: Callable[[str, str, str, str], bool] | None = None,
+    stopwatch: Callable[[], float] = stands_still,
 ) -> Assembly:
     """The live wiring (#71): a railroad and its roster, and no requests
     from a scenario. That is the whole of what a run an operator drives is
@@ -223,7 +225,8 @@ def assemble_live(
 
     `make_bus` is as `assemble` has it. `reread`, `add_train` and `join`
     are the dispatcher's calls to a store (`Dispatcher`), for a test that
-    runs a split or a join; a run is given none.
+    runs a split or a join; a run is given none. `stopwatch` is the
+    dispatcher's (`Dispatcher`), for a test that sets it; a run's stands still.
     """
     document = trains or {}
     stood = placement(document)
@@ -240,7 +243,9 @@ def assemble_live(
     TraceTap(bus, out, clock)
     simulator = powered(bus, Simulator(bus, layout, clock, stood))
     Scheduler(bus, layout, facing(document), nonce=NONCE)
-    dispatcher = Dispatcher(bus, layout, roster, stood, reread, add_train, join)
+    dispatcher = Dispatcher(
+        bus, layout, roster, stood, reread, add_train, join, stopwatch
+    )
     return Assembly(bus, dispatcher, simulator, layout, roster, out, clock)
 
 
