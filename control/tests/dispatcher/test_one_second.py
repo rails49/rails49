@@ -7,17 +7,17 @@ obstacles, and the train waits until a later decision has time. The trains
 under way go on by the order kept.
 """
 
-from bus.inventory import Refusal
+from bus.inventory import OFF, ON, Refusal
 
 from tc49.bench.runner import Assembly, assemble_live
 from tc49.lib.layout import Layout
 from tc49.lib.roster import Roster
 from tc49.lib.scenario import TrainSpec
-from tests.dispatcher.test_stopping_places import routes, wants
+from tests.dispatcher.test_stopping_places import REQUEST_WANTED, routes, wants
 from tests.dispatcher.test_which_trains_start import completed, station_on_a_loop
-from tests.harness import events, minted, press, stock, ticks, train
+from tests.harness import events, minted, power, press, stock, ticks, train
 from tests.invariants import check
-from tests.track_plans import dog_bone
+from tests.track_plans import dog_bone, single_line
 
 PLACEMENT_WANTED = "tc49/dispatch/placement_wanted"
 
@@ -203,3 +203,58 @@ def test_the_time_is_enough_to_work_out_whether_the_tracks_suffice() -> None:
     said = one_track_too_few(trains=12, looks=16_000)
 
     assert said and all(obstacles for _, obstacles in said)
+
+
+def four_on_a_single_line(looks: int) -> Assembly:
+    """Four trains on a single line with two passing stations, a second given
+    in `looks` looks, and a request for each. No order covers all four; one
+    covers `b`, `c` and `d`."""
+    stopwatch = Stopwatch()
+    assembly = assemble_live(
+        Layout.from_document(single_line(passing=2, tracks=2, line=1).document({})),
+        stock(a=400, b=400, c=400, d=400),
+        {
+            "a": TrainSpec("p1_0", "A-to-B"),
+            "b": TrainSpec("l0_0", "A-to-B"),
+            "c": TrainSpec("s0_0", "A-to-B"),
+            "d": TrainSpec("l1_0", "B-to-A"),
+        },
+        stopwatch=stopwatch,
+    )
+    check(assembly)
+    stopwatch.step = 1 / looks
+    passing = ["p0_0.A", "p0_0.B", "p0_1.A", "p0_1.B"]
+    for train_, dest, via in (
+        ("a", ["l1_0.A", "p0_0.A", "p1_1.A"], []),
+        ("b", passing, [["p0_0.A", "p0_0.B", "p0_1.B"]]),
+        ("c", ["l2_0.B", "s1_1.A"], []),
+        ("d", passing, [["p0_0.A"]]),
+    ):
+        press(assembly, REQUEST_WANTED, {"train": train_, "dest": dest, "via": via})
+    return assembly
+
+
+def test_a_search_that_found_nothing_leaves_the_time_to_the_ones_after_it() -> None:
+    """To see that no order covers all four takes some 25,000 looks. With
+    64,000 a pass, the pass that found it out goes on to the trains that can
+    start."""
+    assembly = four_on_a_single_line(looks=64_000)
+
+    ticks(assembly, 100)
+
+    assert completed(assembly) == {"b", "c", "d"}
+
+
+def test_a_search_the_time_cut_off_goes_on_where_it_stopped() -> None:
+    """With 8,000 looks a pass no pass sees that no order covers all four, and
+    no train starts. The passes after it, one each time the power comes on,
+    go on with the search, and the three start."""
+    assembly = four_on_a_single_line(looks=8_000)
+    assert routes(assembly) == {}
+
+    for _ in range(8):
+        press(assembly, *power(OFF))
+        press(assembly, *power(ON))
+    ticks(assembly, 100)
+
+    assert completed(assembly) == {"b", "c", "d"}

@@ -18,6 +18,15 @@ from tc49.dispatcher.legs import Leg, Legs, Spot
 
 type Step = tuple[str, Leg]
 type Order = tuple[Step, ...]
+type Key = tuple[frozenset[str] | Spot | None, ...]
+type Unfinished = tuple[dict[Key, int], list[tuple[Board, Order]]]
+"""How far a search has come: the fewest legs that led to each board it has
+seen, and the boards still to take up, the last first, each with the legs that
+led to it."""
+
+REMEMBERED = 100_000
+"""How many boards the check remembers from one search to the next, before it
+forgets them all."""
 
 
 class OutOfTime(Exception):
@@ -50,8 +59,14 @@ class Board:
                 return other
         return None
 
-    def key(self) -> tuple[frozenset[object], frozenset[object]]:
-        return frozenset(self.held.items()), frozenset(self.going.items())
+    def key(self) -> Key:
+        """What decides whether the board has an order: for each train the
+        pieces it holds, and where it is on its request."""
+        return tuple(
+            each
+            for train, pieces in self.held.items()
+            for each in (pieces, self.going.get(train))
+        )
 
 
 class Check:
@@ -61,6 +76,9 @@ class Check:
     def __init__(self, legs: Legs, late: Callable[[], bool]) -> None:
         self._legs = legs
         self._late = late
+        self._without_order: set[Key] = set()
+        # By the board and the limit asked for.
+        self._cut_off: dict[tuple[Key, int | None], Unfinished] = {}
 
     def finishing(self, board: Board, kept: Order) -> Order:
         """`kept` where it still holds on `board`; otherwise an order for
@@ -120,16 +138,41 @@ class Check:
 
     def search(self, board: Board, limit: int | None = None) -> Order | None:
         """An order for every train going on `board`, shorter than `limit`
-        where it is given, or None."""
-        seen: dict[object, int] = {}
-        todo: list[tuple[Board, Order]] = [(board, ())]
+        where it is given, or None. A board found to have none is remembered,
+        with every board the search saw, and a search the time cut off goes on
+        where it stopped when it is asked for again."""
+        key = board.key()
+        if key in self._without_order:
+            return None
+        cut_off = sum(len(seen) for seen, _ in self._cut_off.values())
+        if len(self._without_order) + cut_off > REMEMBERED:
+            self._without_order.clear()
+            self._cut_off.clear()
+        unfinished = self._cut_off.pop((key, limit), ({key: 0}, [(board, ())]))
+        try:
+            order = self._go_through(unfinished, limit)
+        except OutOfTime:
+            self._cut_off[key, limit] = unfinished
+            raise
+        if order is None and limit is None:
+            self._without_order.update(unfinished[0])
+        return order
+
+    def _go_through(self, unfinished: Unfinished, limit: int | None) -> Order | None:
+        """`search` from where `unfinished` has come to."""
+        seen, todo = unfinished
         while todo:
             if self._late():
                 raise OutOfTime
-            board, order = todo.pop()
-            if not self._last_places_suffice(board):
+            board, order = todo[-1]
+            home = (
+                self._home(board, order) if self._last_places_suffice(board) else None
+            )
+            # Not before: a search cut off above takes this board up again.
+            todo.pop()
+            if home is None:
                 continue
-            board, order = self._home(board, order)
+            board, order = home
             if limit is not None and len(order) + len(board.going) >= limit:
                 continue
             if not board.going:
@@ -145,6 +188,8 @@ class Check:
             for train, leg in sorted(steps, key=lambda step: not step[1].arrives):
                 moved, n = board.after(train, leg), len(order) + 1
                 key = moved.key()
+                if key in self._without_order:
+                    continue
                 if key in seen and (limit is None or seen[key] <= n):
                     continue
                 seen[key] = n
