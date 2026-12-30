@@ -234,6 +234,7 @@ class _Request:
     standing: int | None  # index in `route` of the block its train is in
     join: str | None = None  # the train a join names
     join_granted: bool = False  # a join's last move is granted
+    goes_on: bool = False  # `expected` is there: the route is to grow
 
 
 def _fields(payload: object) -> dict[str, object]:
@@ -314,6 +315,7 @@ def _requests_in(allocation: object) -> list[_Request]:
                 cast(int, standing) if route is not None else None,
                 join if isinstance(join, str) else None,
                 fields.get("join_granted") is True,
+                "expected" in fields,
             )
         )
     return read
@@ -501,12 +503,13 @@ def adr_0006_no_conflicting_transits(view: View) -> list[str]:
 
 def adr_0007_route_ends_at_an_arrival(view: View) -> list[str]:
     """A started request's route ends at one of the arrival ends the request
-    named ([ADR-0007](../../../docs/adr/0007-requests-name-a-set-of-arrival-ends.md)).
+    named, unless `expected` says that it goes on
+    ([ADR-0007](../../../docs/adr/0007-requests-name-a-set-of-arrival-ends.md)).
     """
     lines: list[str] = []
     for request in _requests(view):
         route = request.route
-        if route is None or len(route) < 3:
+        if route is None or request.goes_on or len(route) < 3:
             continue
         ends = transit_ends(view.layout, route[-1], route[-2])
         arrival = ends[0] if ends is not None else None
@@ -843,7 +846,8 @@ INVARIANTS: tuple[Invariant, ...] = (
     ),
     Invariant(
         "0007",
-        "A started request's route ends at one of the arrival ends the request named.",
+        "A started request's route ends at one of the arrival ends the request"
+        " named, unless `expected` says that it goes on.",
         (ALLOCATION,),
         adr_0007_route_ends_at_an_arrival,
     ),
@@ -1031,7 +1035,9 @@ class Record:
         self.submitted: dict[str, str] = {}  # id -> train, as submitted, until it ends
         self.listed: tuple[str, ...] = ()  # the last allocation's ids, in order
         self.joins: dict[str, str] = {}  # id -> the train a join names
-        self.routes: dict[str, tuple[str, ...]] = {}  # id -> route, once chosen
+        self.routes: dict[str, tuple[str, ...]] = {}  # id -> its latest route
+        # ids whose route goes on, by the last allocation or `route_chosen`
+        self.going_on: set[str] = set()
         self.granted_ids: set[str] = set()  # ids granted a move, until they end
         # ids cancelled after a move was granted them, until they end
         self.cancelled: set[str] = set()
@@ -1115,7 +1121,9 @@ class Record:
         elif topic == ROUTE_CHOSEN:
             found = chosen(payload)
             if found is not None:
-                self.routes.setdefault(found.id, found.route)
+                self.routes[found.id] = found.route
+                # Until the next allocation it is taken as the whole route.
+                self.going_on.discard(found.id)
         elif topic == MOVE_GRANTED:
             self._granted(payload)
         elif topic == TRACK_OPENED:
@@ -1255,6 +1263,7 @@ class Record:
             for request in listed
             if request.route is not None or request.id in self.routes
         }
+        self.going_on = {request.id for request in listed if request.goes_on}
         self.placed_over.clear()
         self.joins_completed.clear()
 
@@ -1317,10 +1326,10 @@ class Record:
 
     def ends_a_join(self, train: str, block: str) -> bool:
         """Whether `block` is the last block of the route of a request of
-        `train` that carries a join."""
+        `train` that carries a join, and that route does not go on."""
         return any(
             self.routes.get(rid, ())[-1:] == (block,)
-            for rid in self.joins
+            for rid in self.joins.keys() - self.going_on
             if train in (self.requests.get(rid), self.submitted.get(rid))
         )
 
@@ -1442,10 +1451,10 @@ def _owed(owed: Mapping[str, str], why: str) -> list[str]:
 # -- the history invariants ---------------------------------------------------
 
 
-def adr_0002_route_is_fixed(
+def adr_0002_route_only_grows(
     record: Record, view: View, topic: str, payload: Payload
 ) -> list[str]:
-    """Once a request has a route, the route does not change until the
+    """Once a request has a route, each later one starts with it, until the
     request ends
     ([ADR-0002](../../../docs/adr/0002-fixed-route-per-request.md))."""
     stated: list[tuple[str, tuple[str, ...]]] = []
@@ -1460,9 +1469,9 @@ def adr_0002_route_is_fixed(
             if request.route is not None
         ]
     return [
-        f"{rid} was routed {list(record.routes[rid])} and is now {list(route)}"
+        f"{rid} was routed {list(kept)} and is now {list(route)}"
         for rid, route in stated
-        if record.routes.get(rid, route) != route
+        if (kept := record.routes.get(rid, ())) != route[: len(kept)]
     ]
 
 
@@ -1728,7 +1737,8 @@ def adr_0077_not_into_occupied(
     """No move is granted into, and no piece kept for a train on, a block
     with a sensor heard reading occupied, whoever it is kept for, unless the
     block is on the train's kept track up to its nose or is the last block of
-    the route of the train's request that carries a join
+    the route of the train's request that carries a join, and that route does
+    not go on
     ([ADR-0077](../../../docs/adr/0077-a-train-is-not-sent-into-a-block-that-reads-occupied-and-a-move-ends-on-both-readings.md),
     #1171).
 
@@ -1974,9 +1984,10 @@ def adr_0093_stop_before_a_release(
 HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
     HistoryInvariant(
         "0002",
-        "Once a request has a route, the route does not change until the request ends.",
+        "Once a request has a route, each later one starts with it, until the"
+        " request ends.",
         (ALLOCATION, ROUTE_CHOSEN, *ENDED),
-        adr_0002_route_is_fixed,
+        adr_0002_route_only_grows,
     ),
     HistoryInvariant(
         "0019",

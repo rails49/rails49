@@ -53,7 +53,7 @@ from tc49.lib.invariants import (
     Record,
     View,
     adr_0001_pass_through,
-    adr_0002_route_is_fixed,
+    adr_0002_route_only_grows,
     adr_0006_no_conflicting_transits,
     adr_0007_route_ends_at_an_arrival,
     adr_0019_facing_and_leading_name_the_same_trains,
@@ -788,6 +788,39 @@ def test_the_last_block_of_a_joins_route_may_read_occupied() -> None:
     ) == ["w_main kept for t1, which reads occupied"]
 
 
+def test_a_joins_route_that_goes_on_ends_in_no_block_that_may_read_occupied() -> None:
+    """r1 joins t2 in loop_up. Its route goes on past w_main until the
+    `route_chosen` that ends it in loop_up."""
+    route = request(route=ROUTE[:3]) | {"join": "t2", "expected": ROUTE[3:5]}
+    rows: Rows = {
+        ALLOCATION: allocation(
+            {"t1": "west_1", "t2": "loop_up"},
+            locks={"west_1": "t1", "loop_up": "t2"},
+            requests=[route],
+        )
+    }
+    heard: Messages = [read("w_main"), read("loop_up"), (QUIET, {})]
+    messages: Messages = [*heard, GRANT, routed(ROUTE[:5]), ONWARD]
+
+    assert breaches_over(adr_0077_not_into_occupied, MEET, rows, messages) == [
+        "t1 granted into w_main, which reads occupied"
+    ]
+
+
+@pytest.mark.parametrize("expected", [ROUTE[5:], []], ids=["known", "not known"])
+def test_only_a_route_with_nothing_expected_after_it_ends_at_an_arrival(
+    expected: list[str],
+) -> None:
+    entry = request(route=ROUTE[:5])
+    goes_on = {ALLOCATION: allocation(requests=[entry | {"expected": expected}])}
+    ends = {ALLOCATION: allocation(requests=[entry])}
+
+    assert adr_0007_route_ends_at_an_arrival(view(MEET, goes_on)) == []
+    assert adr_0007_route_ends_at_an_arrival(view(MEET, ends)) == [
+        "r1 arrives by loop_up.A, not one of ['east_1.A']"
+    ]
+
+
 def test_a_crossing_is_into_the_block_its_position_on_the_route_names() -> None:
     """t1 leaves C1 into CW, round the loop through A1 and back over the same
     transit into C1. Crossing it the first time with both of CW's sensors
@@ -1015,7 +1048,7 @@ STOPPED: tuple[str, Payload] = (ASPECTS, {"aspects": {}})
 
 HISTORY_CASES: list[tuple[Breaches, str, Rows, Messages, Messages]] = [
     (
-        adr_0002_route_is_fixed,
+        adr_0002_route_only_grows,
         MEET,
         {},
         [CHOSEN, (ALLOCATION, allocation(requests=[request(route=ROUTE)]))],
@@ -1265,6 +1298,34 @@ def test_a_history_invariant_holds_and_is_breached(
 ) -> None:
     assert breaches_over(breaches, layout_id, rows, holds) == []
     assert len(breaches_over(breaches, layout_id, rows, breached)) == 1
+
+
+def routed(route: list[str]) -> tuple[str, Payload]:
+    return (ROUTE_CHOSEN, {"id": "r1", "route": route})
+
+
+def listed(route: list[str]) -> tuple[str, Payload]:
+    return (ALLOCATION, allocation(requests=[request(route=route)]))
+
+
+@pytest.mark.parametrize("stated", [routed, listed])
+@pytest.mark.parametrize(
+    ("routes", "found"),
+    [
+        ([ROUTE[:3], ROUTE[:5], ROUTE], 0),
+        ([ROUTE[:3], ["west_1", "west_throat.from_1", "loop_up"]], 1),
+        ([ROUTE[:5], ROUTE[:3]], 1),
+        ([ROUTE[:3], ROUTE[:5], ROUTE[:3]], 1),
+    ],
+    ids=["longer", "changed", "shorter", "back to the first"],
+)
+def test_a_later_route_of_a_request_starts_with_the_one_before(
+    stated: Callable[[list[str]], tuple[str, Payload]],
+    routes: list[list[str]],
+    found: int,
+) -> None:
+    messages = [stated(route) for route in routes]
+    assert len(breaches_over(adr_0002_route_only_grows, MEET, {}, messages)) == found
 
 
 def test_a_move_after_a_grant_at_stop_breaks_the_move_invariant() -> None:
@@ -1713,7 +1774,7 @@ def test_which_history_invariants_are_cross_app() -> None:
     by_name = {
         invariant.breaches.__name__: invariant for invariant in HISTORY_INVARIANTS
     }
-    assert not cross_app(by_name["adr_0002_route_is_fixed"])
+    assert not cross_app(by_name["adr_0002_route_only_grows"])
     assert cross_app(by_name["adr_0019_facing_turns_on_a_move"])
     assert not cross_app(by_name["adr_0019_leading_end_changes_only_with_a_turn"])
     assert not cross_app(by_name["adr_0084_sign_changes_through_zero"])
