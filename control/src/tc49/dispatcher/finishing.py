@@ -8,12 +8,9 @@ order does not cover stands for good where it holds.
 """
 
 from collections.abc import Mapping
-from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 
 from tc49.dispatcher.legs import Leg, Spot, Trip, Ways
-from tc49.dispatcher.rules import Table
-from tc49.lib.layout import is_block
 
 type Step = tuple[str, Leg]
 type Order = tuple[Step, ...]
@@ -21,7 +18,7 @@ type Order = tuple[Step, ...]
 
 @dataclass(frozen=True)
 class Board:
-    """What the check is told: each train with the pieces it holds (`rule_6_told`),
+    """What the check is told: each train with the pieces it holds (rule 6),
     and each train under way that it brings to its destination, with its trip
     and where it is on it, in the order the trains are tried."""
 
@@ -47,34 +44,6 @@ class Board:
 
     def key(self) -> tuple[frozenset[object], frozenset[object]]:
         return frozenset(self.held.items()), frozenset(self.going.items())
-
-
-def rule_6_told(
-    table: Table, train: str, named_by_join: AbstractSet[str]
-) -> frozenset[str]:
-    """What the check is told of `train` (rule 6): the place of the leg it is
-    on while it is under way, and at rest every piece kept for it, each transit
-    with the transits it conflicts with. A train in `named_by_join`, which a
-    listed join names, counts where it stands."""
-    chain = table.chains[train]
-    active = chain.active
-    if (
-        active is not None
-        and train not in named_by_join
-        and (not chain.ended or active.at + 1 < len(active.route.blocks))
-    ):
-        return frozenset({active.route.arrival_block})
-    layout = table.layout
-    held = set(chain.pieces)
-    for piece in chain.pieces:
-        if not is_block(piece):
-            connection = piece.partition(".")[0]
-            held.update(
-                other
-                for name in layout.connections[connection].transits
-                if layout.conflicts(piece, other := f"{connection}.{name}")
-            )
-    return frozenset(held)
 
 
 def finishing(ways: Ways, board: Board, kept: Order) -> Order:

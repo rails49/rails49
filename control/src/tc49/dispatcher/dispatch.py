@@ -10,8 +10,8 @@ pending queue — runs wherever the table or the waiting set changes: a
 request admitted, a reading opening track, the power coming back `on`, the
 sensors not reporting changing, the transits whose points are set changing.
 A train runs from one stopping place to the next: its route grows by one leg
-at a time (`legs.py`), and a leg is given only where the finishing order the
-dispatcher keeps allows it (`finishing.py`). What is kept for each train is
+at a time (`legs.py`), and which leg it is given next, if any, is
+`going_on.py`'s. What is kept for each train is
 published at startup — from the last picture where the bus binding has kept
 one across a restart, and from the placement the run was built with where it
 has not (#123).
@@ -46,8 +46,9 @@ is true: a centered stop is for a train whose request ends in the block, and
 a train whose route goes on takes the far stop in every block, whatever the
 block's stop position, and waits for its way out at the far signal.
 
-A request with `join` is a join (DISPATCH.md, *Requests*): `_to_launch` launches
-it, `_last_moves` tells its last move and `_joined` ends it.
+A request with `join` is a join (DISPATCH.md, *Requests*): its route ends in
+the block before the held one (`_approach`), `_last_moves` tells its last move
+and `_joined` ends it.
 """
 
 import sys
@@ -57,17 +58,10 @@ from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field, replace
 
 from bus.bus import Bus, Payload
-from bus.inventory import DRAINING, OFF, ON, Refusal, split_device
+from bus.inventory import DRAINING, OFF, ON, split_device
 
-from tc49.dispatcher.finishing import (
-    Board,
-    Order,
-    finishing,
-    giving,
-    in_the_way,
-    rule_6_told,
-)
-from tc49.dispatcher.legs import Leg, Spot, Trip, Ways, closed_to, stopping_places
+from tc49.dispatcher.going_on import GoingOn, Now, Offer
+from tc49.dispatcher.legs import Spot, Trip, closed_to
 from tc49.dispatcher.rules import (
     Active,
     Align,
@@ -111,8 +105,6 @@ from tc49.dispatcher.rules import (
     recorded_in,
     removing,
     restarting,
-    rule_1_open,
-    rule_5_may_be_told,
     set_listed,
     stuck,
     told_into,
@@ -316,9 +308,7 @@ def _aligned(point: Point) -> Payload:
 
 
 def allocation(
-    table: Table,
-    requests: Sequence[Request],
-    expected: Mapping[str, list[str]] | None = None,
+    table: Table, requests: Sequence[Request], expected: Mapping[str, list[str]]
 ) -> Payload:
     """The run's picture: where every train stands and which of them are
     crossing a transit, the track kept for each train and how far it was
@@ -352,7 +342,7 @@ def allocation(
                 **started.get(request.id, {}),
                 **(
                     {}
-                    if expected is None or request.id not in expected
+                    if request.id not in expected
                     else {"expected": expected[request.id]}
                 ),
                 **(
@@ -639,9 +629,7 @@ class Dispatcher:
         # train keeps a block and gets no request.
         self._kinds = {name: train.kind for name, train in roster.trains.items()}
         longest = layout.max_train_length or max(roster.lengths().values(), default=0)
-        self._ways = Ways(layout, stopping_places(layout, longest))
-        # The last finishing order. The trains it covers are those going.
-        self._order: Order = ()
+        self._going_on = GoingOn(layout, longest)
         # The stamps held against the state topics this app consumes, which
         # are `state/power`, `state/unknown_sensors`, `state/overdue`,
         # `state/set` and `state/taken` (#240). Two power
@@ -1198,7 +1186,7 @@ class Dispatcher:
         launch rejects it `unreachable`.
         """
         trip = self._trip(request.train, arrivals, vias, request.named)
-        return self._ways.reaches(trip, Spot(depart, 0))
+        return self._going_on.reaches(trip, Spot(depart, 0))
 
     def _trip(
         self,
@@ -1217,7 +1205,8 @@ class Dispatcher:
 
     def _trip_of(self, req: Request) -> Trip:
         """The trip of `req`: a join's to the block before the held one."""
-        return self._trip(req.train, self._to_launch(req).arrivals, req.vias, req.named)
+        arrivals = req.arrivals if req.join is None else self._approach(req.arrivals)
+        return self._trip(req.train, arrivals, req.vias, req.named)
 
     # -- what is addressed to the dispatcher --------------------------------
 
@@ -1895,12 +1884,12 @@ class Dispatcher:
         if active is None:
             return
         req = self._request(active)
-        last = active.at == len(active.route.blocks) - 1
-        if last and active.whole and req.join is None:
+        if active.at_last_block and active.whole and req.join is None:
             self._take(completing(self._state.table, train))
             self._requests.remove(req)
             self._publish("request_completed", {"id": req.id})
-            self._ending(req, opposite_end(self._entered(active.route)))
+            entered = active.route.entries(self._state.layout)[-1]
+            self._ending(req, opposite_end(entered))
 
     def _check(self) -> bool:
         """The table's rules, checked (`rules.broken`): a rule broken now and
@@ -2127,7 +2116,7 @@ class Dispatcher:
         state.named_by_join = frozenset(
             req.join for req in self._requests if req.join is not None
         )
-        self._keep_order()
+        self._going_on.keep(self._now())
         for train in self._by_priority():
             chain = state.table.chains[train]
             active = chain.active
@@ -2137,8 +2126,9 @@ class Dispatcher:
                 # A train a join names stays where it is.
                 continue
             req = self._request(active)
-            last = active.at == len(active.route.blocks) - 1
-            if last and (active.whole or not self._extended(req, chain.ended)):
+            if active.at_last_block and (
+                active.whole or not self._extended(req, chain.ended)
+            ):
                 continue
             self._granted(req, granting(state.table, train))
         # The list in its order (ADR-0080): each waiting request is offered
@@ -2201,7 +2191,9 @@ class Dispatcher:
                 # Standing in the block before: a route of that block alone.
                 self._launch(req, Route((origin,), ()), Spot(depart, 0), True)
                 continue
-            found = self._next_leg(req, Spot(depart, 0))
+            found = self._going_on.offer(
+                self._now(), req.train, self._trip_of(req), Spot(depart, 0)
+            )
             if found is None:
                 self._requests.remove(req)
                 self._reject(req.id, Reason.UNREACHABLE)
@@ -2209,165 +2201,44 @@ class Dispatcher:
             elif isinstance(found, Refused):
                 self._refused_grant(req, found)
             else:
-                leg, order = found
+                leg = found.leg
                 if self._launch(req, leg.route, leg.then, leg.arrives):
-                    self._order = order
+                    self._going_on.give(found)
         self._last_moves()
         self._second_blocks()
 
-    def _keep_order(self) -> None:
-        """The finishing order kept where it still holds, or found again for
-        the trains going. A train it no longer covers waits as if it had not
-        started."""
-        covered = {train for train, _ in self._order}
-        going = {
-            train: self._where(train)
-            for train in self._by_priority()
-            if train in covered and self._going(train)
-        }
-        kept = tuple(step for step in self._order if step[0] in going)
-        self._order = finishing(self._ways, self._board(going), kept)
-
-    def _going(self, train: str) -> bool:
-        """Whether `train` runs a route that does not reach its destination
-        yet, and no listed join names it."""
-        active = self._active(train)
-        return (
-            active is not None
-            and not active.whole
-            and train not in self._state.named_by_join
-        )
-
-    def _where(self, train: str) -> tuple[Trip, Spot]:
-        """The trip of the request `train` runs, and where it is on it."""
-        active = self._active(train)
-        assert active is not None
-        req = self._request(active)
-        assert req.trip is not None and req.spot is not None  # set when it started
-        return req.trip, req.spot
-
-    def _board(self, going: Mapping[str, tuple[Trip, Spot]]) -> Board:
-        """What the check is told now, with `going` the trains it brings to
-        their destinations."""
-        table, named = self._state.table, self._state.named_by_join
-        return Board(
-            {train: rule_6_told(table, train, named) for train in table.chains},
-            going,
-        )
-
-    def _next_leg(self, req: Request, spot: Spot) -> tuple[Leg, Order] | Refused | None:
-        """The first leg of `req` from `spot` that may be given, with the
-        finishing order it leaves; else why the first leg may not be; None
-        where no way leads on from there."""
-        trip = self._trip_of(req) if req.trip is None else req.trip
-        legs = self._ways.legs(trip, spot)
-        if not legs:
-            return None
-        going = {
-            train: self._where(train)
-            for train in self._by_priority()
-            if train != req.train and any(t == train for t, _ in self._order)
-        }
-        board = self._board({**going, req.train: (trip, spot)})
-        first: Refused | None = None
-        for leg in legs:
-            refused = self._closed_leg(req.train, leg, board)
-            if refused is None:
-                order = giving(self._ways, board, req.train, leg, self._order)
-                if order is not None:
-                    return leg, order
-                standing = recorded_in(self._state.table)
-                refused = Refused(
-                    req.train,
-                    Refusal.UNSAFE,
-                    [
-                        {"resource": standing[train], "holder": train}
-                        for train in in_the_way(self._ways, board, req.train, leg)
-                    ],
-                )
-            first = first or refused
-        return first
-
-    def _closed_leg(self, train: str, leg: Leg, board: Board) -> Refused | None:
-        """Why `leg` may not be given to `train` whatever the check says, or
-        None: rule 5 refuses the train, rule 1 refuses the first transit of a
-        train at rest, the leg's first move enters the block it leaves, which
-        the train stands in, a block of the leg is disputed or has a sensor
-        `unknown`, its place is not free, a piece of it is held by another
-        train, or a train under way comes the other way on it. Each is `held`
-        but rule 1's, which gives its own reason."""
-        table = self._state.table
-
-        def held(piece: str, holder: str) -> Refused:
-            return Refused(train, Refusal.HELD, [{"resource": piece, "holder": holder}])
-
-        chain = table.chains[train]
-        if not rule_5_may_be_told(table, train):
-            return held(told_into(chain), "")
-        first = leg.route.transits[0]
-        if chain.active is None and first not in chain.pieces:
-            refused = rule_1_open(table, train, first)
-            if refused is not None:
-                return refused
-        if leg.route.blocks[1] == leg.route.blocks[0]:
-            return held(leg.route.blocks[0], "")
-        out_of_use = stuck(table)
-        for block in leg.route.blocks:
-            if block in out_of_use:
-                return held(block, "")
-        if not free(table, leg.place, train):
-            return held(leg.place, self._claimant(train, leg.place))
-        holder = board.holder(train, leg)
-        if holder is not None:
-            piece = next(p for p in leg.pieces if p in board.held[holder])
-            return held(piece, holder)
-        for other, active in self._actives().items():
-            if other == train:
+    def _now(self) -> Now:
+        """What the choice of the next leg reads now (`going_on.Now`)."""
+        state = self._state
+        going: dict[str, tuple[Trip, Spot]] = {}
+        for train in self._by_priority():
+            active = self._active(train)
+            assert active is not None
+            if active.whole or train in state.named_by_join:
                 continue
-            for end in self._entries(active.route, active.at):
-                if opposite_end(end) in leg.entries:
-                    return held(block_of(end), other)
-        return None
-
-    def _claimant(self, train: str, block: str) -> str:
-        """The train other than `train` that `block` is kept for, or on whose
-        route ahead it is."""
-        for other, chain in sorted(self._state.table.chains.items()):
-            active = chain.active
-            ahead = () if active is None else active.route.blocks[active.at :]
-            if other != train and (block in chain.pieces or block in ahead):
-                return other
-        return ""
-
-    def _entries(self, route: Route, at: int) -> list[str]:
-        """The end `route` enters each block by from its block at index `at`
-        on."""
-        entries: list[str] = []
-        for i in range(max(at, 1), len(route.blocks)):
-            ends = transit_ends(
-                self._state.layout, route.blocks[i], route.transits[i - 1]
-            )
-            assert ends is not None  # a route's transits reach its blocks
-            entries.append(ends[0])
-        return entries
+            req = self._request(active)
+            assert req.trip is not None and req.spot is not None  # set when it started
+            going[train] = req.trip, req.spot
+        return Now(state.table, state.named_by_join, going)
 
     def _extended(self, req: Request, publish: bool) -> bool:
         """The next leg of the request under way, from the end of its route,
         given where it may be: the route grows by it and `route_chosen` says
         so. A refusal is published where `publish` asks. Gives whether a leg
         was given."""
-        assert req.spot is not None  # set when it started
-        found = self._next_leg(req, req.spot)
-        if not isinstance(found, tuple):
+        assert req.trip is not None and req.spot is not None  # set when it started
+        found = self._going_on.offer(self._now(), req.train, req.trip, req.spot)
+        if not isinstance(found, Offer):
             if publish and found is not None:
                 self._refused_grant(req, found)
             return False
-        leg, order = found
+        leg = found.leg
         join = self._join_move(req, leg.then.end) if leg.arrives else None
         self._take(
             extending(self._state.table, req.train, leg.route, leg.arrives, join)
         )
-        self._order, req.spot = order, leg.then
+        self._going_on.give(found)
+        req.spot = leg.then
         self._chosen(req)
         return True
 
@@ -2415,13 +2286,6 @@ class Dispatcher:
             if not any(isinstance(each, Refused) for each in result[1]):
                 self._take(result)
 
-    def _to_launch(self, req: Request) -> Request:
-        """The request `launch` is asked: a join's ends in the block before
-        the held one (`_approach`), any other request as it is."""
-        if req.join is None:
-            return req
-        return replace(req, arrivals=self._approach(req.arrivals))
-
     def _by_priority(self) -> list[str]:
         """The active trains, the highest priority first, then by the order
         their requests were admitted, then by train id. The priority is the
@@ -2451,7 +2315,7 @@ class Dispatcher:
             blocked = into in stuck(state.table)
             if train in state.overdue or train in state.named_by_join or blocked:
                 continue
-            if active.at == len(active.route.blocks) - 1:
+            if active.at_last_block:
                 req = self._request(active)
                 if active.whole or not self._extended(req, publish=False):
                     continue
@@ -2509,7 +2373,7 @@ class Dispatcher:
         for train, active in self._actives().items():
             if active.whole:
                 continue
-            legs = [leg for t, leg in self._order if t == train]
+            legs = self._going_on.expected(train)
             pieces = [piece for leg in legs for piece in leg.pieces]
             join = (
                 None
@@ -2535,12 +2399,6 @@ class Dispatcher:
         )
         assert ends is not None
         return opposite_end(ends[0])
-
-    def _entered(self, route: Route) -> str:
-        """The end of its arrival block a route comes in through."""
-        ends = transit_ends(self._state.layout, route.arrival_block, route.transits[-1])
-        assert ends is not None  # a route's transits reach its blocks
-        return ends[0]
 
     def _move(
         self, train: str, transit_id: str, into: str, last: bool, join: bool = False
