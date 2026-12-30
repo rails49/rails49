@@ -3,9 +3,8 @@
 How the dispatcher is built, one level beneath its footprint in
 [SYSTEM.md](../SYSTEM.md#dispatcher). The dispatch model is
 [DISPATCH.md](DISPATCH.md) and the avoidance layer [SAFETY.md](SAFETY.md);
-terminology follows [GLOSSARY.md](../../GLOSSARY.md). The seam decisions are
-[ADR-0004](../adr/0004-dispatcher-returns-commands.md) and
-[ADR-0005](../adr/0005-seam-at-locking-strategy.md).
+terminology follows [GLOSSARY.md](../../GLOSSARY.md). The seam decision is
+[ADR-0004](../adr/0004-dispatcher-returns-commands.md).
 
 ## State
 
@@ -13,12 +12,12 @@ Routing, queueing, keeping track and the safety check all sit behind the bus
 footprint of [SYSTEM.md](../SYSTEM.md#dispatcher), and the dispatcher holds no
 collaborators: it reads its layout and stock snapshot at startup and
 thereafter only consumes and publishes events. It is three modules: the bus
-code, `dispatch.py`; the rules' module, `rules.py`; and the strategies'
-module, `strategy.py`. Its state is the list of waiting and started requests,
+code, `dispatch.py`; the rules' module, `rules.py`; and `strategy.py`, which
+says what track to ask for. Its state is the list of waiting and started requests,
 and `State`: the roster, the rules' table, what it last read on `layout`'s
 state topics that the table does not hold (power, `overdue`, `taken`,
 `short_blocks`, ADR-0047), and two sets the launch and grant passes write for
-the strategies. Every other read goes to
+`strategy.py`. Every other read goes to
 `State.table` and the rules' module.
 
 `Request`, `Route`, `Move` and friends are internal dataclasses, the in-memory
@@ -68,7 +67,7 @@ given and one `Refused`.
 | `not_reporting` | the sensors `state/unknown_sensors` lists |
 | `set_listed` | the transits `state/set` lists |
 | `placing`, `removing` | a train placed in a block, or taken off the layout |
-| `launching` | a route the strategy chose, with the first move's transit and block |
+| `launching` | a route `launch` chose, with the first move's transit and block |
 | `extending` | more route for a request under way, whose route so far does not end where the request ends |
 | `keeping` | one more piece kept for a train |
 | `granting` | the train's next move told, and what that keeps |
@@ -132,48 +131,32 @@ state went with it (#2212):
   `kept` holds the track and how far it was told;
 - `State`'s properties that passed reads on to the table.
 
-## The strategies
+## What track to ask for
 
-`strategy.py` holds the seam of
-[ADR-0005](../adr/0005-seam-at-locking-strategy.md):
+`strategy.py` holds three functions the dispatcher calls:
 
 ```python
-class Strategy(Protocol):
-    def launch(self, req: Request, origin: str, depart: str, state: ReadOnlyState) -> Launched | Refused | None: ...
-    def grant(self, train: str, state: ReadOnlyState) -> Move | Refused: ...
-    def reach_ahead(self, train: str, state: ReadOnlyState) -> list[str]: ...
+def launch(req: Request, origin: str, depart: str, state: ReadOnlyState) -> Launched | Refused | None: ...
+def grant(train: str, state: ReadOnlyState) -> Move | Refused: ...
+def reach_ahead(train: str, state: ReadOnlyState) -> list[str]: ...
 ```
 
-`launch` is handed the origin and the departure end to route from rather than
-reading either off the request: which end a train leaves by is the
-dispatcher's answer, not the strategy's (DISPATCH.md, requests).
-`Launched` carries the route, `k_tried`, and the pieces to keep first, in
-the order the train crosses them; `Refused` carries the reason and one
-`{resource, holder}` obstacle per blocked candidate, the payload of
-`grant_refused`. `None` from `launch` means no candidate route exists (the
-request is rejected `unreachable`). `reach_ahead` answers, for a train told
-into a block, the transit and block to keep past it, or `[]`. A strategy asks rules 1 and 4 for each piece it asks for and
-rule 5 for each train it would tell, and tells the deadlock check what
-rule 6 says. It writes nothing: it is handed a `ReadOnlyState` and returns
-what to ask the rules' module for, which the dispatcher hands to
-`launching`, `keeping`, `granting` or `reaching`.
+`launch` tries up to `k` candidate routes and takes the first whose post-launch
+state is safe. It is handed the origin and the departure end to route from
+rather than reading either off the request: which end a train leaves by is the
+dispatcher's answer (DISPATCH.md, requests). `Launched` carries the route and
+`k_tried`; `Refused` carries the reason and one `{resource, holder}` obstacle
+per blocked candidate, the payload of `grant_refused`. `None` means no candidate
+route exists (the request is rejected `unreachable`). `grant` gates the next
+transit-plus-block on the same check. `reach_ahead` answers, for a train told
+into a block, the transit and block to keep past it, or `[]`.
 
-Two adapters, both real from day one:
-
-- **`FullRoute`** — the baseline. `launch` keeps every block and transit of
-  the route or refuses; `grant` walks the route kept, asking only that the
-  block it moves into reads `clear` (rule 4); `reach_ahead` returns `[]`.
-  Trivially deadlock-free, low throughput, and the yardstick for makespan.
-- **`Incremental`** — `launch` tries up to `k` candidate routes and takes the
-  first whose post-launch state is safe; `grant` gates the next
-  transit-plus-block on the same check, and `reach_ahead` the one after it.
-
-`Strategy`, `FullRoute` and `Incremental` are the dispatcher's public
-names alongside `Dispatcher` itself, because the strategy is chosen by
-whoever assembles the run.
+They ask rules 1 and 4 for each piece they ask for and rule 5 for each train
+they would tell, and tell the deadlock check what rule 6 says. They write
+nothing: they are handed a `ReadOnlyState` and return what to ask the rules'
+module for, which the dispatcher hands to `launching`, `granting` or
+`reaching`.
 
 `safe()` is a plain function in `safety.py`, not a protocol. The polynomial
 fallback of [SAFETY.md](SAFETY.md) would be a second function and a parameter
-if anyone ever wants it. See
-[ADR-0005](../adr/0005-seam-at-locking-strategy.md) for why the seam is here
-and not there.
+if anyone ever wants it.

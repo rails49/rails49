@@ -391,8 +391,7 @@ in, the held block.
 
 ### Route selection
 
-The route chooser is a **pluggable strategy**. It began as a pure
-topology ordering; #33 made it congestion-aware. The chooser:
+The route chooser:
 
 1. Consider whole routes to **every** surviving arrival end, merged into one
    list. A whole route runs from the train's block through one end of each via,
@@ -428,29 +427,24 @@ topology ordering; #33 made it congestion-aware. The chooser:
 6. Break remaining ties on the lexicographically smallest block-id sequence,
    so repeated runs are bit-identical.
 
-`k` is a single budget over that merged list, not a budget per arrival end or
-per via, so it keeps its plain meaning: how many whole routes a launch may
-try before staying pending.
+`k` is 2: how many whole routes a launch may try before staying pending. It is
+one budget over that merged list, not a budget per arrival end or per via.
 
-Steps 2 and 3 apply to every block of the whole route. Under the full-route
-baseline the chooser offers only whole routes that hold no block or transit
-twice.
+Steps 2 and 3 apply to every block of the whole route.
 
 Step 5 is what keeps equidistant candidates from concentrating. Arrival ends
 on parallel tracks of one station tend to tie at step 4 — a station is reached
 by the same line whichever of its tracks the train ends on — and before #33
 the lexicographic tie-break alone decided which `k` got tried, so every train
 tried the same smallest-id tracks first. That bias was measured twice: as the
-`route-blindness` counterexample (ARCHITECTURE.md, property 3) and as an
-outright stall of `reversing-loops-v0/saturation` authored at `|dest| = 6`
-([BENCHMARKS.md](../bench/BENCHMARKS.md#the-k-axis)).
+`route-blindness` scenario and as an outright stall of
+`reversing-loops-v0/saturation` authored at `|dest| = 6`
+([BENCHMARKS.md](../bench/BENCHMARKS.md#workloads)).
 
 The congestion count is a function of the dispatcher's live state, so the
 ordering is `(layout, state)` and stays deterministic: the tested
-byte-identical-traces property is untouched. The committed-route part of the
-count is what restores to `Incremental` the signal `FullRoute`'s up-front
-locks gave the next launch for free: under `FullRoute` a committed route is
-locked and already counted, under `Incremental` only the first increment is.
+byte-identical-traces property is untouched. It takes in committed routes
+because only a route's first increment is locked when the next train launches.
 Congestion is a tie-break, never an additive cost, so a congested shorter
 route still outranks a clear longer one; steering around congestion onto
 longer routes stays `k`'s job.
@@ -513,7 +507,7 @@ not "taking a lock on the train's own block"; it is the safety layer granting
 the request's first increment: the first transit plus the second block under
 incremental locking, with the increment beyond it asked for in the sweep that
 grants the first move and in each sweep after while that move runs
-(*Time model*), or the whole route under the full-route baseline.
+(*Time model*).
 
 **The queue does not filter on arrival occupancy.** A request whose arrival
 blocks are occupied is scanned like any other; whether it launches is the
@@ -648,8 +642,8 @@ request it was running goes with it
 [#294](https://github.com/rails49/control/issues/294)).
 
 **A placement is accepted at any power**, into a block that is **free** — no
-lock on it and on no active train's route, which under `Incremental` are not
-the same set — and that the train fits
+lock on it and on no active train's route, which are not the same set — and
+that the train fits
 ([#821](https://github.com/rails49/control/issues/821)). A free block is one no
 grant can be about to send a train into, so placing there while the
 dispatcher routes races with nothing it is deciding; a block on another
@@ -743,7 +737,7 @@ sooner.
 
 Locks are taken in the order of the passes. `move_granted` and `move` for each
 move granted wait until pass 3 is done, so a grant's aspect is the one its
-signal then shows (ADR-0025). Under `FullRoute` there is no pass 3.
+signal then shows (ADR-0025).
 
 Serving moves before launches favours makespan and mirrors the progress argument of
 [SAFETY.md](SAFETY.md): advancing the first train of the witness ordering is
@@ -775,10 +769,7 @@ granted. Committed is the weaker claim and covers the stretch ahead of the
 locks. A resource that is both shows as locked
 ([ADR-0002](../adr/0002-fixed-route-per-request.md)).
 
-1. **Full-route locking** (baseline) — lock every block and transit of a route
-   before the train moves; unlock each behind the train. Trivially
-   deadlock-free, low throughput. Serves as the benchmark yardstick.
-2. **Incremental locking** (research core) — lock what the train needs to
+1. **Incremental locking** — lock what the train needs to
    advance, its current block plus the next transit and block, and then,
    while that move runs, ask for the transit and block after that, at each
    sweep until it is given (*Time model*). It runs at **depth two**, because one
@@ -793,14 +784,13 @@ locks. A resource that is both shows as locked
    describe. A lookahead lock is an ordinary grant made early, so
    [ADR-0003](../adr/0003-route-aware-bankers-safety-check.md)'s check answers
    it unchanged — but it is told what a train holds ahead of where it stands,
-   which is the one thing depth makes the safety layer's business. The
-   baseline above is the same idea at unbounded depth.
+   which is the one thing depth makes the safety layer's business.
    High throughput, but naive incremental locking deadlocks — e.g. two trains
    entering a section of two facing blocks with no other connections between
    them each wait forever for the other to depart. The deadlock-avoidance
    layer that prevents this is the central problem; see
    [SAFETY.md](SAFETY.md).
-3. **Transit concurrency** — a connection declares which pairs of its transits
+2. **Transit concurrency** — a connection declares which pairs of its transits
    are `concurrent`; every other pair conflicts
    ([ADR-0006](../adr/0006-conflicts-declared-by-inversion.md)). A crossing that
    declares its two straight transits concurrent therefore accepts two trains
