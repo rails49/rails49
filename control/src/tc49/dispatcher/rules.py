@@ -1089,7 +1089,16 @@ def launching(
         if isinstance(along, Refused):
             return table, [along]
         at = along
+    active = Active(request_id, route, at, join)
+    return _judged(table, _with(new, train, _on_route(table, chain, active)), [])
+
+
+def _on_route(table: Table, chain: Chain, active: Active) -> Chain:
+    """`chain` with `active` under way, and the end the train leaves by after
+    its route, or after its join, settled. A route of one block and no join
+    leaves that end as it is."""
     departure = chain.departure
+    route, join = active.route, active.join
     if route.transits:
         ends = transit_ends(table.layout, route.arrival_block, route.transits[-1])
         assert ends is not None  # a route's transits reach its blocks
@@ -1098,9 +1107,7 @@ def launching(
         ends = transit_ends(table.layout, join.held, join.transit)
         assert ends is not None  # a join's transit reaches its held block
         departure = departure_end(table.layout, ends[0])
-    active = Active(request_id, route, at, join)
-    launched = replace(chain, active=active, departure=departure)
-    return _judged(table, _with(new, train, launched), [])
+    return replace(chain, active=active, departure=departure)
 
 
 def _along(train: str, chain: Chain, route: Route) -> int | Refused:
