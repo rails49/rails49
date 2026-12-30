@@ -632,8 +632,10 @@ class Dispatcher:
         # train -> its kind, None for a train that lists no cars: such a
         # train keeps a block and gets no request.
         self._kinds = {name: train.kind for name, train in roster.trains.items()}
-        longest = layout.max_train_length or max(roster.lengths().values(), default=0)
-        self._going_on = GoingOn(layout, longest, stopwatch)
+        max_train_length = layout.max_train_length or max(
+            roster.lengths().values(), default=0
+        )
+        self._going_on = GoingOn(layout, max_train_length, stopwatch)
         # The stamps held against the state topics this app consumes, which
         # are `state/power`, `state/unknown_sensors`, `state/overdue`,
         # `state/set` and `state/taken` (#240). Two power

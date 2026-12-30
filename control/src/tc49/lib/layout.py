@@ -77,8 +77,8 @@ class Layout:
     passing_speed: dict[str, float] = field(default_factory=dict[str, float])
     stopping_speed: dict[str, float] = field(default_factory=dict[str, float])
     stop_position: dict[str, str] = field(default_factory=dict[str, str])
-    # Block name -> the train types it admits, for the blocks that give them.
-    # A block that is not here admits every type.
+    # Block name -> the train kinds it admits, for the blocks that give them.
+    # A block that is not here admits every kind.
     admits: dict[str, frozenset[str]] = field(default_factory=dict[str, frozenset[str]])
     # Block name -> the direction trains run through it, `A-to-B` or `B-to-A`,
     # for the one-way blocks. Trains run both ways through a block that is not
@@ -446,19 +446,19 @@ def check_stop_position(value: Any, where: str) -> str:
     return value
 
 
-TRAIN_TYPES = ("passenger", "freight", "mixed", "special")
+TRAIN_KINDS: tuple[str, ...] = ("passenger", "freight", "mixed", "special")
 """What a block's `admits` may list, in the order the layout document writes
 it: the kinds of a train (GLOSSARY.md, Kind) without `light engine`."""
 
 
 def check_admits(value: Any, where: str) -> list[str]:
     """Validate a block's `admits` and return it in the order of
-    `TRAIN_TYPES`. The drawing and the layout both read the key through here."""
+    `TRAIN_KINDS`. The drawing and the layout both read the key through here."""
     words = cast(list[Any], value) if isinstance(value, list) else []
-    admits = [one for one in TRAIN_TYPES if one in words]
+    admits = [one for one in TRAIN_KINDS if one in words]
     if not admits or len(admits) != len(words):
         raise ValueError(
-            f"{where}: admits must list one or more of {list(TRAIN_TYPES)}, each"
+            f"{where}: admits must list one or more of {list(TRAIN_KINDS)}, each"
             f" once, got {value!r}"
         )
     return admits

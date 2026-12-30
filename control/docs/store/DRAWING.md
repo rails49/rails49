@@ -111,7 +111,7 @@ nothing is watched under `<block>.<end>`, which is what most ends want
 `stop_position` are the block's own, one set for both directions
 ([Block speeds and stop position](#block-speeds-and-stop-position)), and so
 are `admits` and `one_way`
-([Train types, one-way blocks and maximum train length](#train-types-one-way-blocks-and-maximum-train-length)).
+([Train kinds, one-way blocks and maximum train length](#train-kinds-one-way-blocks-and-maximum-train-length)).
 
 Everything about these symbols is fixed, so a drawing writes only `kind` and
 the names it wants (below). In particular none of them declares anything
@@ -185,7 +185,7 @@ symbols:
   `passing_speed`, `stopping_speed` and `stop_position`, one each for the
   block ([Block speeds and stop position](#block-speeds-and-stop-position)),
   and optional `admits` and `one_way`
-  ([Train types, one-way blocks and maximum train length](#train-types-one-way-blocks-and-maximum-train-length));
+  ([Train kinds, one-way blocks and maximum train length](#train-kinds-one-way-blocks-and-maximum-train-length));
   a portal a
   `label`; a turnout
   or a slip an optional `addr`
@@ -201,7 +201,7 @@ symbols:
   being read, so the second name was dropped (#82). `label` now belongs to a
   portal alone, where it pairs two mouths.
 - **`max_train_length` stands beside `units`** and is optional
-  ([Train types, one-way blocks and maximum train length](#train-types-one-way-blocks-and-maximum-train-length)).
+  ([Train kinds, one-way blocks and maximum train length](#train-kinds-one-way-blocks-and-maximum-train-length)).
 - **Pins are written `<symbol>.<pin>`.** A block's are its ends `A` and `B`;
   a one-pin symbol's is `P`; the symbol table above gives the rest.
 - **A wire is a pair of pins**, and `wires:` is the whole of the topology. A
@@ -473,7 +473,7 @@ and the field, as a bad `length` is. Derivation writes each field into the
 layout document's block as the drawing gives it, and leaves out a field the
 drawing does not give ([LAYOUT.md](LAYOUT.md#the-derived-layout)).
 
-## Train types, one-way blocks and maximum train length
+## Train kinds, one-way blocks and maximum train length
 
 Three optional fields say which trains run where. Two are a block's, and
 `max_train_length` is the drawing's, beside `units`.
@@ -488,9 +488,9 @@ symbols:
   east_1: { kind: block, length: 2400, one_way: A-to-B }
 ```
 
-- `admits`: the train types the block allows, a list of `passenger`,
+- `admits`: the train kinds the block admits, a list of `passenger`,
   `freight`, `mixed` and `special` (GLOSSARY.md, **Admits**). A block that
-  gives none allows every type. An empty list, a word twice and any other word
+  gives none admits every kind. An empty list, a word twice and any other word
   are refused.
 - `one_way`: `A-to-B` or `B-to-A`, the direction trains run through the block,
   in the form of a facing (GLOSSARY.md, **Facing**). Trains run both ways

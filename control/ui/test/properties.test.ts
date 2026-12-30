@@ -526,9 +526,9 @@ describe("a block's speeds and stop position", () => {
   });
 });
 
-/** The train types a block allows, one box each (DRAWING.md). All four are what
- *  a block that gives none allows, and are left out of the spec. */
-describe("a block's train types", () => {
+/** The train kinds a block admits, one box each (DRAWING.md). All four are what
+ *  a block that gives none admits, and are left out of the spec. */
+describe("a block's train kinds", () => {
   function boxes(dialog: TcProperties): SlCheckbox[] {
     return [...dialog.renderRoot.querySelectorAll<SlCheckbox>("sl-checkbox")];
   }
@@ -553,11 +553,11 @@ describe("a block's train types", () => {
     return dialog.renderRoot.querySelector("fieldset")!.textContent!;
   }
 
-  const NONE = "a block allows at least one train type";
+  const NONE = "a block admits at least one train kind";
 
   it("are all checked on a block that gives none, and none is written", async () => {
     const dialog = await opened("b1", { kind: "block", length: 1000 });
-    expect(dialog.renderRoot.querySelector("legend")!.textContent).toBe("Train types");
+    expect(dialog.renderRoot.querySelector("legend")!.textContent).toBe("Train kinds");
     expect(checked(dialog)).toEqual(["Passenger", "Freight", "Mixed", "Special"]);
     expect(words(dialog)).not.toContain(NONE);
     expect((await applied(dialog)).spec).toEqual({ kind: "block", length: 1000 });

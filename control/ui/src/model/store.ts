@@ -20,7 +20,7 @@
 import type { TrainColour } from "../colour.generated.js";
 import type { Position } from "../symbols.generated.js";
 import type { Drawing, OneWay } from "./drawing.js";
-import type { TrainType } from "./rules.js";
+import type { TrainKind } from "./rules.js";
 
 /** How long the page waits before asking again.
  *
@@ -96,8 +96,8 @@ export interface Layout {
       stopping_speed?: number;
       /** Where a train stopping in the block comes to rest; absent is `far`. */
       stop_position?: "far" | "centered";
-      /** The train types the block allows; absent is every type. */
-      admits?: TrainType[];
+      /** The train kinds the block admits; absent is every kind. */
+      admits?: TrainKind[];
       /** The direction trains run through a one-way block; absent is both. */
       one_way?: OneWay;
     }

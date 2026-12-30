@@ -185,11 +185,11 @@ connections:
   give one, a speed as a float. A caller asks `passing_speed.get(block)`
   (none: no limit), `stopping_speed.get(block, STOPPING_SPEED_KMH)` (30) and
   `stop_position.get(block, FAR)`. Nothing reads them yet.
-- **A block may carry the train types it allows and the direction trains run
+- **A block may carry the train kinds it admits and the direction trains run
   through it**, under `admits` and `one_way`, and the layout may carry the
   railroad's `max_train_length` beside `units` (GLOSSARY.md, **Admits**,
   **Maximum train length**). They are the drawing's
-  ([DRAWING.md](DRAWING.md#train-types-one-way-blocks-and-maximum-train-length)),
+  ([DRAWING.md](DRAWING.md#train-kinds-one-way-blocks-and-maximum-train-length)),
   each absent where the drawing gives none. `admits` lists one or more of
   `passenger`, `freight`, `mixed` and `special`, each once, and derivation
   writes them in that order; `one_way` is `A-to-B` or `B-to-A`;
@@ -198,7 +198,7 @@ connections:
   `Layout` reads them as `admits`, block name to a frozenset, `one_way`, block
   name to the direction, and `max_train_length`, an int or `None`. The two
   maps hold only the blocks that give the field: a block not in `admits`
-  allows every type, and one not in `one_way` is run both ways. The
+  admits every kind, and one not in `one_way` is run both ways. The
   dispatcher's route search reads the two maps
   ([DISPATCH.md](../dispatcher/DISPATCH.md#route-selection)). The dispatcher
   reads `max_train_length` to work out the stopping places: a block shorter

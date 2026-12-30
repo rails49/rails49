@@ -405,7 +405,7 @@ _Avoid_: consist
 **Maximum train length**:
 The longest train the railroad's owner lets run, the length by which the
 dispatcher works out where a train can wait
-([DRAWING.md](docs/store/DRAWING.md#train-types-one-way-blocks-and-maximum-train-length)).
+([DRAWING.md](docs/store/DRAWING.md#train-kinds-one-way-blocks-and-maximum-train-length)).
 _Avoid_: longest train (the longest one on the roster)
 
 **Train colour**:
