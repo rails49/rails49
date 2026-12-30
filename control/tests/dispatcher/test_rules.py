@@ -703,6 +703,44 @@ def test_one_request_from_its_launch_to_its_end_by_arrival() -> None:
     assert table.chains["t"].departure == "Z.A"  # Z is a terminal block
 
 
+def first_stretch() -> Table:
+    """`t` in X on request r1, whose route so far ends in Y and goes on from
+    there. Both transits are set."""
+    table, _ = set_listed(clear(placed()), frozenset({XY, YZ}))
+    return launching(table, "t", "r1", Route(("X", "Y"), (XY,)), whole=False)[0]
+
+
+def test_a_request_does_not_end_where_its_route_so_far_ends() -> None:
+    """The move into Y is not the last, and `t` at rest there with its move
+    ended is not at the end of its request."""
+    table, told = granting(first_stretch(), "t")
+    table, each = read(
+        table, "X.B occupied", "Y.A occupied", "X.B clear", "Y.A clear", "Y.B occupied"
+    )
+
+    assert told[-1] == Told("t", "r1", XY, "Y", "caution", False)
+    assert each[3] == [Opened("t", (XY,)), MoveEnded("t")]
+    with pytest.raises(ValueError):
+        completing(table, "t")
+
+
+def test_a_train_at_the_end_of_a_route_not_whole_waits_with_its_request() -> None:
+    """`t` stops at Y.B with its tail still on X.B. It keeps X and the
+    transit as it does at the end of a request, and has no next move."""
+    table, _ = granting(first_stretch(), "t")
+    table, each = read(table, "X.B occupied", "Y.A occupied", "Y.B occupied")
+
+    assert each == [[], [], [MoveEnded("t")]]
+    assert table.chains["t"].pieces == ("X", XY, "Y")
+    assert picture(table)["requests"] == {
+        "r1": {"route": ["X", XY, "Y"], "standing": 2}
+    }
+    with pytest.raises(ValueError, match="no next move"):
+        granting(table, "t")
+    with pytest.raises(ValueError, match="no next move"):
+        reaching(table, "t")
+
+
 def told_on_request() -> Table:
     """`t` on request r1 to Z, told into Y, with the transit to Z and Z kept
     ahead."""
@@ -1168,6 +1206,15 @@ def test_the_move_into_the_block_before_a_join_s_held_block_is_not_the_last() ->
     _, results = granting(table, "t")
 
     assert Told("t", "r1", UX, "X", "caution", False) in results
+
+
+def test_a_join_s_last_move_is_not_told_while_the_route_is_not_whole() -> None:
+    table, _ = placing(u_ran_into_y(), "t", "X")
+    table, _ = set_listed(table, frozenset({XY}))
+    last = Join(XY, "Y", "u")
+    table, _ = launching(table, "t", "r1", Route(("X",), ()), last, whole=False)
+
+    assert joining(table, "t") == (table, [])
 
 
 @pytest.mark.parametrize(

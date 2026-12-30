@@ -76,7 +76,7 @@ given and one `Refused`.
 | `cancelling` | a person's cancel (rule 7) |
 | `asking_back` | a move asked back at a cancel or a restart (rules 7 and 19) |
 | `turning` | a train turned in its block (rule 12) |
-| `completing` | a request ended at its route's last block |
+| `completing` | a request ended at the last block of its whole route |
 | `joining`, `joined` | a join's last move told, and the join's end |
 | `marking` | a split mark set or cleared |
 | `restarting` | the picture of before a restart taken up |
