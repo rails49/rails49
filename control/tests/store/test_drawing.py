@@ -767,8 +767,7 @@ def test_a_derived_layout_gives_no_block_a_stopping_distance() -> None:
 
 
 def paced(**fields: Any) -> dict[str, Any]:
-    """`spanned`, with the block speeds and stop position the test puts on
-    `west`."""
+    """`spanned`, with the fields the test puts on `west`."""
     doc = spanned()
     doc["symbols"]["west"] = {**block(), **fields}
     return doc
@@ -819,6 +818,75 @@ def test_the_derived_block_speeds_reach_the_layout_the_apps_read() -> None:
     assert layout.passing_speed == {"west": 60.0}
     assert layout.stopping_speed == {"west": 20.0}
     assert layout.stop_position == {"west": "centered"}
+
+
+# --- the trains a block admits, one-way blocks and the maximum train length ---
+
+
+def test_the_train_types_a_block_admits_reach_the_layout_the_apps_read() -> None:
+    derived = derive(paced(admits=["special", "mixed", "freight", "passenger"]))
+    assert derived["blocks"] == {
+        "east": {"length": 1000},
+        "west": {
+            "length": 1000,
+            "admits": ["passenger", "freight", "mixed", "special"],
+        },
+    }
+    assert Layout.from_document(derived).admits == {
+        "west": frozenset({"passenger", "freight", "mixed", "special"})
+    }
+
+
+@pytest.mark.parametrize(
+    "value",
+    [[], ["freight", "freight"], ["light engine"], ["Freight"], "freight", None, [1]],
+)
+def test_a_bad_admits_is_refused_naming_the_block(value: Any) -> None:
+    with pytest.raises(ValueError, match="symbol 'west': admits must list"):
+        Drawing.from_document(paced(admits=value))
+
+
+@pytest.mark.parametrize("one_way", ["A-to-B", "B-to-A"])
+def test_a_one_way_block_reaches_the_layout_the_apps_read(one_way: str) -> None:
+    derived = derive(paced(one_way=one_way))
+    assert derived["blocks"] == {
+        "east": {"length": 1000},
+        "west": {"length": 1000, "one_way": one_way},
+    }
+    assert Layout.from_document(derived).one_way == {"west": one_way}
+
+
+@pytest.mark.parametrize("value", ["A", "west.A-to-B", "a-to-b", "both", None, True])
+def test_a_bad_one_way_is_refused_naming_the_block(value: Any) -> None:
+    with pytest.raises(ValueError, match="symbol 'west': one_way must be"):
+        Drawing.from_document(paced(one_way=value))
+
+
+def test_the_maximum_train_length_reaches_the_layout_the_apps_read() -> None:
+    derived = derive({**spanned(), "units": "mm", "max_train_length": 1800})
+    assert list(derived) == [
+        "layout",
+        "units",
+        "max_train_length",
+        "blocks",
+        "connections",
+    ]
+    assert derived["max_train_length"] == 1800
+    assert Layout.from_document(derived).max_train_length == 1800
+
+
+@pytest.mark.parametrize("value", [0, -5, 1800.5, "1800", None])
+def test_a_bad_maximum_train_length_is_refused_naming_the_drawing(value: Any) -> None:
+    with pytest.raises(ValueError, match="drawing 'd': max_train_length must be"):
+        Drawing.from_document({**spanned(), "max_train_length": value})
+
+
+def test_a_drawing_that_gives_none_of_the_three_derives_none() -> None:
+    derived = derive(spanned())
+    assert list(derived) == ["layout", "blocks", "connections"]
+    assert derived["blocks"]["west"] == {"length": 1000}
+    layout = Layout.from_document(derived)
+    assert (layout.admits, layout.one_way, layout.max_train_length) == ({}, {}, None)
 
 
 # --- a block end carries the name its sensor's hardware knows it by --------

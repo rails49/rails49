@@ -35,10 +35,13 @@ from typing import Any, cast
 from tc49.lib.layout import (
     BLOCK_SPEED_KEYS,
     as_mapping,
+    check_admits,
     check_block_speed,
     check_keys,
     check_length,
+    check_max_train_length,
     check_name,
+    check_one_way,
     check_stop_position,
 )
 
@@ -175,6 +178,11 @@ class Symbol:
     passing_speed: float | None = None
     stopping_speed: float | None = None
     stop_position: str | None = None
+    # The train types a block admits, in the order of `TRAIN_TYPES`: None where
+    # the drawing gives none, and then it admits every type.
+    admits: list[str] | None = None
+    # `A-to-B` or `B-to-A` for a one-way block, None for one run both ways.
+    one_way: str | None = None
 
 
 @dataclass(frozen=True)
@@ -211,6 +219,7 @@ class Drawing:
     # is the address's, not a symbol's, so two symbols sharing an address
     # cannot disagree.
     reported: frozenset[str] = frozenset()
+    max_train_length: int | None = None  # mm, None where the drawing gives none
 
     @classmethod
     def from_document(cls, doc: Any) -> "Drawing":
@@ -218,7 +227,7 @@ class Drawing:
             doc,
             "drawing document",
             {"drawing", "symbols"},
-            {"units", "wires", "widgets", "reported"},
+            {"units", "max_train_length", "wires", "widgets", "reported"},
         )
         name = doc["drawing"]
         check_name(name, "drawing")
@@ -263,6 +272,7 @@ class Drawing:
             wire_connections,
             widgets,
             _reported(f"drawing '{name}'", doc.get("reported"), symbols),
+            check_max_train_length(doc, f"drawing '{name}'"),
         )
 
     def derive(self) -> dict[str, Any]:
@@ -271,6 +281,11 @@ class Drawing:
         return {
             "layout": self.name,
             **({} if self.units is None else {"units": self.units}),
+            **(
+                {}
+                if self.max_train_length is None
+                else {"max_train_length": self.max_train_length}
+            ),
             "blocks": {
                 symbol.name: {
                     "length": symbol.length,
@@ -290,6 +305,8 @@ class Drawing:
                             ("passing_speed", symbol.passing_speed),
                             ("stopping_speed", symbol.stopping_speed),
                             ("stop_position", symbol.stop_position),
+                            ("admits", symbol.admits),
+                            ("one_way", symbol.one_way),
                         )
                         if value is not None
                     },
@@ -926,7 +943,7 @@ def _symbol(where: str, name: str, spec: Any) -> Symbol:
             spec,
             where,
             {"kind", "length"},
-            {"signals", "sensors"} | BLOCK_SPEED_KEYS | placement,
+            {"signals", "sensors", "admits", "one_way"} | BLOCK_SPEED_KEYS | placement,
         )
         for key in ("passing_speed", "stopping_speed"):
             if key in spec:
@@ -950,6 +967,10 @@ def _symbol(where: str, name: str, spec: Any) -> Symbol:
             passing_speed=spec.get("passing_speed"),
             stopping_speed=spec.get("stopping_speed"),
             stop_position=spec.get("stop_position"),
+            admits=check_admits(spec["admits"], where) if "admits" in spec else None,
+            one_way=(
+                check_one_way(spec["one_way"], where) if "one_way" in spec else None
+            ),
         )
     if kind in ("terminal", "pin"):
         check_keys(spec, where, {"kind"}, placement)

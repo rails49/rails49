@@ -246,6 +246,24 @@ def test_a_stop_position_that_is_neither_far_nor_centered_is_refused(
         Layout.from_document(doc)
 
 
+@pytest.mark.parametrize(
+    ("key", "value"), [("admits", []), ("admits", ["light engine"]), ("one_way", "A")]
+)
+def test_a_bad_admits_or_one_way_is_refused_naming_the_block(
+    key: str, value: Any
+) -> None:
+    doc = minimal_layout()
+    doc["blocks"]["a"][key] = value
+    with pytest.raises(ValueError, match=f"layout 'mini': block 'a': {key} must"):
+        Layout.from_document(doc)
+
+
+def test_a_bad_maximum_train_length_is_refused_naming_the_layout() -> None:
+    doc = {**minimal_layout(), "max_train_length": 0}
+    with pytest.raises(ValueError, match="layout 'mini': max_train_length must be"):
+        Layout.from_document(doc)
+
+
 def test_an_end_is_taken_apart_into_its_block_and_its_letter() -> None:
     assert block_of("yard_w.B") == "yard_w"
     assert end_letter("yard_w.B") == "B"
