@@ -161,7 +161,9 @@ STATION_A = ("A1.A", "A1.B", "A2.A", "A2.B", "A3.A", "A3.B")
 at."""
 
 
-def test_saturation_widened_to_six_arrival_ends_leaves_one_working_to_order() -> None:
+def test_saturation_widened_to_six_arrival_ends_completes_thirteen_of_eighteen() -> (
+    None
+):
     """The `|dest| = 6, k = 2` criterion of #33 and #34, met in two steps and
     given back by ADR-0080.
 

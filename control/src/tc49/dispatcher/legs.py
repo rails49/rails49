@@ -1,5 +1,5 @@
 """The stopping places of a layout, and the legs a train can take from where
-it is (#2281, *Stopping places* and *Routes*).
+it is.
 
 A leg runs from the block a train leaves, by the end it leaves by, to the next
 stopping place, via or destination, its place. A route is a train's legs one
@@ -44,21 +44,28 @@ def stopping_places(layout: Layout, longest: int) -> frozenset[str]:
 
 
 @dataclass(frozen=True)
-class Trip:
-    """What the legs of a request depend on. `points` are the ends of each via
-    in route order, and last the arrival ends. `closed` are the blocks the
-    train does not take for its kind (`closed_to`)."""
+class Terms:
+    """What the legs of a request depend on, fixed when it starts. `points`
+    are the ends of each via in route order, and last the arrival ends.
+    `closed` are the blocks the train does not take for its kind
+    (`closed_to`)."""
 
     points: tuple[frozenset[str], ...]
     length: int
     closed: frozenset[str]
     short_blocks: bool
 
+    @property
+    def last_places(self) -> frozenset[str]:
+        """The blocks the request can end in."""
+        return frozenset(block_of(end) for end in self.points[-1])
+
 
 class Spot(NamedTuple):
-    """Where a train is on its trip: the end it leaves its block by, and how
-    many of the trip's points it has passed."""
+    """Where a train is on a request with `terms`: the end it leaves its block
+    by, and how many of the points it has passed."""
 
+    terms: Terms
     end: str
     passed: int
 
@@ -66,7 +73,7 @@ class Spot(NamedTuple):
 @dataclass(frozen=True)
 class Leg:
     """A leg: `route` from the block left to the place, whether it ends at the
-    destination, and where the train is on its trip at its end."""
+    destination, and where the train is on its request at its end."""
 
     route: Route
     arrives: bool
@@ -97,116 +104,112 @@ def closed_to(
     )
 
 
-class Ways:
-    """The legs of the trips on one layout with its stopping places. What it
-    finds is kept, so each question is worked out once."""
+class Legs:
+    """The legs on one layout with its stopping places. A route's length is
+    the number of blocks it enters, and a shortest route to the destination
+    is one that enters the fewest. What it finds is kept, so each question is
+    worked out once."""
 
     def __init__(self, layout: Layout, places: frozenset[str]) -> None:
         self.layout = layout
         self.places = places
-        self._legs: dict[tuple[Trip, Spot], tuple[Leg, ...]] = {}
-        self._distance: dict[tuple[Trip, Spot], int | None] = {}
-        self._ahead: dict[tuple[Trip, Spot], frozenset[str]] = {}
+        self._at: dict[Spot, tuple[Leg, ...]] = {}
+        self._distance: dict[Spot, int | None] = {}
+        self._ahead: dict[Spot, frozenset[str]] = {}
 
-    def legs(self, trip: Trip, spot: Spot) -> tuple[Leg, ...]:
-        """The legs from `spot` that lie on a shortest way to the destination,
-        the one with the smallest block names first."""
-        key = trip, spot
-        if key not in self._legs:
-            total = self.distance(trip, spot)
+    def at(self, spot: Spot) -> tuple[Leg, ...]:
+        """The legs from `spot` that lie on a shortest route to the
+        destination, the one with the smallest block names first."""
+        if spot not in self._at:
+            total = self.distance(spot)
             shortest = [
                 leg
-                for leg in self._every_leg(trip, spot)
-                if total is not None and self._trip_by(trip, leg) == total
+                for leg in self._every_leg(spot)
+                if total is not None and self._blocks_to_go(leg) == total
             ]
-            self._legs[key] = tuple(sorted(shortest, key=lambda leg: leg.route.blocks))
-        return self._legs[key]
+            self._at[spot] = tuple(sorted(shortest, key=lambda leg: leg.route.blocks))
+        return self._at[spot]
 
-    def _trip_by(self, trip: Trip, leg: Leg) -> int | None:
+    def _blocks_to_go(self, leg: Leg) -> int | None:
         """How many blocks the train enters to its destination by way of
-        `leg`, or None where no way goes on from its end."""
+        `leg`, or None where no route goes on from its end."""
         blocks = len(leg.route.transits)
         if leg.arrives:
             return blocks
-        rest = self.distance(trip, leg.then)
+        rest = self.distance(leg.then)
         return None if rest is None else blocks + rest
 
-    def reaches(self, trip: Trip, spot: Spot) -> bool:
-        """Whether any way leads from `spot` to the destination."""
-        return self.distance(trip, spot) is not None
+    def reaches(self, spot: Spot) -> bool:
+        """Whether any route leads from `spot` to the destination."""
+        return self.distance(spot) is not None
 
-    def ahead(self, trip: Trip, spot: Spot) -> frozenset[str]:
+    def ahead(self, spot: Spot) -> frozenset[str]:
         """The blocks and transits the train may take from `spot` before its
         destination, on any of its legs."""
-        key = trip, spot
-        if key not in self._ahead:
+        if spot not in self._ahead:
             pieces: set[str] = set()
             seen, todo = {spot}, [spot]
             while todo:
-                for leg in self.legs(trip, todo.pop()):
+                for leg in self.at(todo.pop()):
                     pieces.update(leg.pieces[:-1] if leg.arrives else leg.pieces)
                     if not leg.arrives and leg.then not in seen:
                         seen.add(leg.then)
                         todo.append(leg.then)
-            self._ahead[key] = frozenset(pieces)
-        return self._ahead[key]
+            self._ahead[spot] = frozenset(pieces)
+        return self._ahead[spot]
 
-    @staticmethod
-    def last_places(trip: Trip) -> frozenset[str]:
-        """The blocks the trip can end in."""
-        return frozenset(block_of(end) for end in trip.points[-1])
-
-    def distance(self, trip: Trip, spot: Spot) -> int | None:
+    def distance(self, spot: Spot) -> int | None:
         """How many blocks the train enters from `spot` to its destination on
-        a shortest way, or None where no way leads there."""
-        key = trip, spot
-        if key not in self._distance:
-            self._distance[key] = self._breadth_first(trip, spot)
-        return self._distance[key]
+        a shortest route, or None where no route leads there."""
+        if spot not in self._distance:
+            self._distance[spot] = self._breadth_first(spot)
+        return self._distance[spot]
 
-    def _breadth_first(self, trip: Trip, spot: Spot) -> int | None:
+    def _breadth_first(self, spot: Spot) -> int | None:
         seen, todo = {spot}, deque([(spot, 0)])
         while todo:
-            (end, passed), n = todo.popleft()
-            for _, entry, after, arrives in self._next(trip, end, passed):
+            here, n = todo.popleft()
+            for _, entry, after, arrives in self._next(
+                here.terms, here.end, here.passed
+            ):
                 if arrives:
                     return n + 1
-                there = Spot(opposite_end(entry), after)
+                there = Spot(here.terms, opposite_end(entry), after)
                 if there not in seen:
                     seen.add(there)
                     todo.append((there, n + 1))
         return None
 
     def _next(
-        self, trip: Trip, end: str, passed: int
+        self, terms: Terms, end: str, passed: int
     ) -> Iterator[tuple[str, str, int, bool]]:
         """For each block the train may enter after `end`: the transit, the end
         it enters by, the points passed then, and whether it arrives."""
         layout = self.layout
-        point, last = trip.points[passed], passed + 1 == len(trip.points)
+        point, last = terms.points[passed], passed + 1 == len(terms.points)
         for transit, entry in layout.transits_at(end):
             block = block_of(entry)
-            if block in trip.closed or not layout.may_enter(entry):
+            if block in terms.closed or not layout.may_enter(entry):
                 continue
-            if not trip.short_blocks and layout.blocks[block] < trip.length:
+            if not terms.short_blocks and layout.blocks[block] < terms.length:
                 continue
             here = entry in point
             yield transit, entry, passed + (here and not last), here and last
 
-    def _every_leg(self, trip: Trip, spot: Spot) -> Iterator[Leg]:
+    def _every_leg(self, spot: Spot) -> Iterator[Leg]:
         """Each leg from `spot`: no block is entered twice by one end on it."""
-        start = block_of(spot.end)
+        terms, start = spot.terms, block_of(spot.end)
         todo: list[tuple[str, tuple[str, ...], tuple[str, ...], tuple[str, ...], int]]
         todo = [(spot.end, (start,), (), (), spot.passed)]
         while todo:
             end, blocks, transits, entries, passed = todo.pop()
-            for transit, entry, after, arrives in self._next(trip, end, passed):
+            for transit, entry, after, arrives in self._next(terms, end, passed):
                 if entry in entries:
                     continue
                 route = Route((*blocks, block_of(entry)), (*transits, transit))
                 into = (*entries, entry)
                 if after != passed or arrives or block_of(entry) in self.places:
-                    yield Leg(route, arrives, Spot(opposite_end(entry), after))
+                    yield Leg(route, arrives, Spot(terms, opposite_end(entry), after))
                 else:
                     todo.append(
                         (opposite_end(entry), route.blocks, route.transits, into, after)
