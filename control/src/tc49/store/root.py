@@ -15,10 +15,9 @@ cannot tell from one they did.
 
 The benchmark's fixtures are somewhere else and stay there:
 :func:`tc49.bench.runner.find_assets` roots a store at the checkout's `bench/`,
-and `tc49 bench` and `tc49 sweep` read that whatever this says. Which is why
-a developer serving `reversing-loops` to the apps needs the override
-(`scripts/dev.sh`) — the railroad they want is a fixture, and their own store
-does not hold it.
+and `tc49 bench` reads that whatever this says. Which is why a developer
+serving `reversing-loops` to the apps needs the override (`scripts/dev.sh`) —
+the railroad they want is a fixture, and their own store does not hold it.
 """
 
 import os

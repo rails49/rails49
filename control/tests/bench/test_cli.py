@@ -64,6 +64,11 @@ def test_k_is_overridable_and_changes_what_a_launch_may_try() -> None:
     assert "fixed-1 stalled — 'station_c_2' held by 'resident' (held, 2" in at_two
 
 
+def test_there_is_no_sweep() -> None:
+    with pytest.raises(SystemExit):
+        command_line().parse_args(["sweep"])
+
+
 def test_the_trace_flag_dumps_the_jsonl_events() -> None:
     printed = run_cli("bench", "crossover-yard/meet", "--trace", "Incremental")
     lines = [
@@ -212,8 +217,8 @@ def test_the_benchmark_reads_the_fixtures_whatever_the_store_holds(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """BENCHMARKS.md records its numbers against the documents in this
-    checkout, so no store of anyone's can move one — `bench` and `sweep` find
-    the fixtures and never ask where the installation's store is (#320)."""
+    checkout, so no store of anyone's can move one — `bench` finds the
+    fixtures and never asks where the installation's store is (#320)."""
     monkeypatch.setenv(STORE_ENV, str(tmp_path / "not-even-there"))
     assert "crossover-yard/meet  (k = 2)" in run_cli("bench", "crossover-yard/meet")
     assert run_cli("layout", "show", "crossover-yard").startswith("crossover-yard")

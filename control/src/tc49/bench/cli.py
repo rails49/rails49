@@ -1,5 +1,5 @@
-"""`tc49 bench <scenario>`, `tc49 sweep`, `tc49 layout show <layout>`,
-`tc49 serve`, `tc49 readings`, `tc49 generate`, `tc49 speed-profiles`.
+"""`tc49 bench <scenario>`, `tc49 layout show <layout>`, `tc49 serve`,
+`tc49 readings`, `tc49 generate`, `tc49 speed-profiles`.
 
 `bench` runs one named scenario under both locking strategies and prints the
 comparison.
@@ -9,8 +9,6 @@ the rows a detector will publish connects to the broker like the camera that
 replaces them, and reads the railroad off the store to know which block ends
 there are (ADR-0059, decision 5, #379). It stays here rather than becoming an
 app because what it stands in for is hardware.
-`sweep` takes no arguments: the grid of BENCHMARKS.md is the research design,
-not a knob, and that page is its single source of truth.
 `layout show` prints the layout derived from a drawing, which is the topology
 review that a committed layout file used to give in a diff (ADR-0015).
 `generate` rewrites every TypeScript file the UI is handed rather than
@@ -26,8 +24,8 @@ runs where the keyboard is and the documents are wherever they are served
 from, so it reads the one it needs over HTTP and waits for the store to answer
 (`lib/documents.py`).
 
-Two roots, and which command reads which. `bench` and `sweep` run on the
-committed fixtures and find them by searching for the checkout they are in
+Two roots, and which command reads which. `bench` runs on the committed
+fixtures and finds them by searching for the checkout it is in
 (`find_root`, `find_assets`), so what a person has in their own store cannot
 move a number in BENCHMARKS.md. `serve` opens the installation's store
 instead — `~/tc49/` unless `--store` or `TC49_STORE` says otherwise
@@ -73,7 +71,6 @@ from tc49.bench.speed_profiles import (
     profiles,
     recorded,
 )
-from tc49.bench.sweep import sweep
 from tc49.lib import rejection
 from tc49.lib.documents import Documents
 from tc49.lib.layout import Layout
@@ -237,8 +234,6 @@ def command_line() -> argparse.ArgumentParser:
         choices=list(STRATEGIES),
         help="also dump that strategy's JSONL event trace",
     )
-
-    commands.add_parser("sweep", help="run the fixed grid of docs/bench/BENCHMARKS.md")
 
     serve_parser = commands.add_parser(
         "serve", help="serve the asset store over HTTP, for the layout editor"
@@ -484,16 +479,12 @@ def main(argv: list[str] | None = None, out: TextIO = sys.stdout) -> int:
             out.write(f"wrote {path}\n")
         return 0
 
-    if args.command == "layout":
-        # The fixtures: this is the topology review a committed layout file
-        # used to give in a diff (ADR-0015), and what it reviews is what the
-        # checkout carries.
-        layout = AssetStore(find_assets()).get(args.layout)
-        assert isinstance(layout, Layout)
-        out.write(format_layout(layout))
-        return 0
-
-    out.write(f"wrote {sweep()} rows\n")
+    # `layout show`, over the fixtures: this is the topology review a committed
+    # layout file used to give in a diff (ADR-0015), and what it reviews is
+    # what the checkout carries.
+    layout = AssetStore(find_assets()).get(args.layout)
+    assert isinstance(layout, Layout)
+    out.write(format_layout(layout))
     return 0
 
 

@@ -74,9 +74,9 @@ def find_root(start: Path | None = None) -> Path:
         if (candidate / FIXTURES / "layouts").is_dir():
             return candidate
     raise FileNotFoundError(
-        f"no '{FIXTURES}/layouts/' directory in any parent — `tc49 bench` and"
-        " `tc49 sweep` read the railroads and scenarios from a checkout of the"
-        " repository, and are not usable from an installed wheel"
+        f"no '{FIXTURES}/layouts/' directory in any parent — `tc49 bench` reads"
+        " the railroads and scenarios from a checkout of the repository, and is"
+        " not usable from an installed wheel"
     )
 
 

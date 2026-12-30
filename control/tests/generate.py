@@ -59,9 +59,8 @@ def scenario_documents(
 ) -> Document:
     """One scenario document: placements, then chained requests per train.
 
-    Draw order mirrors the sweep generator of BENCHMARKS.md — placements
-    first, then per train in id order a chain in which only the first
-    request states a departure block. Every request goes in at the start of
+    Draw order is placements first, then per train in id order a chain in
+    which only the first request states a departure block. Every request goes in at the start of
     the run, so contention is maximal and makespan is drain time.
     """
     layout_id = draw(st.sampled_from(LIBRARY))

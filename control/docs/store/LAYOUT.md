@@ -54,9 +54,8 @@ and looks at, not a cache a system may throw away and rebuild.
 
 The **fixtures are the harness's**, under this checkout's `bench/`: what the
 benchmark runs on and not an installation's data
-([#319](https://github.com/rails49/control/issues/319)). `tc49 bench`, `tc49
-sweep` and `tc49 layout show` find them by searching for the checkout they are
-running in, so no store of anybody's can move a number in
+([#319](https://github.com/rails49/control/issues/319)). `tc49 bench` and
+`tc49 layout show` find them by searching for the checkout they are running in, so no store of anybody's can move a number in
 [BENCHMARKS.md](../bench/BENCHMARKS.md). Serving them to the apps is
 `tc49 serve --store bench`, which is what `scripts/dev.sh` does.
 

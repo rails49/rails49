@@ -29,9 +29,7 @@ import pytest
 from tc49.bench.cli import bench
 from tc49.bench.metrics import Metrics, metrics
 from tc49.bench.runner import DEFAULT_K, STRATEGIES, run_scenario
-from tc49.bench.sweep import ARRIVALS, station_of
 from tc49.dispatcher import Incremental
-from tc49.lib.layout import block_of
 from tc49.lib.scenario import RequestSpec, Scenario
 from tests.harness import ROOT, events, load
 
@@ -184,6 +182,12 @@ def test_incremental_drains_reversing_loops_saturation_faster() -> None:
     assert incremental.max_latency < baseline.max_latency
 
 
+STATION_C = ("C1.A", "C1.B", "C2.A", "C2.B", "C3a.B", "C3b.A")
+STATION_A = ("A1.A", "A1.B", "A2.A", "A2.B", "A3.A", "A3.B")
+"""The ends of each station's tracks a train from the other station arrives
+at."""
+
+
 def test_saturation_widened_to_six_arrival_ends_leaves_one_working_to_order() -> None:
     """The `|dest| = 6, k = 2` criterion of #33 and #34, met in two steps and
     given back by ADR-0080.
@@ -197,8 +201,7 @@ def test_saturation_widened_to_six_arrival_ends_leaves_one_working_to_order() ->
     That is queue order, and the aging rule (#34) finishes the job — the
     starved through-traffic outranks the fresher final parks once its
     refusals accumulate, and the workload drains under both strategies.
-    The committed scenario stays at `|dest| = 2`, the column the sweep
-    reads every other against.
+    The committed scenario stays at `|dest| = 2`.
 
     That account is `reversing-loops-v0`'s history and its counts are v0's.
     ADR-0080 retired the aging rule: the waiting requests are a list a person
@@ -218,7 +221,6 @@ def test_saturation_widened_to_six_arrival_ends_leaves_one_working_to_order() ->
     workings widen and the two shunts are left alone.
     """
     layout, _roster, scenario = load("reversing-loops/saturation")
-    line_facing = {end for tracks in ARRIVALS.values() for t in tracks for end in t}
 
     def widen(req: RequestSpec) -> RequestSpec:
         resolved = {
@@ -228,14 +230,10 @@ def test_saturation_widened_to_six_arrival_ends_leaves_one_working_to_order() ->
                 (arrival,) if "." in arrival else (f"{arrival}.A", f"{arrival}.B")
             )
         }
-        if not resolved <= line_facing:
-            return req  # a shunt; see above
-        station = station_of(block_of(req.arrivals[0]))
-        return RequestSpec(
-            req.train,
-            req.depart,
-            tuple(end for t in ARRIVALS[station] for end in t),
-        )
+        for station in (STATION_C, STATION_A):
+            if resolved <= set(station):
+                return RequestSpec(req.train, req.depart, station)
+        return req  # a shunt; see above
 
     widened = Scenario(
         scenario.name,

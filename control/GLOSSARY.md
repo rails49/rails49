@@ -540,8 +540,7 @@ its earlier one ends, so two in a row send a train by way of a block. The waitin
 in the order the dispatcher serves them, and a person can cancel or reorder
 any request that has not started
 ([DISPATCH.md](docs/dispatcher/DISPATCH.md#semantics)).
-_Avoid_: order, job, working (kept only in the sweep's stored data), schedule
-(a timetable's), run, trip
+_Avoid_: order, job, working, schedule (a timetable's), run, trip
 
 **Departure end**:
 The end of its block a train leaves through on a request, written `<block>.A`
