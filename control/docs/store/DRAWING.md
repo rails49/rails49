@@ -109,7 +109,9 @@ the name the hardware watching an end knows its sensor by — an end saying
 nothing is watched under `<block>.<end>`, which is what most ends want
 ([Hardware ids](#hardware-ids)). `passing_speed`, `stopping_speed` and
 `stop_position` are the block's own, one set for both directions
-([Block speeds and stop position](#block-speeds-and-stop-position)).
+([Block speeds and stop position](#block-speeds-and-stop-position)), and so
+are `admits` and `one_way`
+([Train types, one-way blocks and maximum train length](#train-types-one-way-blocks-and-maximum-train-length)).
 
 Everything about these symbols is fixed, so a drawing writes only `kind` and
 the names it wants (below). In particular none of them declares anything
@@ -181,7 +183,9 @@ symbols:
   takes a `length` and optional `signals` and `sensors`, each keyed by its
   ends ([Hardware ids](#hardware-ids)), and optional
   `passing_speed`, `stopping_speed` and `stop_position`, one each for the
-  block ([Block speeds and stop position](#block-speeds-and-stop-position));
+  block ([Block speeds and stop position](#block-speeds-and-stop-position)),
+  and optional `admits` and `one_way`
+  ([Train types, one-way blocks and maximum train length](#train-types-one-way-blocks-and-maximum-train-length));
   a portal a
   `label`; a turnout
   or a slip an optional `addr`
@@ -196,6 +200,8 @@ symbols:
   name, `Zürich HB Gleis 1`, and nothing ever set one: the key was the name
   being read, so the second name was dropped (#82). `label` now belongs to a
   portal alone, where it pairs two mouths.
+- **`max_train_length` stands beside `units`** and is optional
+  ([Train types, one-way blocks and maximum train length](#train-types-one-way-blocks-and-maximum-train-length)).
 - **Pins are written `<symbol>.<pin>`.** A block's are its ends `A` and `B`;
   a one-pin symbol's is `P`; the symbol table above gives the rest.
 - **A wire is a pair of pins**, and `wires:` is the whole of the topology. A
@@ -466,6 +472,36 @@ refused, and so is a `stop_position` that is neither word, naming the block
 and the field, as a bad `length` is. Derivation writes each field into the
 layout document's block as the drawing gives it, and leaves out a field the
 drawing does not give ([LAYOUT.md](LAYOUT.md#the-derived-layout)).
+
+## Train types, one-way blocks and maximum train length
+
+Three optional fields say which trains run where. Two are a block's, and
+`max_train_length` is the drawing's, beside `units`.
+
+```yaml
+drawing: dog-bone
+units: mm
+max_train_length: 1800
+
+symbols:
+  yard_1: { kind: block, length: 2400, admits: [freight, mixed] }
+  east_1: { kind: block, length: 2400, one_way: A-to-B }
+```
+
+- `admits`: the train types the block allows, a list of `passenger`,
+  `freight`, `mixed` and `special` (GLOSSARY.md, **Admits**). A block that
+  gives none allows every type. An empty list, a word twice and any other word
+  are refused.
+- `one_way`: `A-to-B` or `B-to-A`, the direction trains run through the block,
+  in the form of a facing (GLOSSARY.md, **Facing**). Trains run both ways
+  through a block that gives none. Any other value is refused.
+- `max_train_length`: a positive integer in mm, checked as a block's `length`
+  is (GLOSSARY.md, **Maximum train length**).
+
+A refusal names the block and the field, or the drawing and
+`max_train_length`. Derivation writes each field into the layout document
+where the drawing gives it, `admits` in the order above, and leaves out the
+rest ([LAYOUT.md](LAYOUT.md#the-derived-layout)).
 
 ## Derivation
 

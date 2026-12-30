@@ -398,6 +398,12 @@ length and kind derive from its cars, and a railroad keeps it between sessions
 ([LAYOUT.md](docs/store/LAYOUT.md#roster-schema)).
 _Avoid_: consist
 
+**Maximum train length**:
+The longest train the railroad's owner lets run, the length by which the
+dispatcher works out where a train can wait
+([DRAWING.md](docs/store/DRAWING.md#train-types-one-way-blocks-and-maximum-train-length)).
+_Avoid_: longest train (the longest one on the roster)
+
 **Train colour**:
 The colour a train's route and marks wear on the panel: one of a fixed list, kept with the train ([LAYOUT.md](docs/store/LAYOUT.md#roster-schema)).
 _Avoid_: route colour

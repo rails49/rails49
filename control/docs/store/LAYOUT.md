@@ -91,9 +91,10 @@ reads, shown as the document `Layout.from_document` takes:
 ```yaml
 layout: crossover-yard
 units: mm
+max_train_length: 1800               # only where the drawing gives it
 
 blocks:
-  up_w: { length: 3200, signals: { B: "41" }, passing_speed: 80, stop_position: centered }   # only the signalled ends and the fields the drawing gives
+  up_w: { length: 3200, signals: { B: "41" }, passing_speed: 80, stop_position: centered, admits: [passenger, mixed], one_way: A-to-B }   # only the signalled ends and the fields the drawing gives
 
 connections:
   crossover:
@@ -185,6 +186,21 @@ connections:
   give one, a speed as a float. A caller asks `passing_speed.get(block)`
   (none: no limit), `stopping_speed.get(block, STOPPING_SPEED_KMH)` (30) and
   `stop_position.get(block, FAR)`. Nothing reads them yet.
+- **A block may carry the train types it allows and the direction trains run
+  through it**, under `admits` and `one_way`, and the layout may carry the
+  railroad's `max_train_length` beside `units` (GLOSSARY.md, **Admits**,
+  **Maximum train length**). They are the drawing's
+  ([DRAWING.md](DRAWING.md#train-types-one-way-blocks-and-maximum-train-length)),
+  each absent where the drawing gives none. `admits` lists one or more of
+  `passenger`, `freight`, `mixed` and `special`, each once, and derivation
+  writes them in that order; `one_way` is `A-to-B` or `B-to-A`;
+  `max_train_length` is a positive integer in mm. Anything else is refused at
+  load, naming the block or the layout.
+  `Layout` reads them as `admits`, block name to a frozenset, `one_way`, block
+  name to the direction, and `max_train_length`, an int or `None`. The two
+  maps hold only the blocks that give the field: a block not in `admits`
+  allows every type, and one not in `one_way` is run both ways. Nothing reads
+  them yet.
 - **`points` names transits, and only some of them.** Every key under it is a
   transit of the same connection, checked at load. A transit whose way crosses
   no point is absent rather than empty, as is the whole `points` key where a
