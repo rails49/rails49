@@ -47,29 +47,10 @@ def latencies(trace: str) -> dict[str, float]:
     }
 
 
-def arrival_block(chosen: dict[str, Any]) -> str:
-    """The block a route_chosen event commits its train to parking on."""
+def end_so_far(chosen: dict[str, Any]) -> str:
+    """The block the route of a route_chosen event ends in. For the last one
+    of a request that completed it is where the train arrived."""
     return chosen["route"][-1]
-
-
-def coexisting_commitments(trace: str) -> list[tuple[str, str]]:
-    """Any two requests whose committed routes aimed at one block at once.
-
-    A commitment opens at `route_chosen` and closes at `request_completed`,
-    so this walks the trace and reports overlaps — empty is the invariant.
-    """
-    open_now: dict[str, str] = {}
-    clashes: list[tuple[str, str]] = []
-    for line in events(trace):
-        if line["event"] == "route_chosen":
-            block = arrival_block(line)
-            clashes += [
-                (other, line["id"]) for other, b in open_now.items() if b == block
-            ]
-            open_now[line["id"]] = block
-        elif line["event"] == "request_completed":
-            open_now.pop(line["id"], None)
-    return clashes
 
 
 def test_pessimism_about_idle_trains_refuses_the_launch_outright() -> None:
@@ -106,26 +87,21 @@ def test_an_obstructed_arrival_block_holds_back_only_the_request_that_needs_it()
     # The set names the obstructed block first and still finishes, at the
     # other one.
     chosen = events(trace, "route_chosen", rid="flexible-1")[-1]
-    assert arrival_block(chosen) == "east_2"
+    assert end_so_far(chosen) == "east_2"
 
 
-def test_overlapping_arrival_sets_commit_to_different_blocks() -> None:
+def test_trains_with_overlapping_arrival_sets_are_under_way_together() -> None:
     # Boundary condition 3. Two requests naming the same two arrival ends are
-    # not a shared destination: each commits to one end at launch.
+    # not a shared destination: one order covers both, so the second sets off
+    # before the first has arrived, and each ends on a block of its own. The
+    # refusal where both can end on one block alone is in test_incremental.py.
     trace = trace_of("single-track-meet/shared-destination")
-    assert {line["id"] for line in events(trace, "request_completed")} == {
-        "first-1",
-        "second-1",
-    }
-    committed = {
-        line["id"]: arrival_block(line) for line in events(trace, "route_chosen")
-    }
-    assert sorted(committed) == ["first-1", "second-1"]
-    assert sorted(committed.values()) == ["east_1", "east_2"]
-    # And the refusal half: no block is ever the destination of two open
-    # commitments at once, which the check guarantees by refusing the
-    # second launch while the first is active.
-    assert coexisting_commitments(trace) == []
+    completed = {line["id"]: line for line in events(trace, "request_completed")}
+    assert set(completed) == {"first-1", "second-1"}
+    arrived = {line["id"]: end_so_far(line) for line in events(trace, "route_chosen")}
+    assert sorted(arrived.values()) == ["east_1", "east_2"]
+    set_off = events(trace, "route_chosen", rid="second-1")[0]
+    assert set_off["time"] < completed["first-1"]["time"]
 
 
 def test_a_completed_train_obstructs_exactly_as_a_parked_one_does() -> None:

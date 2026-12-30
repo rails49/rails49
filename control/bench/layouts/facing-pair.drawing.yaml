@@ -1,7 +1,7 @@
 # Facing Pair — the minimal deadlock (docs/dispatcher/DISPATCH.md,
 # docs/ARCHITECTURE.md). Two facing blocks joined by one connection, no other
 # connection. Two trains swapping ends each need the block the other stands in:
-# naive incremental locking deadlocks here; the safety check must refuse the
+# naive incremental locking deadlocks here; the deadlock check must refuse the
 # launches instead, quiescing the run. Property-test layout only — excluded
 # from benchmarks (docs/bench/BENCHMARKS.md).
 #

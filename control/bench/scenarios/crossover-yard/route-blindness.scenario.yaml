@@ -1,10 +1,8 @@
 # crossover-yard/route-blindness — two trains whose ways meet in dn_e,
 # shrunk by Hypothesis (#28).
 #
-# t2's two legs tie at two transits, and the one over the crossover into dn_e
-# goes by the smaller block names, so it is given. t1, whose only way runs
-# through dn_e, waits in dn_w until t2 has left it. Asserted in
-# test_incremental.py.
+# t2 goes over the crossover into dn_e, which its request names. t1, which ends
+# there, waits in dn_w until t2 has left it. Asserted in test_incremental.py.
 
 scenario: route-blindness
 layout: crossover-yard
@@ -16,6 +14,6 @@ trains:
 requests:
   # t1 heads for the down main; its only 2-transit route runs through dn_e.
   - { train: t1, from: yard_w.B, to: [dn_e.A] }
-  # t2 heads for the east yard, reachable over either main. Its legs tie at
-  # two transits, and the smaller block names put dn_e first, across t1's way.
-  - { train: t2, from: up_w.B, to: [yard_e.A] }
+  # t2 heads for the east yard. Either main is as short, so its request names
+  # the one across t1's way.
+  - { train: t2, from: up_w.B, to: [yard_e.A], via: [dn_e.A] }

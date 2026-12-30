@@ -9,8 +9,8 @@
 #
 # `t2` runs from A2 to C2 on blue 1 at the same time. Its transit out of A2
 # crosses the junction at station-A that `t1` needs into A1, so `t1` waits
-# for it, and each grant to `t2` asks the deadlock check with `t1`'s
-# remaining route, which still comes to CW twice.
+# for it, and the finishing order that covers both has legs of `t1` that come
+# to CW again.
 
 scenario: loop
 layout: reversing-loops

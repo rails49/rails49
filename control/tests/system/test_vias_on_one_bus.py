@@ -1,5 +1,5 @@
-"""A request with vias is admitted, given one whole route through them and run
-(#2102), with every app that has a say in it on one bus.
+"""A request with vias is admitted, given a route through them leg by leg and
+run (#2102), with every app that has a say in it on one bus.
 
 The railroad is a loop of four blocks with a station of two tracks: `home`,
 `east`, then `s1` or `s2`, then `west` and back into `home`. The simulator is

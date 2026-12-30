@@ -47,9 +47,7 @@
 # line sections; departing both ways is what puts all three under load. `C1.A`
 # and `C2.A` take blue 2 and blue 1, `C3a.B` and the `.B` departures take the
 # yellow, `C3b.A` takes blue 1. Departing station-A the choice is real either
-# way, since all three lines reach both ends of every track — and that is where
-# `k = 2` earns its keep, choosing between two lines rather than two ends of
-# one track.
+# way, since all three lines reach both ends of every track.
 #
 # Ported from `reversing-loops-v0/saturation` in #161, and re-derived rather
 # than renamed: the old workload was five trains on six tracks, and neither

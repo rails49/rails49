@@ -3,7 +3,7 @@
 # One train, out and back over the down main, on two requests. The return
 # working's route is entirely blocks the outward working released — dn_e, dn_w,
 # and yard_w, the block the train started in — so the check is asked about a
-# train's own recent footprint at every step, and must answer that its own past
+# train's own recent footprint at every leg, and must answer that its own past
 # is not an obstacle.
 
 scenario: revisit
@@ -14,9 +14,9 @@ trains:
 
 requests:
   # Out. Both arrival ends of yard_e survive admission — yard_e is terminal,
-  # so .B is pruned `no_entry` — and the route runs over the down main, which
-  # the lexicographic tie-break prefers to the up.
-  - { train: shuttle, from: yard_w.B, to: [yard_e] }
+  # so .B is pruned `no_entry`. The up main is as short, so both requests name
+  # the down.
+  - { train: shuttle, from: yard_w.B, to: [yard_e], via: [dn_e] }
   # Back, over the same three blocks in reverse. It departs by the end it
   # arrived through: reversal at rest between requests (ADR-0001).
-  - { train: shuttle, from: yard_e.A, to: [yard_w.B] }
+  - { train: shuttle, from: yard_e.A, to: [yard_w.B], via: [dn_e] }

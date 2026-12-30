@@ -139,8 +139,8 @@ def test_a_stall_is_diagnosed_from_the_last_refusal_and_kills_the_makespan() -> 
             admitted("b-1", 0),
             refused("b-1", 1, "held", ("dn_e", "a")),
             completed("a-1", 3),
-            # The LAST refusal is the diagnosis, and its obstacle list length
-            # is how many candidate routes were blocked.
+            # The LAST refusal is the diagnosis, with the number of obstacles
+            # it names.
             refused("b-1", 4, "unsafe", ("dn_e", "a"), ("up_e", "a")),
         )
     )

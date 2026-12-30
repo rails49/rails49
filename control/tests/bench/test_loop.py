@@ -3,9 +3,9 @@
 
 `t1` leaves C1 by its B end, turns round the loop through A1 and comes back
 through CW to C3a, so its route comes to CW twice. `t2` runs from A2 to C2
-across the same junction at station-A, so the deadlock check is asked while
-`t1`'s remaining route repeats. Every run here is checked against the
-invariants.
+across the same junction at station-A, so one finishing order covers it and
+the legs by which `t1` comes to CW again. Every run here is checked against
+the invariants.
 """
 
 from typing import Any

@@ -115,7 +115,7 @@ backstop against a live-lock bug, never as the normal stop condition.
 | `reversing-loops/saturation` | 6 trains × 3 workings, batch — the headline makespan; six is the ceiling, as above. Its rotation runs through all seven station tracks, so one hop per lap is the track-3 shunt: station-C has four tracks and station-A three, and a cycle only alternates stations if the counts are equal |
 | `reversing-loops/obstacle` | an idle train parked on the one line a pending request can use — stock left on `CE1` while a request departs `C3b.A`, track 3's only east end, which blue 1 alone serves. The departure end fixes the line by itself, so the request stalls however many arrival ends it names. Expected status `stalled`, with the obstacle named |
 | `reversing-loops/flexibility` | the same working twice, once as `to: [C2.A]` and once as `to:` the six line-facing station-C ends — the `\|dest\|` contrast |
-| `reversing-loops/loop` | coverage of a route that comes to a block twice. `t1` runs from C1 through `via: [A1]`, round the reversing loop at A1 and back through CW to C3a, so its route comes to CW twice and its second visit waits for its own tail. `t2` runs A2 to C2 across the same junction at the same time, so the deadlock check is asked with a remaining route that repeats. |
+| `reversing-loops/loop` | coverage of a route that comes to a block twice. `t1` runs from C1 through `via: [A1]`, round the reversing loop at A1 and back through CW to C3a, so its route comes to CW twice and its second visit waits for its own tail. `t2` runs A2 to C2 across the same junction at the same time, so one finishing order covers it and the legs by which `t1` comes to CW again. |
 | `crossover-yard/meet` | small and fast; one `concurrent` pair, composed from a scissors crossover |
 
 ## The activity run
@@ -166,7 +166,7 @@ so `|dest|` is a property of the file rather than a knob on the run.
 **How a number becomes golden.** The reversing-loops scenarios above and the two
 property-test layouts of [ARCHITECTURE.md](../ARCHITECTURE.md#tests) are
 implementation work, authored from these descriptions. Golden numbers are
-recorded from the first run made *after* the four Hypothesis properties and
+recorded from the first run made *after* the Hypothesis properties and
 the boundary-condition tests pass — never before, or "golden" means
 "whatever the first run printed, bugs included". The numbers are reviewed by
 the owner before the goldens are committed, and any later intentional change

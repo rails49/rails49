@@ -12,8 +12,8 @@
 # The two latencies are the point. Both requests complete — the run drains —
 # but waiter's is about twice squatter's, and the gap is entirely the wait,
 # not the journey. Nothing but max per-request latency would show it: makespan
-# sees a run that finished, and the safety check sees a state that was safe
-# throughout.
+# sees a run that finished, and the deadlock check sees an order that covers
+# every train under way throughout.
 
 scenario: starvation
 layout: single-track-meet
