@@ -77,7 +77,7 @@ def summary(m: Metrics) -> dict[str, object]:
                 "reason": s.reason,
                 "resource": s.resource,
                 "holder": s.holder,
-                "candidates_blocked": s.candidates_blocked,
+                "obstacles": s.obstacles,
             }
             for s in m.stalls
         ],

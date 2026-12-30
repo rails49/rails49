@@ -32,13 +32,13 @@ from bus.bus import Payload
 class Stall:
     """One request admitted but never completed, diagnosed from its last
     `grant_refused`: which block, which train holding it, and how many
-    candidate routes that refusal found blocked."""
+    obstacles that refusal named."""
 
     id: str
     reason: str  # 'held' | 'transit_conflict' | 'unsafe' | 'queued'
     resource: str  # '' when the request was never even attempted
     holder: str
-    candidates_blocked: int
+    obstacles: int
 
 
 @dataclass(frozen=True)
