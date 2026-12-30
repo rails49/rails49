@@ -128,6 +128,10 @@ class Spot(NamedTuple):
     end: str
     passed: int
 
+    def within(self, detour: int) -> "Spot":
+        """This spot with legs up to `detour` blocks longer (`Terms`)."""
+        return self._replace(terms=replace(self.terms, detour=detour))
+
 
 @dataclass(frozen=True)
 class Leg:
