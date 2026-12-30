@@ -38,7 +38,7 @@ class Railroad:
         roster = stock(**lengths)
         self.bus = InProcessBus(Clock())
         self._said: list[tuple[str, Payload]] = []
-        Dispatcher(self.bus, layout, roster, at)
+        self.dispatcher = Dispatcher(self.bus, layout, roster, at)
         self.bus.subscribe(
             "tc49/dispatch/#",
             lambda topic, payload: self._said.append((topic, payload)),

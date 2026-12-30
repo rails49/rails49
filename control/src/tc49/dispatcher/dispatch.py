@@ -61,7 +61,7 @@ from bus.bus import Bus, Payload
 from bus.inventory import DRAINING, OFF, ON, split_device
 
 from tc49.dispatcher.going_on import GoingOn, Now, Offer
-from tc49.dispatcher.legs import Spot, Terms, closed_to
+from tc49.dispatcher.legs import Spot, Terms, closed_to, moves_to_stand
 from tc49.dispatcher.rules import (
     Active,
     Align,
@@ -2129,7 +2129,7 @@ class Dispatcher:
                 active.whole or not self._extend(req, chain.ended)
             ):
                 continue
-            self._granted(req, granting(state.table, train))
+            self._granted(req, self._next_move(req))
         # The list in its order (ADR-0080): each waiting request is offered
         # the first claim in turn, and one that cannot start is skipped, so a
         # later one still starts where an earlier one cannot. A train's own
@@ -2263,6 +2263,19 @@ class Dispatcher:
         self._take(result)
         return True
 
+    def _next_move(self, req: Request) -> tuple[Table, list[Result]]:
+        """The next move of the train of `req` (`rules.granting`), with the
+        track kept up to where it next stands across no transit that
+        conflicts with another (`legs.moves_to_stand`)."""
+        table = self._state.table
+        chain = table.chains[req.train]
+        active = chain.active
+        assert active is not None and req.spot is not None  # under way
+        ahead = active.route.crossing_order()[2 * active.at :]
+        under = chain.pieces[: chain.told]
+        moves = moves_to_stand(table.layout, req.spot.terms.length, under, ahead)
+        return granting(table, req.train, moves)
+
     def _last_moves(self) -> None:
         """Each join whose train stands in the block before, the move that
         brought it there ended, told the move into the held block, by
@@ -2340,7 +2353,7 @@ class Dispatcher:
         req.spot = spot
         self._chosen(req)
         if route.transits:
-            self._granted(req, granting(self._state.table, req.train))
+            self._granted(req, self._next_move(req))
         return True
 
     def _chosen(self, req: Request) -> None:
