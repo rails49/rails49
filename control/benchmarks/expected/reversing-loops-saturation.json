@@ -5,9 +5,9 @@
   "seconds": 1380.0,
   "completed": 18,
   "rejected": 0,
-  "mean_latency": 721.6667,
+  "mean_latency": 728.3333,
   "max_latency": 1380.0,
-  "mean_utilization": 0.3965,
+  "mean_utilization": 0.3948,
   "moves_per_minute": 1.4783,
   "stalls": []
 }

@@ -106,12 +106,17 @@ def test_a_new_request_goes_in_after_every_request_of_the_same_or_higher_priorit
 
 
 def test_a_later_request_starts_where_an_earlier_one_cannot() -> None:
-    """express_2 is first in the list and wants the block freight_1 stands
-    in, so it is refused; freight_1's request, behind it, still starts. The
-    list keeps its order: express_2 is still first."""
-    assembly = meet()
-    submit(assembly, "express_2-1", "express_2", "up_e.A", "yard_w.B")
-    submit(assembly, "freight_1-1", "freight_1", "yard_w.B", "dn_w.A")
+    """express_2 is first in the list and wants dn_w, where `idle` stands with
+    no request, so it is refused; freight_1's request, behind it, still
+    starts. The list keeps its order: express_2 is still first."""
+    layout, roster, scenario = load("crossover-yard/meet")
+    assembly = assemble_live(
+        layout,
+        replace(roster, trains={**roster.trains, "idle": train(600)}),
+        {**scenario.trains, "idle": TrainSpec("dn_w", "A-to-B")},
+    )
+    submit(assembly, "express_2-1", "express_2", "up_e.A", "dn_w.B")
+    submit(assembly, "freight_1-1", "freight_1", "yard_w.B", "yard_e.A")
 
     assert ids(assembly, "grant_refused")[0] == "express_2-1"
     assert ids(assembly, "route_chosen")[0] == "freight_1-1"

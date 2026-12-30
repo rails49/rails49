@@ -210,8 +210,8 @@ class Request:
     # its train is routed over them whatever its kind.
     named: frozenset[str] = frozenset()
     # Where its train is on it at the end of its route so far, once it has
-    # started. What its legs depend on (`Spot.terms`) is fixed then, so that
-    # it finishes as it began.
+    # started; until its first leg, where it stands. What its legs depend on
+    # (`Spot.terms`) is fixed then, so that it finishes as it began.
     spot: Spot | None = None
 
 
@@ -2096,8 +2096,9 @@ class Dispatcher:
 
     def _grant(self) -> None:
         """Offer each active train whose nose is in the block it was last
-        told into its next move, then launch the waiting requests in list
-        order, then tell joins their last moves (`_last_moves`), then give
+        told into its next move, then start the waiting requests in list
+        order (`GoingOn.start`) and offer each started one its first leg,
+        then tell joins their last moves (`_last_moves`), then give
         second blocks (`_second_blocks`). The pass's tellings go out at its
         end, each at the aspect the table then shows at the end the move
         leaves by, so a grant whose second block was kept in the same pass
@@ -2132,13 +2133,20 @@ class Dispatcher:
             ):
                 continue
             self._granted(req, self._next_move(req))
-        # The list in its order (ADR-0080): each waiting request is offered
-        # the first claim in turn, and one that cannot start is skipped, so a
-        # later one still starts where an earlier one cannot. A train's own
-        # requests run in list order: once one of them is left waiting —
-        # refused, or launched and now active — the rest of that train's wait.
-        # Letting a later request overtake a refused one would run a train's
-        # work out of order and from the wrong origin.
+        for req in self.pending:
+            if req.spot is not None and not self._going_on.expected(req.train):
+                # Started with no leg, and the order no longer covers it.
+                req.spot = None
+        # The list in its order (ADR-0080): the waiting requests start in
+        # turn, and one that cannot start is skipped, so a later one still
+        # starts where an earlier one cannot. A train's own requests run in
+        # list order: once one of them is left waiting — refused, or launched
+        # and now active — the rest of that train's wait. Letting a later
+        # request overtake a refused one would run a train's work out of
+        # order and from the wrong origin.
+        # Each request that may start, with where it stands on it, and
+        # whether it is a join that stands in the block before.
+        ready: list[tuple[Request, Spot, bool]] = []
         waiting: set[str] = set(self._actives())
         for req in self.pending:
             if req.train in waiting or req not in self._requests:
@@ -2184,17 +2192,34 @@ class Dispatcher:
                 self._ending(req, depart)
                 continue
             waiting.add(req.train)
-            if (
+            before = (
                 req.join is not None
                 and not req.vias
                 and self._held_step(depart, req.arrivals) is not None
-            ):
+            )
+            ready.append(
+                (req, req.spot or Spot(self._terms_of(req), depart, 0), before)
+            )
+        started = self._going_on.start(
+            self._now(),
+            {
+                req.train: spot
+                for req, spot, before in ready
+                if not before and req.spot is None
+            },
+        )
+        for req, _, _ in ready:
+            if req.train in started:
+                req.spot = started[req.train]
+        for req, spot, before in ready:
+            if req not in self._requests:
+                continue
+            if before:
                 # Standing in the block before: a route of that block alone.
-                spot = Spot(self._terms_of(req), depart, 0)
+                origin = block_of(spot.end)
                 self._launch(req, Route((origin,), ()), spot, True)
                 continue
-            spot = Spot(self._terms_of(req), depart, 0)
-            found = self._going_on.offer(self._now(), req.train, spot)
+            found = self._going_on.offer(self._now(), req.train, req.spot or spot)
             if found is None:
                 self._requests.remove(req)
                 self._reject(req.id, Reason.UNREACHABLE)
@@ -2222,6 +2247,10 @@ class Dispatcher:
             if active.whole or train in state.named_by_join:
                 continue
             going[train] = req.spot
+        for req in self.pending:
+            # Started, with no leg yet.
+            if req.spot is not None and req.train not in state.named_by_join:
+                going[req.train] = req.spot
         return Now(state.table, state.named_by_join, going, places)
 
     def _extend(self, req: Request, publish: bool) -> bool:
