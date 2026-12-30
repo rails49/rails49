@@ -66,7 +66,8 @@ train is told onto it.
 
 Without it: a point moves under a train, property 6.
 
-Rule 6. The deadlock check is told every piece kept for each train.
+Rule 6. The deadlock check is told every piece kept for each train at rest. A
+train under way counts where its leg ends.
 
 Without it: a long train at rest with its tail in the block behind, or with
 its tail on a transit, and another train's grant that leads to a wait
@@ -269,7 +270,6 @@ Number 14, running without sensors, was removed before these rules.
 | 4. A removal opens everything kept for the train, the transit it was crossing included. A block with a sensor that still reads `occupied` is disputed. | 8 and 20 |
 | 7. A train whose move reads a sensor that goes `unknown` is stopped at once and stands until the sensor reports. | none: `layout` does it |
 | 8. The route search leaves out a disputed block with no train in it. Where every route crosses one, the request waits `held` and names the block. | 4, as the route search applies it |
-| 9. While a train is on a move, the block behind it is told to the deadlock check until it opens. A grant to another train that needs the block can be put off until then. | 6 |
 | 10. A kept transit orders the trains that need a conflicting one. This can refuse a train its second block or put off a grant. | 1 and 6 |
 | 11. A piece is never kept ahead of a train while it is still kept behind it. On an oval of two blocks the signal counts one block until the tail has left. | 1 |
 | 12. A placed train follows the reversal's rule. One placed with its nose beyond the sensor it leaves by disputes the next block, and its block stays kept until a person places it again. | 15, 16 and 20 |
@@ -396,7 +396,7 @@ for difference 8 `tests/dispatcher/test_out_of_use.py`.
   a long train at rest with its tail in the block behind and one with its tail
   on a transit: another train that needs that track is told no move that leads
   to a wait. With rule 6 deleted both fail, tried by hand on 2026-12-30.
-- Differences 8, 9 and 10.
+- Differences 8 and 10.
 
 ### Where each difference is checked
 
@@ -406,7 +406,7 @@ for difference 8 `tests/dispatcher/test_out_of_use.py`.
 | 11, 16 | a scenario test of its own |
 | 4, 17 | scenario 5 |
 | 7 | `layout`'s tests |
-| 8, 9, 10 | the deadlock check's tests |
+| 8, 10 | the deadlock check's tests |
 | 12 | a search case and a TLA+ case |
 | 15 | the deletion of rule 19 |
 | 18, 19 | the deletions of rule 7, one for each sentence |

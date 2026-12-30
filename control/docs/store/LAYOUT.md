@@ -200,8 +200,10 @@ connections:
   maps hold only the blocks that give the field: a block not in `admits`
   allows every type, and one not in `one_way` is run both ways. The
   dispatcher's route search reads the two maps
-  ([DISPATCH.md](../dispatcher/DISPATCH.md#route-selection)). Nothing reads
-  `max_train_length` yet.
+  ([DISPATCH.md](../dispatcher/DISPATCH.md#route-selection)). The dispatcher
+  reads `max_train_length` to work out the stopping places: a block shorter
+  than it is none. Where the layout gives none, the longest train of the
+  roster stands in for it.
 - **`points` names transits, and only some of them.** Every key under it is a
   transit of the same connection, checked at load. A transit whose way crosses
   no point is absent rather than empty, as is the whole `points` key where a
