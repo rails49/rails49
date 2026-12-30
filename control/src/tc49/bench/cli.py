@@ -1,7 +1,9 @@
-"""`tc49 bench <scenario>`, `tc49 layout show <layout>`, `tc49 serve`,
-`tc49 readings`, `tc49 generate`, `tc49 speed-profiles`.
+"""`tc49 bench <scenario>`, `tc49 activity <layout>`, `tc49 layout show <layout>`,
+`tc49 serve`, `tc49 readings`, `tc49 generate`, `tc49 speed-profiles`.
 
 `bench` runs one named scenario and prints its metrics.
+`activity` runs a layout whose trains keep asking for work and prints how many
+moved.
 `readings` is a person's keyboard as a client of the broker: with each app
 in a process of its own there is nothing holding both, so the person publishing
 the rows a detector will publish connects to the broker like the camera that
@@ -23,8 +25,8 @@ runs where the keyboard is and the documents are wherever they are served
 from, so it reads the one it needs over HTTP and waits for the store to answer
 (`lib/documents.py`).
 
-Two roots, and which command reads which. `bench` runs on the committed
-fixtures and finds them by searching for the checkout it is in
+Two roots, and which command reads which. `bench` and `activity` run on the
+committed fixtures and find them by searching for the checkout they are in
 (`find_root`, `find_assets`), so what a person has in their own store cannot
 move a number in BENCHMARKS.md. `serve` opens the installation's store
 instead — `~/tc49/` unless `--store` or `TC49_STORE` says otherwise
@@ -53,6 +55,7 @@ from typing import TextIO
 
 from bus.mqtt import BROKER_EXAMPLE, MqttBus, address
 
+from tc49.bench.activity import RUN_S, STATIONS, Activity, activity, run
 from tc49.bench.detector import CLIENT_ID, serve
 from tc49.bench.metrics import Metrics, Stall, metrics
 from tc49.bench.runner import find_assets, find_root, load, run_scenario
@@ -106,14 +109,25 @@ def format_metrics(scenario_id: str, m: Metrics) -> str:
         ("cancelled", str(len(m.cancelled))),
         ("seconds", _secs(m.seconds)),
     ]
-    width = max(len(label) for label, _ in rows) + 2
-    column = max(len(value) for _, value in rows) + 2
-
-    lines = [scenario_id, ""]
-    lines += [label.rjust(width) + value.rjust(column) for label, value in rows]
+    lines = _table(scenario_id, rows)
     lines += [f"\n{_diagnosis(stall)}" for stall in m.stalls]
     lines += [f"\n{rid} rejected — the run never attempted it" for rid in m.rejected]
     return "\n".join(lines) + "\n"
+
+
+def format_activity(layout_id: str, seed: int, a: Activity) -> str:
+    rows = [
+        ("moving", _ratio(a.moving)),
+        ("arrivals", str(a.arrivals)),
+        ("longest stand", _secs(a.longest_stand)),
+    ]
+    return "\n".join(_table(f"{layout_id}, seed {seed}", rows)) + "\n"
+
+
+def _table(title: str, rows: list[tuple[str, str]]) -> list[str]:
+    width = max(len(label) for label, _ in rows) + 2
+    column = max(len(value) for _, value in rows) + 2
+    return [title, "", *(f"{a.rjust(width)}{b.rjust(column)}" for a, b in rows)]
 
 
 def format_layout(layout: Layout) -> str:
@@ -201,6 +215,14 @@ def command_line() -> argparse.ArgumentParser:
     bench_parser.add_argument("scenario", help="e.g. crossover-yard/meet")
     bench_parser.add_argument(
         "--trace", action="store_true", help="also dump the JSONL event trace"
+    )
+
+    activity_parser = commands.add_parser(
+        "activity", help="count the trains that move while all keep asking for work"
+    )
+    activity_parser.add_argument("layout", choices=sorted(STATIONS))
+    activity_parser.add_argument(
+        "--seed", type=int, default=0, help="where the trains start (default 0)"
     )
 
     serve_parser = commands.add_parser(
@@ -367,6 +389,11 @@ def main(argv: list[str] | None = None, out: TextIO = sys.stdout) -> int:
         out.write(format_metrics(args.scenario, measured))
         if args.trace:
             out.write(trace)
+        return 0
+
+    if args.command == "activity":
+        ran = activity(run(args.layout, args.seed), RUN_S)
+        out.write(format_activity(args.layout, args.seed, ran))
         return 0
 
     if args.command == "readings":
