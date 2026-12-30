@@ -202,3 +202,30 @@ def test_a_long_train_sent_to_either_block_of_a_station_track_stands_on_both(
 
     assert railroad.completed() == ["a-1"]
     assert sorted(kept_by(railroad, "a")) == ["S1", "S2", "s.t"]
+
+
+def test_a_long_train_keeps_three_blocks_ahead_where_two_short_ones_come_first() -> (
+    None
+):
+    """`a`, 1500 mm, wants D from W over Y and X, 600 mm each, and Z. Each
+    transit into and out of Y crosses another. It is told into Y with X and
+    Z kept."""
+    blocks: dict[str, dict[str, int]] = {b: {"length": 2000} for b in "WZDVEQR"}
+    blocks |= {b: {"length": 600} for b in "YX"}
+    layout = Layout.from_document(
+        {
+            "layout": "two-short-blocks",
+            "blocks": blocks,
+            "connections": {
+                "j": {"transits": {"wy": ["W.B", "Y.A"], "ve": ["V.B", "E.A"]}},
+                "k": {"transits": {"yx": ["Y.B", "X.A"], "qr": ["Q.B", "R.A"]}},
+                "m": {"transits": {"xz": ["X.B", "Z.A"]}},
+                "n": {"transits": {"zd": ["Z.B", "D.A"]}},
+            },
+        }
+    )
+    railroad = Railroad(layout, {"a": "W"}, {"a": 1500})
+    railroad.wants("a", "W.B", "D.A")
+
+    assert railroad.told("a") == ["Y"]
+    assert kept_by(railroad, "a") == ["W", "j.wy", "Y", "k.yx", "X", "m.xz", "Z"]

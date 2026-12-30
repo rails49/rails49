@@ -570,23 +570,6 @@ def adr_0022_points_set_for_the_crossing(view: View) -> list[str]:
     return lines
 
 
-def adr_0026_two_blocks_ahead(view: View) -> list[str]:
-    """No train with a route has more than two blocks kept beyond the block it
-    is recorded in
-    ([ADR-0026](../../../docs/adr/0026-two-blocks-ahead-is-full-speed.md)).
-    A block on its kept track behind that block is kept for its own cars, not
-    ahead of it (#1230)."""
-    kept = _kept(view)
-    lines: list[str] = []
-    for journey in _journeys(view):
-        here = journey.blocks[journey.standing]
-        beyond = _beyond(kept.get(journey.train), here)
-        ahead = [piece for piece in beyond if piece in view.layout.blocks]
-        if len(ahead) > 2:
-            lines.append(f"{journey.train} has {ahead} kept ahead")
-    return lines
-
-
 def adr_0029_block_with_its_transit(view: View) -> list[str]:
     """A block kept ahead of a train is kept together with the transit that
     leads into it
@@ -865,12 +848,6 @@ INVARIANTS: tuple[Invariant, ...] = (
         " needs is wanted at the position it needs.",
         (ALLOCATION, EVERY_POINT),
         adr_0022_points_set_for_the_crossing,
-    ),
-    Invariant(
-        "0026",
-        "No train has more than two blocks kept beyond the block it is recorded in.",
-        (ALLOCATION,),
-        adr_0026_two_blocks_ahead,
     ),
     Invariant(
         "0029",

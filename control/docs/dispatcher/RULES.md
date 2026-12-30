@@ -438,8 +438,6 @@ No property is without a check.
 - Stock and an `unknown` sensor together. A telling can rest on a `clear`
   whose `occupied` is still on its way. No TLC case has both.
 - A `clear` reading under a train. TLC shows it.
-- A route that ends in a block shorter than the train: scenario 3 of
-  [#2174](https://github.com/rails49/rails49/issues/2174).
 - A placed train longer than its block.
 - Stock on a transit kept for no train.
 - Stock on a sensor ahead of a train, on track it was told onto. Its
