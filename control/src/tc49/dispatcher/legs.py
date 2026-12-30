@@ -8,7 +8,8 @@ after the other, and it may pass a block more than once.
 
 from collections import deque
 from collections.abc import Iterator, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from functools import cached_property
 from random import Random
 from typing import NamedTuple
 
@@ -107,6 +108,17 @@ class Terms:
     chance: str
     detour: int = 0
 
+    @cached_property
+    def shared(self) -> "Terms":
+        """These terms without the request's id: what every request shares."""
+        return replace(self, chance="")
+
+    @cached_property
+    def legs(self) -> dict[tuple[str, int], tuple["Leg", ...]]:
+        """The legs found for these terms, by the end and the points passed
+        (`Legs.at`). They go with the terms when the request ends."""
+        return {}
+
 
 class Spot(NamedTuple):
     """Where a train is on a request with `terms`: the end it leaves its block
@@ -153,12 +165,16 @@ class Legs:
     """The legs on one layout with its stopping places. A route's length is
     the number of blocks it enters, and a shortest route to the destination
     is one that enters the fewest. What it finds is kept, so each question is
-    worked out once."""
+    worked out once. It is kept without the request's id (`Terms.chance`),
+    so it does not grow with the number of requests; the order chance gives
+    is kept on the request's terms and goes with them."""
 
     def __init__(self, layout: Layout, places: frozenset[str]) -> None:
         self.layout = layout
         self.places = places
-        self._at: dict[Spot, tuple[Leg, ...]] = {}
+        # Each leg with the blocks the train enters to its destination by
+        # way of it, the leg's `then` without the request's id.
+        self._at: dict[Spot, tuple[tuple[Leg, int], ...]] = {}
         self._distance: dict[Spot, int | None] = {}
         self._ahead: dict[Spot, frozenset[str]] = {}
         self._last_places: dict[Terms, frozenset[frozenset[str]]] = {}
@@ -168,20 +184,36 @@ class Legs:
         most `detour` blocks more than a shortest one, the shorter first.
         Between equal ones chance decides, drawn from `chance` and the spot,
         so the same request at the same spot takes the same leg."""
-        if spot not in self._at:
-            total = self.distance(spot)
-            found = (
-                []
-                if total is None
-                else sorted(
-                    self._every_leg(spot, total + spot.terms.detour),
-                    key=lambda leg: leg.route.blocks,
+        found = spot.terms.legs.get((spot.end, spot.passed))
+        if found is None:
+            found = self._order(spot)
+            spot.terms.legs[spot.end, spot.passed] = found
+        return found
+
+    def _order(self, spot: Spot) -> tuple[Leg, ...]:
+        """The legs of `at`, put in order."""
+        shared = _shared(spot)
+        if shared not in self._at:
+            total = self.distance(shared)
+            self._at[shared] = tuple(
+                (leg, self._blocks_to_go(leg))
+                for leg in (
+                    []
+                    if total is None
+                    else sorted(
+                        self._every_leg(shared, total + spot.terms.detour),
+                        key=lambda leg: leg.route.blocks,
+                    )
                 )
             )
-            Random(f"{spot.terms.chance} {spot.end} {spot.passed}").shuffle(found)
-            found.sort(key=self._blocks_to_go)
-            self._at[spot] = tuple(found)
-        return self._at[spot]
+        found = list(self._at[shared])
+        Random(f"{spot.terms.chance} {spot.end} {spot.passed}").shuffle(found)
+        found.sort(key=lambda each: each[1])
+        terms = spot.terms
+        return tuple(
+            Leg(leg.route, leg.arrives, leg.then._replace(terms=terms), leg.place)
+            for leg, _ in found
+        )
 
     def _blocks_to_go(self, leg: Leg) -> int:
         """How many blocks the train enters to its destination by way of
@@ -197,6 +229,7 @@ class Legs:
     def ahead(self, spot: Spot) -> frozenset[str]:
         """The blocks and transits the train may take from `spot` before its
         destination, on any of its legs."""
+        spot = _shared(spot)
         if spot not in self._ahead:
             pieces: set[str] = set()
             seen, todo = {spot}, [spot]
@@ -212,6 +245,7 @@ class Legs:
     def last_places(self, terms: Terms) -> frozenset[frozenset[str]]:
         """The blocks the train takes at each place a request with `terms`
         can end at, entered from each block it can come from."""
+        terms = terms.shared
         if terms not in self._last_places:
             self._last_places[terms] = frozenset(
                 place_of(
@@ -227,6 +261,7 @@ class Legs:
     def distance(self, spot: Spot) -> int | None:
         """How many blocks the train enters from `spot` to its destination on
         a shortest route, or None where no route leads there."""
+        spot = _shared(spot)
         if spot not in self._distance:
             self._distance[spot] = self._breadth_first(spot)
         return self._distance[spot]
@@ -291,3 +326,8 @@ class Legs:
                             after,
                         )
                     )
+
+
+def _shared(spot: Spot) -> Spot:
+    """`spot` without the request's id: what every request shares."""
+    return spot._replace(terms=spot.terms.shared)
