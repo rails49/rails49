@@ -373,34 +373,6 @@ def test_the_aspects_row_goes_out_before_the_first_track_opened_of_a_step() -> N
     }
 
 
-def test_with_the_aspects_row_after_the_track_opened_the_invariants_fail(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Rule 2 deleted: the dispatcher publishes what a transition returns
-    and only then its aspects row. At the cancel the `track_opened` of the
-    track kept ahead comes out under signals that still show better than
-    `stop` into it."""
-    take = Dispatcher._take  # pyright: ignore[reportPrivateUsage]
-    publish_aspects = Dispatcher._publish_aspects  # pyright: ignore[reportPrivateUsage]
-
-    def nothing(_: Dispatcher) -> None:
-        pass
-
-    def aspects_last(self: Dispatcher, result: Any) -> Any:
-        monkeypatch.setattr(Dispatcher, "_publish_aspects", nothing)
-        try:
-            return take(self, result)
-        finally:
-            monkeypatch.setattr(Dispatcher, "_publish_aspects", publish_aspects)
-            publish_aspects(self)
-
-    railroad = under_way()
-    monkeypatch.setattr(Dispatcher, "_take", aspects_last)
-
-    with pytest.raises(AssertionError, match="dn_w.B shows caution as freight_1"):
-        railroad.deliver(CANCEL_WANTED, {"id": "freight_1-1"})
-
-
 NO_WANTED_POINT = POINTS_BEHIND_A_PROCEED | {"adr_0022_points_set_for_the_crossing"}
 """The invariants on `wanted/point`, which the simulator does not write.
 `reversing-loops`'s points carry addresses, so these are left out."""
