@@ -11,11 +11,13 @@ from bus.inventory import Refusal
 
 from tc49.bench.runner import Assembly, assemble_live
 from tc49.lib.layout import Layout
+from tc49.lib.roster import Roster
 from tc49.lib.scenario import TrainSpec
 from tests.dispatcher.test_stopping_places import routes, wants
 from tests.dispatcher.test_which_trains_start import completed, station_on_a_loop
-from tests.harness import events, minted, press, stock, ticks
+from tests.harness import events, minted, press, stock, ticks, train
 from tests.invariants import check
+from tests.track_plans import dog_bone
 
 PLACEMENT_WANTED = "tc49/dispatch/placement_wanted"
 
@@ -160,3 +162,44 @@ def test_an_order_a_placement_broke_is_looked_for_again_once_there_is_time() -> 
 
     assert completed(assembly) == {"a", "b"}
     assert routes(assembly)["b"][:3] == ["S2", "out.s2k", "K1"]
+
+
+def one_track_too_few(trains: int, looks: int) -> list[tuple[str, list[object]]]:
+    """`trains` trains in the tracks of a station each ask for the tracks of
+    the next, one fewer than the trains, the last of them with a priority, so
+    that it is tried first: there is no track for it. The stopwatch gives a
+    second in `looks` looks. Every other train arrives. The refusals of the
+    last one for the check."""
+    names = [f"t{n}" for n in range(trains)]
+    first, last = names[:-1], names[-1]
+    stopwatch = Stopwatch()
+    assembly = assemble_live(
+        Layout.from_document(dog_bone(stations=2, tracks=trains, line=1).document({})),
+        Roster("test", {t: train(400, 1 if t == last else None) for t in names}),
+        {t: TrainSpec(f"s0_{n}", "A-to-B") for n, t in enumerate(names)},
+        stopwatch=stopwatch,
+    )
+    check(assembly)
+    for each in first:
+        wants(assembly, each, *(f"s1_{n}.A" for n in range(trains - 1)))
+    stopwatch.step = 1 / looks
+    wants(assembly, last, *(f"s1_{n}.A" for n in range(trains - 1)))
+
+    ticks(assembly, 40 * trains)
+
+    assert completed(assembly) == set(first)
+    return [each for each in refusals(assembly, last) if each[0] == Refusal.UNSAFE]
+
+
+def test_the_time_ends_too_while_it_is_worked_out_whether_the_tracks_suffice() -> None:
+    """Of 8 trains, whether the tracks suffice for those still to go takes more
+    than 20 looks: the last train is refused with no obstacles."""
+    assert one_track_too_few(trains=8, looks=20)[0] == (Refusal.UNSAFE, [])
+
+
+def test_the_time_is_enough_to_work_out_whether_the_tracks_suffice() -> None:
+    """For 12 trains it takes no more than 16,000 looks: each refusal names
+    the trains in the way."""
+    said = one_track_too_few(trains=12, looks=16_000)
+
+    assert said and all(obstacles for _, obstacles in said)
