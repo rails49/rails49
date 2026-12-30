@@ -190,11 +190,8 @@ connections:
   railroad's `max_train_length` beside `units` (GLOSSARY.md, **Admits**,
   **Maximum train length**). They are the drawing's
   ([DRAWING.md](DRAWING.md#train-kinds-one-way-blocks-and-maximum-train-length)),
-  each absent where the drawing gives none. `admits` lists one or more of
-  `passenger`, `freight`, `mixed` and `special`, each once, and derivation
-  writes them in that order; `one_way` is `A-to-B` or `B-to-A`;
-  `max_train_length` is a positive integer in mm. Anything else is refused at
-  load, naming the block or the layout.
+  with its values, each absent where the drawing gives none. Anything else is
+  refused at load, naming the block or the layout.
   `Layout` reads them as `admits`, block name to a frozenset, `one_way`, block
   name to the direction, and `max_train_length`, an int or `None`. The two
   maps hold only the blocks that give the field: a block not in `admits`
@@ -513,8 +510,8 @@ trains:
   `mixed`, and none gives `light engine`, which is a real move rather than a
   degenerate case. A train with no cars has no kind. The two lists differ:
   `locomotive` is never a train's kind, and `mixed` and `light engine` are
-  never a model's. A block's `admits` lists
-  train kinds, but for `light engine`: such a train may go anywhere.
+  never a model's. A block's `admits` lists train kinds, but for
+  `light engine` ([GOALS.md](../GOALS.md#tracks)).
   A train that states a length is refused — two ways to know one length is
   the field that rots. Every library train is one synthetic `bench-<length>`
   car.

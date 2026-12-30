@@ -25,21 +25,19 @@ An **active** train has a request under way: it has been given its first leg
 and has not arrived. Every other train is **idle**, whether or not a request
 for it is pending.
 
-What the check is told of a train is rule 6 of [RULES.md](RULES.md):
-
-- A train that runs a leg counts where the leg ends: on the block it ends in,
-  and on the block before as well where the train is longer than that block.
-  The track it still runs over is not told, nor the track behind it.
-- A train at rest counts on every piece kept for it, those under its tail
-  included. A kept transit is told with the transits it conflicts with. An
-  active train is at rest once it has come to the end of its route so far.
+What the check is told of a train is rule 6 of [RULES.md](RULES.md). A train is
+at rest, in that rule, until its first leg and again once it has come to the end
+of its route so far. A leg ends on its last block, and on the block before as
+well where the train is longer than that one. A kept transit is told with the
+transits it conflicts with.
 
 The check brings to their destinations the active trains whose route does not
-reach there yet, and the trains that start. For each it knows the end it leaves
-its block by and the vias still to come. Every other train stands for good
-where it counts: an idle train, cars left by a split, and an active train that
-has its last leg. So does the train a listed join names, and it counts where it
-stands even while it runs.
+reach there yet, and the trains with no leg yet that it is asked to cover. For
+each it knows the end it leaves its block by and the vias still to come. Every
+other train stands for good where it counts: an idle train, cars left by a
+split, an active train that has its last leg, and one that no order covers. So
+does the train a listed join names, and it counts where it stands even while it
+runs.
 
 The check is not told that a block is disputed or a sensor `unknown`. No leg is
 given over such a block
@@ -71,7 +69,8 @@ The kept order says who can go after whom. It is not a schedule: a train that
 can take a leg by way 2 does not wait for its turn.
 
 The search tries the positions the trains can come to, and their number grows
-fast with the number of trains. It ends after 1 s
+fast with the number of trains. It ends when its time is up, and a later one
+does not try again what it found out
 ([DISPATCH.md](DISPATCH.md#time-model)). Two things keep it short. Where two
 trains can end only on the same track, or a train only where another stands for
 good, there is no order and nothing is searched. A train that can go straight
@@ -80,13 +79,13 @@ first and is not searched over.
 
 ## When it runs
 
-- At the start of each grant pass the kept order is tried with the trains where
-  they count now. Where it does not work, another is looked for: for all the
-  trains it covers, or else for as many of them as can arrive, taken by
-  priority. A train left out waits as if it had not started. It is given a leg
-  by way 3 alone.
-- At each start: an order for the trains covered and the ones that start
-  ([DISPATCH.md](DISPATCH.md#which-trains-start)).
+- At the start of each sweep the kept order is tried with the trains where they
+  count now. Where it does not work, another is looked for: for all the trains
+  it covers, or else for as many of them as can arrive, taken by priority. A
+  train left out waits as if it had not started: once it is at the end of its
+  route so far, it is tried again with the waiting ones.
+- For the trains that wait: an order for the trains covered and for these, alone
+  or together ([DISPATCH.md](DISPATCH.md#which-trains-start)).
 - At each leg, the first one included.
 
 A move on a leg already given is not checked, and neither is track that opens.
@@ -95,11 +94,11 @@ A move on a leg already given is not checked, and neither is track that opens.
 
 Every train that has set off arrives, but for what the next section names.
 
-1. **An order exists when a train starts.** A train starts only where an order
-   is found that covers it and every train covered before it, and that order is
-   kept. Trains that start together are covered by one order. For a train on a
-   longer way it is an order of its longer legs. So the order is there before
-   the first leg is given.
+1. **An order exists when a train starts.** A train is given its first leg only
+   where an order is found that covers it and every train covered before it, and
+   that order is kept. Trains that change places are covered by one order. For
+   a train on a longer way it is an order of its longer legs. So the order is
+   there before the first leg is given.
 2. **Each leg leaves a shorter order.** The next leg of the kept order leaves
    the rest of it, one leg less. Any other leg of a covered train is given only
    where a search finds an order with fewer legs than the kept one. So no train
@@ -108,7 +107,7 @@ Every train that has set off arrives, but for what the next section names.
    holds a piece of it, and no other train's leg ends on it. Only a train that
    runs over it can still be in the way. That train runs to the end of its own
    leg, its tail clears, and the leg is given. It needs no search, so it is
-   given after the 1 s as well.
+   given when the time is up as well.
 
 A train runs its leg to the end because nothing stands on it. When the leg is
 given no train at rest holds a piece of it, no other leg ends on it and no

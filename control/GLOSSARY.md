@@ -98,9 +98,7 @@ where one may be ([GOALS.md](docs/GOALS.md#tracks)).
 _Avoid_: transient (one letter from transit), type, category, purpose
 
 **Admits**:
-The set of train kinds a block takes. The dispatcher routes a train of another
-kind around the block unless its request names it, and a light engine may go
-anywhere ([GOALS.md](docs/GOALS.md#tracks)).
+The set of train kinds a block takes ([GOALS.md](docs/GOALS.md#tracks)).
 _Avoid_: permits, allows, filter
 
 **Terminal block**:
@@ -892,11 +890,11 @@ departure end ([SYSTEM.md](docs/SYSTEM.md#scheduler)).
 _Avoid_: command (the layout interface's imperatives), request, click, action
 
 **Request id**:
-The identity the scheduler mints for a request, used to drop duplicates and to
-tie a request's events together. It is opaque: uniqueness is the whole
-contract ([SYSTEM.md](docs/SYSTEM.md#scheduler)). One use reads it: the
-dispatcher draws the chance that picks between equal legs from it, so the
-same id on the same state takes the same leg.
+The identity the scheduler mints for a request, used to drop duplicates, to tie
+a request's events together and as the source of the chance that picks between
+equal legs. It means nothing beyond being unique
+([SYSTEM.md](docs/SYSTEM.md#scheduler),
+[DISPATCH.md](docs/dispatcher/DISPATCH.md#which-leg-a-train-is-given)).
 _Avoid_: event id (there is no envelope id)
 
 ### Interruptions

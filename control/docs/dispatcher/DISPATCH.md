@@ -40,8 +40,7 @@ avoidance at high throughput. Terminology follows [GLOSSARY.md](../../GLOSSARY.m
   clock — it never learns what time it is
   ([BUS.md](../../../bus/docs/BUS.md#time)) — so a simulator and a physical layout drive
   it the same way. It is handed a stopwatch, which gives a length of time and
-  never a time: the search for a finishing order ends 1 s after the grant pass
-  began.
+  never a time, to end the search for a finishing order (*Time model*).
 - **Signalled** — how far the dispatcher has locked ahead of a train is what
   the signal it faces shows. The aspect is published on the grant and on a
   last-value topic carrying every signalled end, and `layout` reads the far
@@ -405,8 +404,8 @@ These hold for every block a route enters:
 The block a train starts from is asked none of these, so a train a person
 placed there may leave
 ([#2290](https://github.com/rails49/rails49/issues/2290)). The train's length
-and kind and `short_blocks` are read when the request starts, and it goes on
-with them to its end.
+and kind and `short_blocks` are read when the finishing order comes to cover
+the train, and it goes on with them to the end of its request.
 
 #### Which leg a train is given
 
@@ -429,7 +428,7 @@ The first of these legs is given for which all of this holds:
   them ([SAFETY.md](SAFETY.md#state)).
 - No train under way comes the other way on it.
 - It does not lead over one transit back into the block it leaves.
-- For a train that starts, the first transit is open.
+- For the first leg of a request, the first transit is open.
 - The check allows it ([SAFETY.md](SAFETY.md#the-check)).
 
 Otherwise the train waits, and `grant_refused` says why its first leg is not
@@ -445,23 +444,27 @@ train still runs publishes nothing. One refused at rest does.
 
 #### Which trains start
 
-The waiting requests are tried in list order. A train starts where a finishing
-order exists that covers it beside the trains under way
-([SAFETY.md](SAFETY.md#the-check)). It is tried alone, then together with the
-waiting trains that stand on track it may go to, and then with those that stand
-on track these may go to. So two trains that want each other's tracks, or more
-of them in a circle, start together. Each then gets its first leg when that can
-be given. Until then its request is shown and handled as one that waits.
+The waiting requests are tried in list order, and with them each train under
+way that the finishing order left out and that is at the end of its route so
+far ([SAFETY.md](SAFETY.md#when-it-runs)). A train is covered where an order
+exists for it beside the trains covered already. It is tried alone, then
+together with the waiting trains that stand on track it may go to, and then with
+those that stand on track these may go to. So two trains that want each other's
+tracks, or more of them in a circle, are covered together. Each then gets its
+next leg when that can be given. A request starts with its first leg. Until
+then it is shown and handled as one that waits.
 
 #### A longer way
 
-While a request is under way, the waiting trains keep to the shortest routes.
-Where none is under way and no train can start, every combination of the
-waiting trains is tried, the smaller first, on the shortest routes and then
-with legs up to 4 blocks longer than the shortest from where the train is. A
-train that starts on a longer way has the same margin at each later leg. It
-takes the legs the finishing order has for it, so it does not circle. A train
-under way that started on a shortest route is not offered a longer one.
+While a request is under way, the waiting trains keep to the shortest routes. A
+train that the order left out and that is at rest counts as waiting here. Where
+no other is under way and no train can be covered, every combination of the
+waiting trains is tried, the smaller first, on the shortest routes and then on
+longer ways. A leg of a longer way may end up to 4 blocks further from the
+destination than where it begins. A train covered on a longer way has the same
+margin at each later leg. It takes the legs the finishing order has for it, so
+it does not circle. A train covered on a shortest route is not offered a longer
+one.
 
 ### Queue discipline
 
@@ -500,7 +503,7 @@ list, so a request can wait for as long as later requests keep taking the
 track it needs: the person ordering the list is the bound the refusal count
 was ([ADR-0012](../adr/0012-the-pending-scan-ages-by-refusal-count.md),
 superseded). The order only chooses which *safe* launch is tried first, and
-could change again without touching the safety core.
+could change again without touching the check.
 
 Starvation is thereby bounded by a person, not prevented in principle: max
 per-request latency remains the detector. Starvation is not deadlock; see
@@ -583,17 +586,24 @@ there is no grant beat, no sensor buffer and no clock — a simulator and a
 physical railroad drive it the same way, each pacing its own sensor stream.
 
 **The search ends after 1 s.** The dispatcher is handed a stopwatch, a
-function that gives seconds, and reads differences of it alone. The searches
-of one grant pass, together, end 1 s after the pass began. Then a leg that is
-not the next one of the kept order is refused `unsafe` with no obstacles, and
-the train is tried again at the next pass that something causes; no timer is
-set. The next leg of the kept order needs no search and is still given, so the
-trains under way arrive while nothing breaks that order. Where a person's act
-has broken it and the time runs out before another is found, the trains it
-covered wait and stay covered, and the search is tried again at the next pass.
-The process hands the dispatcher a stopwatch that runs; the bench and the tests
-hand it one that stands still or that they set, so that a run gives the same
-result each time.
+function that gives seconds, and reads differences of it alone. The searches of
+one sweep, together, end 1 s after the sweep began, and so does the question
+whether the tracks suffice for the trains, which each search asks. Then a leg
+that is not the next one of the kept order is refused `unsafe` with no
+obstacles, and the train is tried again at the next sweep that something causes;
+no timer is set. The next leg of the kept order needs no search and is still
+given, so the trains under way arrive while nothing breaks that order. Where a
+person's act has broken it and the time runs out before another is found, the
+trains it covered wait and stay covered, and the search is tried again at the
+next sweep. The process hands the dispatcher a stopwatch that runs; the bench
+and the tests hand it one that stands still or that they set, so that a run
+gives the same result each time.
+
+**What a search found out is remembered.** A search that finds no order leaves
+every position it looked at remembered as having none, and one that the time cut
+off goes on where it stopped when a later sweep asks for it again. So a sweep
+does not spend its second on what an earlier one found out. Past 100,000
+positions all of them are forgotten.
 
 **A reading applies where it lands.** A sensor reports a level on
 `state/settled/sensor`, so a repeated reading re-asserts what the dispatcher already
@@ -725,8 +735,9 @@ in *Locking*.
    told into is offered its next move, without its second block. At the end of
    its route so far it is offered its next leg first.
 2. **Launches.** The waiting requests in list order, the queue discipline
-   above. Then each join whose train stands in the block before is offered its
-   last move.
+   above, and among them the trains at the end of their route so far that the
+   finishing order left out, which pass 1 passes over. Then each join whose
+   train stands in the block before is offered its last move.
 3. **Second blocks.** Each active train with a move outstanding, and nothing
    locked beyond the block that move enters, asks for the transit and block
    after it (*Locking*). Where that move is the last of its route so far, it
