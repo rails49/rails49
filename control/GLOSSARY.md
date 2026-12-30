@@ -98,8 +98,9 @@ where one may be ([GOALS.md](docs/GOALS.md#tracks)).
 _Avoid_: transient (one letter from transit), type, category, purpose
 
 **Admits**:
-The set of train kinds a block takes. It is advice on the same terms as a role,
-and nothing enforces it ([GOALS.md](docs/GOALS.md#tracks)).
+The set of train kinds a block takes. The dispatcher routes a train of another
+kind around the block unless its request names it, and a light engine may go
+anywhere ([GOALS.md](docs/GOALS.md#tracks)).
 _Avoid_: permits, allows, filter
 
 **Terminal block**:

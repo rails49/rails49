@@ -1171,7 +1171,8 @@ and publishes no timetable row.
 
 *Reads* the layout and the railroad's **roster**: train lengths for the
 admission fit check, made only while `tc49/layout/state/settings` says
-`short_blocks` is `false`, and the whole of what makes a train **known**
+`short_blocks` is `false`, train kinds for the blocks a route may take, and the
+whole of what makes a train **known**
 ([ADR-0039](adr/0039-a-train-may-be-off-the-layout.md)).
 
 A run is built from a railroad, and nothing in a railroad places its trains

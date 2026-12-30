@@ -198,8 +198,10 @@ connections:
   `Layout` reads them as `admits`, block name to a frozenset, `one_way`, block
   name to the direction, and `max_train_length`, an int or `None`. The two
   maps hold only the blocks that give the field: a block not in `admits`
-  allows every type, and one not in `one_way` is run both ways. Nothing reads
-  them yet.
+  allows every type, and one not in `one_way` is run both ways. The
+  dispatcher's route search reads the two maps
+  ([DISPATCH.md](../dispatcher/DISPATCH.md#route-selection)). Nothing reads
+  `max_train_length` yet.
 - **`points` names transits, and only some of them.** Every key under it is a
   transit of the same connection, checked at load. A transit whose way crosses
   no point is absent rather than empty, as is the whole `points` key where a
@@ -510,9 +512,7 @@ trains:
   degenerate case. A train with no cars has no kind. The two lists differ:
   `locomotive` is never a train's kind, and `mixed` and `light engine` are
   never a model's. A block's `admits` lists
-  train kinds, so an engine shed takes `[light engine]` and never
-  `[locomotive]`
-  ([ADR-0046](../adr/0046-a-blocks-role-and-filter-are-advice-to-the-generator.md)).
+  train kinds, but for `light engine`: such a train may go anywhere.
   A train that states a length is refused — two ways to know one length is
   the field that rots. Every library train is one synthetic `bench-<length>`
   car.

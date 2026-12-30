@@ -37,16 +37,24 @@ block gives none.
 A block also says what it is for. Its **role** — `station`, `siding` or
 `through` — is whether a train may be sent there and how long it may then
 stand: called at and left again, held as long as it likes, or never a
-destination. What it **admits** is a set of train kinds. Both are advice to
-the generator that invents traffic, never feasibility: a person may send any
-train anywhere the steel allows, and the dispatcher checks neither
+destination. It is advice to the generator that invents traffic, never
+feasibility, and the dispatcher does not check it
 ([ADR-0046](adr/0046-a-blocks-role-and-filter-are-advice-to-the-generator.md)).
 A block with no role is a station, and `through` on a terminal block is a
-headshunt rather than a contradiction. A block with no admits takes every
-kind, and `[passenger, mixed]` takes a mixed train and refuses a freight one.
-Nothing enforces admits: a request that sends a train to a block shorter
-than it is already refused on length as `no_fit`, and what is left is policy
-the layout permits.
+headshunt rather than a contradiction.
+
+What a block **admits** is a set of train kinds. The dispatcher routes a train
+only over blocks that admit its kind. A request that names a block, as its
+destination or as a via, sends the train there whatever its kind. A light
+engine hauls nothing and may go anywhere. A block with no admits takes every
+kind, and `[passenger, mixed]` takes a mixed train and not a freight one.
+
+A block may be **one-way**. The dispatcher sends a train into it only by the
+end its direction starts at, also where the request names the block.
+
+A person may place a train in any block, whatever its kind and whichever way it
+points, and a train that points against a one-way block's direction may leave
+it.
 
 **Connections** join one end (`A` or `B`) of each of one or more blocks, and
 are realized by zero or more turnouts. The ways a train can traverse a
