@@ -1,30 +1,13 @@
 {
   "scenario": "reversing-loops-v0/saturation",
-  "k": 2,
-  "strategies": {
-    "FullRoute": {
-      "status": "ok",
-      "makespan": 1470.0,
-      "seconds": 1470.0,
-      "completed": 15,
-      "rejected": 0,
-      "mean_latency": 818.0,
-      "max_latency": 1470.0,
-      "mean_utilization": 0.3614,
-      "moves_per_minute": 1.2245,
-      "stalls": []
-    },
-    "Incremental": {
-      "status": "ok",
-      "makespan": 1230.0,
-      "seconds": 1230.0,
-      "completed": 15,
-      "rejected": 0,
-      "mean_latency": 684.0,
-      "max_latency": 1230.0,
-      "mean_utilization": 0.362,
-      "moves_per_minute": 1.4634,
-      "stalls": []
-    }
-  }
+  "status": "ok",
+  "makespan": 1230.0,
+  "seconds": 1230.0,
+  "completed": 15,
+  "rejected": 0,
+  "mean_latency": 684.0,
+  "max_latency": 1230.0,
+  "mean_utilization": 0.362,
+  "moves_per_minute": 1.4634,
+  "stalls": []
 }

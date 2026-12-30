@@ -23,8 +23,8 @@ from bus.bus import InProcessBus, Payload
 from bus.clock import Clock
 from bus.inventory import AUTOMATIC
 
-from tc49.bench.runner import DEFAULT_K, NONCE, facing, placement
-from tc49.dispatcher import Dispatcher, Incremental
+from tc49.bench.runner import NONCE, facing, placement
+from tc49.dispatcher import Dispatcher
 from tc49.layout import LayoutInterface
 from tc49.scheduler import Scheduler
 from tests.harness import actives, load
@@ -330,7 +330,7 @@ def test_a_drain_under_a_train_partway_along_its_route_cuts() -> None:
     stood = placement(scenario.trains)
     app = LayoutInterface(bus, layout, roster, clock, position=stood)
     Scheduler(bus, layout, facing(scenario.trains), nonce=NONCE)
-    dispatcher = Dispatcher(bus, layout, roster, stood, Incremental(layout, DEFAULT_K))
+    dispatcher = Dispatcher(bus, layout, roster, stood)
     checked(bus, layout, roster)
     track = live(bus)
     # Every sensor heard, or each block is out of use and nothing is granted.

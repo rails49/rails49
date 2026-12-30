@@ -1,32 +1,16 @@
-# crossover-yard/route-blindness — the differential's committed counterexample
-# (#28, property 3), shrunk by Hypothesis; now the regression fixture for
-# congestion-aware costing (#33), which fixed it.
+# crossover-yard/route-blindness — the regression fixture for congestion-aware
+# costing (#33), shrunk by Hypothesis (#28).
 #
-# ARCHITECTURE.md first stated the differential as "`Incremental` completes
-# every request set `FullRoute` completes, in no more boundaries". This scenario
-# falsified the count half, on two trains and two requests, with no idle
-# obstacle and no starvation anywhere: both strategies completed both
-# requests, and `FullRoute` was a boundary FASTER.
+# t2's two candidates tie at two transits, and the one over the crossover into
+# dn_e is lexicographically first. When t2 launches, only the first increment of
+# t1's route is locked, so dn_e, further along it, looks free. Without costing
+# t2 commits to dn_e, one train waits for the other, and the run ends a transit
+# later.
 #
-# The mechanism was that incremental locking hid contention from route
-# selection. `FullRoute` locked t1's whole route up front, so when t2
-# launched its first candidate — over the crossover into dn_e, both
-# candidates tying at two transits and dn_e lexicographically first — that
-# candidate was visibly blocked, and t2 fell through to the up line. The two
-# trains then ran on separate lines and both finished at boundary 3.
-# `Incremental` locked only t1's first increment, so dn_e still looked free
-# when t2
-# launched; t2 committed to dn_e, t1 was refused `held` on dn_e, waited, and
-# finished at boundary 4. Locking a whole route up front is not merely
-# conservative: it is INFORMATIVE, and it was the information the next
-# launch's route choice ran on.
-#
-# Congestion-aware costing (#33) feeds committed routes into the route
-# ordering directly (DISPATCH.md, route selection), so t1 across dn_e demotes
-# t2's crossover candidate under both strategies: t2 takes the up line at its
-# first candidate, and both strategies finish at boundary 3. Asserted exactly in
-# test_incremental.py. Nothing here was ever a safety defect; both strategies
-# stay deadlock-free throughout.
+# Costing feeds committed routes into the route ordering (DISPATCH.md, route
+# selection), so t1 across dn_e demotes t2's crossover candidate: t2 takes the
+# up line at its first candidate and the two trains run side by side. Asserted
+# exactly in test_incremental.py.
 
 scenario: route-blindness
 layout: crossover-yard

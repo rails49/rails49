@@ -9,9 +9,6 @@ with the real assembly and asserts through the trace — the same events a
 future UI would consume — rather than through dispatcher internals. The
 scenario files are ordinary committed fixtures, the format a shrunk
 Hypothesis counterexample comes out in (ARCHITECTURE.md, tests).
-
-Every one of these runs under `Incremental`: `FullRoute` never consults
-`safe()`, so it is not the strategy any of these conditions is about.
 """
 
 from typing import Any
@@ -19,7 +16,6 @@ from typing import Any
 from bus.inventory import ON
 
 from tc49.bench.runner import assemble_live
-from tc49.dispatcher import Incremental
 from tc49.lib.scenario import TrainSpec
 from tests.harness import (
     POWER_WANTED,
@@ -38,7 +34,7 @@ REQUEST_WANTED = "tc49/schedule/request_wanted"
 
 def trace_of(scenario_id: str) -> str:
     layout, _roster, scenario = load(scenario_id)
-    return run(layout, _roster, scenario, Incremental)
+    return run(layout, _roster, scenario)
 
 
 def latencies(trace: str) -> dict[str, float]:
@@ -220,7 +216,7 @@ def test_a_train_that_cannot_finish_stops_only_itself() -> None:
         stuck: TrainSpec("C1", "B-to-A"),
         running: TrainSpec("C2", "A-to-B"),
     }
-    assembly = assemble_live(layout, roster, trains, Incremental)
+    assembly = assemble_live(layout, roster, trains)
     press(assembly, *power(ON))
     press(assembly, REQUEST_WANTED, {"train": stuck, "dest": ["C6.A"]})
     assert "C3b" in events(assembly.trace, "route_chosen")[-1]["route"]

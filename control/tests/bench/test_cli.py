@@ -1,4 +1,4 @@
-"""`tc49 bench`: the comparison table, the k flag, the trace dump (#30),
+"""`tc49 bench`: the table of metrics, the trace dump (#30),
 `tc49 layout show` (#45), `tc49 generate` (#52, #126), what `tc49 serve` reads
 (#320), how it ends (#410), and `tc49 speed-profiles`."""
 
@@ -33,14 +33,15 @@ def run_cli(*argv: str) -> str:
     return out.getvalue()
 
 
-def test_bench_prints_the_metrics_for_both_strategies() -> None:
+def test_bench_prints_one_column_of_metrics() -> None:
     printed = run_cli("bench", "crossover-yard/meet")
-    assert "crossover-yard/meet  (k = 2)" in printed
-    assert "FullRoute" in printed and "Incremental" in printed
+    assert printed.startswith("crossover-yard/meet\n")
     for metric in ("status", "makespan", "latency mean", "latency max"):
         assert metric in printed
     assert "utilization" in printed and "moves/min" in printed
     assert "stalled" not in printed
+    [makespan] = [line.split() for line in printed.splitlines() if "makespan" in line]
+    assert len(makespan) == 2
 
 
 def test_bench_reports_the_stall_diagnosis_instead_of_a_makespan() -> None:
@@ -52,25 +53,14 @@ def test_bench_reports_the_stall_diagnosis_instead_of_a_makespan() -> None:
     assert "2 candidate(s) blocked" in printed
 
 
-def test_k_is_overridable_and_changes_what_a_launch_may_try() -> None:
-    # Congestion-aware costing (#33) sorts the obstructed candidate last, so
-    # k = 1 no longer stalls the flexible request here — what k still caps is
-    # how many candidates a refused launch tries, visible in the stall
-    # diagnosis of the genuinely blocked one.
-    at_two = run_cli("bench", "reversing-loops-v0/flexibility")
-    at_one = run_cli("bench", "-k", "1", "reversing-loops-v0/flexibility")
-    assert "(k = 1)" in at_one
-    assert "fixed-1 stalled — 'station_c_2' held by 'resident' (held, 1" in at_one
-    assert "fixed-1 stalled — 'station_c_2' held by 'resident' (held, 2" in at_two
-
-
-def test_there_is_no_sweep() -> None:
+@pytest.mark.parametrize("argv", [["sweep"], ["bench", "-k", "2", "a/b"]])
+def test_there_is_no_sweep_and_no_route_budget(argv: list[str]) -> None:
     with pytest.raises(SystemExit):
-        command_line().parse_args(["sweep"])
+        command_line().parse_args(argv)
 
 
 def test_the_trace_flag_dumps_the_jsonl_events() -> None:
-    printed = run_cli("bench", "crossover-yard/meet", "--trace", "Incremental")
+    printed = run_cli("bench", "crossover-yard/meet", "--trace")
     lines = [
         json.loads(line)
         for line in printed.splitlines()
@@ -220,7 +210,7 @@ def test_the_benchmark_reads_the_fixtures_whatever_the_store_holds(
     checkout, so no store of anyone's can move one — `bench` finds the
     fixtures and never asks where the installation's store is (#320)."""
     monkeypatch.setenv(STORE_ENV, str(tmp_path / "not-even-there"))
-    assert "crossover-yard/meet  (k = 2)" in run_cli("bench", "crossover-yard/meet")
+    assert "makespan" in run_cli("bench", "crossover-yard/meet")
     assert run_cli("layout", "show", "crossover-yard").startswith("crossover-yard")
 
 

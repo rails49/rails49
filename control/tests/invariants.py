@@ -23,7 +23,6 @@ from dataclasses import replace
 
 from bus.bus import InProcessBus, Payload
 
-from tc49.dispatcher import Incremental
 from tc49.lib.invariants import (
     HISTORY_INVARIANTS,
     INVARIANTS,
@@ -37,14 +36,10 @@ from tc49.lib.invariants import (
 from tc49.lib.layout import Layout
 from tc49.lib.payload import train_joined
 from tc49.lib.roster import Roster
-from tests.harness import Assembly, StrategyFactory
+from tests.harness import Assembly
 from tests.interleaving import InterleavingBus
 
 TRAIN_JOINED = "tc49/dispatch/train_joined"
-
-INCREMENTAL_ONLY = frozenset({"0026"})
-"""The ADRs whose invariant holds only where the dispatcher runs
-`Incremental`: the strategy is not on the bus, so the caller says it."""
 
 POINTS_BEHIND_A_PROCEED = frozenset(
     {"adr_0093_points_asked_for_a_proceed", "adr_0093_points_had_their_gap"}
@@ -82,14 +77,12 @@ def checked(
     bus: InProcessBus,
     layout: Layout,
     roster: Roster,
-    strategy: StrategyFactory = Incremental,
     without: AbstractSet[str] = frozenset(),
     reread: Callable[[], Roster | None] | None = None,
 ) -> None:
     """Check the invariants on `bus` from now on.
 
-    `strategy` is the dispatcher's, which decides whether ADR-0026 is among
-    them. `without` names invariants by function to leave out, each one the
+    `without` names invariants by function to leave out, each one the
     assembly cannot meet. `reread` reads the store's roster again: at
     `train_joined` the joining train's cars are replaced from it and the
     train joined dropped, as `layout` does (#2136), so the record gives the
@@ -99,7 +92,6 @@ def checked(
         invariant
         for invariant in INVARIANTS
         if invariant.breaches.__name__ not in without
-        and (strategy is Incremental or invariant.adr not in INCREMENTAL_ONLY)
     ]
     each_message = [invariant for invariant in held if not cross_app(invariant)]
     record = Record(layout, bus.last_values, roster)
@@ -175,9 +167,8 @@ def checked(
 
 def check(
     assembly: Assembly,
-    strategy: StrategyFactory = Incremental,
     without: AbstractSet[str] = frozenset(),
     reread: Callable[[], Roster | None] | None = None,
 ) -> None:
     """`checked` over an assembly's bus, drawing and roster."""
-    checked(assembly.bus, assembly.layout, assembly.roster, strategy, without, reread)
+    checked(assembly.bus, assembly.layout, assembly.roster, without, reread)

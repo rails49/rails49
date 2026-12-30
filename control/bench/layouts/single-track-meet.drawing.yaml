@@ -4,8 +4,8 @@
 # Two single-track sections joined by a passing loop, with a two-track terminus
 # at each end. Opposing trains must meet somewhere: each needs both single-track
 # sections, so one has to stand in a loop track while the other runs past it.
-# Which loop track, and which train waits, is the meet-pass decision — a launch
-# choice under `Incremental` and a serialisation under `FullRoute`.
+# Which loop track, and which train waits, is the meet-pass decision, a launch
+# choice.
 #
 # Property-test railroad only, excluded from the benchmark set: its throughput
 # story is the same one crossover-yard tells, faster.

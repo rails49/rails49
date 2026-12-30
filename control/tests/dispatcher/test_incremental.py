@@ -1,6 +1,6 @@
-"""Incremental locking gated by safe(): issue #27's acceptance criteria."""
+"""Locking an increment at a time, gated by safe(): issue #27's acceptance
+criteria."""
 
-from tc49.dispatcher import Incremental
 from tc49.lib.layout import Layout
 from tc49.lib.scenario import RequestSpec, Scenario, TrainSpec
 from tc49.store import AssetStore
@@ -60,7 +60,7 @@ def test_facing_pair_refuses_a_launch_and_quiesces() -> None:
         ),
     )
     # `run()` returning is quiescence.
-    trace = run(layout, stock(t_west=500, t_east=500), scenario, Incremental)
+    trace = run(layout, stock(t_west=500, t_east=500), scenario)
     assert len(events(trace, "request_admitted")) == 2
     assert events(trace, "request_completed") == []
     assert events(trace, "move") == []  # never a collision, never movement
@@ -69,13 +69,11 @@ def test_facing_pair_refuses_a_launch_and_quiesces() -> None:
     assert {"resource": "east", "holder": "t_east"} in refusals[0]["obstacles"]
 
 
-def test_meet_completes_under_incremental_in_no_more_time() -> None:
+def test_meet_completes() -> None:
     layout, _roster, scenario = load("crossover-yard/meet")
-    full = run(layout, _roster, scenario)
-    incremental = run(layout, _roster, scenario, Incremental)
-    completed = {line["id"] for line in events(incremental, "request_completed")}
+    trace = run(layout, _roster, scenario)
+    completed = {line["id"] for line in events(trace, "request_completed")}
     assert completed == {"freight_1-1", "express_2-1", "freight_1-2"}
-    assert final_time(incremental) <= final_time(full)
 
 
 def test_concurrent_pair_held_simultaneously_and_undeclared_pairs_never() -> None:
@@ -89,7 +87,7 @@ def test_concurrent_pair_held_simultaneously_and_undeclared_pairs_never() -> Non
             RequestSpec("t_dn", "dn_w.B", ("dn_e.A",)),
         ),
     )
-    trace = run(layout, stock(t_up=600, t_dn=600), straights, Incremental)
+    trace = run(layout, stock(t_up=600, t_dn=600), straights)
     assert {line["id"] for line in events(trace, "request_completed")} == {
         "t_up-1",
         "t_dn-1",
@@ -110,7 +108,7 @@ def test_concurrent_pair_held_simultaneously_and_undeclared_pairs_never() -> Non
             RequestSpec("t_dn", "dn_w.B", ("up_e.A",)),
         ),
     )
-    trace = run(layout, stock(t_up=600, t_dn=600), crossing, Incremental)
+    trace = run(layout, stock(t_up=600, t_dn=600), crossing)
     assert {line["id"] for line in events(trace, "request_completed")} == {
         "t_up-1",
         "t_dn-1",
@@ -146,7 +144,7 @@ def test_shared_destination_refusal_names_the_committed_train() -> None:
             RequestSpec("t_yellow", "station_c_3.A", ("station_a_1.A",)),
         ),
     )
-    trace = run(layout, stock(t_blue=900, t_yellow=900), scenario, Incremental)
+    trace = run(layout, stock(t_blue=900, t_yellow=900), scenario)
     assert events(trace, "request_completed", rid="t_blue-1")
     refused = events(trace, "grant_refused", rid="t_yellow-1")
     assert refused[0]["reason"] == "unsafe"
@@ -154,42 +152,31 @@ def test_shared_destination_refusal_names_the_committed_train() -> None:
 
 
 def test_route_blindness_is_fixed_by_congestion_aware_costing() -> None:
-    # The differential's committed counterexample (#28, property 3), shrunk by
-    # Hypothesis: before congestion-aware costing (#33), `Incremental` was a
-    # transit SLOWER here, because only `FullRoute`'s up-front locks let t2's
-    # launch see t1 across its first candidate. Costing restores that signal
-    # from committed routes, so both strategies now steer t2 to the up line
-    # at the first candidate and finish together. See the scenario file.
+    # Before congestion-aware costing (#33) t2's launch did not see t1 across
+    # its first candidate, waited behind it and finished a transit later.
+    # Costing counts the blocks of t1's committed route, so t2 takes the up
+    # line at the first candidate. See the scenario file.
     layout, _roster, scenario = load("crossover-yard/route-blindness")
-    full = run(layout, _roster, scenario)
-    incremental = run(layout, _roster, scenario, Incremental)
-    assert {line["id"] for line in events(full, "request_completed")} == {
+    trace = run(layout, _roster, scenario)
+    assert {line["id"] for line in events(trace, "request_completed")} == {
         "t1-1",
         "t2-1",
     }
-    assert {line["id"] for line in events(incremental, "request_completed")} == {
-        "t1-1",
-        "t2-1",
-    }
-    # t1's route congests dn_e — locked under FullRoute, committed under
-    # Incremental — so t2's candidate over the up line sorts first for both.
-    assert [line["k_tried"] for line in events(full, "route_chosen")] == [1, 1]
-    assert [line["k_tried"] for line in events(incremental, "route_chosen")] == [1, 1]
+    assert [line["k_tried"] for line in events(trace, "route_chosen")] == [1, 1]
     # Two transits each, run in parallel, the second granted as the head is in:
     # at the default 30 s delays the last head is in 60 simulated seconds in,
     # and its entry sensor clears, and the far sensor reads, two clearing delays
     # after that.
-    assert final_time(full) == 120.0
-    assert final_time(incremental) == 120.0
+    assert final_time(trace) == 120.0
 
 
 def test_transits_are_never_held_across_a_wait() -> None:
-    # Lemma 1 made observable: under Incremental every lock grant beyond the
+    # Lemma 1 made observable: every lock grant beyond the
     # startup standing locks is one transit with its far block, atomically,
     # and every release is a block the tail has left, or a transit with
     # whatever of the train is still behind it (#1171).
     layout, _roster, scenario = load("crossover-yard/meet")
-    trace = run(layout, _roster, scenario, Incremental)
+    trace = run(layout, _roster, scenario)
     for line in events(trace, "track_kept"):
         resources = line["pieces"]
         if line["time"] == 0.0 and len(resources) == 1:
@@ -217,7 +204,7 @@ def test_a_grant_over_a_transit_not_yet_locked_locks_it_and_waits_for_it() -> No
             RequestSpec("mover", "C4.A", ("C2.A",)),
         ),
     )
-    lines = events(run(layout, stock(crosser=250, mover=250), scenario, Incremental))
+    lines = events(run(layout, stock(crosser=250, mover=250), scenario))
     transit = "j1.A2_A__CE2_B"
 
     def mover(event: str) -> list[int]:

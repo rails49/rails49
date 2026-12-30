@@ -288,13 +288,3 @@ def test_a_block_out_of_use_anywhere_on_the_whole_route_leaves_it_out() -> None:
         (frozenset({"c.A"}),), ("b1.A", "b2.A"), out_of_use=frozenset({"b2"})
     )
     assert routes == [("a", "b1", "c", "a", "b1")]
-
-
-def test_no_repeat_offers_only_whole_routes_that_repeat_nothing() -> None:
-    args = ((frozenset({"c.A"}),), ("b1.A", "neck.A"))
-    assert len(blocks_via(*args)) == 4
-    assert blocks_via(*args, no_repeat=True) == [
-        ("a", "b1", "c", "neck"),
-        ("a", "b2", "c", "neck"),
-    ]
-    assert blocks_via((frozenset({"b1.A"}),), ("a.A",), no_repeat=True) == []

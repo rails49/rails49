@@ -1,4 +1,4 @@
-"""The five properties of ARCHITECTURE.md, over the real assembly.
+"""The four properties of ARCHITECTURE.md, over the real assembly.
 
 Every generated case wires scheduler, dispatcher and simulator on
 one in-process bus and interacts only by publishing and observing events, so
@@ -10,18 +10,17 @@ ADR-0096).
 
 from typing import Any
 
-import pytest
 import yaml
 from bus.bus import Payload
 from hypothesis import given, note, settings
 from hypothesis import strategies as st
 
-from tc49.dispatcher import Dispatcher, FullRoute, Incremental
+from tc49.dispatcher import Dispatcher
 from tc49.dispatcher.dispatch import Request, effective_departure
 from tc49.dispatcher.routing import candidates
 from tc49.dispatcher.rules import broken
 from tc49.dispatcher.safety import safe
-from tc49.dispatcher.strategy import congested, state_view
+from tc49.dispatcher.strategy import K, congested, state_view
 from tc49.store import AssetStore
 from tests.generate import fixture_yaml, scenarios
 from tests.harness import ASSETS, Assembly, actives, build, events, run
@@ -29,7 +28,6 @@ from tests.interleaving import InterleavingBus
 from tests.invariants import check as check_invariants
 from tests.kept_track import kept_for, placed
 
-K = 2  # the default candidate budget; the k axis is swept by `tc49 sweep`
 TICK_LIMIT = 100  # a backstop against live-lock, never the normal stop
 
 EXAMPLES = settings(deadline=None, max_examples=200)
@@ -69,8 +67,8 @@ def test_safety_invariant_holds_after_every_grant(
     much later."""
     doc, layout, roster, scenario = case
     note(fixture_yaml(doc))
-    assembly = build(layout, roster, scenario, Incremental, K)
-    check_invariants(assembly, Incremental)
+    assembly = build(layout, roster, scenario)
+    check_invariants(assembly)
 
     def check(topic: str, payload: Payload) -> None:
         assert safe(
@@ -82,21 +80,18 @@ def test_safety_invariant_holds_after_every_grant(
     assert safe(*state_view(assembly.dispatcher.state))
 
 
-@pytest.mark.parametrize("strategy", [Incremental, FullRoute])
 @given(scenarios())
 @EXAMPLES
 def test_the_table_keeps_its_rules_after_every_event(
-    strategy: type[Incremental | FullRoute],
     case: tuple[dict[str, Any], Any, Any, Any],
 ) -> None:
-    """The rules on kept track (#761) hold between events under both
-    strategies: the bus delivers one event at a time, so a subscriber to
-    every topic reads the state each handler left behind, never one caught
-    mid-handler."""
+    """The rules on kept track (#761) hold between events: the bus delivers
+    one event at a time, so a subscriber to every topic reads the state each
+    handler left behind, never one caught mid-handler."""
     doc, layout, roster, scenario = case
     note(fixture_yaml(doc))
-    assembly = build(layout, roster, scenario, strategy, K)
-    check_invariants(assembly, strategy)
+    assembly = build(layout, roster, scenario)
+    check_invariants(assembly)
 
     def check(topic: str, payload: Payload) -> None:
         assert broken(assembly.dispatcher.state.table) == [], f"after {topic} {payload}"
@@ -136,7 +131,7 @@ def assert_quiescence_is_a_permanent_obstacle(assembly: Assembly) -> None:
             depart,
             req.arrivals,
             state.roster[req.train],
-            assembly.k,
+            K,
             congested(state, req.train),
         )
         for route in routes:
@@ -150,45 +145,13 @@ def assert_quiescence_is_a_permanent_obstacle(assembly: Assembly) -> None:
 def test_quiescence_is_always_a_permanent_obstacle(
     case: tuple[dict[str, Any], Any, Any, Any],
 ) -> None:
-    """Property 2, under the research core."""
+    """Property 2."""
     doc, layout, roster, scenario = case
     note(fixture_yaml(doc))
-    assembly = build(layout, roster, scenario, Incremental, K)
-    check_invariants(assembly, Incremental)
+    assembly = build(layout, roster, scenario)
+    check_invariants(assembly)
     assembly.simulator.run(TICK_LIMIT)
     assert_quiescence_is_a_permanent_obstacle(assembly)
-
-
-@given(scenarios())
-@EXAMPLES
-def test_differential_against_the_baseline(
-    case: tuple[dict[str, Any], Any, Any, Any],
-) -> None:
-    """Property 3. The same harness run twice with the locking strategy
-    swapped, so the baseline gets the same oracle the research core does:
-    both quiesce, and whatever either leaves behind is a permanent obstacle
-    rather than a wedge.
-
-    ARCHITECTURE.md states this property with a second, stronger half —
-    "`Incremental` completes every request set `FullRoute` completes, in no
-    more boundaries" — and that half is false, which is what this suite
-    exists to find out. Every form of it falls to adversarial search: the completed
-    sets can be incomparable, the counts can favour either side, and even
-    when both strategies complete exactly the same set `Incremental` can be
-    slower. `bench/scenarios/crossover-yard/route-blindness.scenario.yaml` is the
-    shrunk counterexample, kept as the regression fixture for the
-    congestion-aware costing (#33) that removed its mechanism; the write-up
-    is in the scenario file. The dominance claim stays withdrawn: the
-    throughput claim belongs to the measured benchmark workloads
-    (BENCHMARKS.md), not to arbitrary ones.
-    """
-    doc, layout, roster, scenario = case
-    note(fixture_yaml(doc))
-    for strategy in (FullRoute, Incremental):
-        assembly = build(layout, roster, scenario, strategy, K)
-        check_invariants(assembly, strategy)
-        assembly.simulator.run(TICK_LIMIT)
-        assert_quiescence_is_a_permanent_obstacle(assembly)
 
 
 @given(scenarios())
@@ -196,19 +159,18 @@ def test_differential_against_the_baseline(
 def test_traces_are_byte_identical_across_runs(
     case: tuple[dict[str, Any], Any, Any, Any],
 ) -> None:
-    """Property 4. Each case run twice, the two trace byte streams identical
+    """Property 3. Each case run twice, the two trace byte streams identical
     in memory — the tie-break, grant-order and canonical-serialization
     promises. No trace files are committed; the goldens are metrics numbers
     and scenario YAML. The second run checks the invariants, so it also shows
     that checking them changes nothing on the bus."""
     doc, layout, roster, scenario = case
     note(fixture_yaml(doc))
-    for strategy in (FullRoute, Incremental):
-        first = run(layout, roster, scenario, strategy, K, TICK_LIMIT)
-        checked = build(layout, roster, scenario, strategy, K)
-        check_invariants(checked, strategy)
-        checked.simulator.run(TICK_LIMIT)
-        assert first == checked.trace
+    first = run(layout, roster, scenario, TICK_LIMIT)
+    checked = build(layout, roster, scenario)
+    check_invariants(checked)
+    checked.simulator.run(TICK_LIMIT)
+    assert first == checked.trace
 
 
 @given(scenarios(), st.data())
@@ -216,7 +178,7 @@ def test_traces_are_byte_identical_across_runs(
 def test_the_rules_hold_in_any_order_mqtt_delivers(
     case: tuple[dict[str, Any], Any, Any, Any], data: st.DataObject
 ) -> None:
-    """Property 5. The assembly on a bus that keeps only the order BUS.md
+    """Property 4. The assembly on a bus that keeps only the order BUS.md
     promises ("Order from one publisher") and draws every other: what one app
     sends on one topic to one subscriber stays in order, and nothing else
     does. The rules on kept track and `safe()` hold after every message the
@@ -243,12 +205,10 @@ def test_the_rules_hold_in_any_order_mqtt_delivers(
         layout,
         roster,
         scenario,
-        Incremental,
-        K,
         make_bus=lambda clock: InterleavingBus(clock, choose, after),
     )
     built.append(assembly)
-    check_invariants(assembly, Incremental)
+    check_invariants(assembly)
     assembly.simulator.run(TICK_LIMIT)
     assert broken(assembly.dispatcher.state.table) == []
     assert_quiescence_is_a_permanent_obstacle(assembly)

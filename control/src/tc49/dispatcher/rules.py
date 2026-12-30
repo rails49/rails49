@@ -84,7 +84,7 @@ class Move:
     from_block: str
     transit: str
     into: str
-    kept: Sequence[str]  # pieces newly kept for this move; [] under FullRoute
+    kept: Sequence[str]  # pieces newly kept for this move
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "kept", frozen_list(self.kept))

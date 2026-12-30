@@ -12,8 +12,7 @@ from bus.bus import InProcessBus, Payload
 from bus.clock import Clock
 from bus.inventory import ON
 
-from tc49.dispatcher import Dispatcher, Incremental
-from tc49.dispatcher.dispatch import Request
+from tc49.dispatcher import Dispatcher
 from tc49.dispatcher.rules import (
     Active,
     Chain,
@@ -25,7 +24,6 @@ from tc49.dispatcher.rules import (
     placing,
     reading,
 )
-from tc49.dispatcher.strategy import Launched, ReadOnlyState
 from tests.dispatcher.test_lock_rules import deliver, every_transit
 from tests.harness import POWER, load, settled, stock
 
@@ -117,25 +115,16 @@ def test_the_tail_leaving_a_block_the_first_time_opens_it() -> None:
 # -- at the bus ---------------------------------------------------------------
 
 
-class Looping(Incremental):
-    """`Incremental`, launching `LOOP` whatever the request asks for."""
-
-    def launch(
-        self, req: Request, origin: str, depart: str, state: ReadOnlyState
-    ) -> Launched:
-        return Launched(LOOP, 1, [OUT, "CE1"])
-
-
 def started(
     points: Sequence[str] | None = None,
 ) -> tuple[InProcessBus, list[tuple[str, Payload]]]:
-    """A dispatcher with `t` in A1, asked to CE1 and launched on `LOOP`, and
-    everything it publishes with each `align` and `move`. `points` is the
+    """A dispatcher with `t` in A1, asked to CE1 by way of C2 and A1, which
+    is `LOOP`, and everything it publishes with each `align` and `move`. `points` is the
     transits that are set, by default every one."""
     layout, _, _ = load("reversing-loops/positions")
     bus = InProcessBus(Clock())
     said: list[tuple[str, Payload]] = []
-    Dispatcher(bus, layout, stock(t=250), {"t": "A1"}, Looping(layout, 2))
+    Dispatcher(bus, layout, stock(t=250), {"t": "A1"})
     for topic in ("tc49/dispatch/#", ALIGN, MOVE):
         bus.subscribe(topic, lambda topic, payload: said.append((topic, payload)))
     deliver(bus, POWER, {"power": ON})
@@ -143,7 +132,13 @@ def started(
     deliver(
         bus,
         REQUEST_SUBMITTED,
-        {"id": "t-1", "train": "t", "depart": "A1.A", "dest": ["CE1.B"]},
+        {
+            "id": "t-1",
+            "train": "t",
+            "depart": "A1.A",
+            "dest": ["CE1.B"],
+            "via": [["C2.A"], ["A1.B"]],
+        },
     )
     return bus, said
 

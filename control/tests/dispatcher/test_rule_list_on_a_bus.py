@@ -13,8 +13,8 @@ import pytest
 from bus.bus import Payload
 from bus.inventory import ON
 
-from tc49.bench.runner import DEFAULT_K, placement
-from tc49.dispatcher import Dispatcher, Incremental
+from tc49.bench.runner import placement
+from tc49.dispatcher import Dispatcher
 from tc49.dispatcher.dispatch import ALLOCATION, ASPECTS
 from tc49.lib.scenario import RequestSpec, Scenario, TrainSpec
 from tests.dispatcher.test_lock_rules import every_transit
@@ -72,7 +72,6 @@ class OnABus:
                 for train, at in placement(scenario.trains).items()
                 if train in placed
             },
-            Incremental(layout, DEFAULT_K),
         )
         self.bus.drain()
         self.deliver(POWER, {"power": ON})
@@ -453,14 +452,14 @@ back through it by another that conflicts with the first."""
 def test_align_is_sent_once_for_each_transit_kept_and_none_against_a_kept_one(
     scenario: str, without: frozenset[str]
 ) -> None:
-    """A whole run under `Incremental`: each transit is aligned once for each
+    """A whole run: each transit is aligned once for each
     `track_kept` that keeps it, and at each `align` no kept transit
     conflicts with it, the train's own included."""
     if scenario == "looper":
         layout, _, _ = load("reversing-loops/positions")
-        assembly = build(layout, stock(looper=250), LOOPER, Incremental)
+        assembly = build(layout, stock(looper=250), LOOPER)
     else:
-        assembly = build(*load(scenario), Incremental)
+        assembly = build(*load(scenario))
     check(assembly, without=without)
     assembly.simulator.run(100_000)
 

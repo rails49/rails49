@@ -14,7 +14,6 @@ import pytest
 
 from tc49.bench.metrics import Stall, metrics, parse
 from tc49.bench.runner import NONCE
-from tc49.dispatcher import Incremental
 from tests.harness import events, live, load, press, run, ticks
 
 REVOKED = {"train": "freight_1", "dest": ["yard_e.A"]}
@@ -304,7 +303,7 @@ def test_the_trace_is_load_bearing(event: str) -> None:
     or the stall diagnosis has nothing to lose.
     """
     layout, _roster, scenario = load("single-track-meet/arrival-obstruction")
-    full = run(layout, _roster, scenario, Incremental)
+    full = run(layout, _roster, scenario)
     suppressed = "".join(
         line + "\n" for line in full.splitlines() if json.loads(line)["event"] != event
     )
@@ -336,8 +335,8 @@ def test_metrics_over_a_run_that_cancelled_read_it_as_a_cancellation() -> None:
 
 def test_metrics_over_a_real_run_agree_with_the_trace() -> None:
     layout, _roster, scenario = load("crossover-yard/meet")
-    m = metrics(run(layout, _roster, scenario, Incremental))
-    trace_text = run(layout, _roster, scenario, Incremental)
+    m = metrics(run(layout, _roster, scenario))
+    trace_text = run(layout, _roster, scenario)
     assert m.status == "ok"
     assert set(m.completed) == {
         line["id"] for line in events(trace_text, "request_completed")

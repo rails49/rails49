@@ -10,10 +10,9 @@ what the train is written, `layout` drives it on a loop of the four blocks
 """
 
 from tc49.bench.runner import Assembly, assemble_live
-from tc49.dispatcher import FullRoute, Incremental
 from tc49.lib.layout import Layout
 from tc49.lib.scenario import TrainSpec
-from tests.harness import StrategyFactory, events, kept_pieces, press, stock, ticks
+from tests.harness import events, kept_pieces, press, stock, ticks
 from tests.invariants import check
 from tests.system.test_far_sensor_stop import TRAIN as FREIGHT
 from tests.system.test_far_sensor_stop import Railroad
@@ -46,14 +45,14 @@ def station_loop() -> Layout:
     )
 
 
-def railroad(strategy: StrategyFactory = Incremental, **stood: TrainSpec) -> Assembly:
+def railroad(**stood: TrainSpec) -> Assembly:
     """`t` standing in `home` nose to `home.B`, with the trains `stood` places
     beside it."""
     trains = {TRAIN: TrainSpec("home", "A-to-B"), **stood}
     assembly = assemble_live(
-        station_loop(), stock(**dict.fromkeys(trains, 500)), trains, strategy
+        station_loop(), stock(**dict.fromkeys(trains, 500)), trains
     )
-    check(assembly, strategy)
+    check(assembly)
     return assembly
 
 
@@ -199,9 +198,7 @@ def test_a_route_back_onto_the_trains_own_tail_waits_for_the_tail() -> None:
             },
         }
     )
-    assembly = assemble_live(
-        layout, stock(t=500), {TRAIN: TrainSpec("a", "A-to-B")}, Incremental
-    )
+    assembly = assemble_live(layout, stock(t=500), {TRAIN: TrainSpec("a", "A-to-B")})
     check(assembly)
     press(
         assembly,
@@ -244,9 +241,7 @@ def test_a_route_back_into_the_trains_block_over_one_transit_waits_for_it() -> N
             "connections": {"loop": {"transits": {"t": ["x.B", "x.A"]}}},
         }
     )
-    assembly = assemble_live(
-        layout, stock(t=500), {TRAIN: TrainSpec("x", "A-to-B")}, Incremental
-    )
+    assembly = assemble_live(layout, stock(t=500), {TRAIN: TrainSpec("x", "A-to-B")})
     check(assembly)
     press(
         assembly,
@@ -322,20 +317,6 @@ def test_a_cancel_ends_a_request_with_a_via_underway() -> None:
     assert picture["requests"] == []
     assert picture["trains"] == {TRAIN: "s1"}
     assert kept_pieces(picture) == {"s1": TRAIN}
-
-
-def test_the_full_route_baseline_runs_only_a_route_with_no_repeat() -> None:
-    assembly = railroad(FullRoute)
-
-    submit(assembly, "t-1", "home.A", ["s1.A"])
-    submit(assembly, "t-2", "west.A", ["s1.A"])
-    ticks(assembly, 30)
-
-    [rejected] = events(assembly.trace, "request_rejected", rid="t-1")
-    assert rejected["reason"] == "unreachable"
-    [chosen] = events(assembly.trace, "route_chosen", rid="t-2")
-    assert chosen["route"][::2] == ["home", "east", "s1", "west"]
-    assert events(assembly.trace, "request_completed", rid="t-2")
 
 
 def test_an_arrival_end_is_pruned_where_no_whole_route_through_the_vias_reaches_it() -> (

@@ -26,7 +26,6 @@ from bus.bus import Payload
 from bus.inventory import AT, DRAINING, OFF, ON
 
 from tc49.bench.runner import Assembly, assemble_live
-from tc49.dispatcher import FullRoute, Incremental
 from tc49.dispatcher.strategy import _obstacle  # pyright: ignore[reportPrivateUsage]
 from tc49.lib.scenario import TrainSpec
 from tests.harness import (
@@ -138,14 +137,11 @@ def test_the_block_opens_when_it_reads_clear(standing: Assembly) -> None:
     assert granted(standing) == [("express_2", "up_w")]
 
 
-@pytest.mark.parametrize("strategy", [Incremental, FullRoute])
-def test_a_train_in_a_block_reading_clear_is_granted(
-    strategy: type[Incremental | FullRoute],
-) -> None:
+def test_a_train_in_a_block_reading_clear_is_granted() -> None:
     """A short train stands between its block's two sensors, and both read
     clear. It is where its kept track says, so nothing is disputed (#1164)."""
     layout, roster, _ = load("crossover-yard/meet")
-    assembly = assemble_live(layout, roster, STOOD, strategy)
+    assembly = assemble_live(layout, roster, STOOD)
 
     reading(assembly, VACATED, "yard_w")
     ask(assembly, "freight_1", "dn_w.A")
@@ -222,14 +218,11 @@ def test_a_placement_on_the_stray_block_resolves_it(standing: Assembly) -> None:
     assert disputed(standing) == {"blocks": []}
 
 
-@pytest.mark.parametrize("strategy", [Incremental, FullRoute])
-def test_an_active_train_whose_block_reads_clear_goes_on(
-    strategy: type[Incremental | FullRoute],
-) -> None:
+def test_an_active_train_whose_block_reads_clear_goes_on() -> None:
     """Partway along a route, stopped in a block by a drain, its detector drops
     out. Power on again grants its next move (#1164)."""
     layout, roster, _ = load("crossover-yard/meet")
-    assembly = assemble_live(layout, roster, STOOD, strategy)
+    assembly = assemble_live(layout, roster, STOOD)
     ask(assembly, "freight_1", "yard_e.A")
     press(assembly, *power(DRAINING))
     press(assembly, *settled("yard_w.B"))
@@ -247,16 +240,13 @@ def test_an_active_train_whose_block_reads_clear_goes_on(
     assert disputed(assembly) == {"blocks": []}
 
 
-@pytest.mark.parametrize("strategy", [Incremental, FullRoute])
-def test_a_block_held_ahead_reading_occupied_is_disputed(
-    strategy: type[Incremental | FullRoute],
-) -> None:
+def test_a_block_held_ahead_reading_occupied_is_disputed() -> None:
     """A hand puts a locomotive on a block `freight_1` holds ahead. A lock
     explains nothing and no line of the rule holds, so the block is named, its
     holder is told nobody's train stands there, and its signal shows `stop`.
     It goes when the block reads clear (#1164)."""
     layout, roster, _ = load("crossover-yard/meet")
-    assembly = assemble_live(layout, roster, STOOD, strategy)
+    assembly = assemble_live(layout, roster, STOOD)
     ask(assembly, "freight_1", "yard_e.A")
     assert kept_for(assembly.dispatcher, "dn_e") == "freight_1"
     press(assembly, *settled("yard_w.B"))

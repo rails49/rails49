@@ -34,8 +34,8 @@ from hypothesis import event, note, settings
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, initialize, precondition, rule
 
-from tc49.bench.runner import DEFAULT_K, NONCE
-from tc49.dispatcher import Dispatcher, Incremental
+from tc49.bench.runner import NONCE
+from tc49.dispatcher import Dispatcher
 from tc49.layout import LayoutInterface
 from tc49.layout.interface import THROTTLE_SILENCE_S
 from tc49.lib.layout import Layout
@@ -138,13 +138,12 @@ def assembled(
         layout,
         roster,
         {},
-        Incremental(layout, DEFAULT_K),
         store.reread,
         store.add_train,
         store.join,
     )
     bus.drain()
-    checked(bus, layout, roster, Incremental, reread=store.reread)
+    checked(bus, layout, roster, reread=store.reread)
 
     def one_train_a_block(topic: str, payload: Payload) -> None:
         blocks = list(payload["trains"].values())

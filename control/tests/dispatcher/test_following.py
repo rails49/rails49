@@ -13,8 +13,8 @@ import pytest
 from bus.bus import InProcessBus, Payload
 from bus.inventory import ON
 
-from tc49.bench.runner import DEFAULT_K, placement
-from tc49.dispatcher import Dispatcher, FullRoute, Incremental
+from tc49.bench.runner import placement
+from tc49.dispatcher import Dispatcher
 from tc49.dispatcher.dispatch import ALLOCATION, Adopted, restored
 from tc49.dispatcher.rules import Pictured, broken
 from tests.dispatcher.test_lock_rules import (
@@ -23,9 +23,6 @@ from tests.dispatcher.test_lock_rules import (
 )
 from tests.harness import POWER, load, occupying, retaining, settled
 from tests.kept_track import crossings, kept, kept_for, occupied_by, placed, placed_in
-
-STRATEGIES = [Incremental, FullRoute]
-Strategy = type[Incremental | FullRoute]
 
 REQUEST_SUBMITTED = "tc49/dispatch/request_submitted"
 PLACEMENT_WANTED = "tc49/dispatch/placement_wanted"
@@ -44,8 +41,8 @@ TRAIN = "freight_1"
 class Railroad:
     """The dispatcher with the power on, each frame's table checked."""
 
-    def __init__(self, strategy: Strategy = Incremental) -> None:
-        self.bus, self.dispatcher, self.said = a_bus_dispatcher(strategy)
+    def __init__(self) -> None:
+        self.bus, self.dispatcher, self.said = a_bus_dispatcher()
         self.state = self.dispatcher.state
         self.bus.subscribe(
             "tc49/layout/withdraw_wanted",
@@ -115,9 +112,8 @@ class Railroad:
         self.read("dn_w.B")
 
 
-@pytest.mark.parametrize("strategy", STRATEGIES)
-def test_each_reading_of_a_move_in_turn(strategy: Strategy) -> None:
-    railroad = Railroad(strategy)
+def test_each_reading_of_a_move_in_turn() -> None:
+    railroad = Railroad()
     railroad.request("r-1", "yard_w.B", "yard_e.A")
 
     # The move is granted: T is occupied.
@@ -147,11 +143,8 @@ def test_each_reading_of_a_move_in_turn(strategy: Strategy) -> None:
     assert railroad.picture()[TRAIN] == ["dn_w", T2]
 
 
-@pytest.mark.parametrize("strategy", STRATEGIES)
-def test_a_long_train_is_granted_its_next_move_with_its_tail_behind_it(
-    strategy: Strategy,
-) -> None:
-    railroad = Railroad(strategy)
+def test_a_long_train_is_granted_its_next_move_with_its_tail_behind_it() -> None:
+    railroad = Railroad()
     railroad.request("r-1", "yard_w.B", "yard_e.A")
     railroad.read("yard_w.B")
     assert railroad.picture()[TRAIN] == ["yard_w", T1]
@@ -169,13 +162,12 @@ def test_a_long_train_is_granted_its_next_move_with_its_tail_behind_it(
     assert railroad.released() == [["yard_w"], [T1]]
 
 
-@pytest.mark.parametrize("strategy", STRATEGIES)
-def test_a_short_train_keeps_its_block_until_its_head_is_in(strategy: Strategy) -> None:
+def test_a_short_train_keeps_its_block_until_its_head_is_in() -> None:
     """The order of a move's sensors (#1492): X is released when its exit
     sensor has read occupied and then clear and the head is in Y, at
     whichever comes last. A train shorter than the run between the two
     sensors clears behind first, and the head in is what releases X."""
-    railroad = Railroad(strategy)
+    railroad = Railroad()
     railroad.request("r-1", "yard_w.B", "dn_w.A")
     railroad.read("yard_w.B")
 
@@ -217,11 +209,8 @@ def test_a_passed_signal_shows_stop_when_the_head_is_in() -> None:
     assert aspects["yard_w.B"] == "stop"
 
 
-@pytest.mark.parametrize("strategy", STRATEGIES)
-def test_both_sensors_clear_a_train_in_its_block_is_granted(
-    strategy: Strategy,
-) -> None:
-    railroad = Railroad(strategy)
+def test_both_sensors_clear_a_train_in_its_block_is_granted() -> None:
+    railroad = Railroad()
     railroad.clear("yard_w.A")
     railroad.clear("yard_w.B")
 
@@ -231,14 +220,11 @@ def test_both_sensors_clear_a_train_in_its_block_is_granted(
     assert railroad.disputed() == []
 
 
-@pytest.mark.parametrize("strategy", STRATEGIES)
-def test_a_train_placed_beyond_its_exit_sensor_releases_x_and_t_together(
-    strategy: Strategy,
-) -> None:
+def test_a_train_placed_beyond_its_exit_sensor_releases_x_and_t_together() -> None:
     """The first reading is out of order: the nose is not shown, and the
     block stays kept until a person places the train again (difference
     12)."""
-    railroad = Railroad(strategy)
+    railroad = Railroad()
     railroad.request("r-1", "yard_w.B", "dn_w.A")
 
     railroad.read("dn_w.A")
@@ -250,11 +236,8 @@ def test_a_train_placed_beyond_its_exit_sensor_releases_x_and_t_together(
     assert railroad.on() == ["yard_w", T1]
 
 
-@pytest.mark.parametrize("strategy", STRATEGIES)
-def test_a_train_passing_an_unknown_entry_sensor_leaves_its_transit_occupied(
-    strategy: Strategy,
-) -> None:
-    railroad = Railroad(strategy)
+def test_a_train_passing_an_unknown_entry_sensor_leaves_its_transit_occupied() -> None:
+    railroad = Railroad()
     railroad.ends_on_its_far_sensor()
 
     assert kept_for(railroad.dispatcher, T1) == TRAIN
@@ -339,11 +322,8 @@ def test_a_reading_no_move_expects_changes_nothing() -> None:
     assert railroad.disputed() == []
 
 
-@pytest.mark.parametrize("strategy", STRATEGIES)
-def test_an_occupied_reading_on_a_block_only_held_ahead_disputes_it(
-    strategy: Strategy,
-) -> None:
-    railroad = Railroad(strategy)
+def test_an_occupied_reading_on_a_block_only_held_ahead_disputes_it() -> None:
+    railroad = Railroad()
     railroad.request("r-1", "yard_w.B", "yard_e.A")
     assert kept_for(railroad.dispatcher, "dn_e") == TRAIN
     railroad.read("yard_w.B")
@@ -370,10 +350,10 @@ def test_a_block_a_train_occupies_or_its_move_enters_is_not_disputed() -> None:
     assert railroad.disputed() == []
 
 
-def reversal(strategy: Strategy = Incremental) -> Railroad:
+def reversal() -> Railroad:
     """`freight_1` placed in `dn_e`, sent into the terminal track `yard_e`, and
     asked to come back out by the end it goes in by."""
-    railroad = Railroad(strategy)
+    railroad = Railroad()
     railroad.deliver(POWER, {"power": "off"})
     railroad.deliver(PLACEMENT_WANTED, {"train": TRAIN, "block": "dn_e"})
     railroad.deliver(POWER, {"power": ON})
@@ -383,11 +363,8 @@ def reversal(strategy: Strategy = Incremental) -> Railroad:
     return railroad
 
 
-@pytest.mark.parametrize("strategy", STRATEGIES)
-def test_a_reversal_starts_only_when_the_last_request_has_ended(
-    strategy: Strategy,
-) -> None:
-    railroad = reversal(strategy)
+def test_a_reversal_starts_only_when_the_last_request_has_ended() -> None:
+    railroad = reversal()
 
     railroad.read("dn_e.B")
     railroad.read("yard_e.A")
@@ -436,11 +413,10 @@ def test_a_cancel_with_the_head_not_in_asks_for_the_move_back() -> None:
 
 
 @pytest.mark.parametrize("ending", ["dn_w.A", "dn_w.B"])
-@pytest.mark.parametrize("strategy", STRATEGIES)
 def test_a_cancel_with_the_head_in_and_the_tail_behind_retires_at_the_end(
-    strategy: Strategy, ending: str
+    ending: str,
 ) -> None:
-    railroad = Railroad(strategy)
+    railroad = Railroad()
     railroad.deliver(POWER, {"power": "draining"})
     railroad.deliver(POWER, {"power": ON})
     railroad.request("r-1", "yard_w.B", "yard_e.A")
@@ -491,9 +467,7 @@ def adopted(rows: dict[str, Payload]) -> tuple[InProcessBus, Dispatcher]:
     """A dispatcher come back up on a bus holding `rows`."""
     layout, roster, scenario = load("crossover-yard/meet")
     bus = retaining(rows)
-    dispatcher = Dispatcher(
-        bus, layout, roster, placement(scenario.trains), Incremental(layout, DEFAULT_K)
-    )
+    dispatcher = Dispatcher(bus, layout, roster, placement(scenario.trains))
     bus.drain()
     return bus, dispatcher
 

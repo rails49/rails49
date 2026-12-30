@@ -5,7 +5,6 @@ import pytest
 from bus.bus import InProcessBus, Payload
 from bus.clock import Clock
 
-from tc49.dispatcher import FullRoute, Incremental
 from tc49.lib.invariants import (
     ALLOCATION,
     ASPECTS,
@@ -14,16 +13,14 @@ from tc49.lib.invariants import (
     ROUTE_CHOSEN,
 )
 from tests.generate import LAYOUTS, ROSTERS
-from tests.harness import StrategyFactory, settled
+from tests.harness import settled
 from tests.interleaving import InterleavingBus
 from tests.invariants import checked
 
 MEET = "single-track-meet"
 
 
-def bus(
-    strategy: StrategyFactory = Incremental, interleaving: bool = False
-) -> InProcessBus:
+def bus(interleaving: bool = False) -> InProcessBus:
     """A bus being checked, which already says nothing is moving: a missing
     `moving` row reads as true (`payload.moving`). `interleaving` makes it an
     `InterleavingBus` delivering in the order things were queued."""
@@ -31,7 +28,7 @@ def bus(
         InterleavingBus(Clock(), lambda n: 0) if interleaving else InProcessBus(Clock())
     )
     watched.publish(MOVING, {"moving": False})
-    checked(watched, LAYOUTS[MEET], ROSTERS[MEET], strategy)
+    checked(watched, LAYOUTS[MEET], ROSTERS[MEET])
     watched.drain()
     return watched
 
@@ -62,33 +59,6 @@ def test_a_cross_app_invariant_waits_for_nothing_left_to_deliver() -> None:
     with pytest.raises(AssertionError, match="with nothing left to deliver"):
         watched.drain()
     assert seen == [MOVING, ASPECTS, POWER]
-
-
-def test_two_blocks_ahead_is_not_asked_of_full_route() -> None:
-    route = ["west_1", "west_throat.from_1", "w_main", "west_switch.to_up"]
-    route += ["loop_up", "east_switch.from_up", "e_main"]
-    picture: Payload = {
-        "trains": {"t1": "west_1"},
-        "crossing": {},
-        "kept": {"t1": {"pieces": route, "told": len(route)}},
-        "requests": [
-            {
-                "id": "r1",
-                "train": "t1",
-                "dest": ["e_main.A"],
-                "route": route,
-                "standing": 0,
-            }
-        ],
-    }
-    watched = bus(FullRoute)
-    watched.publish(ALLOCATION, picture)
-    watched.drain()
-
-    held = bus(Incremental)
-    held.publish(ALLOCATION, picture)
-    with pytest.raises(AssertionError, match="ADR-0026"):
-        held.drain()
 
 
 def test_a_history_invariant_fails_at_the_message_that_breaks_it() -> None:

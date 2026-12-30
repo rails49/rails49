@@ -14,24 +14,18 @@ from collections.abc import Callable
 
 from bus.bus import Payload
 
-from tc49.dispatcher import FullRoute, Incremental
-from tests.dispatcher.test_aspects import FIRST, SECOND
+from tests.dispatcher.test_aspects import FIRST
 from tests.dispatcher.test_lock_rules import a_bus_dispatcher, deliver
-from tests.harness import load, settled
+from tests.harness import load
 from tests.invariants import checked
 
-ALIGN = "tc49/layout/align"
 ASPECTS = "tc49/dispatch/state/aspects"
 CANCEL_WANTED = "tc49/dispatch/cancel_wanted"
-TRACK_KEPT = "tc49/dispatch/track_kept"
 TRACK_OPENED = "tc49/dispatch/track_opened"
 MOVE_WITHDRAWN = "tc49/layout/move_withdrawn"
 PLACEMENT_WANTED = "tc49/dispatch/placement_wanted"
 REQUEST_SUBMITTED = "tc49/dispatch/request_submitted"
 SET = "tc49/layout/state/set"
-
-THIRD = "east_ladder.from_dn"
-"""The transit out of dn_e into yard_e."""
 
 LEAVING_YARD_W_AND_DN_W = ("yard_w.B", "dn_w.B")
 """The ends that lead onto `FIRST` and `SECOND`, and so onto dn_w and dn_e."""
@@ -41,10 +35,10 @@ class Heard:
     """A dispatcher on a bus of its own, and every message on that bus in the
     order it came out."""
 
-    def __init__(self, strategy: type[Incremental | FullRoute] = Incremental) -> None:
-        self.bus, self.dispatcher, _ = a_bus_dispatcher(strategy)
+    def __init__(self) -> None:
+        self.bus, self.dispatcher, _ = a_bus_dispatcher()
         layout, roster, _ = load("crossover-yard/meet")
-        checked(self.bus, layout, roster, strategy)
+        checked(self.bus, layout, roster)
         self.messages: list[tuple[str, Payload]] = []
         self.bus.subscribe("#", lambda t, p: self.messages.append((t, p)))
         self.bus.drain()
@@ -98,41 +92,6 @@ def under_way(heard: Heard) -> None:
     heard.wants("freight_1-1", "freight_1", "yard_w.B", "yard_e.A")
     shown = heard.bus.last_values[ASPECTS]["aspects"]
     assert proceeding(shown) == {"yard_w.B": "clear", "dn_w.B": "caution"}
-
-
-def test_a_cancel_with_locks_ahead_shows_stop_before_the_release() -> None:
-    """`FullRoute` locks freight_1's whole route. `SECOND` is not set, so with
-    its head in dn_w and its far sensor read (after `yard_w.B`, the sensor
-    it leaves by, difference 12) the train waits for its points,
-    with no move outstanding, and dn_e.B shows `caution` over yard_e.
-    express_2 in up_e waits for yard_e. The cancel releases dn_e and yard_e,
-    and the sweep locks yard_e for express_2 and aligns its transit: dn_w.B
-    and dn_e.B show `stop` before all three."""
-    heard = Heard(FullRoute)
-    heard.deliver(SET, {"transits": [FIRST, THIRD, "east_ladder.from_up"]})
-    heard.wants("freight_1-1", "freight_1", "yard_w.B", "yard_e.A")
-    heard.wants("express_2-1", "express_2", "up_e.B", "yard_e.A")
-    heard.deliver(*settled("yard_w.B"))  # placed: the nose shown first here
-    heard.deliver(*settled("dn_w.A"))
-    heard.deliver(*settled("dn_w.B"))
-    assert proceeding(heard.bus.last_values[ASPECTS]["aspects"]) == {
-        "dn_e.B": "caution"
-    }
-    start = len(heard.messages)
-
-    heard.deliver(CANCEL_WANTED, {"id": "freight_1-1"})
-
-    released = [p for t, p in heard.messages[start:] if t == TRACK_OPENED]
-    assert released == [
-        {"train": "freight_1", "pieces": [SECOND, "dn_e", THIRD, "yard_e"]}
-    ]
-    ends = ("dn_w.B", "dn_e.B")
-    assert not_stop_at(heard, start, ends, TRACK_OPENED) == [{}]
-    assert not_stop_at(heard, start, ends, TRACK_KEPT, of("express_2")) == [{}]
-    east = not_stop_at(
-        heard, start, ends, ALIGN, lambda p: p["connection"] == "east_ladder"
-    )
-    assert east == [{}]
 
 
 def test_a_cancel_ended_by_a_withdrawal_shows_stop_before_the_release() -> None:

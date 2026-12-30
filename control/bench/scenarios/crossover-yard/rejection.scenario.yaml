@@ -5,7 +5,7 @@
 # the numbers in a way worth pinning: dropping a request makes the makespan
 # SHORTER, so a run that quietly rejected half its workload would outscore one
 # that did all of it. `metrics()` therefore reports `status: rejected`, and the
-# comparison table names every dropped request.
+# table of metrics names every dropped request.
 #
 # `shunter` asks to leave through yard_w.A — the outer end of a terminal block,
 # which appears in no connection, so no route out of it can exist. The arrival

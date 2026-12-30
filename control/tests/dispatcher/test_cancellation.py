@@ -21,7 +21,6 @@ from bus.bus import Payload
 from bus.inventory import DRAINING, OFF, ON
 
 from tc49.bench.runner import Assembly, assemble_live
-from tc49.dispatcher import FullRoute
 from tc49.lib.scenario import TrainSpec
 from tests.harness import (
     events,
@@ -50,12 +49,10 @@ def two_trains() -> dict[str, TrainSpec]:
     }
 
 
-def whole_route() -> Assembly:
-    """A live railroad under `FullRoute`, where a launch locks every transit
-    and every block beyond the origin — so a train cancelled mid-route is
-    holding track it will never reach."""
+def railroad() -> Assembly:
+    """A live railroad with `two_trains` standing on it."""
     layout, _roster, _ = load("crossover-yard/meet")
-    return assemble_live(layout, STOCK, two_trains(), FullRoute)
+    return assemble_live(layout, STOCK, two_trains())
 
 
 def cancel(assembly: Assembly, rid: str) -> None:
@@ -86,7 +83,7 @@ def test_a_request_still_queued_is_revoked_and_never_launches() -> None:
     """A pending request has taken nothing, so cancelling it is the one
     event: it leaves the queue, and the power on that would have launched it
     finds nothing to launch."""
-    assembly = whole_route()
+    assembly = railroad()
     press(assembly, *power(OFF))
     request = drag(assembly, "freight_1", "yard_e.A")
     assert events(assembly.trace, "request_admitted")
@@ -114,7 +111,7 @@ def test_the_gesture_ends_the_one_request_it_names() -> None:
     stays in the list (ADR-0080). A second drag would follow the first
     (#827), so the second is one a page submits with its own departure end
     (BUS.md, rule 1)."""
-    assembly = whole_route()
+    assembly = railroad()
     press(assembly, *power(OFF))
     first = drag(assembly, "freight_1", "yard_e.A")
     second = "freight_1-page-1"
@@ -136,7 +133,7 @@ def test_a_cancelled_request_at_rest_gives_up_all_but_the_block_it_stands_in() -
     holds (GLOSSARY.md). A drain first, so the train is active with no move
     outstanding and its last one ended — the sweep that would have granted the
     next one is the one a drain stops."""
-    assembly = whole_route()
+    assembly = railroad()
     request = drag(assembly, "freight_1", "yard_e.A")
     assert last(assembly, "route_chosen")["id"] == request
     ticks(assembly, 3, at={0: power(DRAINING)})
@@ -156,23 +153,17 @@ def test_a_cancelled_request_at_rest_gives_up_all_but_the_block_it_stands_in() -
         "time": 90.0,
         "event": "track_opened",
         "train": "freight_1",
-        "pieces": [
-            "crossover.dn_straight",
-            "dn_e",
-            "east_ladder.from_dn",
-            "yard_e",
-        ],
+        "pieces": ["crossover.dn_straight", "dn_e"],
     }
     assert locks(assembly) == {"dn_w": "freight_1", "up_e": "express_2"}
     assert last(assembly, "allocation")["requests"] == []
 
 
 def test_a_train_cancelled_mid_route_holds_no_route_blocks_afterwards() -> None:
-    """The `FullRoute` case the release path exists for: a launch locks
-    `crossing_order()` — every transit and every block beyond the origin — so
-    a train cancelled halfway is holding track it will never reach, and every
-    train waiting on that track waits for a session restart without this."""
-    assembly = whole_route()
+    """The case the release path exists for: a train cancelled halfway is
+    holding track ahead it will never reach, and every train waiting on that
+    track waits for a session restart without this."""
+    assembly = railroad()
     request = drag(assembly, "freight_1", "yard_e.A")
     ticks(assembly, 3, at={0: power(DRAINING)})
     held = locks(assembly)
@@ -187,7 +178,7 @@ def test_a_cancellation_mid_move_grants_nothing_further() -> None:
     """A move already sent cannot be retracted (ADR-0037), so the request is
     marked and the train runs into the block it was granted — and takes no
     further move, wherever along its route it had got to."""
-    assembly = whole_route()
+    assembly = railroad()
     request = drag(assembly, "freight_1", "yard_e.A")
     granted = len(leaves(assembly, "move_granted"))
 
@@ -202,7 +193,7 @@ def test_a_cancellation_needs_no_power_off() -> None:
     """Cancelling is how one train's work ends, and turning the power off to
     do it would stop every other train to let one go. The power above is on
     throughout; this pins that it was never a precondition."""
-    assembly = whole_route()
+    assembly = railroad()
     request = drag(assembly, "freight_1", "yard_e.A")
 
     cancel(assembly, request)
@@ -220,7 +211,7 @@ def test_a_gesture_naming_a_request_the_dispatcher_does_not_hold_says_nothing() 
     nothing: a sweep would publish one more `grant_refused` for express_2.
     The gesture's own trace line is the whole of its record.
     """
-    assembly = whole_route()
+    assembly = railroad()
     # express_2 wants the block freight_1 is idle in, so it is refused and
     # stays refused: an idle train's block is permanently unavailable.
     drag(assembly, "express_2", "yard_w.B")
@@ -237,7 +228,7 @@ def test_a_gesture_naming_a_request_the_dispatcher_does_not_hold_says_nothing() 
 
 
 def test_a_gesture_naming_a_request_that_completed_says_nothing() -> None:
-    assembly = whole_route()
+    assembly = railroad()
     request = drag(assembly, "freight_1", "yard_e.A")
     ticks(assembly, 8)
     assert [line["id"] for line in leaves(assembly, "request_completed")] == [request]
@@ -254,7 +245,7 @@ def test_a_gesture_that_cannot_be_read_at_all_is_dropped() -> None:
     """Anyone may publish on the topic and nothing authenticates them, so the
     frame is read and never subscripted: what cannot be read ends no request
     and takes no app down (BUS.md, rule 4)."""
-    assembly = whole_route()
+    assembly = railroad()
     drag(assembly, "freight_1", "yard_e.A")
 
     for payload in ({}, {"id": 7}, {"id": ""}, {"train": "freight_1"}, "freight_1"):
@@ -271,7 +262,7 @@ def test_a_drag_made_once_the_cancel_is_asked_departs_where_the_train_stopped() 
     made then chains after nothing, and is rejected while the train is still
     crossing (difference 19). One made once the train stops in `dn_w`, which
     it entered through A, carries on through B and completes."""
-    assembly = whole_route()
+    assembly = railroad()
     first = drag(assembly, "freight_1", "yard_e.A")
     cancel(assembly, first)
     early = drag(assembly, "freight_1", "yard_e.A")
@@ -300,7 +291,7 @@ def test_a_drag_admitted_after_the_cancelled_request_retired_departs_too() -> No
     heard it end chains after it, and the dispatcher settles the drag from
     where the train stopped. Power off first, so the cancel retires at the
     gesture."""
-    assembly = whole_route()
+    assembly = railroad()
     first = drag(assembly, "freight_1", "yard_e.A")
     ticks(assembly, 2, at={0: power(OFF)})
     cancel(assembly, first)
@@ -324,7 +315,7 @@ def test_a_drag_chained_before_the_cancel_is_asked_is_cancelled_with_it() -> Non
     """Made while the first request was still wanted, it was a plan to carry
     on from where that one would arrive, and that plan is over. Both end at
     the gesture (difference 19)."""
-    assembly = whole_route()
+    assembly = railroad()
     first = drag(assembly, "freight_1", "yard_e.A")
     second = drag(assembly, "freight_1", "yard_w.B")
     cancel(assembly, first)
@@ -341,7 +332,7 @@ def test_a_drag_chained_before_the_cancel_is_asked_is_cancelled_with_it() -> Non
 def test_a_drag_chained_after_a_waiting_request_is_cancelled_with_it() -> None:
     """A waiting request never moved the train, so nothing the person made
     after it has anywhere to start from but the request it followed."""
-    assembly = whole_route()
+    assembly = railroad()
     press(assembly, *power(OFF))
     first = drag(assembly, "freight_1", "yard_e.A")
     second = drag(assembly, "freight_1", "yard_w.B")
@@ -384,7 +375,7 @@ def test_a_deferred_cancel_asks_layout_to_take_the_move_back() -> None:
     """The move cannot be taken back on the dispatcher's word, so it asks the
     one app that knows whether the train is still in its block: nothing has
     driven it since, or it runs short of its block's far sensor (#1495)."""
-    assembly = whole_route()
+    assembly = railroad()
     request = drag(assembly, "freight_1", "yard_e.A")
     transit, into = granted(assembly), entered(assembly)
 
@@ -405,7 +396,7 @@ def test_a_cancel_with_no_move_outstanding_asks_for_no_withdrawal() -> None:
     """The telling ends once the whole train is beyond the entry sensor of
     `dn_w`: a cancel before that asks it back, even with the nose in
     (difference 19)."""
-    assembly = whole_route()
+    assembly = railroad()
     request = drag(assembly, "freight_1", "yard_e.A")
     ticks(assembly, 3, at={0: power(OFF)})
 
@@ -419,7 +410,7 @@ def test_a_move_withdrawn_retires_the_cancelled_request_at_once() -> None:
     throttle on the train. The request ends at the gesture (difference 19),
     and at `layout`'s answer the train keeps only the block it never left
     (difference 18)."""
-    assembly = whole_route()
+    assembly = railroad()
     request = drag(assembly, "freight_1", "yard_e.A")
     cancel(assembly, request)
 
@@ -433,7 +424,7 @@ def test_a_move_withdrawn_retires_the_cancelled_request_at_once() -> None:
 
 def test_after_the_withdrawal_nothing_is_moving_or_crossing() -> None:
     """So a drain asked now ends, which it never did while the cancel waited."""
-    assembly = whole_route()
+    assembly = railroad()
     request = drag(assembly, "freight_1", "yard_e.A")
     cancel(assembly, request)
 
@@ -446,7 +437,7 @@ def test_after_the_withdrawal_nothing_is_moving_or_crossing() -> None:
 def test_a_move_withdrawn_for_a_request_not_cancelled_changes_nothing() -> None:
     """The dispatcher did not ask this move back: the request was not
     cancelled."""
-    assembly = whole_route()
+    assembly = railroad()
     drag(assembly, "freight_1", "yard_e.A")
     before = len(assembly.trace.splitlines())
 
@@ -458,7 +449,7 @@ def test_a_move_withdrawn_for_a_request_not_cancelled_changes_nothing() -> None:
 
 
 def test_a_move_withdrawn_for_another_transit_changes_nothing() -> None:
-    assembly = whole_route()
+    assembly = railroad()
     request = drag(assembly, "freight_1", "yard_e.A")
     cancel(assembly, request)
     before = len(assembly.trace.splitlines())

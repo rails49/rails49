@@ -1,6 +1,6 @@
 """A person's gestures and detector faults, at any moment, over the assembly.
 
-The five properties of ARCHITECTURE.md draw placements and request sequences
+The four properties of ARCHITECTURE.md draw placements and request sequences
 and then let the railroad run. The railroad also gets a person's gestures at
 any moment, and detector readings no train caused, and the bugs those inputs
 made were found by review rather than by a test (#806, #836, #811, #791).
@@ -37,7 +37,6 @@ from hypothesis.stateful import (
     rule,
 )
 
-from tc49.dispatcher import Incremental
 from tc49.dispatcher.rules import broken
 from tc49.dispatcher.strategy import state_view
 from tc49.lib.layout import Layout
@@ -84,12 +83,11 @@ def assembled(
         layout,
         roster,
         trains,
-        Incremental,
         reread=store.reread,
         add_train=store.add_train,
         join=store.join,
     )
-    check_invariants(assembly, Incremental, reread=store.reread)
+    check_invariants(assembly, reread=store.reread)
     minted: list[str] = []
 
     def collect(topic: str, payload: Payload) -> None:

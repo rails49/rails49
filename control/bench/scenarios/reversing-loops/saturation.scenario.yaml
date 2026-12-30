@@ -1,10 +1,9 @@
 # reversing-loops/saturation — the headline workload (docs/BENCHMARKS.md, #31).
 #
 # Six trains, three workings each, every request in at the start. Batch arrivals
-# make makespan the drain time and contention maximal, which is where the two
-# locking strategies are supposed to separate.
+# make makespan the drain time and contention maximal.
 #
-# Six is the ceiling, per BENCHMARKS.md's axis note: `reversing-loops` has
+# Six is the ceiling, per BENCHMARKS.md: `reversing-loops` has
 # seven station tracks, and at seven every arrival block would be a permanent
 # obstacle at the start. At six there is exactly one free track, so the whole
 # workload is a rotation — each train moves into the slot the train ahead of it

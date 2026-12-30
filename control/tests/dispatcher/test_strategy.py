@@ -1,7 +1,8 @@
-"""The strategies on the rules' module (`tc49.dispatcher.strategy`).
+"""`tc49.dispatcher.strategy` on the rules' module.
 
 Each test builds a rules' table and a small stand-in for the dispatcher's
-state, and asks a strategy, or the deadlock check through it, directly.
+state, and asks for a launch, a grant or a second block, or the deadlock
+check through them, directly.
 """
 
 from collections.abc import Mapping, Sequence
@@ -30,9 +31,10 @@ from tc49.dispatcher.rules import (
 )
 from tc49.dispatcher.safety import finishable, safe
 from tc49.dispatcher.strategy import (
-    FullRoute,
-    Incremental,
     Launched,
+    grant,
+    launch,
+    reach_ahead,
     safety_view,
     state_view,
 )
@@ -43,7 +45,7 @@ from tests.harness import ASSETS, load
 
 @dataclass
 class Stand:
-    """What a strategy reads of the dispatcher's state. `requested` is the
+    """What `strategy.py` reads of the dispatcher's state. `requested` is the
     trains with a request under way unless given."""
 
     table: Table
@@ -135,12 +137,11 @@ def test_a_train_with_a_move_outstanding_reaches_one_increment_further() -> None
     layout, _, _ = load("reversing-loops-v0/saturation")
     route = a_route(layout)
     state = a_state(layout, route)
-    strategy = Incremental(layout, 2)
 
-    move = strategy.grant("t", state)
+    move = grant("t", state)
     assert isinstance(move, Move)
     assert move.kept == [route.transits[0], route.blocks[1]]
-    assert strategy.reach_ahead("t", granted(state)) == [
+    assert reach_ahead("t", granted(state)) == [
         route.transits[1],
         route.blocks[2],
     ]
@@ -157,12 +158,11 @@ def test_an_unavailable_second_increment_refuses_nothing() -> None:
         (route.blocks[2], "station_a_3"), ("station_a.line_yellow_A__station_a_3_A",)
     )
     state = a_state(layout, route, other=away)
-    strategy = Incremental(layout, 2)
 
-    move = strategy.grant("t", state)
+    move = grant("t", state)
     assert isinstance(move, Move)
     assert move.kept == [route.transits[0], route.blocks[1]]
-    assert strategy.reach_ahead("t", granted(state)) == []
+    assert reach_ahead("t", granted(state)) == []
     assert state.table.chains["other"].pieces == (route.blocks[2],)
 
 
@@ -173,20 +173,18 @@ def test_a_route_with_nothing_two_blocks_ahead_reaches_for_nothing() -> None:
     route = a_route(layout)
     short = Route(route.blocks[:2], route.transits[:1])
     state = a_state(layout, short)
-    strategy = Incremental(layout, 2)
 
-    move = strategy.grant("t", state)
+    move = grant("t", state)
     assert isinstance(move, Move)
-    assert strategy.reach_ahead("t", granted(state)) == []
+    assert reach_ahead("t", granted(state)) == []
 
 
 # -- restated from test_lock_rules.py -----------------------------------------
 
 
-@pytest.mark.parametrize("strategy", [Incremental, FullRoute])
-def test_a_strategy_writes_nothing(strategy: type[Incremental | FullRoute]) -> None:
-    """Restates `test_lock_rules.py`: the dispatcher keeps what a strategy
-    returns; the strategy keeps nothing itself (#761)."""
+def test_a_launch_and_a_grant_write_nothing() -> None:
+    """Restates `test_lock_rules.py`: the dispatcher keeps what they return;
+    they keep nothing themselves (#761)."""
     layout, _, _ = load("crossover-yard/meet")
     route = as_rules(candidates(layout, "yard_w", "yard_w.B", ("yard_e.A",), 500, 4)[0])
     assert route.blocks == ("yard_w", "dn_w", "dn_e", "yard_e")
@@ -194,20 +192,17 @@ def test_a_strategy_writes_nothing(strategy: type[Incremental | FullRoute]) -> N
     state = Stand(all_clear(keep(Table(layout), "t", "yard_w")), {"t": 500})
     before = state.table
 
-    launched = strategy(layout, 2).launch(request, "yard_w", "yard_w.B", state)
+    launched = launch(request, "yard_w", "yard_w.B", state)
     assert isinstance(launched, Launched)
     assert state.table == before
 
     state.table = on_request(state.table, "t", route)
     before = state.table
-    assert isinstance(strategy(layout, 2).grant("t", state), Move)
+    assert isinstance(grant("t", state), Move)
     assert state.table == before
 
 
 # -- restated from test_routes_around_idle_trains.py --------------------------
-
-Strategy = type[Incremental | FullRoute]
-STRATEGIES: list[Strategy] = [Incremental, FullRoute]
 
 
 def bypass() -> Layout:
@@ -232,7 +227,7 @@ def bypass() -> Layout:
 
 
 def launch_around(
-    strategy: Strategy, parked: str, requested: frozenset[str] = frozenset()
+    parked: str, requested: frozenset[str] = frozenset()
 ) -> Launched | Refused | None:
     """`runner` in `home` asks for `dest`, with `parked` standing in `parked`;
     `requested` are the trains with a request."""
@@ -240,41 +235,33 @@ def launch_around(
     table = keep(keep(Table(layout), "runner", "home"), "parked", parked)
     state = Stand(all_clear(table), {"runner": 600, "parked": 600}, given=requested)
     request = Request("r-1", "runner", "home.B", ("dest.A",), 0)
-    return strategy(layout, 1).launch(request, "home", "home.B", state)
+    return launch(request, "home", "home.B", state)
 
 
-@pytest.mark.parametrize("strategy", STRATEGIES)
-def test_a_longer_route_around_a_train_with_no_request_is_launched(
-    strategy: Strategy,
-) -> None:
+def test_a_longer_route_around_a_train_with_no_request_is_launched() -> None:
     """Restates `test_routes_around_idle_trains.py`."""
-    launched = launch_around(strategy, "short")
+    launched = launch_around("short")
 
     assert isinstance(launched, Launched)
     assert launched.route.blocks == ("home", "a", "b", "dest")
+    assert launched.k_tried == 1
 
 
-@pytest.mark.parametrize("strategy", STRATEGIES)
-def test_with_no_route_around_it_the_refusal_names_the_train(
-    strategy: Strategy,
-) -> None:
+def test_with_no_route_around_it_the_refusal_names_the_train() -> None:
     """Restates `test_routes_around_idle_trains.py`."""
-    refused = launch_around(strategy, "dest")
+    refused = launch_around("dest")
 
     assert isinstance(refused, Refused)
     assert {"resource": "dest", "holder": "parked"} in refused.obstacles
 
 
-@pytest.mark.parametrize("strategy", STRATEGIES)
-def test_a_train_with_a_request_of_its_own_is_not_steered_around(
-    strategy: Strategy,
-) -> None:
+def test_a_train_with_a_request_of_its_own_is_not_steered_around() -> None:
     """Restates `test_routes_around_idle_trains.py`: it moves on by itself,
-    so the shortest route is tried and waits for it."""
-    refused = launch_around(strategy, "short", frozenset({"runner", "parked"}))
+    so the shortest route is tried first."""
+    launched = launch_around("short", frozenset({"runner", "parked"}))
 
-    assert isinstance(refused, Refused)
-    assert refused.obstacles == [{"resource": "short", "holder": "parked"}]
+    assert isinstance(launched, Launched)
+    assert launched.k_tried == 2
 
 
 # -- restated from test_stuck_trains.py ---------------------------------------
@@ -337,7 +324,7 @@ def railroad(
 
 
 def asks(train: str, state: Stand) -> Move | Refused:
-    return Incremental(state.layout, 2).grant(train, state)
+    return grant(train, state)
 
 
 def refused_unsafe(answer: Move | Refused, resource: str, holder: str) -> bool:
@@ -461,8 +448,7 @@ def under_way(
     return Stand(table, dict.fromkeys(routes, 600))
 
 
-@pytest.mark.parametrize("strategy", STRATEGIES)
-def test_a_request_no_route_serves_is_still_unreachable(strategy: Strategy) -> None:
+def test_a_request_no_route_serves_is_still_unreachable() -> None:
     """Restates `test_out_of_use.py`: a request no route serves whatever the
     sensors say is rejected, from a block with a sensor `unknown` too."""
     layout = drawing("single-track-meet")
@@ -472,20 +458,17 @@ def test_a_request_no_route_serves_is_still_unreachable(strategy: Strategy) -> N
         {"runner": 600},
     )
     request = Request("r-1", "runner", "west_1.A", ("east_1.A",), 0)
-    assert strategy(layout, 2).launch(request, "west_1", "west_1.A", state) is None
+    assert launch(request, "west_1", "west_1.A", state) is None
 
 
-@pytest.mark.parametrize("strategy", STRATEGIES)
-def test_an_active_train_standing_in_the_block_is_granted_nothing(
-    strategy: Strategy,
-) -> None:
+def test_an_active_train_standing_in_the_block_is_granted_nothing() -> None:
     """Restates `test_out_of_use.py`. `w_main.B` is the sensor the move
     leaves by (rule 5)."""
     layout = drawing("single-track-meet")
     route = route_through(layout, "w_main", "loop_up", "e_main")
     state = under_way(layout, {"runner": route}, frozenset({"w_main.B"}))
 
-    assert strategy(layout, 2).grant("runner", state) == Refused(
+    assert grant("runner", state) == Refused(
         "runner", Refusal.HELD, [{"resource": "w_main", "holder": ""}]
     )
 
@@ -499,7 +482,7 @@ def test_an_unsafe_verdict_names_no_holder_for_a_block_out_of_use() -> None:
     state.table = keep(state.table, "parked", "e_main")
     state.roster = {**state.roster, "parked": 600}
 
-    assert Incremental(layout, 2).grant("runner", state) == Refused(
+    assert grant("runner", state) == Refused(
         "runner", Refusal.UNSAFE, [{"resource": "e_main", "holder": ""}]
     )
 
@@ -528,10 +511,10 @@ def a_train_that_goes_nowhere_is_frozen_for_every_other_train(state: Stand) -> N
     assert "stuck" not in cur
     assert {"dn_w", "dn_e"} <= set(idle)
     assert finishable(*safety_view(state)) == frozenset(cur)
-    answer = Incremental(state.layout, 2).grant("behind", state)
+    answer = grant("behind", state)
     assert isinstance(answer, Refused)
     assert answer.obstacles[0]["resource"] == "dn_e"
-    assert isinstance(Incremental(state.layout, 2).grant("free", state), Move)
+    assert isinstance(grant("free", state), Move)
 
 
 def test_a_train_standing_in_the_block_is_frozen_for_every_other_train() -> None:
@@ -596,13 +579,12 @@ def test_a_block_held_from_the_first_time_is_not_kept_ahead() -> None:
         set_transits=frozenset(LOOP.transits),
     )
     state = Stand(table, {"t": 250})
-    strategy = Incremental(layout, 2)
 
-    move = strategy.grant("t", state)
+    move = grant("t", state)
 
     assert move == Move("C2", DOWN, "CW", [DOWN, "CW"])
     granted(state)
-    assert strategy.reach_ahead("t", state) == []
+    assert reach_ahead("t", state) == []
     assert BACK not in state.table.chains["t"].pieces
     assert aspects(state.table, ON, frozenset())["C2.B"] == "caution"
 
@@ -679,7 +661,7 @@ def test_a_long_train_at_rest_with_its_tail_in_the_block_behind_keeps_it() -> No
     """Scenario 1: told that `a` keeps X, the check refuses `b` Z."""
     state = a_block_behind()
 
-    assert Incremental(state.layout, 2).grant("b", state) == Refused(
+    assert grant("b", state) == Refused(
         "b", Refusal.UNSAFE, [{"resource": "X", "holder": "a"}]
     )
 
@@ -692,7 +674,7 @@ def test_without_rule_6_the_block_behind_lets_a_grant_lead_to_a_wait(
     monkeypatch.setattr("tc49.dispatcher.strategy.rule_6_told", blocks_ahead)
     state = a_block_behind()
 
-    assert isinstance(Incremental(state.layout, 2).grant("b", state), Move)
+    assert isinstance(grant("b", state), Move)
     table = told(state.table, "b")
     assert refused_by_rule_1(table, "a")
     assert refused_by_rule_1(table, "b")
@@ -735,7 +717,7 @@ def test_a_long_train_at_rest_with_its_tail_on_a_transit_orders_the_trains() -> 
     transits it conflicts with, the check refuses `b` W."""
     state = Stand(tail_on_the_transit(Route(("R", "W", "V"), ("w.rw", "c.wv"))), {})
 
-    assert Incremental(state.layout, 2).grant("b", state) == Refused(
+    assert grant("b", state) == Refused(
         "b", Refusal.UNSAFE, [{"resource": "W", "holder": "a"}]
     )
 
@@ -748,7 +730,7 @@ def test_without_rule_6_the_transit_behind_lets_a_grant_lead_to_a_wait(
     monkeypatch.setattr("tc49.dispatcher.strategy.rule_6_told", blocks_ahead)
     state = Stand(tail_on_the_transit(Route(("R", "W", "V"), ("w.rw", "c.wv"))), {})
 
-    assert isinstance(Incremental(state.layout, 2).grant("b", state), Move)
+    assert isinstance(grant("b", state), Move)
     table = told(state.table, "b")
     assert refused_by_rule_1(table, "a")
     assert refused_by_rule_1(table, "b")
@@ -762,13 +744,12 @@ def test_a_kept_transit_orders_the_trains_that_need_a_conflicting_one() -> None:
     b = Route(("S", "R", "W", "V"), ("s.sr", "w.rw", "c.wv"))
     table = told(tail_on_the_transit(b), "b")
     state = Stand(table, {})
-    strategy = Incremental(state.layout, 2)
 
-    assert strategy.reach_ahead("b", state) == []
+    assert reach_ahead("b", state) == []
 
     state.table = read(table, "S.B occupied", "R.A occupied", "R.B occupied")
 
-    assert strategy.grant("b", state) == Refused(
+    assert grant("b", state) == Refused(
         "b", Refusal.UNSAFE, [{"resource": "W", "holder": "a"}]
     )
 
@@ -782,7 +763,7 @@ def test_a_kept_transit_puts_nothing_off_once_it_opens() -> None:
     state = Stand(table, {})
 
     assert table.chains["a"].pieces == ("Y",)
-    assert isinstance(Incremental(state.layout, 2).grant("b", state), Move)
+    assert isinstance(grant("b", state), Move)
 
 
 # -- differences 8 and 9 ------------------------------------------------------
@@ -816,38 +797,37 @@ def test_the_block_behind_a_train_on_a_move_is_told_until_it_opens() -> None:
     `a`, and granted once X opens at X.B's `clear` with the nose in Y."""
     table = on_a_move()
     state = Stand(table, {})
-    strategy = Incremental(state.layout, 2)
 
-    assert strategy.grant("b", state) == Refused(
+    assert grant("b", state) == Refused(
         "b", Refusal.UNSAFE, [{"resource": "X", "holder": "a"}]
     )
 
     state.table = read(table, "X.B clear")
 
     assert state.table.chains["a"].pieces == ("xy.t", "Y")
-    assert isinstance(strategy.grant("b", state), Move)
+    assert isinstance(grant("b", state), Move)
 
 
 def launch_past(*occupied: str) -> Launched | Refused | None:
-    """`runner` in `home`, wholly in it short of `home.B`, asks for `dest`
-    with a budget of one route. Each sensor of `occupied` reads `occupied`
-    and the rest `clear`."""
+    """`runner` in `home`, wholly in it short of `home.B`, asks for `dest`.
+    Each sensor of `occupied` reads `occupied` and the rest `clear`."""
     layout = bypass()
     table = keep(Table(layout), "runner", "home")
     chain = replace(table.chains["runner"], void=False, beyond=True, placed=False)
     table = all_clear(replace(table, chains={"runner": chain}), *occupied)
     request = Request("r-1", "runner", "home.B", ("dest.A",), 0)
     state = Stand(table, {"runner": 600})
-    return Incremental(layout, 1).launch(request, "home", "home.B", state)
+    return launch(request, "home", "home.B", state)
 
 
 def test_the_route_search_leaves_out_a_disputed_block_with_no_train_in_it() -> None:
-    """Difference 8: `short` is disputed, so the one route tried goes round
+    """Difference 8: `short` is disputed, so the first route tried goes round
     it by `a` and `b`, though it has a transit more."""
     launched = launch_past("short.A")
 
     assert isinstance(launched, Launched)
     assert launched.route.blocks == ("home", "a", "b", "dest")
+    assert launched.k_tried == 1
 
 
 def test_a_request_whose_every_route_crosses_a_disputed_block_waits_held() -> None:

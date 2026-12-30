@@ -1,46 +1,21 @@
 {
   "scenario": "reversing-loops-v0/obstacle",
-  "k": 2,
-  "strategies": {
-    "FullRoute": {
-      "status": "stalled",
-      "makespan": null,
-      "seconds": 0.0,
-      "completed": 0,
-      "rejected": 0,
-      "mean_latency": null,
-      "max_latency": null,
-      "mean_utilization": 0.0,
-      "moves_per_minute": 0.0,
-      "stalls": [
-        {
-          "id": "stranded-1",
-          "reason": "held",
-          "resource": "line_blue_1",
-          "holder": "stock",
-          "candidates_blocked": 2
-        }
-      ]
-    },
-    "Incremental": {
-      "status": "stalled",
-      "makespan": null,
-      "seconds": 0.0,
-      "completed": 0,
-      "rejected": 0,
-      "mean_latency": null,
-      "max_latency": null,
-      "mean_utilization": 0.0,
-      "moves_per_minute": 0.0,
-      "stalls": [
-        {
-          "id": "stranded-1",
-          "reason": "held",
-          "resource": "line_blue_1",
-          "holder": "stock",
-          "candidates_blocked": 2
-        }
-      ]
+  "status": "stalled",
+  "makespan": null,
+  "seconds": 0.0,
+  "completed": 0,
+  "rejected": 0,
+  "mean_latency": null,
+  "max_latency": null,
+  "mean_utilization": 0.0,
+  "moves_per_minute": 0.0,
+  "stalls": [
+    {
+      "id": "stranded-1",
+      "reason": "held",
+      "resource": "line_blue_1",
+      "holder": "stock",
+      "candidates_blocked": 2
     }
-  }
+  ]
 }

@@ -66,10 +66,6 @@ a facing row that also turns the train at rest, or after a
 `leading_end_wanted` naming the train, and never on a move. The `Record`
 counts the `leading_end_wanted` heard for each train, less one for each change
 of its leading end that is no turn at rest.
-
-`ADR-0026` holds only where the dispatcher runs `Incremental`. The strategy
-is not on the bus, so the `View` carries no field for it and the caller that
-knows it leaves that invariant out.
 """
 
 from collections import Counter
@@ -572,8 +568,8 @@ def adr_0022_points_set_for_the_crossing(view: View) -> list[str]:
 
 
 def adr_0026_two_blocks_ahead(view: View) -> list[str]:
-    """Under `Incremental`, no train with a route has more than two blocks
-    kept beyond the block it is recorded in
+    """No train with a route has more than two blocks kept beyond the block it
+    is recorded in
     ([ADR-0026](../../../docs/adr/0026-two-blocks-ahead-is-full-speed.md)).
     A block on its kept track behind that block is kept for its own cars, not
     ahead of it (#1230)."""
@@ -868,8 +864,7 @@ INVARIANTS: tuple[Invariant, ...] = (
     ),
     Invariant(
         "0026",
-        "Under `Incremental`, no train has more than two blocks kept beyond the"
-        " block it is recorded in.",
+        "No train has more than two blocks kept beyond the block it is recorded in.",
         (ALLOCATION,),
         adr_0026_two_blocks_ahead,
     ),
