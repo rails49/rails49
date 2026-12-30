@@ -2,7 +2,7 @@
 
 Routes to every surviving arrival end are merged into one list, filtered to
 those whose every block fits the train and none beyond the origin is out of use
-(#1152), ordered by transit count, then by how many route blocks are congested
+(#1152) or closed to the train, ordered by transit count, then by how many route blocks are congested
 (#33), then by lexicographically smallest block-id sequence, and capped by the
 single `k` budget. A route passes one end of each via in order, entering its
 block by that end. Between two consecutive points (the origin, each via, the
@@ -18,6 +18,22 @@ from collections.abc import Set as AbstractSet
 
 from tc49.dispatcher.rules import Route
 from tc49.lib.layout import Layout, block_of, opposite_end
+from tc49.lib.roster import LIGHT_ENGINE
+
+
+def closed_to(
+    layout: Layout, kind: str | None, named: AbstractSet[str]
+) -> frozenset[str]:
+    """The blocks no route of a train of `kind` takes: those that do not admit
+    it, but for the ones its request has `named`. A light engine goes
+    anywhere."""
+    if kind == LIGHT_ENGINE:
+        return frozenset()
+    return frozenset(
+        block
+        for block, kinds in layout.admits.items()
+        if kind not in kinds and block not in named
+    )
 
 
 def candidates(
@@ -32,8 +48,10 @@ def candidates(
     *,
     vias: Sequence[AbstractSet[str]] = (),
     short_blocks: bool = False,
+    closed: AbstractSet[str] = frozenset(),
 ) -> list[Route]:
-    """`vias` in route order, each a set of block ends; empty means none."""
+    """`vias` in route order, each a set of block ends; empty means none.
+    `closed` is what `closed_to` gives for the train's request."""
     points = (*vias, frozenset(arrivals))
     routes: dict[Route, None] = {}  # drops a route found twice, keeps found order
 
@@ -54,6 +72,8 @@ def candidates(
                 continue  # none twice between two consecutive points
             if block_across in blocks[start:] and not closes:
                 continue  # ... but with a via, may end in the block it began in
+            if block_across in closed:
+                continue
             if not short_blocks and layout.blocks[block_across] < train_length:
                 continue  # the train must fit every block of the route
             if block_across in out_of_use:

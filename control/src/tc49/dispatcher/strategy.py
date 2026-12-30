@@ -132,7 +132,11 @@ def _parked(state: ReadOnlyState, train: str) -> frozenset[str]:
 
 
 def _launchable(
-    req: Request, origin: str, depart: str, state: ReadOnlyState
+    req: Request,
+    origin: str,
+    depart: str,
+    state: ReadOnlyState,
+    closed: AbstractSet[str],
 ) -> list[Route] | Refused | None:
     """The whole routes a launch may try through the request's vias, or what
     it answers without trying one.
@@ -166,6 +170,7 @@ def _launchable(
             left_out,
             vias=[frozenset(via) for via in req.vias],
             short_blocks=state.short_blocks,
+            closed=closed,
         )
         return [Route(route.blocks, route.transits) for route in found]
 
@@ -239,13 +244,18 @@ def _increment_obstacle(
 
 
 def launch(
-    req: Request, origin: str, depart: str, state: ReadOnlyState
+    req: Request,
+    origin: str,
+    depart: str,
+    state: ReadOnlyState,
+    closed: AbstractSet[str] = frozenset(),
 ) -> Launched | Refused | None:
     """The first of the routes that may be tried whose state after the launch
     is safe, or why each may not start. None means there is no route at all.
 
-    The dispatcher says which end the train leaves by, and not the request."""
-    routes = _launchable(req, origin, depart, state)
+    The dispatcher says which end the train leaves by, and not the request, and
+    which blocks are `closed` to it (`routing.closed_to`)."""
+    routes = _launchable(req, origin, depart, state, closed)
     if routes is None or isinstance(routes, Refused):
         return routes
     chain = state.table.chains[req.train]
