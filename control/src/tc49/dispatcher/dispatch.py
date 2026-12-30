@@ -2112,24 +2112,10 @@ class Dispatcher:
             req.join for req in self._requests if req.join is not None
         )
         self._going_on.keep(self._now())
+        left_out = self._left_out()
         for train in self._by_priority():
-            chain = state.table.chains[train]
-            active = chain.active
-            if active is None or not nose_in(chain) or train in state.named_by_join:
-                # A train still on its way into the block it was last told
-                # into has its next move kept ahead at most (`_second_blocks`).
-                # A train a join names stays where it is.
-                continue
-            req = self._request(active)
-            if active.at_last_block and (
-                active.whole or not self._extend(req, chain.ended)
-            ):
-                continue
-            self._granted(req, self._next_move(req))
-        for req in self.pending:
-            if req.spot is not None and not self._going_on.expected(req.train):
-                # Started with no leg, and the order no longer covers it.
-                req.spot = None
+            if train not in left_out:
+                self._go_on(train)
         # The list in its order (ADR-0080): the waiting requests start in
         # turn, and one that cannot start is skipped, so a later one still
         # starts where an earlier one cannot. A train's own requests run in
@@ -2141,7 +2127,11 @@ class Dispatcher:
         # whether it is a join that stands in the block before.
         ready: list[tuple[Request, Spot, bool]] = []
         waiting: set[str] = set(self._actives())
-        for req in self.pending:
+        for req in self.requests:
+            if req.train in left_out and self._started(req):
+                assert req.spot is not None  # set when it started
+                ready.append((req, req.spot, False))
+                continue
             if req.train in waiting or req not in self._requests:
                 # The second: a request chained after one this sweep has just
                 # rejected, and cancelled with it.
@@ -2185,7 +2175,7 @@ class Dispatcher:
             {
                 req.train: spot
                 for req, spot, before in ready
-                if not before and req.spot is None
+                if not before and (req.spot is None or req.train in left_out)
             },
         )
         for req, _, _ in ready:
@@ -2193,6 +2183,9 @@ class Dispatcher:
                 req.spot = started[req.train]
         for req, spot, before in ready:
             if req not in self._requests:
+                continue
+            if req.train in left_out:
+                self._go_on(req.train)
                 continue
             if before:
                 # Standing in the block before: a route of that block alone.
@@ -2212,6 +2205,46 @@ class Dispatcher:
                     self._going_on.give(found)
         self._last_moves()
         self._second_blocks()
+
+    def _left_out(self) -> frozenset[str]:
+        """The trains the order kept does not cover, out of those under way
+        that have come to the last block of their route so far. They wait as
+        trains that have not started do, on the shortest routes. A train that
+        started with no leg yet has not started once the order no longer
+        covers it."""
+        found: set[str] = set()
+        for req in self._requests:
+            train, active = req.train, self._active(req.train)
+            if req.spot is None or self._going_on.expected(train):
+                continue
+            if active is None:
+                req.spot = None
+            elif (
+                active.at_last_block
+                and not active.whole
+                and train not in self._state.named_by_join
+            ):
+                req.spot = req.spot.within(0)
+                found.add(train)
+        return frozenset(found)
+
+    def _go_on(self, train: str) -> None:
+        """The next move of `train`, whose request is under way, and at the
+        last block of its route so far its next leg first. A train still on
+        its way into the block it was last told into has its next move kept
+        ahead at most (`_second_blocks`), and one a join names stays where it
+        is."""
+        chain = self._state.table.chains[train]
+        active = chain.active
+        assert active is not None
+        if not nose_in(chain) or train in self._state.named_by_join:
+            return
+        req = self._request(active)
+        if active.at_last_block and (
+            active.whole or not self._extend(req, chain.ended)
+        ):
+            return
+        self._granted(req, self._next_move(req))
 
     def _now(self) -> Now:
         """What the choice of the next leg reads now (`going_on.Now`)."""

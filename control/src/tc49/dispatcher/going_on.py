@@ -19,7 +19,7 @@ finishing order alone.
 """
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from itertools import combinations
 
 from bus.inventory import Refusal
@@ -121,10 +121,11 @@ class GoingOn:
     def start(self, now: Now, waiting: Mapping[str, Spot]) -> dict[str, Spot]:
         """The trains of `waiting`, each with where it stands on its request,
         that start: the order kept covers them from then on, and each is
-        given with where it starts from. They are tried in the order of
-        `waiting`: each alone, then together with the waiting trains that
-        stand where it may go, then with those that stand where these may
-        go. Where no train is under way and none of them starts, every
+        given with where it starts from. A train under way that the order
+        left out waits as well. They are tried in the order of `waiting`:
+        each alone, then together with the waiting trains that stand where it
+        may go, then with those that stand where these may go. Where none of
+        them starts and every train under way waits at rest, every
         combination of them is tried, the smaller first, by the shortest legs
         and then by legs up to `DETOUR` blocks longer. Where the time runs
         out, the trains started so far start, and the rest wait."""
@@ -169,14 +170,14 @@ class GoingOn:
                 if not more:
                     break
                 group |= more
-        under_way = any(chain.active for chain in now.table.chains.values())
-        if started or now.going or under_way:
+        under_way = any(
+            chain.active is not None and not (train in waiting and chain.ended)
+            for train, chain in now.table.chains.items()
+        )
+        if started or going or under_way:
             return
         for detour in (0, DETOUR):
-            spots = {
-                train: spot._replace(terms=replace(spot.terms, detour=detour))
-                for train, spot in waiting.items()
-            }
+            spots = {train: spot.within(detour) for train, spot in waiting.items()}
             for n in range(1, len(spots) + 1):
                 for trains in combinations(spots, n):
                     group = {train: spots[train] for train in trains}
