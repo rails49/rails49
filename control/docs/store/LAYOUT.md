@@ -705,12 +705,7 @@ requests:
   ([ADR-0001](../adr/0001-no-reversal-within-a-route.md)), so after placement
   facing follows from the routes run and only a scheduler tracks it: the
   dispatcher never reads it, and a file scenario's `from` is free to
-  contradict it ([ADR-0019](../adr/0019-facing-is-scheduler-state.md)). The
-  dispatcher's blindness shows in the degenerate request — a train already
-  standing in an arrival block completes at its first launch attempt without
-  moving, whichever end that arrival names, because there is no final transit
-  to constrain and the dispatcher holds nothing to check the end against
-  ([DISPATCH.md](../dispatcher/DISPATCH.md#requests)).
+  contradict it ([ADR-0019](../adr/0019-facing-is-scheduler-state.md)).
 - **Requests go in at the start of a run, in the file's order.** A scenario
   states no submission times: the queue does the staggering, and a timetable
   released against a clock is the scheduler's own work
