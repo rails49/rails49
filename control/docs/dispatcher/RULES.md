@@ -354,7 +354,7 @@ by hand has its last result and date in its row.
 | Deletion tests, one train longer than one block with a restart: rule 19 | line | the same | yes | | |
 | Deletion tests, a long train with a split: rule 18 | loop | the same | yes | | |
 | Deletion tests, a join, two short trains: rule 17, property 7 and the requirement left out; rule 8's last sentence | loop | the same | yes | | |
-| Rules 2 and 4 | | no deletion test. Rule 2 ([#2210](https://github.com/rails49/rails49/issues/2210)): its first half cannot fail as the module is built; its second half is the order the dispatcher publishes in: `tests/dispatcher/test_rule_list_on_a_bus.py::test_with_the_aspects_row_after_the_track_opened_the_invariants_fail` turns the order round and the invariants fail, and the bus tests of `tests/dispatcher/test_stop_before_release.py` check the order. Rule 4: rule 5 refuses every telling rule 4 refuses, since a reading on a block kept and not yet told is unexplained | | | |
+| Rules 2 and 4 | | no deletion test. Rule 2 ([#2210](https://github.com/rails49/rails49/issues/2210)): its first half cannot fail as the module is built; its second half is the order the dispatcher publishes in, which `tests/dispatcher/test_rule_list_on_a_bus.py::test_the_aspects_row_goes_out_before_the_first_track_opened_of_a_step` and the bus tests of `tests/dispatcher/test_stop_before_release.py` check. Rule 4: rule 5 refuses every telling rule 4 refuses, since a reading on a block kept and not yet told is unexplained | | | |
 | Two trains with one switch on | loop | a step against a second train's kept track. Two short trains with the false reading are 2.7 million states, 250 s and 7 GB today | by hand | not run | |
 
 A case with an `unknown` sensor leaves out properties 3, 8 and 9, which
