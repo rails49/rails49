@@ -375,8 +375,9 @@ All in the gate. Each but 7 asserts which piece opens at which reading.
 4. A 150 mm loco between two `clear` sensors.
 5. A removal with stock over two sensors. It also shows differences 4 and 17.
 6. The placement of [#2153](https://github.com/rails49/rails49/issues/2153).
-7. Two trains on a single line, a test at the bus: the second waits `unsafe`,
-   naming the first, and starts once the first has arrived.
+7. Two trains on a single line, a test at the bus: the second waits `held`,
+   naming the first, which comes the other way, and starts once the first has
+   arrived.
 8. A 1300 mm train, blocks of 1000 mm, transits of 200 mm, two blocks out and
    one back after a reversal.
 

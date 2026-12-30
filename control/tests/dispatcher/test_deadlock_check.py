@@ -78,132 +78,98 @@ class Railroad:
 
     def refused(self, train: str) -> bool:
         """Whether a refusal of `train`'s request was published."""
-        return any(
-            topic == "tc49/dispatch/grant_refused" and payload["id"] == f"{train}-1"
+        return bool(self.refusals(train))
+
+    def refusals(self, train: str) -> list[tuple[str, object]]:
+        """Each refusal of `train`'s request published, as reason and
+        obstacles."""
+        return [
+            (payload["reason"], payload["obstacles"])
             for topic, payload in self._said
-        )
+            if topic == "tc49/dispatch/grant_refused" and payload["id"] == f"{train}-1"
+        ]
 
 
 # -- rule 6: scenarios 1 and 2 of #2174 ---------------------------------------
 
 
-def a_block_behind(length: int) -> Railroad:
-    """`a`, `length` long, on its way from X by Y and Z to P, told into Y with
-    its nose in. `b` in W is to run through Z to X. `c`, on its way from D to
-    E, has its tail on the transit that crosses the one from Y to Z, so `a` is
-    not told into Z though Z is open."""
+def at_rest(length: int) -> Railroad:
+    """`a`, `length` long, has run from S through X to Y, a block of 1000 mm,
+    and stands at Y's far sensor with no request. `b` in V wants E, through X
+    and over the transit from X to E, which crosses the one from X to Y."""
     layout = Layout.from_document(
         {
-            "layout": "a-block-behind",
+            "layout": "a-train-at-rest",
             "blocks": {
-                **{block: {"length": 2000} for block in "XZPWDE"},
+                **{block: {"length": 2000} for block in "VSPE"},
+                "X": {"length": 1000},
                 "Y": {"length": 1000},
             },
             "connections": {
-                "j": {
-                    "transits": {
-                        "xy": ["X.B", "Y.A"],
-                        "yz": ["Y.B", "Z.A"],
-                        "zx": ["Z.A", "X.A"],
-                        "de": ["D.B", "E.A"],
-                    },
-                    "concurrent": [["xy", "yz"], ["xy", "zx"], ["xy", "de"]],
-                },
-                "k": {"transits": {"zp": ["Z.B", "P.A"], "wz": ["W.B", "Z.B"]}},
+                "s": {"transits": {"vs": ["V.B", "S.A"]}},
+                "t": {"transits": {"sx": ["S.B", "X.A"]}},
+                "j": {"transits": {"xy": ["X.B", "Y.A"], "xe": ["X.B", "E.A"]}},
+                "k": {"transits": {"yp": ["Y.B", "P.A"]}},
             },
         }
     )
-    railroad = Railroad(
-        layout, {"a": "X", "b": "W", "c": "D"}, {"a": length, "b": 500, "c": 500}
-    )
-    railroad.wants("c", "D.B", "E.A")
-    railroad.reads("D.B occupied", "E.A occupied", "D.B clear")
-    railroad.wants("a", "X.B", "P.A", "Y.A")
-    railroad.reads("X.B occupied", "Y.A occupied")
-    assert railroad.told("a") == ["Y"]
+    railroad = Railroad(layout, {"a": "S", "b": "V"}, {"a": length, "b": 500})
+    railroad.wants("a", "S.B", "Y.A")
+    railroad.reads("S.B occupied", "X.A occupied", "S.B clear")
+    railroad.reads("X.B occupied", "Y.A occupied", "X.A clear")
+    assert railroad.told("a") == ["X", "Y"]
     return railroad
 
 
+def goes_once_a_is_past(railroad: Railroad, *tail: str) -> None:
+    """`a` is sent on to P and runs there, its tail clearing at `tail`; then
+    `b` runs to E."""
+    deliver(
+        railroad.bus,
+        REQUEST_SUBMITTED,
+        {"id": "a-2", "train": "a", "depart": "Y.B", "dest": ["P.A"], "via": []},
+    )
+    assert railroad.told("a") == ["X", "Y", "P"]
+    assert railroad.told("b") == []
+
+    railroad.reads("P.A occupied", *tail, "Y.A clear", "Y.B clear")
+    railroad.reads("V.B occupied", "S.A occupied", "V.B clear")
+    railroad.reads("S.B occupied", "X.A occupied", "S.A clear")
+
+    assert railroad.told("b") == ["S", "X", "E"]
+
+
 def test_a_long_train_at_rest_with_its_tail_in_the_block_behind() -> None:
-    """Scenario 1: `a` stands at Y's far sensor with its tail in X. `b` is not
-    told into Z, where it would wait for X and `a` for Z. It goes once `a` is
-    past."""
-    railroad = a_block_behind(length=1500)
+    """Scenario 1: `a`, 1500 mm, stands with its tail in X. `b` is given no
+    leg, which would leave it waiting in S for X: it is refused `held`,
+    naming X and `a`. It goes once `a` is past."""
+    railroad = at_rest(length=1500)
     railroad.reads("Y.B occupied")
 
-    railroad.wants("b", "W.B", "X.A")
+    railroad.wants("b", "V.B", "E.A")
 
     assert railroad.told("b") == []
-    assert railroad.refused("b")
-
-    railroad.reads("E.A clear")
-
-    assert railroad.told("a") == ["Y", "Z"]
-    assert railroad.told("b") == []
-
-    railroad.reads("Z.A occupied", "X.B clear", "Y.A clear", "Z.B occupied")
-    railroad.reads("Y.B clear", "Z.A clear", "P.A occupied", "Z.B clear", "P.A clear")
-
-    assert railroad.told("a") == ["Y", "Z", "P"]
-    assert railroad.told("b") == ["Z"]
+    assert railroad.refusals("b") == [
+        (Refusal.HELD, [{"resource": "X", "holder": "a"}])
+    ]
+    goes_once_a_is_past(railroad, "X.B clear")
 
 
 def test_a_long_train_at_rest_with_its_tail_on_a_transit() -> None:
-    """Scenario 2, difference 10: `a` stands at Y's far sensor with its tail on
-    the transit from X, which conflicts with the one from W to V. `b` is not
-    told into W, where it would wait for that transit and `a` for W. It goes
-    once `a` is past. `c` holds `a` in Y as in scenario 1."""
-    layout = Layout.from_document(
-        {
-            "layout": "a-transit-behind",
-            "blocks": {
-                **{block: {"length": 2000} for block in "XWVPRDE"},
-                "Y": {"length": 1000},
-            },
-            "connections": {
-                "c": {
-                    "transits": {
-                        "xy": ["X.B", "Y.A"],
-                        "wv": ["W.B", "V.A"],
-                        "wp": ["W.B", "P.A"],
-                    },
-                    "concurrent": [["xy", "wp"]],
-                },
-                "w": {
-                    "transits": {
-                        "yw": ["Y.B", "W.A"],
-                        "rw": ["R.B", "W.A"],
-                        "de": ["D.B", "E.A"],
-                    },
-                    "concurrent": [["rw", "de"]],
-                },
-            },
-        }
-    )
-    railroad = Railroad(
-        layout, {"a": "X", "b": "R", "c": "D"}, {"a": 1100, "b": 500, "c": 500}
-    )
-    railroad.wants("c", "D.B", "E.A")
-    railroad.reads("D.B occupied", "E.A occupied", "D.B clear")
-    railroad.wants("a", "X.B", "P.A", "Y.A")
-    railroad.reads("X.B occupied", "Y.A occupied", "X.B clear", "Y.B occupied")
-    assert railroad.told("a") == ["Y"]
+    """Scenario 2, difference 10: `a`, 1100 mm, stands with its tail on the
+    transit from X to Y. `b` is given no leg, which would leave it waiting in
+    X for the transit to E: it is refused `held`, naming that transit and
+    `a`. It goes once `a` is past."""
+    railroad = at_rest(length=1100)
+    railroad.reads("X.B clear", "Y.B occupied")
 
-    railroad.wants("b", "R.B", "V.A")
+    railroad.wants("b", "V.B", "E.A")
 
     assert railroad.told("b") == []
-    assert railroad.refused("b")
-
-    railroad.reads("E.A clear")
-
-    assert railroad.told("a") == ["Y", "W"]
-    assert railroad.told("b") == []
-
-    railroad.reads("Y.A clear", "W.A occupied", "Y.B clear", "W.A clear")
-    railroad.reads("W.B occupied", "P.A occupied", "W.B clear", "P.A clear")
-
-    assert railroad.told("a") == ["Y", "W", "P"]
-    assert railroad.told("b") == ["W"]
+    assert railroad.refusals("b") == [
+        (Refusal.HELD, [{"resource": "j.xe", "holder": "a"}])
+    ]
+    goes_once_a_is_past(railroad)
 
 
 # -- scenario 7 ---------------------------------------------------------------

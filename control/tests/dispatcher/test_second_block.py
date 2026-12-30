@@ -203,6 +203,7 @@ def started_waiting_for_points(first: str) -> Railroad:
     for name in (first, "q" if first == "p" else "p"):
         railroad.wants(name)
     railroad.head_in("q")
+    railroad.reads("CE1.A", "C2.A", occupied=False)
     assert railroad.granted("p") == []
     assert railroad.refused("q")[-1]["obstacles"] == [{"resource": "CW", "holder": "r"}]
     railroad.power(OFF)
@@ -380,12 +381,14 @@ def test_a_train_entering_a_disputed_block_is_given_its_second_block_after() -> 
 
 def test_a_second_block_is_kept_from_a_train_of_higher_priority() -> None:
     """`p` holds `CW` as its second block. `q`, of a higher priority, comes
-    into `C2` and is refused `CW`, held by `p`, which keeps it."""
+    into `C2`, stands there and is refused `CW`, held by `p`, which keeps
+    it."""
     railroad = Railroad(placed={"p": "C3b", "q": "CE1"}, priorities={"q": 1})
     railroad.wants("p")
     assert railroad.locked("p")[-1] == [P_INTO_CW, "CW"]
     railroad.wants("q")
     railroad.head_in("q")
+    railroad.reads("CE1.A", "C2.A", occupied=False)
 
     assert railroad.refused("q")[-1]["obstacles"][0]["holder"] == "p"
     assert all("CW" not in p["pieces"] for p in railroad.said("track_opened"))

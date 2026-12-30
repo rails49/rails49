@@ -141,22 +141,19 @@ class Ways:
         return self.distance(trip, spot) is not None
 
     def ahead(self, trip: Trip, spot: Spot) -> frozenset[str]:
-        """The blocks the train may take from `spot` before its destination,
-        on any of its legs."""
+        """The blocks and transits the train may take from `spot` before its
+        destination, on any of its legs."""
         key = trip, spot
         if key not in self._ahead:
-            blocks: set[str] = set()
+            pieces: set[str] = set()
             seen, todo = {spot}, [spot]
             while todo:
                 for leg in self.legs(trip, todo.pop()):
-                    line = (
-                        leg.route.blocks[1:-1] if leg.arrives else leg.route.blocks[1:]
-                    )
-                    blocks.update(line)
+                    pieces.update(leg.pieces[:-1] if leg.arrives else leg.pieces)
                     if not leg.arrives and leg.then not in seen:
                         seen.add(leg.then)
                         todo.append(leg.then)
-            self._ahead[key] = frozenset(blocks)
+            self._ahead[key] = frozenset(pieces)
         return self._ahead[key]
 
     @staticmethod
