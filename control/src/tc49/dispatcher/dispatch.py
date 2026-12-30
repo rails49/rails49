@@ -885,12 +885,6 @@ class Dispatcher:
         surviving: list[str] = []
         pruned: list[dict[str, str | int]] = []
         for end in request.dest:
-            if block_of(end) == expected and not request.vias:
-                # Possibly degenerate — the request names the block the train
-                # stands in, accepted whichever end it names (DISPATCH.md);
-                # the first launch attempt decides.
-                surviving.append(end)
-                continue
             cause = self._unenterable(end, request.train, request.join is None)
             if cause is None:
                 surviving.append(end)
@@ -921,7 +915,7 @@ class Dispatcher:
 
         launch = self._launch_to_come(request)
         if launch is not None:
-            origin, depart = launch
+            _, depart = launch
             for index, via in enumerate(vias):
                 kept = []
                 for end in via:
@@ -938,19 +932,12 @@ class Dispatcher:
                 vias[index] = tuple(kept)
             reachable: list[str] = []
             for end in surviving:
-                # With no via, an end in the origin block is the degenerate
-                # case: it has no route to look for, and the launch stage
-                # decides it. So is a join whose train leaves the block before
-                # by `depart`.
+                # A join whose train leaves the block before by `depart` has
+                # no route to look for: the launch stage decides it.
                 if (
                     not vias
-                    and (
-                        block_of(end) == origin
-                        or (
-                            request.join is not None
-                            and self._held_step(depart, (end,)) is not None
-                        )
-                    )
+                    and request.join is not None
+                    and self._held_step(depart, (end,)) is not None
                 ) or self._reaches(depart, arrivals((end,)), request, tuple(vias)):
                     reachable.append(end)
                 else:
@@ -2179,23 +2166,10 @@ class Dispatcher:
             if depart is None:
                 # The stated end names a block the train is not in and no
                 # route of its own supplies a better one, so there is nothing
-                # to route from (#146). Asked ahead of the degenerate arrival
-                # below, as admission asks it ahead of pruning: a stale request
-                # is refused, not completed because the train happens to be
-                # there already.
+                # to route from (#146).
                 self._requests.remove(req)
                 self._reject(req.id, Reason.WRONG_ORIGIN)
                 self._ending(req, None)
-                continue
-            if not req.vias and any(block_of(end) == origin for end in req.arrivals):
-                # Degenerate: already standing in an arrival block, whichever
-                # end that arrival names, and no via. Empty route, complete in
-                # this phase. The train did not move, so the request chained
-                # after it leaves the way this one would have.
-                self._requests.remove(req)
-                self._publish("route_chosen", {"id": req.id, "route": [origin]})
-                self._publish("request_completed", {"id": req.id})
-                self._ending(req, depart)
                 continue
             waiting.add(req.train)
             before = (

@@ -235,7 +235,7 @@ def assert_routes_leave_by_their_departure_end(layout: Layout, trace: str) -> No
         route, line = chosen["route"], submitted[chosen["id"]]
         train, depart = line["train"], line["depart"]
         previous = ran.get(train)
-        if len(route) == 1:  # degenerate: an empty route crosses nothing
+        if len(route) == 1:  # a join from the block before crosses nothing
             continue
         ran[train] = route
         if chosen["id"] in told:
@@ -364,13 +364,11 @@ def test_an_idle_trains_request_departs_by_the_end_it_states() -> None:
 
 def test_a_request_behind_work_that_moved_nothing_keeps_its_stated_end() -> None:
     """There is an end to supply only where the dispatcher chose a route.
-    freight-1 is degenerate — it names the block the train is already in — so
-    it completes without moving anything, and freight-2, queued behind it,
-    has nothing but the end it stated. That end names yard_e, the train is in
-    yard_w, and the launch stage refuses it rather than routing from it
-    (#146). Its arrival end is degenerate too, and the departure is judged
-    first: a stale request is refused, not completed on the grounds that the
-    train happens to be there already.
+    freight-1 names the block the train is already in by an end nothing
+    connects at, so it is rejected without moving anything, and freight-2,
+    queued behind it, has nothing but the end it stated. That end names
+    yard_e, the train is in yard_w, and the launch stage refuses it rather
+    than routing from it (#146).
     """
     layout, _roster, _ = load("crossover-yard/meet")
     scenario = Scenario(
@@ -383,7 +381,8 @@ def test_a_request_behind_work_that_moved_nothing_keeps_its_stated_end() -> None
         ),
     )
     trace = run(layout, stock(freight=600), scenario)
-    assert events(trace, "request_completed", rid="freight-1")
+    assert events(trace, "request_rejected", rid="freight-1")
+    assert events(trace, "move") == []
     [rejected] = events(trace, "request_rejected", rid="freight-2")
     assert rejected["reason"] == Reason.WRONG_ORIGIN
     assert events(trace, "route_chosen", rid="freight-2") == []
@@ -402,27 +401,23 @@ def test_a_chained_request_resolves_its_bare_end_against_the_origin() -> None:
     assert_routes_leave_by_their_departure_end(layout, trace)
 
 
-def test_a_drag_to_where_the_train_is_already_going_completes_on_arrival() -> None:
+def test_a_drag_to_where_the_train_is_already_going_is_judged_from_there() -> None:
     """A request queued behind a route that ends where the request asks the
     train to go. The end it states is no longer a routing input, so there is
-    no staleness to refuse: the train arrives, the arrival end names the
-    block it is standing in, and the request completes with an empty route
-    exactly as any other degenerate one does."""
+    no staleness to refuse: it is judged from yard_e, where the train will
+    stand. No way leads out of yard_e and back into it, so it is rejected
+    `unreachable`, and nothing is chosen for it."""
     layout, _roster, _ = load("crossover-yard/meet")
     trace = second_request(layout, "yard_w.B", ("yard_e.A",))
-    assert events(trace, "request_rejected", rid="freight-2") == []
-    [chosen] = events(trace, "route_chosen", rid="freight-2")
-    assert chosen["route"] == ["yard_e"]
-    assert events(trace, "request_completed", rid="freight-2")
+    [rejected] = events(trace, "request_rejected", rid="freight-2")
+    assert rejected["reason"] == Reason.UNREACHABLE
+    assert events(trace, "route_chosen", rid="freight-2") == []
 
 
 def test_an_arrival_end_in_the_routes_arrival_block_is_still_checked() -> None:
-    """The block a destination is compared against is the degenerate test of
-    the pruning loop, and #99 repointed it at where the train stands (#134).
-    So an arrival end in the block the active route arrives at — yard_e,
-    while freight is still standing in yard_w — no longer bypasses: it is
-    pruned for fit and entry like any other, where it used to be waved
-    through on the grounds that the train was already there.
+    """An arrival end in the block the active route arrives at — yard_e,
+    while freight is still standing in yard_w — is pruned for fit and entry
+    like any other.
 
     Entry is the whole of what a case here can show. A route is only
     committed to a block the train fit at admission, so `no_fit` cannot
@@ -443,9 +438,14 @@ def test_an_arrival_end_in_the_routes_arrival_block_is_still_checked() -> None:
     assert admitted["pruned"] == [{"end": "yard_e.B", "reason": Reason.NO_ENTRY}]
 
 
-def test_degenerate_request_completes_without_moving_whichever_end() -> None:
+def test_a_request_for_the_trains_own_block_with_no_way_round_is_rejected() -> None:
+    """yard_w is terminal and the yard has no loop. Its A end connects to
+    nothing, and no way leads out by its B end and back in."""
     layout, _roster, _ = load("crossover-yard/meet")
-    for end in ("yard_w.A", "yard_w.B"):
+    for end, reason in (
+        ("yard_w.A", Reason.NO_ENTRY),
+        ("yard_w.B", Reason.UNREACHABLE),
+    ):
         scenario = Scenario(
             "stay",
             "crossover-yard",
@@ -453,11 +453,10 @@ def test_degenerate_request_completes_without_moving_whichever_end() -> None:
             (RequestSpec("parked", "yard_w.B", (end,)),),
         )
         trace = run(layout, stock(parked=600), scenario)
-        assert events(trace, "request_completed", rid="parked-1")
-        assert events(trace, "move_granted") == []
+        [rejected] = events(trace, "request_rejected", rid="parked-1")
+        assert rejected["reason"] == reason
         assert events(trace, "move") == []
-        [chosen] = events(trace, "route_chosen")
-        assert chosen["route"] == ["yard_w"]
+        assert events(trace, "route_chosen") == []
 
 
 def test_a_refused_request_is_not_overtaken_by_the_trains_next_one() -> None:

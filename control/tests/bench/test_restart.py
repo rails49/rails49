@@ -190,8 +190,9 @@ def test_a_train_restored_mid_crossing_is_resolved_by_placing_it() -> None:
     and whose placement names the one behind it, with no route restored to
     carry it on. The way out is the person: they drive it out of the
     connection by hand if it really is stuck between, and place it at
-    whichever end it now stands. That clears the crossing entry, and the
-    railroad runs from there.
+    whichever end it now stands. That clears the crossing entry, and a
+    request departs from the block it was placed in. It is not driven here:
+    the simulator still reads the train in dn_e and up_w, which are disputed.
     """
     stopped = cut_off_crossing()
 
@@ -215,9 +216,9 @@ def test_a_train_restored_mid_crossing_is_resolved_by_placing_it() -> None:
     assert events(again.trace, "train_placed")[-1]["block"] == ahead
 
     switched(again, ON)
-    again.bus.publish(WANTED, {"train": "freight_1", "dest": ["yard_e.A"]})
+    again.bus.publish(WANTED, {"train": "freight_1", "dest": ["yard_w.B"]})
     again.bus.drain()
-    tick_until(again, lambda: bool(events(again.trace, "request_completed")))
 
     assert events(again.trace, "request_rejected") == []
-    assert events(again.trace, "request_completed")
+    [request] = picture(again)["requests"]
+    assert request["depart"] == "yard_e.A"

@@ -422,8 +422,8 @@ def granted_aspect(payload: object) -> str | None:
 @dataclass(frozen=True)
 class Chosen:
     """A request and its route from its start to its end so far: block and
-    transit names in turn, a single block for the degenerate already-there
-    case."""
+    transit names in turn. A single block only for a join whose train
+    already stands in the block before the held one."""
 
     id: str
     route: tuple[str, ...]

@@ -184,17 +184,3 @@ def test_a_bare_end_launches_from_the_block_the_train_never_left() -> None:
     kept_for_it = [each["pieces"] for each in yard.said("track_kept")]
     assert kept_for_it.count([FIRST, "dn_w"]) == 2
     assert yard.said("move_granted")[-1]["into"] == "dn_w"
-
-
-def test_a_request_into_the_block_told_does_not_complete_at_the_cancel() -> None:
-    """The train is not in dn_w yet, so `second` has not arrived there."""
-    yard = TwoRequests("dn_w.A", ("yard_w.B", "dn_w.A"), FIRST)
-
-    yard.cancels_first()
-
-    assert yard.said("request_completed") == []
-
-    yard.takes_the_move_back()
-
-    assert yard.said("request_completed") == []
-    assert yard.launched()["second"] == ["yard_w", FIRST, "dn_w"]

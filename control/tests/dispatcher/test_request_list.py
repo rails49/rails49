@@ -350,17 +350,24 @@ def test_a_request_after_one_rejected_at_admission_is_cancelled() -> None:
 
 
 def test_a_request_after_one_already_arrived_departs_where_that_one_left_it() -> None:
-    """A request that stands where it is asked to go completes in the sweep
-    that admits it, so a scheduler chaining the next one can be late. That
-    request starts the way the first would have."""
+    """A scheduler chaining the next request can be late: the one it follows
+    has already arrived. That request starts where the first left the
+    train."""
     assembly = meet()
-    submit(assembly, "freight_1-1", "freight_1", "yard_w.B", "yard_w.B")
+    submit(assembly, "freight_1-1", "freight_1", "yard_w.B", "dn_w.A")
+    ticks(assembly, 8)
     assert ids(assembly, "request_completed") == ["freight_1-1"]
 
-    submit(assembly, "freight_1-2", "freight_1", None, "dn_w.A", after="freight_1-1")
+    submit(assembly, "freight_1-2", "freight_1", None, "yard_e.A", after="freight_1-1")
     ticks(assembly, 8)
 
     assert ids(assembly, "request_completed") == ["freight_1-1", "freight_1-2"]
+    [first, *_] = [
+        line["route"]
+        for line in leaves(assembly, "route_chosen")
+        if line["id"] == "freight_1-2"
+    ]
+    assert first[0] == "dn_w"
 
 
 def test_after_naming_no_request_of_the_train_is_malformed() -> None:

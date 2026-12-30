@@ -1902,8 +1902,10 @@ payload is read defensively, and one that fails the read is dropped.
   person or by "joined" of its own join, or removed
   ([#2132](https://github.com/rails49/rails49/issues/2132)).
 - `tc49/dispatch/route_chosen` — `id`; `route`: list of block and transit
-  names in turn, starting and ending on a block, a single block for the
-  degenerate already-there case. Published each time the route grows, with
+  names in turn, starting and ending on a block. It is a single block only
+  for a join whose train already stands in the block before the held one: a
+  request for the train's own block sends it round. Published each time the
+  route grows, with
   the route from its start to its new end. It may hold a block or a transit
   more than once.
 - `tc49/dispatch/move_granted` — `id`; `train`; `transit`: qualified
