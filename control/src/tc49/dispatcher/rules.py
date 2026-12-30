@@ -78,6 +78,15 @@ class Route:
         """The alternating block/transit sequence, for the route_chosen event."""
         return [self.blocks[0], *self.crossing_order()]
 
+    def entries(self, layout: Layout) -> tuple[str, ...]:
+        """The end it enters each block by after the first."""
+        found: list[str] = []
+        for transit, block in zip(self.transits, self.blocks[1:]):
+            ends = transit_ends(layout, block, transit)
+            assert ends is not None  # a route's transits reach its blocks
+            found.append(ends[0])
+        return tuple(found)
+
 
 @dataclass(frozen=True)
 class Move:
@@ -187,6 +196,12 @@ class Active:
     at: int = 0
     join: Join | None = None
     whole: bool = True
+
+    @property
+    def at_last_block(self) -> bool:
+        """Whether the last block the train was told into is its route's
+        last."""
+        return self.at == len(self.route.blocks) - 1
 
 
 @dataclass(frozen=True)
@@ -373,18 +388,22 @@ def reads_occupied(table: Table, block: str) -> bool:
 
 def free(table: Table, block: str, train: str | None = None) -> bool:
     """Whether nothing has a claim on `block` that a placement there must
-    respect (property 10): it is kept for no train but `train`, and on the
-    remaining route of no other train's request. A placement of `train`
-    ends its own requests, so its own claims do not count."""
-    return not any(
-        block in chain.pieces
-        or (
-            chain.active is not None
-            and block in chain.active.route.blocks[chain.active.at :]
-        )
-        for other, chain in table.chains.items()
-        if other != train
-    )
+    respect (property 10): no train but `train` has one (`claimant`). A
+    placement of `train` ends its own requests, so its own claims do not
+    count."""
+    return claimant(table, block, train) is None
+
+
+def claimant(table: Table, block: str, train: str | None = None) -> str | None:
+    """The first train by name other than `train` with a claim on `block`: it
+    is kept for that train, or on the remaining route of its request. None
+    where no other train has one."""
+    for other, chain in sorted(table.chains.items()):
+        active = chain.active
+        ahead = () if active is None else active.route.blocks[active.at :]
+        if other != train and (block in chain.pieces or block in ahead):
+            return other
+    return None
 
 
 def moving(table: Table, overdue: frozenset[str], held: frozenset[str]) -> bool:
@@ -476,6 +495,34 @@ def rule_5_may_be_told(table: Table, train: str) -> bool:
     the track kept for it is `unknown` or has an unexplained reading: no
     block kept for it, told or not, is `stuck`."""
     return stuck(table).isdisjoint(table.chains[train].pieces)
+
+
+def rule_6_told(
+    table: Table, train: str, named_by_join: AbstractSet[str]
+) -> frozenset[str]:
+    """Rule 6: what the deadlock check is told of `train`. While it is under
+    way, the last block of its route; at rest, every piece kept for it, each
+    transit with the transits it conflicts with. A train in `named_by_join`,
+    which a listed join names, counts where it stands."""
+    chain = table.chains[train]
+    active = chain.active
+    if (
+        active is not None
+        and train not in named_by_join
+        and (not chain.ended or not active.at_last_block)
+    ):
+        return frozenset({active.route.arrival_block})
+    layout = table.layout
+    told = set(chain.pieces)
+    for piece in chain.pieces:
+        if not is_block(piece):
+            connection = piece.partition(".")[0]
+            told.update(
+                other
+                for name in layout.connections[connection].transits
+                if layout.conflicts(piece, other := f"{connection}.{name}")
+            )
+    return frozenset(told)
 
 
 def rule_7_cancel(chain: Chain) -> tuple[Chain, tuple[str, ...]]:

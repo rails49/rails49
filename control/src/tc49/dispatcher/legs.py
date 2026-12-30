@@ -65,22 +65,16 @@ class Spot(NamedTuple):
 
 @dataclass(frozen=True)
 class Leg:
-    """A leg: `route` from the block left to the place, the vias passed at its
-    end, and whether it ends at the destination."""
+    """A leg: `route` from the block left to the place, whether it ends at the
+    destination, and where the train is on its trip at its end."""
 
     route: Route
-    passed: int
     arrives: bool
-    entries: tuple[str, ...]  # the end it enters each block by after the first
+    then: Spot
 
     @property
     def place(self) -> str:
         return self.route.arrival_block
-
-    @property
-    def then(self) -> Spot:
-        """Where the train is on its trip at the leg's end."""
-        return Spot(opposite_end(self.entries[-1]), self.passed)
 
     @property
     def pieces(self) -> tuple[str, ...]:
@@ -131,10 +125,11 @@ class Ways:
     def _trip_by(self, trip: Trip, leg: Leg) -> int | None:
         """How many blocks the train enters to its destination by way of
         `leg`, or None where no way goes on from its end."""
+        blocks = len(leg.route.transits)
         if leg.arrives:
-            return len(leg.entries)
+            return blocks
         rest = self.distance(trip, leg.then)
-        return None if rest is None else len(leg.entries) + rest
+        return None if rest is None else blocks + rest
 
     def reaches(self, trip: Trip, spot: Spot) -> bool:
         """Whether any way leads from `spot` to the destination."""
@@ -211,7 +206,7 @@ class Ways:
                 route = Route((*blocks, block_of(entry)), (*transits, transit))
                 into = (*entries, entry)
                 if after != passed or arrives or block_of(entry) in self.places:
-                    yield Leg(route, after, arrives, into)
+                    yield Leg(route, arrives, Spot(opposite_end(entry), after))
                 else:
                     todo.append(
                         (opposite_end(entry), route.blocks, route.transits, into, after)
