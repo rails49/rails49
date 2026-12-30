@@ -135,6 +135,29 @@ when it is empty every train has its last leg.
   covers it again.
 - **A train with no request in the way.** It moves only when it gets one. A
   request whose every route leads through its block does not start until then.
+- **A train that comes to rest before its tail is shown to be in.** The far
+  sensor of its block can read `occupied` before the entry sensor reads
+  `clear`, where the train is nearly as long as the block. Until the entry
+  sensor reads `clear`, the check is told the track behind the train as well.
+  Where no order for all is left with that track taken, trains are left out as
+  after a person's act. A leg given before they are covered again can leave one
+  of them with no way to arrive.
+- **A circle of track whose blocks are all shorter than the maximum train
+  length.** None of them is a stopping place, so legs lead over them. Trains
+  that run round the same way can fill the circle, and each waits on its leg
+  for the one ahead.
+- **A train longer than the block its leg ends in**, which `short_blocks`
+  allows. While it runs there the check is not told of the transit its tail
+  will stand on, so a train that needs a transit in conflict with it can be left
+  with no way to arrive. Two such trains can stop with the tail of each on the
+  junction the other needs.
+- **A loop shorter than the train**, which `short_blocks` allows, where the way
+  in conflicts with the way out. The train is given the leg through the loop
+  and is not told into it, as its own tail would stand across the way out. It
+  waits before the loop for good.
+- **A transit that joins the two ends of one block.** No leg leads over it from
+  that block back into the block. A train whose request needs one waits in the
+  block for good.
 - **How long a train waits.** Others can keep starting, and can keep taking the
   one track a train asks for. A train that needs a block that is disputed or
   out of use waits until that ends, and so does one that can only go after it.
