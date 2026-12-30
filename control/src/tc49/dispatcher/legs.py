@@ -9,6 +9,7 @@ after the other, and it may pass a block more than once.
 from collections import deque
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
+from random import Random
 from typing import NamedTuple
 
 from tc49.dispatcher.rules import Route
@@ -95,12 +96,14 @@ class Terms:
     """What the legs of a request depend on, fixed when it starts. `points`
     are the ends of each via in route order, and last the arrival ends.
     `closed` are the blocks the train does not take for its kind
-    (`closed_to`)."""
+    (`closed_to`). `chance` is the request's id, from which chance picks
+    between equal legs."""
 
     points: tuple[frozenset[str], ...]
     length: int
     closed: frozenset[str]
     short_blocks: bool
+    chance: str
 
 
 class Spot(NamedTuple):
@@ -160,25 +163,21 @@ class Legs:
 
     def at(self, spot: Spot) -> tuple[Leg, ...]:
         """The legs from `spot` that lie on a shortest route to the
-        destination, the one with the smallest block names first."""
+        destination. Between them chance decides, drawn from `chance` and the
+        spot, so the same request at the same spot takes the same leg."""
         if spot not in self._at:
             total = self.distance(spot)
-            shortest = [
-                leg
-                for leg in self._every_leg(spot)
-                if total is not None and self._blocks_to_go(leg) == total
-            ]
-            self._at[spot] = tuple(sorted(shortest, key=lambda leg: leg.route.blocks))
+            found = (
+                []
+                if total is None
+                else sorted(
+                    self._every_leg(spot, total),
+                    key=lambda leg: leg.route.blocks,
+                )
+            )
+            Random(f"{spot.terms.chance} {spot.end} {spot.passed}").shuffle(found)
+            self._at[spot] = tuple(found)
         return self._at[spot]
-
-    def _blocks_to_go(self, leg: Leg) -> int | None:
-        """How many blocks the train enters to its destination by way of
-        `leg`, or None where no route goes on from its end."""
-        blocks = len(leg.route.transits)
-        if leg.arrives:
-            return blocks
-        rest = self.distance(leg.then)
-        return None if rest is None else blocks + rest
 
     def reaches(self, spot: Spot) -> bool:
         """Whether any route leads from `spot` to the destination."""
@@ -252,8 +251,9 @@ class Legs:
             here = entry in point
             yield transit, entry, passed + (here and not last), here and last
 
-    def _every_leg(self, spot: Spot) -> Iterator[Leg]:
-        """Each leg from `spot`: no block is entered twice by one end on it."""
+    def _every_leg(self, spot: Spot, most: int) -> Iterator[Leg]:
+        """Each leg from `spot` on a route to the destination that enters at
+        most `most` blocks: no block is entered twice by one end on it."""
         terms, start = spot.terms, block_of(spot.end)
         todo: list[tuple[str, tuple[str, ...], tuple[str, ...], tuple[str, ...], int]]
         todo = [(spot.end, (start,), (), (), spot.passed)]
@@ -263,12 +263,20 @@ class Legs:
                 if entry in entries:
                     continue
                 route = Route((*blocks, block_of(entry)), (*transits, transit))
-                into = (*entries, entry)
+                then = Spot(terms, opposite_end(entry), after)
+                rest = 0 if arrives else self.distance(then)
+                if rest is None or len(route.transits) + rest > most:
+                    continue
                 if after != passed or arrives or block_of(entry) in self.places:
-                    then = Spot(terms, opposite_end(entry), after)
                     place = place_of(self.layout, terms.length, route)
                     yield Leg(route, arrives, then, place)
                 else:
                     todo.append(
-                        (opposite_end(entry), route.blocks, route.transits, into, after)
+                        (
+                            then.end,
+                            route.blocks,
+                            route.transits,
+                            (*entries, entry),
+                            after,
+                        )
                     )

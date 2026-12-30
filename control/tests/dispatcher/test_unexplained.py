@@ -85,8 +85,12 @@ def disputed(assembly: Assembly) -> Payload:
     }
 
 
-def ask(assembly: Assembly, train: str, dest: str) -> None:
-    press(assembly, REQUEST_WANTED, {"train": train, "dest": [dest]})
+def ask(assembly: Assembly, train: str, dest: str, via: str | None = None) -> None:
+    """A request to `dest`, by way of the end `via` where it is given."""
+    payload: Payload = {"train": train, "dest": [dest]}
+    if via is not None:
+        payload["via"] = [[via]]
+    press(assembly, REQUEST_WANTED, payload)
 
 
 def telling(assembly: Assembly) -> int | None:
@@ -222,7 +226,7 @@ def test_an_active_train_whose_block_reads_clear_goes_on() -> None:
     out. Power on again grants its next move (#1164)."""
     layout, roster, _ = load("crossover-yard/meet")
     assembly = assemble_live(layout, roster, STOOD)
-    ask(assembly, "freight_1", "yard_e.A")
+    ask(assembly, "freight_1", "yard_e.A", via="dn_w.A")
     press(assembly, *power(DRAINING))
     press(assembly, *settled("yard_w.B"))
     reading(assembly, OCCUPIED, "dn_w")
@@ -246,7 +250,7 @@ def test_a_block_held_ahead_reading_occupied_is_disputed() -> None:
     It goes when the block reads clear (#1164)."""
     layout, roster, _ = load("crossover-yard/meet")
     assembly = assemble_live(layout, roster, STOOD)
-    ask(assembly, "freight_1", "yard_e.A")
+    ask(assembly, "freight_1", "yard_e.A", via="dn_w.A")
     assert kept_for(assembly.dispatcher, "dn_e") == "freight_1"
     press(assembly, *settled("yard_w.B"))
 
@@ -367,7 +371,7 @@ def running_on() -> Assembly:
     check(assembly)
     for sensor in ("dn_w.B", "dn_e.A", "dn_e.B"):
         press(assembly, *settled(sensor, False))
-    ask(assembly, "freight_1", "yard_e.A")
+    ask(assembly, "freight_1", "yard_e.A", via="dn_w.A")
     press(assembly, *settled("yard_w.B"))
     press(assembly, *settled("dn_w.A"))
     assert granted(assembly) == [("freight_1", "dn_w"), ("freight_1", "dn_e")]

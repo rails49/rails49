@@ -120,7 +120,8 @@ def test_overlapping_arrival_sets_commit_to_different_blocks() -> None:
     committed = {
         line["id"]: arrival_block(line) for line in events(trace, "route_chosen")
     }
-    assert committed == {"first-1": "east_1", "second-1": "east_2"}
+    assert sorted(committed) == ["first-1", "second-1"]
+    assert sorted(committed.values()) == ["east_1", "east_2"]
     # And the refusal half: no block is ever the destination of two open
     # commitments at once, which the check guarantees by refusing the
     # second launch while the first is active.

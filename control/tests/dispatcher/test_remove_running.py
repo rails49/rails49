@@ -122,7 +122,11 @@ def test_a_train_with_a_request_is_cancelled_and_its_clear_route_opens() -> None
     kept for it opens in the one line, what the loco still stands on with
     the rest (difference 4)."""
     assembly = live("crossover-yard/meet")
-    press(assembly, REQUEST_WANTED, {"train": "freight_1", "dest": ["yard_e.A"]})
+    press(
+        assembly,
+        REQUEST_WANTED,
+        {"train": "freight_1", "dest": ["yard_e.A"], "via": [["dn_w.A"]]},
+    )
     ticks(assembly, 1)
     state = assembly.dispatcher.state
     assert placed_in(assembly.dispatcher, "freight_1") == "dn_w" and reads_occupied(

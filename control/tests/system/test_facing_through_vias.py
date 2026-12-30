@@ -56,8 +56,9 @@ def test_a_loop_back_into_the_trains_own_block_leaves_it_turned() -> None:
     press(assembly, REQUEST_WANTED, {"train": TRAIN, "dest": ["home"], "via": ["la"]})
     ticks(assembly, 40)
 
-    chosen = events(assembly.trace, "route_chosen")[-1]
-    assert chosen["route"][::2] == ["home", "stem", "la", "lb", "stem", "home"]
+    blocks = events(assembly.trace, "route_chosen")[-1]["route"][::2]
+    assert blocks[:2] == ["home", "stem"] and blocks[4:] == ["stem", "home"]
+    assert blocks[2:4] in (["la", "lb"], ["lb", "la"])  # round the loop either way
     assert len(events(assembly.trace, "request_completed")) == 1
     assert facing(assembly) == "home.B-to-A"
 
@@ -98,7 +99,8 @@ def test_a_train_sent_twice_through_a_block_in_one_request_ends_facing_right() -
     press(assembly, REQUEST_WANTED, {"train": TRAIN, "dest": ["yard"], "via": ["la"]})
     ticks(assembly, 50)
 
-    chosen = events(assembly.trace, "route_chosen")[-1]
-    assert chosen["route"][::2] == ["home", "stem", "la", "lb", "stem", "home", "yard"]
+    blocks = events(assembly.trace, "route_chosen")[-1]["route"][::2]
+    assert blocks[:2] == ["home", "stem"] and blocks[4:] == ["stem", "home", "yard"]
+    assert blocks[2:4] in (["la", "lb"], ["lb", "la"])  # round the loop either way
     assert len(events(assembly.trace, "request_completed")) == 1
     assert facing(assembly) == "yard.B-to-A"

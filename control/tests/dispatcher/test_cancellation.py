@@ -59,11 +59,15 @@ def cancel(assembly: Assembly, rid: str) -> None:
     press(assembly, CANCEL_WANTED, {"id": rid})
 
 
-def drag(assembly: Assembly, train: str, *dest: str) -> str:
-    """The gesture, and the id the scheduler minted for it: a drag's id
-    carries the scheduler process's nonce (ADR-0033), so it is read back off
-    the trace rather than spelled out."""
-    press(assembly, REQUEST_WANTED, {"train": train, "dest": list(dest)})
+def drag(assembly: Assembly, train: str, *dest: str, via: str | None = None) -> str:
+    """The gesture, by way of the end `via` where it is given, and the id the
+    scheduler minted for it: a drag's id carries the scheduler process's
+    nonce (ADR-0033), so it is read back off the trace rather than spelled
+    out."""
+    payload: Payload = {"train": train, "dest": list(dest)}
+    if via is not None:
+        payload["via"] = [[via]]
+    press(assembly, REQUEST_WANTED, payload)
     return str(last(assembly, "request_submitted")["id"])
 
 
@@ -134,7 +138,7 @@ def test_a_cancelled_request_at_rest_gives_up_all_but_the_block_it_stands_in() -
     outstanding and its last one ended — the sweep that would have granted the
     next one is the one a drain stops."""
     assembly = railroad()
-    request = drag(assembly, "freight_1", "yard_e.A")
+    request = drag(assembly, "freight_1", "yard_e.A", via="dn_w.A")
     assert last(assembly, "route_chosen")["id"] == request
     ticks(assembly, 3, at={0: power(DRAINING)})
     assert locks(assembly)["dn_w"] == "freight_1"
@@ -164,7 +168,7 @@ def test_a_train_cancelled_mid_route_holds_no_route_blocks_afterwards() -> None:
     holding track ahead it will never reach, and every train waiting on that
     track waits for a session restart without this."""
     assembly = railroad()
-    request = drag(assembly, "freight_1", "yard_e.A")
+    request = drag(assembly, "freight_1", "yard_e.A", via="dn_w.A")
     ticks(assembly, 3, at={0: power(DRAINING)})
     held = locks(assembly)
     assert len([r for r, by in held.items() if by == "freight_1"]) > 1
@@ -263,7 +267,7 @@ def test_a_drag_made_once_the_cancel_is_asked_departs_where_the_train_stopped() 
     crossing (difference 19). One made once the train stops in `dn_w`, which
     it entered through A, carries on through B and completes."""
     assembly = railroad()
-    first = drag(assembly, "freight_1", "yard_e.A")
+    first = drag(assembly, "freight_1", "yard_e.A", via="dn_w.A")
     cancel(assembly, first)
     early = drag(assembly, "freight_1", "yard_e.A")
     assert "after" not in last(assembly, "request_submitted")
@@ -292,7 +296,7 @@ def test_a_drag_admitted_after_the_cancelled_request_retired_departs_too() -> No
     where the train stopped. Power off first, so the cancel retires at the
     gesture."""
     assembly = railroad()
-    first = drag(assembly, "freight_1", "yard_e.A")
+    first = drag(assembly, "freight_1", "yard_e.A", via="dn_w.A")
     ticks(assembly, 2, at={0: power(OFF)})
     cancel(assembly, first)
     second = "freight_1-late"

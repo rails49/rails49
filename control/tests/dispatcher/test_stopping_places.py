@@ -349,23 +349,16 @@ def reversing_loop() -> Layout:
 
 
 def test_a_train_turns_in_a_reversing_loop_with_one_request_and_no_via() -> None:
-    """`a` in T1 wants T2: it runs through L, round the loop and back
-    through L, and arrives."""
+    """`a` in T1 wants T2: it runs through L, round the loop either way and
+    back through L, and arrives."""
     assembly = railroad(reversing_loop(), a="T1")
     wants(assembly, "a", "T2.B")
     ticks(assembly, 40)
 
-    assert routes(assembly)["a"] == [
-        "T1",
-        "west.t1",
-        "L",
-        "loop.ra",
-        "R",
-        "loop.rb",
-        "L",
-        "west.t2",
-        "T2",
-    ]
+    route = routes(assembly)["a"]
+    assert route[:3] == ["T1", "west.t1", "L"]
+    assert route[3:6] in (["loop.ra", "R", "loop.rb"], ["loop.rb", "R", "loop.ra"])
+    assert route[6:] == ["L", "west.t2", "T2"]
     assert len(events(assembly.trace, "request_completed")) == 1
 
 

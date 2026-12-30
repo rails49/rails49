@@ -1183,29 +1183,31 @@ class Dispatcher:
         they can leave the request with no route to any end admitted, and the
         launch rejects it `unreachable`.
         """
-        terms = self._terms(request.train, arrivals, vias, request.named)
+        terms = self._terms(request.id, request.train, arrivals, vias, request.named)
         return self._going_on.reaches(Spot(terms, depart, 0))
 
     def _terms(
         self,
+        rid: str,
         train: str,
         arrivals: Sequence[str],
         vias: Sequence[Sequence[str]],
         named: frozenset[str],
     ) -> Terms:
-        """What the legs of a request of `train` depend on now."""
+        """What the legs of request `rid` of `train` depend on now."""
         return Terms(
             (*(frozenset(via) for via in vias), frozenset(arrivals)),
             self._state.roster[train],
             closed_to(self._state.layout, self._kinds[train], named),
             self._state.short_blocks,
+            rid,
         )
 
     def _terms_of(self, req: Request) -> Terms:
         """What the legs of `req` depend on now: a join's run to the block
         before the held one."""
         arrivals = req.arrivals if req.join is None else self._approach(req.arrivals)
-        return self._terms(req.train, arrivals, req.vias, req.named)
+        return self._terms(req.id, req.train, arrivals, req.vias, req.named)
 
     # -- what is addressed to the dispatcher --------------------------------
 

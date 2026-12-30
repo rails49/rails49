@@ -21,17 +21,32 @@ NO_WANTED_POINT = POINTS_BEHIND_A_PROCEED | {"adr_0022_points_set_for_the_crossi
 """The invariants on `wanted/point`, which the simulator does not write.
 `reversing-loops`'s points carry addresses, so these are left out."""
 
-ROUND_THE_LOOP = [
-    "C1",
-    "j4.C1_B__CW_B",
-    "CW",
-    "j1.A1_A__CW_A",
-    "A1",
-    "j1.A1_B__CW_A",
-    "CW",
-    "j4.C3a_B__CW_B",
-    "C3a",
-]
+ROUND_THE_LOOP = (
+    [
+        "C1",
+        "j4.C1_B__CW_B",
+        "CW",
+        "j1.A1_A__CW_A",
+        "A1",
+        "j1.A1_B__CW_A",
+        "CW",
+        "j4.C3a_B__CW_B",
+        "C3a",
+    ],
+    [
+        "C1",
+        "j4.C1_B__CW_B",
+        "CW",
+        "j1.A1_B__CW_A",
+        "A1",
+        "j1.A1_A__CW_A",
+        "CW",
+        "j4.C3a_B__CW_B",
+        "C3a",
+    ],
+)
+"""`t1`'s route round the loop through A1, one way or the other: chance
+drawn from the request's id picks between the two."""
 
 
 def assembled() -> Assembly:
@@ -65,11 +80,13 @@ def outcomes(assembly: Assembly) -> list[tuple[str, Any]]:
 def test_the_route_comes_to_cw_twice_and_both_trains_finish() -> None:
     run = assembled()
 
-    assert routes(run)["t1"] == ROUND_THE_LOOP
+    assert routes(run)["t1"] in ROUND_THE_LOOP
     assert outcomes(run) == [("request_completed", None)] * 2
 
 
-def test_replayed_as_gestures_it_chooses_the_route_it_chose_assembled() -> None:
+def test_replayed_as_gestures_it_comes_to_cw_twice_too() -> None:
+    """A gesture's id is not the scenario's, so chance may take the loop
+    the other way round."""
     layout, roster, scenario = load(SCENARIO)
     replay = assemble_live(layout, roster)
     check(replay, NO_WANTED_POINT)
@@ -83,4 +100,5 @@ def test_replayed_as_gestures_it_chooses_the_route_it_chose_assembled() -> None:
 
     replay.simulator.run_live(3600.0, sleep=lambda _: None, stop=done)
 
-    assert routes(replay) == routes(assembled())
+    assert routes(replay)["t1"] in ROUND_THE_LOOP
+    assert outcomes(replay) == [("request_completed", None)] * 2

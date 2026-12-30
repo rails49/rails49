@@ -130,14 +130,14 @@ def test_a_point_on_a_locked_transit_is_dropped() -> None:
 
 def test_a_point_on_a_committed_transit_not_yet_locked_is_dropped() -> None:
     """Towards C6 the route runs to CE1, its first stopping place, and ends
-    through j1's transit into CE1, which is committed and not locked yet:
-    `102`, sw3, is on that way and is lit all the same."""
+    through j1's transit from A3 into CE1, which is committed and not locked
+    yet: `103`, sw4, is on that way and is lit all the same."""
     assembly = sent_off(railroad(), "C6.A")
     state = assembly.dispatcher.state
-    assert kept_for(assembly.dispatcher, "j1.A1_A__CE1_B") is None
-    assert actives(state)["mover"].route.transits[-1] == "j1.A1_A__CE1_B"
+    assert kept_for(assembly.dispatcher, "j1.A3_B__CE1_B") is None
+    assert actives(state)["mover"].route.transits[-1] == "j1.A3_B__CE1_B"
 
-    throw(assembly, "102", "thrown")
+    throw(assembly, "103", "thrown")
 
     assert by_hand(assembly) == []
 
