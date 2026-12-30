@@ -1,17 +1,10 @@
 # single-track-meet/shared-destination — SAFETY.md boundary condition 3 (#29).
 #
-# "Two active trains committed to the same block can never both appear in a
-# witness ordering — the second finds the block parked on — so `safe()` refuses
-# to launch the second while the first is active. Two REQUESTS whose arrival
-# sets overlap are not shared destinations: each commits to one end at launch,
-# and the second is free to commit to a different block."
-#
 # Both trains name the same two arrival ends, in the same order, so nothing but
-# route selection separates them. The first launch takes east_1 — the
-# lexicographic tie-break, both candidates being four transits and neither
-# congested — and the first's commitment then congests east_1, so the second
-# commits to east_2 at its first candidate (#33). Both complete, on different
-# tracks, and at no point are two committed routes aimed at one block.
+# route selection separates them. The two tracks are equally far, so chance
+# gives the first train one of them, and the second is given the other. Both
+# complete, on different tracks, and at no point are two committed routes aimed
+# at one block.
 #
 # The refusal half of the condition — two active trains committed to one block
 # never coexisting — is asserted over the whole trace rather than at one event:

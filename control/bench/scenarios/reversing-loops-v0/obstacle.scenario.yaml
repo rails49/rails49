@@ -12,9 +12,8 @@
 # layout offers — and it changes nothing.
 #
 # Expected status `stalled`, with the obstacle named: `line_blue_1`, held by
-# `stock`. This is SAFETY.md's conditional-liveness proviso failing in the open
-# — nothing in the dispatcher will move `stock`, so its block is permanently
-# unavailable — turned from a paragraph into a visible, tested output.
+# `stock`: nothing in the dispatcher will move `stock`, so its block is
+# permanently unavailable.
 
 scenario: obstacle
 layout: reversing-loops-v0

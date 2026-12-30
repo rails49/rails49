@@ -1,21 +1,10 @@
 # crossover-yard/revisit — SAFETY.md boundary condition 5 (#29).
 #
-# "Self-intersecting routes. A route may revisit a block it released earlier.
-# `feasible` handles this already: blocks are checked against OTHER trains
-# only."
-#
-# One train, out and back over the down main. The return working's route is
-# entirely blocks the outward working released — dn_e, dn_w, and yard_w, the
-# block the train started in — so `feasible` is asked about a train's own
-# recent footprint at every step, and must answer that its own past is not an
-# obstacle.
-#
-# Note where the self-intersection actually lives. A route is a simple path
-# (GLOSSARY.md), so no single route can revisit a block; what revisits is the
-# TRAIN, across two requests. That is the only form the rule can take on this
-# model, and it is the form the return working takes here. `safe()` is
-# exercised on the hand-built version of the same shape in
-# `tests/test_safety.py::test_self_intersecting_routes_pass`.
+# One train, out and back over the down main, on two requests. The return
+# working's route is entirely blocks the outward working released — dn_e, dn_w,
+# and yard_w, the block the train started in — so the check is asked about a
+# train's own recent footprint at every step, and must answer that its own past
+# is not an obstacle.
 
 scenario: revisit
 layout: crossover-yard

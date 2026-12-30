@@ -149,8 +149,7 @@ def test_a_completed_train_obstructs_exactly_as_a_parked_one_does() -> None:
 
 
 def test_a_train_may_re_enter_blocks_its_previous_request_released() -> None:
-    # Boundary condition 5. A route is a simple path, so what self-intersects
-    # is the train across two requests — and the check holds blocks against
+    # Boundary condition 5, across two requests: the check holds blocks against
     # other trains only, so its own recent footprint is not an obstacle.
     trace = trace_of("crossover-yard/revisit")
     assert {line["id"] for line in events(trace, "request_completed")} == {
@@ -175,8 +174,7 @@ def test_a_train_may_re_enter_blocks_its_previous_request_released() -> None:
 def test_starvation_shows_up_in_max_latency_and_the_run_still_drains() -> None:
     # Boundary condition 6. Starvation is not deadlock: waiter is refused at
     # every sweep until the train sitting in its arrival block runs the
-    # request of its own — SAFETY.md's conditional-liveness proviso being
-    # discharged — and then completes.
+    # request of its own, and then completes.
     trace = trace_of("single-track-meet/starvation")
     assert {line["id"] for line in events(trace, "request_completed")} == {
         "waiter-1",

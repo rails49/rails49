@@ -1,14 +1,5 @@
 # single-track-meet/starvation — SAFETY.md boundary condition 6 (#29).
 #
-# "Starvation is not deadlock. The argument guarantees that some train always
-# advances and that all active trains finish; it does not bound how long a
-# particular train waits. That is measured by max per-request latency, and an
-# aging rule on the grant queue is the standard remedy."
-#
-# This is also SAFETY.md's conditional-liveness proviso being discharged in
-# front of the reader: "every accepted request completes, PROVIDED every train
-# blocking a pending request eventually receives a request of its own".
-#
 # `waiter` asks first for loop_dn, which `squatter` is sitting in. While
 # squatter has yet to move its block is an obstacle, so waiter is refused at
 # every sweep — not deadlocked, not wedged, just not served. Squatter's own

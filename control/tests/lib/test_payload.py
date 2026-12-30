@@ -222,8 +222,8 @@ def test_a_payload_showing_no_aspect_reads_as_none() -> None:
 
 def test_a_chosen_route_reads_as_the_id_and_the_names_in_order() -> None:
     """The alternating sequence, whole and unexamined: which of it a consumer
-    needs is its own, and a single block is the degenerate already-there
-    case."""
+    needs is its own, and a single block is a join whose train already stands
+    in the block before the held one."""
     assert chosen(
         {
             "id": "freight_1-1",

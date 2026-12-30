@@ -1,9 +1,5 @@
 # crossover-yard/completion — SAFETY.md boundary condition 4 (#29).
 #
-# "Completion is a non-event for the proof. A train leaving the active set
-# changes nothing, because `dest(u)` already modeled its block as permanently
-# held; it simply becomes an idle obstacle under a different name."
-#
 # `arriver` runs to dn_e and finishes there. `latecomer` asks for dn_e and is
 # refused while arriver is under way; the refusal that matters is the last
 # one, at the sweep arriver's completion triggers — the same reason, the same
