@@ -1232,12 +1232,12 @@ def reaching(table: Table, train: str) -> tuple[Table, list[Result]]:
 
 
 @_returns_in_order
-def granting(table: Table, train: str) -> tuple[Table, list[Result]]:
-    """The next move of `train` on the route of its request: kept as
-    `reaching` keeps it, and the train told over the transit into the block
-    once `state/set` lists the transit (rule 3). Refused where rule 1, 4 or 5
-    refuses."""
-    new, out = _next_kept(table, train)
+def granting(table: Table, train: str, moves: int = 1) -> tuple[Table, list[Result]]:
+    """The next move of `train` on the route of its request, and the `moves`
+    - 1 moves after it: each kept as `reaching` keeps a move, and the train
+    told over the first transit into the first block once `state/set` lists
+    that transit (rule 3). Refused where rule 1, 4 or 5 refuses."""
+    new, out = _next_kept(table, train, moves)
     if _was_refused(out):
         return table, out
     chain = table.chains[train]
@@ -1259,27 +1259,27 @@ def granting(table: Table, train: str) -> tuple[Table, list[Result]]:
     return _judged(table, _with(told, train, moved), out)
 
 
-def _next_kept(table: Table, train: str) -> tuple[Table, list[Result]]:
-    """The table with the next move of `train` kept, and the `Kept` and
-    `Align` for what it newly keeps; or the table given and a `Refused`."""
+def _next_kept(table: Table, train: str, moves: int = 1) -> tuple[Table, list[Result]]:
+    """The table with the next `moves` moves of `train` kept, and the `Kept`
+    and `Align` for what it newly keeps; or the table given and a
+    `Refused`."""
     chain = table.chains[train]
     active = chain.active
     if active is None:
         raise ValueError(f"{train} has no request under way")
-    if active.at + 1 == len(active.route.blocks):
+    if active.at + moves >= len(active.route.blocks):
         raise ValueError(f"{train} has no next move")
-    transit, into = active.route.transits[active.at], active.route.blocks[active.at + 1]
+    wanted = active.route.crossing_order()[2 * active.at : 2 * (active.at + moves)]
     ahead = chain.pieces[_last_block(chain) + 1 :]
     new, kept = table, list[str]()
-    for i, piece in enumerate((transit, into)):
-        if ahead[i : i + 1] == (piece,):
-            continue
-        new, results = keeping(new, train, piece)
-        if _was_refused(results):
-            return table, results
-        kept.append(piece)
-    if not rule_4_clear(table, into):
-        return table, [_held(train, into)]
+    for i, piece in enumerate(wanted):
+        if ahead[i : i + 1] != (piece,):
+            new, results = keeping(new, train, piece)
+            if _was_refused(results):
+                return table, results
+            kept.append(piece)
+        if is_block(piece) and not rule_4_clear(table, piece):
+            return table, [_held(train, piece)]
     out: list[Result] = [Kept(train, tuple(kept))] if kept else []
     return new, out + [Align(train, piece) for piece in kept if not is_block(piece)]
 

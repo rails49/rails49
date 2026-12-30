@@ -70,7 +70,7 @@ given and one `Refused`.
 | `launching` | a route `launch` chose, with the first move's transit and block |
 | `extending` | more route for a request under way, whose route so far does not end where the request ends |
 | `keeping` | one more piece kept for a train |
-| `granting` | the train's next move told, and what that keeps |
+| `granting` | the train's next move told, with the moves after it kept up to where the train stands across no transit that conflicts with another |
 | `reaching` | the second block kept while a move runs |
 | `withdrawing` | `layout` took back the move (rule 7) |
 | `cancelling` | a person's cancel (rule 7) |
