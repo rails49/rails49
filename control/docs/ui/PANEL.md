@@ -707,14 +707,6 @@ stretch creeps forward along the committed route as the train advances, and
 its length says how far the train may go. It agrees with the signal at the
 block end, which the dispatcher reads off the same kept track.
 
-A live run is the one that locks that way: the deployed dispatcher takes
-`Incremental`, so a page watching a railroad is watching an incremental run
-([#165](https://github.com/rails49/control/issues/165)). `FullRoute`, which
-locks a whole route at launch, is the baseline the batch harness measures
-against ([BENCHMARKS.md](../bench/BENCHMARKS.md)) and is not a discipline the
-panel ever draws: under it a route would come up locked end to end and the
-committed line would appear only as the locks release behind the train.
-
 Occupied and locked are read from the picture's `kept` alone, not from the
 committed route intersected with it, which is how the block view already
 works. Track the dispatcher still keeps after its request completes therefore

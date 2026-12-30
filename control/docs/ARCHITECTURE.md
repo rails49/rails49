@@ -172,8 +172,8 @@ src/tc49/
                               each train, one function for each rule of
                               RULES.md, and the transitions; no bus work
                               (dispatcher/INTERNALS.md)
-                strategy.py   Strategy, FullRoute, Incremental — the
-                              strategies' module, on the rules' module
+                strategy.py   launch, grant, reach_ahead — which track to
+                              ask the rules' module for
                 routing.py    candidates(layout, origin, depart_end,
                               arrivals, train_length, k) — k-shortest over
                               every arrival end merged, DISPATCH.md's
@@ -267,9 +267,7 @@ src/tc49/
                             the sensor reports a detector would publish (#315,
                             #1147), and `serve`, the same keyboard as a client
                             of the broker: `tc49 readings` (ADR-0059, #379)
-                cli.py      `tc49 bench <scenario>`; `tc49 sweep` takes no
-                            arguments — the grid of BENCHMARKS.md is the
-                            fixed research design; `tc49 layout show`;
+                cli.py      `tc49 bench <scenario>`; `tc49 layout show`;
                             `tc49 serve` runs the store's HTTP face;
                             `tc49 readings --broker … --railroad … --store …`
                             publishes what a person types;
@@ -278,7 +276,6 @@ src/tc49/
                             `tc49 speed-profiles` records the speed profiles
                             and draws their figure, as the layout doc's SVG
                             and as the PDF the UI links to
-                sweep.py    the seeded workload generator and the fixed grid
                 metrics.py  metrics(trace) -> Metrics
                 speed_profiles.py  profiles() — `layout`, the scheduler and
                             the dispatcher on a line of blocks with a model of
@@ -309,10 +306,10 @@ ui/                         the layout editor: TypeScript, pnpm, Lit
                             netlist, properties, menu
               test/         the Vitest tests
 
-bench/                      the harness's inputs, the store `tc49 bench`,
-                            `tc49 sweep` and `tc49 layout show` root
-                            themselves at. The store server reads an
-                            installation's own store instead (#320)
+bench/                      the harness's inputs, the store `tc49 bench`
+                            and `tc49 layout show` root themselves at. The
+                            store server reads an installation's own store
+                            instead (#320)
   layouts/                  <layout>.drawing.yaml — the drawn railroads,
                             the only committed topology; the store derives
                             each layout from its drawing
@@ -323,7 +320,6 @@ bench/                      the harness's inputs, the store `tc49 bench`,
 benchmarks/expected/        <name>.json — golden numbers, asserted in pytest;
                             speed-profiles.json — the rows of the speed
                             profiles, asserted the same way
-out/                        sweep JSONL, gitignored
 ```
 
 Each app package's `__init__.py` names its public entry point, so `runner.py`
@@ -404,7 +400,7 @@ tests/
                test_loading  test_edits  test_keeping
   dispatcher/  test_routing  test_safety  test_incremental
                test_request_list  test_main
-  bench/       test_metrics  test_sweep  test_cli  test_benchmarks
+  bench/       test_metrics  test_cli  test_benchmarks
                test_detector  test_readings  test_speed_profiles
                test_speed_figure
   simulator/   test_move  test_power  test_placement  test_pacing  test_live
@@ -453,7 +449,7 @@ added to, which is what a page opened afterwards would read. The third reads
 no service claiming a device. `tests/apps.py` is what all
 three start their processes with.
 
-pytest, with Hypothesis for the deadlock hunt. **All five properties drive
+pytest, with Hypothesis for the deadlock hunt. **All four properties drive
 the real assembly over the in-process bus**: each generated case wires
 scheduler, dispatcher and simulator together and interacts only by
 publishing and observing events, so the bus contract itself gets thousands
@@ -475,7 +471,7 @@ deadlocks. The library is chosen to be adversarial:
   transit concurrency; already drawn, at
   [`bench/layouts/crossover-yard.drawing.yaml`](../bench/layouts/crossover-yard.drawing.yaml).
 
-Five properties:
+Four properties:
 
 1. **Safety invariant** — every reachable state satisfies `safe()`. The bus
    drives, the assertion peeks: the test holds the dispatcher it
@@ -487,38 +483,7 @@ Five properties:
 2. **Quiescence oracle** — a quiesced run with pending requests is always
    attributable to a permanent obstacle, never to a circular wait
    ([SAFETY.md](dispatcher/SAFETY.md)). Anything else is a policy bug.
-3. **Differential against the baseline** — the same harness run twice with the
-   locking strategy swapped, so the baseline gets the same oracle the research
-   core does: both quiesce, and whatever either leaves behind is a permanent
-   obstacle rather than a wedge.
-
-   This property was first stated as "`Incremental` completes every request set
-   `FullRoute` completes, in no more boundaries", and **that is false** — the
-   suite found it out, which is what the suite is for. Every form of the dominance
-   claim falls to adversarial search: the completed sets can be incomparable,
-   the counts can favour either side, and even when both strategies complete
-   exactly the same set `Incremental` can be slower. The shrunk counterexample
-   is committed as
-   [`crossover-yard/route-blindness`](../bench/scenarios/crossover-yard/route-blindness.scenario.yaml)
-   and asserted exactly in `tests/dispatcher/test_incremental.py`: two trains,
-   no idle obstacle, no starvation, and `FullRoute` a transit faster (a
-   boundary, in the units of the day).
-
-   The mechanism was that locking a whole route up front is not merely
-   conservative but **informative**, and route selection is what consumes the
-   information. `FullRoute` locked the first train's whole route, so the second
-   train's launch found its lexicographically-first candidate blocked and fell
-   through to a candidate on the other line. `Incremental` locked only the
-   first increment, so that candidate still looked clear, both trains committed
-   to the same line, and one waited. Congestion-aware costing (#33) closed the
-   gap: committed routes now enter the route ordering directly
-   ([DISPATCH.md](dispatcher/DISPATCH.md#route-selection)), so both strategies
-   steer the second train to the other line and finish the scenario together,
-   asserted in `test_incremental.py`, with the scenario kept as the regression
-   fixture. The dominance claim itself stays withdrawn: nothing here was a
-   safety defect — both strategies stay deadlock-free — and the throughput
-   claim belongs to the measured benchmark workloads, not to arbitrary ones.
-4. **Determinism** — each scenario runs twice in one test and the two trace
+3. **Determinism** — each scenario runs twice in one test and the two trace
    byte streams are asserted identical in memory, guarding the tie-break,
    grant-order, and canonical-serialization promises. No trace files are
    committed: the committed goldens are the metrics numbers in
@@ -528,7 +493,7 @@ Five properties:
    **This one is a property of the bindings rather than of the system.** It
    needs the simulator's deterministic beat and the in-process bus's queued
    FIFO, and it could not hold on a physical railroad, where the cadence comes
-   from a clock and sensor arrival order is unspecified. Properties 1–3 survive
+   from a clock and sensor arrival order is unspecified. Properties 1 and 2 survive
    that change of binding and this one does not, which a hardware effort should
    know before reading the suite
    ([ADR-0030](adr/0030-the-physical-railroad-is-the-normative-binding.md)).
@@ -536,7 +501,7 @@ Five properties:
    function of its inputs — fixed transit delays, no RNG, one delivery order —
    and that arrival order picks only among grants that were all safe
    ([ADR-0047](adr/0047-the-dispatcher-grants-on-events-and-the-boundary-leaves-the-contract.md)).
-5. **Any order MQTT delivers** — properties 1–4 run on the in-process bus,
+4. **Any order MQTT delivers** — properties 1–3 run on the in-process bus,
    which delivers from one queue, each message to every subscriber before
    the next. Over a broker each app is a process of its own, and
    [BUS.md](../../bus/docs/BUS.md) ("Order from one publisher") promises order only for
@@ -547,14 +512,14 @@ Five properties:
    (publisher, topic, subscriber), where the publisher is the app whose
    handler is running when it publishes, `outside` for a fired event or a
    gesture and `retained` for a value handed to a late subscriber — and
-   Hypothesis draws which channel's head goes next. Under `Incremental` the
-   rules on kept track and `safe()` hold after every message the dispatcher is
+   Hypothesis draws which channel's head goes next. The rules on
+   kept track and `safe()` hold after every message the dispatcher is
    handed, read in the bus's `after` hook so a grant is checked on the state
    it left, and quiescence is still a permanent obstacle.
    The channels are offered oldest head first and a drawn 0 is the oldest,
    so a counterexample shrinks to the fewest messages out of order.
 
-`test_gestures_and_readings` draws what the five properties do not: a
+`test_gestures_and_readings` draws what the four properties do not: a
 person's gestures, and detector readings no train caused, at any moment of a
 live run. It is a Hypothesis state machine over `assemble_live` with a drawn
 case's trains standing, and each step is one of a drag, a cancel, a reorder, a
@@ -569,7 +534,7 @@ holds after each message, not that a request ever ends.
 
 `test_layout_stateful` does the same with `layout` as the binding, which the
 simulator's unaddressed trains never drive. It is a Hypothesis state machine
-over `LayoutInterface`, the scheduler and the dispatcher (`Incremental`) on
+over `LayoutInterface`, the scheduler and the dispatcher on
 one bus, with the railroad and roster of `tests/layout/railroad.py`,
 driving `automatic`, a one-car train or two standing and the power on. The
 test plays the hardware, so no translator runs. Each step is one of the
@@ -586,8 +551,7 @@ two tests in `tests/layout/` that run `layout` with the real apps, through `test
 ([ADR-0096](adr/0096-invariants-are-stated-over-what-the-bus-shows-and-checked-in-tests.md)).
 An invariant over one app's rows is asserted after every message, by a
 subscriber on `#`; one over several apps' rows (`cross_app`) each time
-`drain()` returns with nothing left to deliver. ADR-0026's holds only under
-`Incremental`, and the check is told the strategy. The history invariants
+`drain()` returns with nothing left to deliver. The history invariants
 read a `Record` of the messages as well, each sensor's settled row among them. On
 the in-process bus a subscriber on `#` keeps it and checks each message
 before recording it, and once more with nothing left to deliver, where a rule

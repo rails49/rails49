@@ -1335,7 +1335,7 @@ hand should do.
 
 Naming a **block** puts the train there. The block has to exist, fit the
 train, and be free of every claim: no placed train's lock on it, and not on
-a committed route, which under `Incremental` are not the same set. That is
+a committed route, which are not the same set. That is
 what makes a placement safe while the dispatcher routes: no grant is about to
 send a train into a free block. Where the train stands
 now is not a precondition at all. A train adopted with no placement is exactly
@@ -1377,9 +1377,8 @@ would stop every other train to let one go.
 
 A cancel ends the request at once. What opens at a cancel, and what stays
 kept, is rule 7 of [RULES.md](dispatcher/RULES.md). The track that opens goes
-out as one `track_opened` — under `FullRoute` that is most of the route — and
-the sweep that follows hands it to whoever was waiting on it. A signal that led
-onto it shows `stop` first. A turnout usually has no detector, and a train
+out as one `track_opened`, and the sweep that follows hands it to whoever was
+waiting on it. A signal that led onto it shows `stop` first. A turnout usually has no detector, and a train
 stopped halfway across the points reads like one that never left. So where a
 move is outstanding `layout` is asked for it back on `tc49/layout/withdraw_wanted`,
 naming the train, the transit and the block the move enters. `layout`, which writes every speed a train is
@@ -1523,8 +1522,7 @@ end nothing ever leaves carries no signal and does not appear.
 
 Each granted move is published as its own `move_granted` event, separate from
 the `track_kept` record: the grant is what the `move` follows, and the record
-of locks feeds the utilization metric. A `FullRoute` launch locks a whole
-route in one grant while granting one move. At startup the dispatcher
+of locks feeds the utilization metric. At startup the dispatcher
 publishes a `track_kept` for the track kept for every train its table
 came up seeded with, because the trace has to carry the initial occupancy or
 the utilization metric cannot see idle trains.
@@ -2068,9 +2066,7 @@ problem was.
 
 Locking two blocks ahead instead of one
 ([ADR-0026](adr/0026-two-blocks-ahead-is-full-speed.md)) is not in the table,
-because it is not a contract change: it is a parameter of the incremental
-strategy behind the seam of
-[ADR-0005](adr/0005-seam-at-locking-strategy.md).
+because it is not a contract change: it is inside the dispatcher.
 
 ## The trace
 

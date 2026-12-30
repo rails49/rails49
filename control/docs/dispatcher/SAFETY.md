@@ -1,6 +1,6 @@
 # Safety
 
-How the `Incremental` strategy stays deadlock-free. The algorithm choice is recorded
+How the dispatcher stays deadlock-free. The algorithm choice is recorded
 in [ADR-0003](../adr/0003-route-aware-bankers-safety-check.md) and justified
 against the literature in the
 [deadlock-avoidance survey](../research/deadlock-avoidance-survey.md);
@@ -28,9 +28,8 @@ so the two behave identically.
 ## State
 
 The check is told what rule 6 of [RULES.md](RULES.md) says
-([#2174](https://github.com/rails49/rails49/issues/2174)). The strategies'
-module, `strategy.py`, works it out from the rules' module. No train length is
-used.
+([#2174](https://github.com/rails49/rails49/issues/2174)). `strategy.py` works
+it out from the rules' module. No train length is used.
 
 - **Active** trains have a request under way: launched, not yet completed.
 - **Idle** trains are all the rest — parked, whether or not a request for them
@@ -62,9 +61,8 @@ grant to another train that needs that block can be put off until then
 (difference 9). A long train at rest keeps the pieces its tail covers, the
 block behind or a transit, and they are in `held(t)` as well.
 
-`held(t)` is read off the kept track rather than off the strategy's depth, so
-the check describes the state it is handed whatever asked for it, and a
-strategy reaching further ahead cannot make it optimistic by accident.
+`held(t)` is read off the kept track, so the check describes the state it is
+handed whatever asked for it.
 
 ## The check
 
@@ -121,9 +119,6 @@ standing block lock, and is reconsidered at every subsequent grant phase.
 - **Every launch**, which is itself an allocation — see route selection below.
 - **Never on release.** Freeing resources cannot invalidate a witness
   (Lemma 2), so a release needs no check.
-- **Never under the full-route baseline**, which locks a whole route up front
-  and is trivially deadlock-free: a train granted its entire route can always
-  run it to completion.
 
 ## Route selection
 
@@ -161,21 +156,6 @@ everything above. Committing the route commits one arrival end with it, which
 is why `dest(t)` in `feasible` is single-valued for every *active* train
 however many ends its request named. The set exists only in the pending queue;
 the safety check never sees it.
-
-`k` is configurable and is a benchmark axis, not merely a cap: `k = 1` is a
-pure single-route gate, larger `k` is route-around and finish-somewhere-else,
-and the interesting question — what permissiveness actually buys in makespan —
-is measured, not assumed.
-
-How far the sweep usefully runs is a property of the railroad *and of the
-request*, never of the algorithm. Two bounds hold on any layout: `k = 1` with a
-single arrival end is a pure gate, since one arrival end reachable one way is
-one candidate; and `k` past the number of candidates a request actually has
-buys nothing. Where that ceiling falls is what varies — a layout with several
-paths between two points raises it, one with a single path leaves `k` inert
-however many arrival ends a request names.
-[BENCHMARKS.md](../bench/BENCHMARKS.md#the-k-axis) works the ceiling out for the encoded
-railroads and sweeps `k` only where it can bite.
 
 ## Why it is deadlock-free
 
