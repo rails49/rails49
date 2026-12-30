@@ -15,7 +15,7 @@
       "reason": "unsafe",
       "resource": "C2",
       "holder": "resident",
-      "candidates_blocked": 2
+      "obstacles": 2
     }
   ]
 }

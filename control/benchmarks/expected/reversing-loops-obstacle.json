@@ -15,7 +15,7 @@
       "reason": "held",
       "resource": "CE1",
       "holder": "stock",
-      "candidates_blocked": 2
+      "obstacles": 2
     }
   ]
 }

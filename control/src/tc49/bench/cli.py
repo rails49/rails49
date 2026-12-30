@@ -160,7 +160,7 @@ def _diagnosis(stall: Stall) -> str:
         return f"{stall.id} stalled — queued behind an earlier working"
     return (
         f"{stall.id} stalled — '{stall.resource}' held by '{stall.holder}'"
-        f" ({stall.reason}, {stall.candidates_blocked} candidate(s) blocked)"
+        f" ({stall.reason}, {stall.obstacles} obstacle(s) named)"
     )
 
 

@@ -19,8 +19,8 @@ derives from the tapped events of [SYSTEM.md](../SYSTEM.md#the-trace):
 - **Stall report** — for each request admitted and never answered when the
   trace ends — no `request_completed`, `request_rejected` or
   `request_cancelled` — the last `grant_refused` for its id names the
-  obstacles: which train (`holder`), which block (`resource`), how many
-  candidates were blocked (the list's length).
+  obstacles: which train (`holder`), which block (`resource`), and how many
+  obstacles it named (`obstacles`, the list's length).
 - **Status** — `stalled`, then `rejected`, then `cancelled`, then `ok`: the
   worst thing that happened to the run. A cancelled request is work somebody
   ended on purpose

@@ -101,7 +101,7 @@ every candidate route. The run's `stalled` status and its diagnosis are
 `request_completed`, nor `request_rejected`, nor `request_cancelled`
 ([ADR-0049](../adr/0049-a-request-ends-by-cancellation-as-well-as-by-arrival.md))
 — and the last `grant_refused` for its id names the obstacles — which train (`holder`),
-which block (`resource`), how many candidates it blocked (the list's length)
+which block (`resource`), how many obstacles it named (`obstacles`, the list's length)
 ([BUS.md](../../../bus/docs/BUS.md#event-inventory)). Stalled runs are excluded from
 makespan aggregates.
 
