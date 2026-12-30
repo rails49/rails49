@@ -69,6 +69,7 @@ given and one `Refused`.
 | `set_listed` | the transits `state/set` lists |
 | `placing`, `removing` | a train placed in a block, or taken off the layout |
 | `launching` | a route the strategy chose, with the first move's transit and block |
+| `extending` | more route for a request under way, whose route so far does not end where the request ends |
 | `keeping` | one more piece kept for a train |
 | `granting` | the train's next move told, and what that keeps |
 | `reaching` | the second block kept while a move runs |

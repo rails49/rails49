@@ -1070,7 +1070,7 @@ def launching(
     """The request `request_id` of `train` under way on `route`, from the
     last block the train was placed in or told into, with `join` its join's
     last move after the route, or None. `whole` says whether the route ends
-    where the request ends. A route that leaves
+    where the request ends; `extending` gives the rest. A route that leaves
     that block the other way turns the train first (`turning`), and is
     refused where rule 14 or rule 5 refuses the turn, or where the route does
     not run on beyond the track kept for the train (`_along`). A join with no
@@ -1116,6 +1116,33 @@ def _on_route(table: Table, chain: Chain, active: Active) -> Chain:
         assert ends is not None  # a join's transit reaches its held block
         departure = departure_end(table.layout, ends[0])
     return replace(chain, active=active, departure=departure)
+
+
+@_returns_in_order
+def extending(
+    table: Table, train: str, more: Route, whole: bool, join: Join | None = None
+) -> tuple[Table, list[Result]]:
+    """`more` added to the route of the request of `train` under way, from the
+    last block of the route so far, with the train at rest in that block or
+    on its last move into it. `whole` says whether the route now ends where
+    the request ends, and `join` is then its join's last move, or None. The
+    end the train leaves by is settled again. A train with no request under
+    way, a route that is whole already, or a `more` from another block raises
+    `ValueError`."""
+    chain = table.chains[train]
+    active = chain.active
+    if active is None:
+        raise ValueError(f"{train} has no request under way")
+    if active.whole:
+        raise ValueError(f"the route of {train} is whole")
+    if more.blocks[0] != active.route.arrival_block:
+        raise ValueError(f"{more.blocks[0]} is not where the route of {train} ends")
+    route = Route(
+        (*active.route.blocks, *more.blocks[1:]),
+        (*active.route.transits, *more.transits),
+    )
+    grown = replace(active, route=route, join=join, whole=whole)
+    return _with(table, train, _on_route(table, chain, grown)), []
 
 
 def _along(train: str, chain: Chain, route: Route) -> int | Refused:
