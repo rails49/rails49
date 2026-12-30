@@ -45,7 +45,6 @@ K = 2
 @dataclass(frozen=True)
 class Launched:
     route: Route
-    k_tried: int  # candidates examined up to and including the committed one
 
 
 class ReadOnlyState(Protocol):
@@ -252,14 +251,14 @@ def launch(
     chain = state.table.chains[req.train]
     reason = ""
     obstacles: list[dict[str, str]] = []
-    for tried, route in enumerate(routes, start=1):
+    for route in routes:
         blocking = _increment_obstacle(state, req.train, route, 0)
         if blocking is None:
             # The first move follows the launch once its transit is set
             # (#1425), so the state to check is the one after its grant.
             pieces = (*chain.pieces, route.transits[0], route.blocks[1])
             if _safe_with(state, req.train, route, 1, pieces):
-                return Launched(route, tried)
+                return Launched(route)
             blocking = (
                 Refusal.UNSAFE,
                 *_unsafe_obstacle(route.blocks[1:], state, req.train),

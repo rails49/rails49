@@ -407,7 +407,7 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 | `tc49/dispatch/request_rejected` | event | dispatcher | admission refused it, and why |
 | `tc49/dispatch/request_completed` | event | dispatcher | the train arrived |
 | `tc49/dispatch/request_cancelled` | event | dispatcher | the request ended without arriving, and why |
-| `tc49/dispatch/route_chosen` | event | dispatcher | the route a launch fixed |
+| `tc49/dispatch/route_chosen` | event | dispatcher | a request's route, each time it grows |
 | `tc49/dispatch/move_granted` | event | dispatcher | one transit authorised |
 | `tc49/dispatch/grant_refused` | event | dispatcher | a grant blocked, and by what |
 | `tc49/dispatch/track_kept` | event | dispatcher | the blocks and transits now kept for a train |
@@ -490,12 +490,10 @@ which are new.
 `track_kept` and `track_opened` carry `train` rather than the id, because
 the utilization metric groups by resource. `request_completed` carries no
 latency: the dispatcher has no clock to measure one, so metrics works it out
-from the time stamps the trace carries. `grant_refused` carries one
-`{resource, holder}` entry for each candidate route that was blocked, which is
-one entry when a fixed route advances and up to `k` at a launch. That is what
-lets the stall report of
-[BENCHMARKS.md](../../control/docs/bench/BENCHMARKS.md#termination) be derived from the trace
-rather than stored.
+from the time stamps the trace carries. `grant_refused` carries a
+`{resource, holder}` entry for each obstacle. That is what lets the stall
+report of [BENCHMARKS.md](../../control/docs/bench/BENCHMARKS.md#termination)
+be derived from the trace rather than stored.
 
 ### Payload schemas
 
@@ -1734,8 +1732,8 @@ payload is read defensively, and one that fails the read is dropped.
   train or a train the dispatcher does not know, it is rejected `no_join`.
   The block is not checked for the train's fit or for being free, and its
   ends are checked for entry as any request's. The route ends in that block,
-  which stays locked to the train named, and `route_chosen` carries it
-  whole. The train is routed, locked and granted its moves as far as the
+  which stays locked to the train named and is the last block of the last
+  `route_chosen`. The train is routed, locked and granted its moves as far as the
   block before; a train already standing there that leaves by `depart` into
   the held block is admitted, and its route is that block, the last transit
   and the held block. Until the train stands in the block before, the move
@@ -1903,11 +1901,11 @@ payload is read defensively, and one that fails the read is dropped.
   `no_join` ends a join whose train named was placed in another block, by a
   person or by "joined" of its own join, or removed
   ([#2132](https://github.com/rails49/rails49/issues/2132)).
-- `tc49/dispatch/route_chosen` — `id`; `route`: list alternating block and
-  transit names, starting and ending on a block, a single block for the
-  degenerate already-there case. Through a via it may hold a block or a
-  transit more than once; `k_tried`: integer, whole routes examined, `0` for
-  the degenerate case.
+- `tc49/dispatch/route_chosen` — `id`; `route`: list of block and transit
+  names in turn, starting and ending on a block, a single block for the
+  degenerate already-there case. Published each time the route grows, with
+  the route from its start to its new end. It may hold a block or a transit
+  more than once.
 - `tc49/dispatch/move_granted` — `id`; `train`; `transit`: qualified
   `<connection>.<transit>`; `into`: the block entered; `aspect`: enum `stop`,
   `caution` or `clear`
@@ -1920,9 +1918,12 @@ payload is read defensively, and one that fails the read is dropped.
   ([#2134](https://github.com/rails49/rails49/issues/2134)).
 - `tc49/dispatch/grant_refused` — `id`; `reason`: enum `unsafe`, `held` or
   `transit_conflict`, the set `bus.inventory.Refusal`; `obstacles`: list
-  of `{resource, holder}` — the block or transit that blocked a candidate, and
-  the train holding it. `held` is a block or transit held by another train
-  (`Refusal.HELD`), never the run. `holder` is `""` for a block on
+  of `{resource, holder}`. `held` (`Refusal.HELD`), never the run, names a
+  block or transit that is taken, or that a train comes the other way on, with
+  that train as `holder`. `unsafe` names each train in the way as `holder`,
+  with the block it stands in as `resource`; the list is `[]` where the check
+  ran out of time. `transit_conflict` names the transit that conflicts and the
+  train it is kept for. `holder` is `""` for a block on
   `state/disputed` or a block out of use (either of its sensors on
   `state/unknown_sensors`), whoever holds its lock ([#1164](https://github.com/rails49/control/issues/1164), [#1254](https://github.com/rails49/control/issues/1254)),
   the block the train stands in among them. It is `""` too for a block the
@@ -2036,7 +2037,7 @@ payload is read defensively, and one that fails the read is dropped.
   or told onto; a piece past `told` is kept and not told
   ([control's RULES.md](../../control/docs/dispatcher/RULES.md),
   [#2197](https://github.com/rails49/rails49/issues/2197)); `requests`: list of
-  `{id, train, depart, dest, via, after, join, join_granted, route, standing, refused}` in **list order**, the order the
+  `{id, train, depart, dest, via, after, join, join_granted, route, expected, standing, refused}` in **list order**, the order the
   dispatcher serves them
   ([control's control's ADR-0080](../../control/docs/adr/0080-the-waiting-requests-are-a-list-a-person-orders.md)),
   `via` as `request_admitted` carries it;
@@ -2046,7 +2047,12 @@ payload is read defensively, and one that fails the read is dropped.
   `true` on a join from the grant of its last move, absent before it and on
   every other request
   ([#2134](https://github.com/rails49/rails49/issues/2134)); `route` *optional* — present
-  once the route is committed, a join's whole as `route_chosen` carries it, which is when the request has started; `standing` *optional* —
+  once the request has started, the same list as on its latest `route_chosen`;
+  `expected` *optional* — a list of the transits and blocks after `route`, up
+  to the destination, as the dispatcher expects them now. It can change at any
+  time, and nothing is kept for the train on its account. It is absent where
+  `route` ends at the destination and on a request that has not started. It is
+  `[]` where the route goes on and no order is known; `standing` *optional* —
   present where `route` is and absent where it is not: the index in `route`
   of the block the request's train is recorded in, the block `trains` names
   for it. `route` alternates block and transit from index 0, so `standing` is
@@ -2060,7 +2066,7 @@ payload is read defensively, and one that fails the read is dropped.
   underway, and gone once a launch or a move is granted it. It is here so a
   page that connects after the event shows what one open at the time did
   ([#1117](https://github.com/rails49/control/issues/1117)); the restart
-  reader ignores it, `standing` and `join_granted`. What a restart
+  reader ignores it, `expected`, `standing` and `join_granted`. What a restart
   keeps is in rule 19 of
   [RULES.md](../../control/docs/dispatcher/RULES.md); `split`: the trains marked split
   (`split_wanted`), a sorted list of names, `[]` where none is marked. A

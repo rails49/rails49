@@ -216,8 +216,7 @@ from a via with that via's index
 slip shows up, so a mistyped end is visible when it is made instead of
 silently narrowing the experiment. The launch stage records nothing unless it rejects,
 because a prune that leaves candidates standing changes nothing observable: the
-chooser simply has fewer routes to order, and `route_chosen`'s `k_tried`
-already says how many it examined.
+chooser simply has fewer routes to order.
 
 **A request queued behind another does not state its own departure end.** It
 was composed against the block its train stood in at the time of asking, and

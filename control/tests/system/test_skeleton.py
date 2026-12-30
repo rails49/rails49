@@ -415,7 +415,7 @@ def test_a_drag_to_where_the_train_is_already_going_completes_on_arrival() -> No
     trace = second_request(layout, "yard_w.B", ("yard_e.A",))
     assert events(trace, "request_rejected", rid="freight-2") == []
     [chosen] = events(trace, "route_chosen", rid="freight-2")
-    assert chosen["route"] == ["yard_e"] and chosen["k_tried"] == 0
+    assert chosen["route"] == ["yard_e"]
     assert events(trace, "request_completed", rid="freight-2")
 
 
@@ -460,7 +460,7 @@ def test_degenerate_request_completes_without_moving_whichever_end() -> None:
         assert events(trace, "move_granted") == []
         assert events(trace, "move") == []
         [chosen] = events(trace, "route_chosen")
-        assert chosen["route"] == ["yard_w"] and chosen["k_tried"] == 0
+        assert chosen["route"] == ["yard_w"]
 
 
 def test_a_refused_request_is_not_overtaken_by_the_trains_next_one() -> None:

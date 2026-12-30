@@ -144,8 +144,8 @@ def reach_ahead(train: str, state: ReadOnlyState) -> list[str]: ...
 `launch` tries up to `k` candidate routes and takes the first whose post-launch
 state is safe. It is handed the origin and the departure end to route from
 rather than reading either off the request: which end a train leaves by is the
-dispatcher's answer (DISPATCH.md, requests). `Launched` carries the route and
-`k_tried`; `Refused` carries the reason and one `{resource, holder}` obstacle
+dispatcher's answer (DISPATCH.md, requests). `Launched` carries the route;
+`Refused` carries the reason and one `{resource, holder}` obstacle
 per blocked candidate, the payload of `grant_refused`. `None` means no candidate
 route exists (the request is rejected `unreachable`). `grant` gates the next
 transit-plus-block on the same check. `reach_ahead` answers, for a train told
