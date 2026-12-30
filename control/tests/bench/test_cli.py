@@ -1,4 +1,4 @@
-"""`tc49 bench`: the table of metrics, the trace dump (#30),
+"""`tc49 bench`: the table of metrics, the trace dump (#30), `tc49 activity`,
 `tc49 layout show` (#45), `tc49 generate` (#52, #126), what `tc49 serve` reads
 (#320), how it ends (#410), and `tc49 speed-profiles`."""
 
@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 from rails49_testing.ports import free_port
 
+from tc49.bench.activity import RUN_S, activity, run
 from tc49.bench.cli import (
     GENERATORS,
     backing,
@@ -74,6 +75,33 @@ def test_the_trace_flag_dumps_the_jsonl_events() -> None:
         "move",
         "request_completed",
     }
+
+
+def test_activity_prints_the_numbers_of_the_run_from_the_seed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def short(layout_id: str, seed: int) -> str:
+        return run(layout_id, seed, 600)
+
+    monkeypatch.setattr("tc49.bench.cli.run", short)
+    printed = run_cli("activity", "single-line-loops", "--seed", "7")
+    measured = activity(short("single-line-loops", 7), RUN_S)
+    title, _, *rows = printed.splitlines()
+    assert title == "single-line-loops, seed 7"
+    assert [row.split() for row in rows] == [
+        ["moving", f"{measured.moving:.3f}"],
+        ["arrivals", str(measured.arrivals)],
+        ["longest", "stand", f"{measured.longest_stand:.1f}"],
+    ]
+
+
+def test_activity_runs_seed_0_where_none_is_given() -> None:
+    assert command_line().parse_args(["activity", "dog-bone"]).seed == 0
+
+
+def test_activity_refuses_a_layout_it_has_no_stations_for() -> None:
+    with pytest.raises(SystemExit):
+        command_line().parse_args(["activity", "crossover-yard"])
 
 
 def test_an_unknown_scenario_fails_loudly() -> None:
