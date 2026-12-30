@@ -1093,13 +1093,15 @@ class Dispatcher:
 
     def _approach(self, ends: Sequence[str]) -> tuple[str, ...]:
         """The ends a route enters a block by to leave it over a transit into
-        one of `ends`, those of a held block: where a join's route ends."""
+        one of `ends`, those of a held block that a train may enter by: where
+        a join's route ends."""
         layout = self._state.layout
         held = {block_of(end) for end in ends}
         return tuple(
             dict.fromkeys(
                 opposite_end(across)
                 for end in ends
+                if layout.may_enter(end)
                 for _, across in layout.transits_at(end)
                 if block_of(across) not in held
             )
@@ -1108,12 +1110,12 @@ class Dispatcher:
     def _held_step(self, leave: str, ends: Sequence[str]) -> tuple[str, str] | None:
         """The transit out of a block by `leave` into one of `ends`, those of
         a held block, and that block; None where no transit there reaches
-        one."""
+        one a train may enter by."""
         return next(
             (
                 (transit, block_of(across))
                 for transit, across in self._state.layout.transits_at(leave)
-                if across in ends
+                if across in ends and self._state.layout.may_enter(across)
             ),
             None,
         )

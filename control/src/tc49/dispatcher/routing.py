@@ -2,7 +2,8 @@
 
 Routes to every surviving arrival end are merged into one list, filtered to
 those whose every block fits the train and none beyond the origin is out of use
-(#1152) or closed to the train, ordered by transit count, then by how many route blocks are congested
+(#1152), closed to the train, or a one-way block entered against its direction,
+ordered by transit count, then by how many route blocks are congested
 (#33), then by lexicographically smallest block-id sequence, and capped by the
 single `k` budget. A route passes one end of each via in order, entering its
 block by that end. Between two consecutive points (the origin, each via, the
@@ -72,7 +73,7 @@ def candidates(
                 continue  # none twice between two consecutive points
             if block_across in blocks[start:] and not closes:
                 continue  # ... but with a via, may end in the block it began in
-            if block_across in closed:
+            if block_across in closed or not layout.may_enter(end_across):
                 continue
             if not short_blocks and layout.blocks[block_across] < train_length:
                 continue  # the train must fit every block of the route

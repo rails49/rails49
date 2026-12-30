@@ -1,4 +1,5 @@
-"""A train keeps to the blocks that admit its kind (#2290).
+"""A train keeps to the blocks that admit its kind and to the direction of a
+one-way block (#2290).
 
 Driven at the bus, with the invariants checked, on one small railroad. From
 `west` to `east` there is a direct way over `short` and a longer one over
@@ -223,3 +224,93 @@ def test_a_person_puts_a_train_where_its_kind_is_not_admitted() -> None:
 
     assert not events(assembly.trace, "placement_refused")
     assert assembly.bus.last_values[ALLOCATION]["trains"] == {"ic": "short"}
+
+
+# -- one-way blocks ----------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("one_way", "through"), [("A-to-B", DIRECT), ("B-to-A", ROUND)]
+)
+def test_a_train_goes_round_a_one_way_block_that_runs_towards_it(
+    one_way: str, through: list[str]
+) -> None:
+    layout = drawn(short={"one_way": one_way})
+    assembly = railroad(layout, {"t": "west"}, t=hauling("freight"))
+
+    ask(assembly, "t", "east.A")
+
+    assert moves(assembly, "t") == through
+
+
+@pytest.mark.parametrize(
+    ("dest", "via"),
+    [
+        (["short.A", "short.B"], []),
+        (["east.A"], [["short.A"]]),
+    ],
+)
+def test_a_request_that_needs_the_wrong_end_of_a_one_way_block_is_rejected(
+    dest: list[str], via: list[list[str]]
+) -> None:
+    """Also where it names the block."""
+    layout = drawn(short={"one_way": "B-to-A"})
+    assembly = railroad(layout, {"t": "west"}, t=hauling("freight"))
+
+    ask(assembly, "t", *dest, via=via)
+
+    [rejected] = events(assembly.trace, "request_rejected", rid="t-1")
+    assert rejected["reason"] == "unreachable"
+    assert moves(assembly, "t") == []
+
+
+def test_the_wrong_end_of_a_one_way_block_is_pruned() -> None:
+    layout = drawn(short={"one_way": "B-to-A"})
+    assembly = railroad(layout, {"t": "west"}, t=hauling("freight"))
+
+    ask(assembly, "t", "short.A", "east.A")
+
+    [admitted] = events(assembly.trace, "request_admitted", rid="t-1")
+    assert admitted["dest"] == ["east.A"]
+    assert admitted["pruned"] == [{"end": "short.A", "reason": "unreachable"}]
+    assert moves(assembly, "t") == ROUND
+
+
+def test_a_chained_request_that_needs_the_wrong_end_is_rejected_at_its_launch() -> None:
+    layout = drawn(short={"one_way": "B-to-A"})
+    assembly = railroad(layout, {"t": "start"}, t=hauling("freight"))
+
+    ask(assembly, "t", "west.A", depart="start.B")
+    ask(assembly, "t", "short.A", id="t-2", depart=None, after="t-1")
+
+    [rejected] = events(assembly.trace, "request_rejected", rid="t-2")
+    assert rejected["reason"] == "unreachable"
+    assert moves(assembly, "t") == ["west"]
+
+
+def test_a_train_placed_against_a_one_way_block_leaves_it() -> None:
+    layout = drawn(short={"one_way": "B-to-A"})
+    assembly = railroad(layout, {"t": "west"}, t=hauling("freight"))
+
+    press(assembly, PLACEMENT_WANTED, {"train": "t", "block": "short"})
+    assert not events(assembly.trace, "placement_refused")
+    ask(assembly, "t", "east.A", depart="short.B")
+
+    assert moves(assembly, "t") == ["east"]
+
+
+@pytest.mark.parametrize("at", ["start", "west"])
+def test_a_join_by_the_wrong_end_of_a_one_way_block_is_rejected(at: str) -> None:
+    """`coaches` stand in `short`, and `goods` would meet them from `west`."""
+    assembly = railroad(
+        drawn(short={"one_way": "B-to-A"}),
+        {"goods": at, "coaches": "short"},
+        goods=hauling("freight"),
+        coaches=hauling("passenger"),
+    )
+
+    ask(assembly, "goods", "short.A", "short.B", depart=f"{at}.B", join="coaches")
+
+    [rejected] = events(assembly.trace, "request_rejected", rid="goods-1")
+    assert rejected["reason"] == "unreachable"
+    assert moves(assembly, "goods") == []

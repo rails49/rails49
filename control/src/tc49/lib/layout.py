@@ -212,6 +212,13 @@ class Layout:
                 result.append((f"{conn}.{transit}", b if end == a else a))
         return result
 
+    def may_enter(self, end: str) -> bool:
+        """Whether trains come into the end's block by it: not by the end the
+        direction of a one-way block leaves by."""
+        block = block_of(end)
+        direction = self.one_way.get(block)
+        return direction is None or facing_ends(f"{block}.{direction}")[0] == end
+
     def stops_centered(self, block: str, length: float | None, within: float) -> bool:
         """Whether a train `length` mm long whose request ends in `block`,
         `within` mm long, stops centered there (#1663, #1681): the block's
