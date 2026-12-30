@@ -6,6 +6,7 @@ import {
   wirePins,
   type Drawing,
   type PinRef,
+  type SymbolSpec,
 } from "../src/model/drawing.js";
 import { Editor } from "../src/model/editor.js";
 import { anchorOf } from "../src/model/geometry.js";
@@ -988,6 +989,18 @@ describe("the properties dialog", () => {
     place("block", [0, 0]);
     editor.edit("b1", "b1", { kind: "block", at: [0, 0], length: 2400 });
     expect(editor.drawing.symbols.b1!.length).toBe(2400);
+  });
+
+  it("sets and clears a block's train types and direction, undone in one step", () => {
+    place("block", [0, 0]);
+    const plain = { kind: "block", at: [0, 0], length: 1000 } as const;
+    const chosen: SymbolSpec = { ...plain, at: [0, 0], admits: ["freight"], one_way: "A-to-B" };
+    editor.edit("b1", "b1", chosen);
+    expect(editor.drawing.symbols.b1).toEqual(chosen);
+    editor.edit("b1", "b1", { ...plain, at: [0, 0] });
+    expect(editor.drawing.symbols.b1).toEqual(plain);
+    editor.undo();
+    expect(editor.drawing.symbols.b1).toEqual(chosen);
   });
 
   it("rewrites every wire when a symbol is renamed", () => {
