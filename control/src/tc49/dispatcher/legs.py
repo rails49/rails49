@@ -98,8 +98,9 @@ class Terms:
     are the ends of each via in route order, and last the arrival ends.
     `closed` are the blocks the train does not take for its kind
     (`closed_to`). `chance` is the request's id, from which chance picks
-    between equal legs. `detour` is how many blocks more than a shortest
-    route to the destination a leg's route may enter."""
+    between equal legs. `detour` is how many blocks further from the
+    destination than where it begins a leg may end; at 0 it leads along a
+    shortest route."""
 
     points: tuple[frozenset[str], ...]
     length: int
@@ -129,7 +130,7 @@ class Spot(NamedTuple):
     passed: int
 
     def within(self, detour: int) -> "Spot":
-        """This spot with legs up to `detour` blocks longer (`Terms`)."""
+        """This spot with the legs of `detour` (`Terms`)."""
         return self._replace(terms=replace(self.terms, detour=detour))
 
 
@@ -184,10 +185,10 @@ class Legs:
         self._last_places: dict[Terms, frozenset[frozenset[str]]] = {}
 
     def at(self, spot: Spot) -> tuple[Leg, ...]:
-        """The legs from `spot` on a route to the destination that enters at
-        most `detour` blocks more than a shortest one, the shorter first.
-        Between equal ones chance decides, drawn from `chance` and the spot,
-        so the same request at the same spot takes the same leg."""
+        """The legs from `spot` within its `detour`, those on a shorter route
+        to the destination first. Between equal ones chance decides, drawn
+        from `chance` and the spot, so the same request at the same spot
+        takes the same leg."""
         found = spot.terms.legs.get((spot.end, spot.passed))
         if found is None:
             found = self._order(spot)
@@ -205,7 +206,7 @@ class Legs:
                     []
                     if total is None
                     else sorted(
-                        self._every_leg(shared, total + spot.terms.detour),
+                        self._every_leg(shared, total),
                         key=lambda leg: leg.route.blocks,
                     )
                 )
@@ -301,9 +302,9 @@ class Legs:
             here = entry in point
             yield transit, entry, passed + (here and not last), here and last
 
-    def _every_leg(self, spot: Spot, most: int) -> Iterator[Leg]:
-        """Each leg from `spot` on a route to the destination that enters at
-        most `most` blocks: no block is entered twice by one end on it."""
+    def _every_leg(self, spot: Spot, distance: int) -> Iterator[Leg]:
+        """Each leg from `spot`, which is `distance` from the destination,
+        within its `detour`: no block is entered twice by one end on it."""
         terms, start = spot.terms, block_of(spot.end)
         todo: list[tuple[str, tuple[str, ...], tuple[str, ...], tuple[str, ...], int]]
         todo = [(spot.end, (start,), (), (), spot.passed)]
@@ -315,11 +316,14 @@ class Legs:
                 route = Route((*blocks, block_of(entry)), (*transits, transit))
                 then = Spot(terms, opposite_end(entry), after)
                 rest = 0 if arrives else self.distance(then)
-                if rest is None or len(route.transits) + rest > most:
+                if rest is None:
+                    continue
+                if not terms.detour and len(route.transits) + rest > distance:
                     continue
                 if after != passed or arrives or block_of(entry) in self.places:
-                    place = place_of(self.layout, terms.length, route)
-                    yield Leg(route, arrives, then, place)
+                    if rest <= distance + terms.detour:
+                        place = place_of(self.layout, terms.length, route)
+                        yield Leg(route, arrives, then, place)
                 else:
                     todo.append(
                         (

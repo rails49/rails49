@@ -12,8 +12,9 @@ from tc49.lib.layout import Layout
 from tc49.lib.roster import Roster
 from tc49.lib.scenario import TrainSpec
 from tests.dispatcher.test_stopping_places import railroad, routes, wants
-from tests.harness import events, minted, power, press, ticks, train
+from tests.harness import events, minted, power, press, stock, ticks, train
 from tests.invariants import check
+from tests.track_plans import single_line
 
 CANCEL_WANTED = "tc49/dispatch/cancel_wanted"
 SUBMITTED = "tc49/dispatch/request_submitted"
@@ -70,6 +71,25 @@ def test_three_trains_in_a_circle_change_places() -> None:
     ticks(assembly, 200)
 
     assert completed(assembly) == {"a", "b", "c"}
+
+
+def test_two_trains_at_neighbouring_passing_stations_change_places() -> None:
+    """`a` in p0_0 and `b` in p1_0 face each other over a line of two blocks,
+    and each asks for the other's track. Neither can go there straight. One
+    takes the free track beside the other, runs on through the reversing loop
+    and comes back. Both arrive."""
+    assembly = assemble_live(
+        Layout.from_document(single_line(passing=2, tracks=1, line=2).document({})),
+        stock(a=400, b=400),
+        {"a": TrainSpec("p0_0", "A-to-B"), "b": TrainSpec("p1_0", "B-to-A")},
+    )
+    check(assembly)
+    wants(assembly, "a", "p1_0.A", "p1_0.B")
+    wants(assembly, "b", "p0_0.A", "p0_0.B")
+
+    ticks(assembly, 400)
+
+    assert completed(assembly) == {"a", "b"}
 
 
 def test_a_swap_whose_train_with_no_leg_is_cancelled_leaves_the_other_waiting() -> None:
