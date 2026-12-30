@@ -77,20 +77,34 @@ class Layout:
     passing_speed: dict[str, float] = field(default_factory=dict[str, float])
     stopping_speed: dict[str, float] = field(default_factory=dict[str, float])
     stop_position: dict[str, str] = field(default_factory=dict[str, str])
+    # Block name -> the train types it admits, for the blocks that give them.
+    # A block that is not here admits every type.
+    admits: dict[str, frozenset[str]] = field(default_factory=dict[str, frozenset[str]])
+    # Block name -> the direction trains run through it, `A-to-B` or `B-to-A`,
+    # for the one-way blocks. Trains run both ways through a block that is not
+    # here.
+    one_way: dict[str, str] = field(default_factory=dict[str, str])
+    max_train_length: int | None = None  # mm, None where the drawing gives none
 
     @classmethod
     def from_document(cls, doc: Any) -> "Layout":
         check_keys(
-            doc, "layout document", {"layout", "blocks", "connections"}, {"units"}
+            doc,
+            "layout document",
+            {"layout", "blocks", "connections"},
+            {"units", "max_train_length"},
         )
         name = doc["layout"]
         check_name(name, "layout")
+        max_train_length = check_max_train_length(doc, f"layout '{name}'")
 
         blocks: dict[str, int] = {}
         signal_at: dict[str, str] = {}
         passing_speed: dict[str, float] = {}
         stopping_speed: dict[str, float] = {}
         stop_position: dict[str, str] = {}
+        admits: dict[str, frozenset[str]] = {}
+        one_way: dict[str, str] = {}
         for block, spec in as_mapping(
             doc["blocks"], f"layout '{name}': blocks"
         ).items():
@@ -99,7 +113,7 @@ class Layout:
                 spec,
                 f"block '{block}'",
                 {"length"},
-                {"signals"} | BLOCK_SPEED_KEYS,
+                {"signals", "admits", "one_way"} | BLOCK_SPEED_KEYS,
             )
             where = f"layout '{name}': block '{block}'"
             blocks[block] = check_length(spec["length"], where)
@@ -114,6 +128,10 @@ class Layout:
                 )
             if "stop_position" in spec:
                 stop_position[block] = check_stop_position(spec["stop_position"], where)
+            if "admits" in spec:
+                admits[block] = frozenset(check_admits(spec["admits"], where))
+            if "one_way" in spec:
+                one_way[block] = check_one_way(spec["one_way"], where)
 
         connections: dict[str, Connection] = {}
         end_owner: dict[str, str] = {}  # block end -> owning connection
@@ -178,6 +196,9 @@ class Layout:
             passing_speed,
             stopping_speed,
             stop_position,
+            admits,
+            one_way,
+            max_train_length,
         )
 
     def transits_at(self, end: str) -> list[tuple[str, str]]:
@@ -260,10 +281,17 @@ def check_name(name: Any, what: str) -> None:
         raise ValueError(f"{what} name {name!r} must be a string without '.' or '/'")
 
 
-def check_length(length: Any, where: str) -> int:
+def check_length(length: Any, where: str, key: str = "length") -> int:
     if not isinstance(length, int) or length <= 0:
-        raise ValueError(f"{where}: length must be a positive integer, got {length!r}")
+        raise ValueError(f"{where}: {key} must be a positive integer, got {length!r}")
     return length
+
+
+def check_max_train_length(doc: dict[str, Any], where: str) -> int | None:
+    """The `max_train_length` of a drawing or a layout document, None where it
+    gives none."""
+    key = "max_train_length"
+    return check_length(doc[key], where, key) if key in doc else None
 
 
 def check_concurrent(
@@ -407,6 +435,34 @@ def check_stop_position(value: Any, where: str) -> str:
     if value not in (FAR, CENTERED):
         raise ValueError(
             f"{where}: stop_position must be '{FAR}' or '{CENTERED}', got {value!r}"
+        )
+    return value
+
+
+TRAIN_TYPES = ("passenger", "freight", "mixed", "special")
+"""What a block's `admits` may list, in the order the layout document writes
+it: the kinds of a train (GLOSSARY.md, Kind) without `light engine`."""
+
+
+def check_admits(value: Any, where: str) -> list[str]:
+    """Validate a block's `admits` and return it in the order of
+    `TRAIN_TYPES`. The drawing and the layout both read the key through here."""
+    words = cast(list[Any], value) if isinstance(value, list) else []
+    admits = [one for one in TRAIN_TYPES if one in words]
+    if not admits or len(admits) != len(words):
+        raise ValueError(
+            f"{where}: admits must list one or more of {list(TRAIN_TYPES)}, each"
+            f" once, got {value!r}"
+        )
+    return admits
+
+
+def check_one_way(value: Any, where: str) -> str:
+    """Validate a block's `one_way`, one of `FACINGS`. The drawing and the
+    layout both read the key through here."""
+    if value not in FACINGS:
+        raise ValueError(
+            f"{where}: one_way must be {' or '.join(map(repr, FACINGS))}, got {value!r}"
         )
     return value
 
