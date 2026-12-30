@@ -24,15 +24,7 @@ from itertools import combinations
 
 from bus.inventory import Refusal
 
-from tc49.dispatcher.finishing import (
-    Board,
-    Order,
-    OutOfTime,
-    finishing,
-    for_all,
-    giving,
-    in_the_way,
-)
+from tc49.dispatcher.finishing import Board, Check, Order, OutOfTime
 from tc49.dispatcher.legs import Leg, Legs, Spot, stopping_places
 from tc49.dispatcher.rules import (
     Refused,
@@ -94,6 +86,7 @@ class GoingOn:
         enough to be a stopping place. `stopwatch` gives seconds, read as
         differences alone."""
         self._legs = Legs(layout, stopping_places(layout, longest))
+        self._check = Check(self._legs, self._late)
         self._order: Order = ()
         self._stopwatch = stopwatch
         self._began = stopwatch()
@@ -114,7 +107,7 @@ class GoingOn:
         going = {t: where for t, where in now.going.items() if t in covered}
         kept = tuple(step for step in self._order if step[0] in going)
         try:
-            self._order = finishing(self._legs, _board(now, going), kept, self._late)
+            self._order = self._check.finishing(_board(now, going), kept)
         except OutOfTime:
             self._order = kept
 
@@ -147,9 +140,7 @@ class GoingOn:
         for train, spot in waiting.items():
             group = {train: spot}
             while train not in started:
-                order = for_all(
-                    self._legs, _board(now, {**going, **started, **group}), self._late
-                )
+                order = self._check.search(_board(now, {**going, **started, **group}))
                 if order is not None:
                     started |= group
                     self._order = order
@@ -181,7 +172,7 @@ class GoingOn:
             for n in range(1, len(spots) + 1):
                 for trains in combinations(spots, n):
                     group = {train: spots[train] for train in trains}
-                    order = for_all(self._legs, _board(now, group), self._late)
+                    order = self._check.search(_board(now, group))
                     if order is not None:
                         self._order = order
                         started |= group
@@ -211,9 +202,7 @@ class GoingOn:
             refused = _closed(now.table, train, leg, board)
             if refused is None:
                 try:
-                    order = giving(
-                        self._legs, board, train, leg, self._order, self._late
-                    )
+                    order = self._check.giving(board, train, leg, self._order)
                 except OutOfTime:
                     out_of_time = True
                     continue
@@ -225,7 +214,7 @@ class GoingOn:
                     Refusal.UNSAFE,
                     [
                         {"resource": standing[other], "holder": other}
-                        for other in in_the_way(self._legs, board, train, leg)
+                        for other in self._check.in_the_way(board, train, leg)
                     ],
                 )
             first = first or refused
