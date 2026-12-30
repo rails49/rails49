@@ -223,15 +223,15 @@ def test_nothing_is_published_for_the_request_as_the_train_passes_the_via() -> N
     assert about[completed + 1 :] == []
 
 
-def test_a_request_with_no_via_to_the_trains_own_block_ends_at_once() -> None:
+def test_a_request_with_no_via_to_the_trains_own_block_runs_a_lap() -> None:
     assembly = railroad()
 
     submit(assembly, "t-1", "home.A")
+    ticks(assembly, 40)
 
-    [chosen] = events(assembly.trace, "route_chosen", rid="t-1")
-    assert chosen["route"] == ["home"]
+    assert entered(assembly)[0] == "east"
+    assert entered(assembly)[-2:] == ["west", "home"]
     assert events(assembly.trace, "request_completed", rid="t-1")
-    assert events(assembly.trace, "move_granted") == []
 
 
 def test_a_route_back_onto_the_trains_own_tail_waits_for_the_tail() -> None:

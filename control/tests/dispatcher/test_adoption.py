@@ -253,7 +253,7 @@ def test_a_request_chained_after_a_dropped_one_is_cancelled_too(
             "train": "freight_1",
             "depart": None,
             "after": "freight_1-1",
-            "dest": ["yard_w.A"],
+            "dest": ["dn_w.A"],
         },
     )
     bus.drain()

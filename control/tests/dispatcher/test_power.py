@@ -264,24 +264,6 @@ def test_a_queue_built_while_off_leaves_in_the_order_it_accumulated() -> None:
     assert set(ids(assembly, "request_completed")) == set(queued)
 
 
-def test_a_degenerate_request_waits_for_the_power_too() -> None:
-    """A request whose train already stands in one of its own arrival blocks
-    completes without moving a wheel, and still waits: "no `route_chosen`" is
-    read literally, and a sweep that answered one request would be a sweep
-    that committed."""
-    assembly = live("crossover-yard/meet")
-    press(assembly, *power(OFF))
-    press(assembly, REQUEST_WANTED, {"train": "freight_1", "dest": ["yard_w.B"]})
-    ticks(assembly, 3)
-
-    assert ids(assembly, "request_admitted") == [minted(assembly, "freight_1")]
-    assert leaves(assembly, "route_chosen") == []
-
-    press(assembly, *power(ON))
-    assert leaves(assembly, "route_chosen")[0]["route"] == ["yard_w"]
-    assert ids(assembly, "request_completed") == [minted(assembly, "freight_1")]
-
-
 def test_the_same_value_twice_sweeps_once() -> None:
     """A binding that restates its supply says nothing new: an `on` read
     while already `on` is not the power returning, and routes nothing a
