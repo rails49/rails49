@@ -211,9 +211,10 @@ class Request:
     # The blocks its `dest` and `via` name, those of pruned ends included:
     # its train is routed over them whatever its kind.
     named: frozenset[str] = frozenset()
-    # Where its train is on it at the end of its route so far, once it has
-    # started; until its first leg, where it stands. What its legs depend on
-    # (`Spot.terms`) is fixed then, so that it finishes as it began.
+    # Where its train is on it at the end of its route so far, once the
+    # finishing order covers it; until its first leg, where it stands. What
+    # its legs depend on (`Spot.terms`) is fixed then, so that it finishes as
+    # it began.
     spot: Spot | None = None
 
 
@@ -610,10 +611,10 @@ class Dispatcher:
         train joined, and the end of each that met the other. None joins
         nothing, which is the bench's: "joined" then changes nothing.
 
-        `stopwatch` gives seconds, read as differences alone: the search for
-        a finishing order ends 1 s after the grant pass began (`GoingOn`).
-        The default stands still, so the search never ends early; the process
-        (`__main__.py`) hands it one that runs.
+        `stopwatch` gives seconds, read as differences alone: it ends the
+        search for a finishing order (`GoingOn`). The default stands still, so
+        the search never ends early; the process (`__main__.py`) hands it one
+        that runs.
 
         Where the bus holds a kept `state/allocation` row, each request it
         lists is cancelled `revoked`, in the row's order; then each train comes
@@ -2102,9 +2103,9 @@ class Dispatcher:
 
     def _grant(self) -> None:
         """Offer each active train whose nose is in the block it was last
-        told into its next move, then start the waiting requests in list
-        order (`GoingOn.start`) and offer each started one its first leg,
-        then tell joins their last moves (`_last_moves`), then give
+        told into its next move, then bring the waiting requests into the
+        finishing order in list order (`GoingOn.cover`) and offer each its
+        first leg, then tell joins their last moves (`_last_moves`), then give
         second blocks (`_second_blocks`). The pass's tellings go out at its
         end, each at the aspect the table then shows at the end the move
         leaves by, so a grant whose second block was kept in the same pass
@@ -2125,7 +2126,7 @@ class Dispatcher:
             req.join for req in self._requests if req.join is not None
         )
         self._going_on.keep(self._now())
-        left_out = self._left_out()
+        left_out = self._leave_out()
         for train in self._by_priority():
             if train not in left_out:
                 self._go_on(train)
@@ -2180,7 +2181,7 @@ class Dispatcher:
             )
             spot = req.spot or Spot(self._terms_of(req), depart, 0)
             ready.append(Ready(req, spot, in_block_before))
-        started = self._going_on.start(
+        covered = self._going_on.cover(
             self._now(),
             {
                 req.train: spot
@@ -2189,8 +2190,8 @@ class Dispatcher:
             },
         )
         for req, _, _ in ready:
-            if req.train in started:
-                req.spot = started[req.train]
+            if req.train in covered:
+                req.spot = covered[req.train]
         for req, spot, in_block_before in ready:
             if req not in self._requests:
                 continue
@@ -2216,12 +2217,11 @@ class Dispatcher:
         self._last_moves()
         self._second_blocks()
 
-    def _left_out(self) -> frozenset[str]:
-        """The trains the order kept does not cover, out of those under way
-        that have come to the last block of their route so far. They wait as
-        trains that have not started do, on the shortest routes. A train that
-        started with no leg yet has not started once the order no longer
-        covers it."""
+    def _leave_out(self) -> frozenset[str]:
+        """Each request the order no longer covers waits again, on the
+        shortest routes: one with no leg yet as before, and one under way once
+        its train has come to the last block of its route so far. Gives the
+        trains of those under way."""
         found: set[str] = set()
         for req in self._requests:
             train, active = req.train, self._active(req.train)
@@ -2271,7 +2271,7 @@ class Dispatcher:
                 continue
             going[train] = req.spot
         for req in self.pending:
-            # Started, with no leg yet.
+            # Covered, with no leg yet.
             if req.spot is not None and req.train not in state.named_by_join:
                 going[req.train] = req.spot
         return Now(state.table, state.named_by_join, going, places)
