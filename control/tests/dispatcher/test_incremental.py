@@ -1,5 +1,5 @@
-"""Locking an increment at a time, gated by safe(): issue #27's acceptance
-criteria."""
+"""Locking an increment at a time, gated by the deadlock check: issue #27's
+acceptance criteria."""
 
 from tc49.lib.layout import Layout
 from tc49.lib.scenario import RequestSpec, Scenario, TrainSpec

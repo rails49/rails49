@@ -367,7 +367,7 @@ loop with a long `stub` gives `stub` 20 cells.
 
 ### Named scenario tests
 
-All in the gate. Each asserts which piece opens at which reading.
+All in the gate. Each but 7 asserts which piece opens at which reading.
 
 1. A 450 mm train over one move.
 2. The run of [#2155](https://github.com/rails49/rails49/issues/2155).
@@ -375,7 +375,8 @@ All in the gate. Each asserts which piece opens at which reading.
 4. A 150 mm loco between two `clear` sensors.
 5. A removal with stock over two sensors. It also shows differences 4 and 17.
 6. The placement of [#2153](https://github.com/rails49/rails49/issues/2153).
-7. What the deadlock check is told for two trains on a single line.
+7. Two trains on a single line, a test at the bus: the second waits `unsafe`,
+   naming the first, and starts once the first has arrived.
 8. A 1300 mm train, blocks of 1000 mm, transits of 200 mm, two blocks out and
    one back after a reversal.
 
@@ -388,12 +389,13 @@ Numbers 9, 10 and 11 were removed.
 
 ### The deadlock check's tests
 
-All in the gate.
+All in the gate, and at the bus: `tests/dispatcher/test_deadlock_check.py`, and
+for difference 8 `tests/dispatcher/test_out_of_use.py`.
 
 - Scenarios 1 and 2 of [#2174](https://github.com/rails49/rails49/issues/2174),
   a long train at rest with its tail in the block behind and one with its tail
-  on a transit, each with rule 6 deleted: the check then passes a grant that
-  leads to a wait.
+  on a transit: another train that needs that track is told no move that leads
+  to a wait. With rule 6 deleted both fail, tried by hand on 2026-12-30.
 - Differences 8, 9 and 10.
 
 ### Where each difference is checked

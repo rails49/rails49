@@ -135,7 +135,7 @@ def test_batch_trace_is_pinned_byte_identical() -> None:
 
 def test_grants_are_pinned_where_nothing_has_failed() -> None:
     """What the dispatcher grants and refuses over the most contended
-    scenario, recorded before `safety_view` learned to leave out a train that
+    scenario, recorded before the deadlock check left out a train that
     cannot finish (#1150): with no failure, every active train can finish and
     the search never runs, so not one grant may move. Recorded again when the
     dispatcher came to follow a train by its sensors (#1171), which moves the

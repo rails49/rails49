@@ -26,7 +26,6 @@ from bus.bus import Payload
 from bus.inventory import AT, DRAINING, OFF, ON
 
 from tc49.bench.runner import Assembly, assemble_live
-from tc49.dispatcher.strategy import _obstacle  # pyright: ignore[reportPrivateUsage]
 from tc49.lib.scenario import TrainSpec
 from tests.harness import (
     POWER,
@@ -527,9 +526,10 @@ def test_a_block_a_train_explains_keeps_its_holder_in_a_refusal(
     `freight_1` waits for (#1164)."""
     reading(standing, OCCUPIED, "up_e")
 
-    obstacle = _obstacle(standing.dispatcher.state.table, "freight_1", "up_e")
+    ask(standing, "freight_1", "up_e.A")
 
-    assert obstacle == ("held", "up_e", "express_2")
+    obstacles = events(standing.trace, "grant_refused")[-1]["obstacles"]
+    assert {"resource": "up_e", "holder": "express_2"} in obstacles
 
 
 def test_a_crossing_train_whose_origin_reads_clear_is_not_disputed(
