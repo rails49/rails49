@@ -498,12 +498,16 @@ def rule_5_may_be_told(table: Table, train: str) -> bool:
 
 
 def rule_6_told(
-    table: Table, train: str, named_by_join: AbstractSet[str]
+    table: Table,
+    train: str,
+    named_by_join: AbstractSet[str],
+    places: Mapping[str, frozenset[str]],
 ) -> frozenset[str]:
     """Rule 6: what the deadlock check is told of `train`. While it is under
-    way, the last block of its route; at rest, every piece kept for it, each
-    transit with the transits it conflicts with. A train in `named_by_join`,
-    which a listed join names, counts where it stands."""
+    way, its entry of `places`, the blocks it takes where its route ends; at
+    rest, every piece kept for it, each transit with the transits it
+    conflicts with. A train in `named_by_join`, which a listed join names,
+    counts where it stands."""
     chain = table.chains[train]
     active = chain.active
     if (
@@ -511,7 +515,7 @@ def rule_6_told(
         and train not in named_by_join
         and (not chain.ended or not active.at_last_block)
     ):
-        return frozenset({active.route.arrival_block})
+        return places[train]
     layout = table.layout
     told = set(chain.pieces)
     for piece in chain.pieces:

@@ -76,6 +76,14 @@ class Railroad:
             if topic == "tc49/dispatch/move_granted" and payload["train"] == train
         ]
 
+    def completed(self) -> list[str]:
+        """The ids of the requests completed, in order."""
+        return [
+            payload["id"]
+            for topic, payload in self._said
+            if topic == "tc49/dispatch/request_completed"
+        ]
+
     def refused(self, train: str) -> bool:
         """Whether a refusal of `train`'s request was published."""
         return bool(self.refusals(train))
