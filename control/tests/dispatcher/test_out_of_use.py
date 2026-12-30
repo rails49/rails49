@@ -194,17 +194,21 @@ def test_a_request_whose_only_way_crosses_the_block_waits_for_it(
 
 
 def test_a_request_whose_destination_is_the_block_waits_the_same_way() -> None:
+    """It runs to the passing loop and waits there for the leg into the
+    block."""
     assembly = runner_in_the_west()
     lists(assembly, "east_1.B")
     wants(assembly, "runner", "east_1.A")
+    ticks(assembly, 30)
 
-    assert routes(assembly) == []
+    assert routes(assembly)[-1][-1] == "loop_dn"
+    assert stands_in(assembly, "runner") == "loop_dn"
     assert leaves(assembly, "request_rejected") == []
     assert last_refusal(assembly) == held("east_1")
 
     lists(assembly)
 
-    assert routes(assembly)[0][-1] == "east_1"
+    assert routes(assembly)[-1][-1] == "east_1"
 
 
 def test_with_every_route_barred_the_first_route_names_the_block() -> None:
@@ -287,7 +291,7 @@ def test_a_committed_train_waits_with_its_route_and_others_run() -> None:
     wants(assembly, "runner", "yard_e.A")
     state = assembly.dispatcher.state
     route = actives(state)["runner"].route
-    assert route.blocks == ("yard_w", "dn_w", "dn_e", "yard_e")
+    assert route.blocks == ("yard_w", "dn_w", "dn_e")
 
     lists(assembly, "dn_e.B")
     ticks(assembly, 8)
@@ -441,6 +445,7 @@ def test_a_list_that_has_not_changed_sweeps_nothing() -> None:
     lists(assembly)
     lists(assembly, "e_main.B")
     wants(assembly, "runner", "east_1.A")
+    ticks(assembly, 30)
     refusals = len(leaves(assembly, "grant_refused"))
 
     lists(assembly, "e_main.B")

@@ -1,16 +1,10 @@
-# crossover-yard/route-blindness — the regression fixture for congestion-aware
-# costing (#33), shrunk by Hypothesis (#28).
+# crossover-yard/route-blindness — two trains whose ways meet in dn_e,
+# shrunk by Hypothesis (#28).
 #
-# t2's two candidates tie at two transits, and the one over the crossover into
-# dn_e is lexicographically first. When t2 launches, only the first increment of
-# t1's route is locked, so dn_e, further along it, looks free. Without costing
-# t2 commits to dn_e, one train waits for the other, and the run ends a transit
-# later.
-#
-# Costing feeds committed routes into the route ordering (DISPATCH.md, route
-# selection), so t1 across dn_e demotes t2's crossover candidate: t2 takes the
-# up line at its first candidate and the two trains run side by side. Asserted
-# exactly in test_incremental.py.
+# t2's two legs tie at two transits, and the one over the crossover into dn_e
+# goes by the smaller block names, so it is given. t1, whose only way runs
+# through dn_e, waits in dn_w until t2 has left it. Asserted in
+# test_incremental.py.
 
 scenario: route-blindness
 layout: crossover-yard
@@ -22,8 +16,6 @@ trains:
 requests:
   # t1 heads for the down main; its only 2-transit route runs through dn_e.
   - { train: t1, from: yard_w.B, to: [dn_e.A] }
-  # t2 heads for the east yard, reachable over either main. Its candidates tie
-  # at two transits; t1's committed route congests dn_e, so costing puts the
-  # up line first — before #33, the lexicographic tie-break put dn_e first,
-  # straight across t1's path.
+  # t2 heads for the east yard, reachable over either main. Its legs tie at
+  # two transits, and the smaller block names put dn_e first, across t1's way.
   - { train: t2, from: up_w.B, to: [yard_e.A] }

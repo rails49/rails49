@@ -46,7 +46,9 @@ def test_a_live_request_carries_what_the_panel_marks_it_with() -> None:
     arrival ends, so the picture carries both — a snapshot without them draws
     no markers. freight_1's return working is the one that waits: its first
     working launches on admission (ADR-0047), so the return is the request
-    the picture holds queued and routeless."""
+    the picture holds queued and routeless. It comes while the first has no
+    route to yard_e yet, so where it starts is not known and no end is
+    pruned for being out of reach."""
     trace = run(*load("crossover-yard/meet"))
     live = carried(trace, "freight_1-2")
     assert live
@@ -54,22 +56,27 @@ def test_a_live_request_carries_what_the_panel_marks_it_with() -> None:
         "id": "freight_1-2",
         "train": "freight_1",
         "depart": "yard_e.A",
-        # dn_w.A survives admission nowhere: entering dn_w through A means
-        # coming off yard_w, and yard_w is unreachable from yard_e.
-        "dest": ["dn_w.B"],
+        "dest": ["dn_w.A", "dn_w.B"],
         "via": [],
     }
 
 
 def test_a_committed_request_carries_the_route_it_is_running() -> None:
     """The panel renders a committed route from the request that owns it
-    (ADR-0032), so the route rides in the picture beside the request."""
+    (ADR-0032), so the route rides in the picture beside the request, as it
+    grows."""
     trace = run(*load("crossover-yard/meet"))
     committed = [
-        request for request in carried(trace, "freight_1-1") if "route" in request
+        request["route"]
+        for request in carried(trace, "freight_1-1")
+        if "route" in request
     ]
-    [chosen] = events(trace, "route_chosen", rid="freight_1-1")
-    assert committed[0]["route"] == chosen["route"]
+    chosen = [
+        line["route"] for line in events(trace, "route_chosen", rid="freight_1-1")
+    ]
+    assert len(chosen) > 1
+    assert chosen[-1] == committed[-1]
+    assert all(route in chosen for route in committed)
 
 
 def test_a_completed_request_leaves_the_picture() -> None:
@@ -190,18 +197,19 @@ def test_a_request_refused_at_launch_carries_why_until_it_launches() -> None:
     """A page that connects after a `grant_refused` is told why the train
     waits all the same (#1117): the refusal rides on the request in the
     retained picture, as the event carried it, and goes once it launches.
-    In the starvation scenario waiter is refused `unsafe` while squatter
-    sits idle in the block it wants, and launches once squatter leaves."""
+    In the starvation scenario waiter is refused `held` while squatter
+    sits idle in the block it wants, and is granted its first move once
+    squatter is past."""
     trace = run(*load("single-track-meet/starvation"))
     refused = events(trace, "grant_refused", rid="waiter-1")[0]
-    assert refused["reason"] == "unsafe"
+    assert refused["reason"] == "held"
 
     assert one(picture_after(trace, refused), "waiter-1")["refused"] == {
-        "reason": "unsafe",
+        "reason": "held",
         "obstacles": refused["obstacles"],
     }
-    [chosen] = events(trace, "route_chosen", rid="waiter-1")
-    assert "refused" not in one(picture_after(trace, chosen), "waiter-1")
+    granted = events(trace, "move_granted", rid="waiter-1")[0]
+    assert "refused" not in one(picture_after(trace, granted), "waiter-1")
 
 
 def test_an_underway_request_refused_its_next_move_carries_why_until_granted() -> None:

@@ -483,9 +483,10 @@ def signal_clears() -> Run:
     line = Line(
         "9. Behind a slower train: the far signal leaves stop",
         "Asked from a to d, while a train in d leaves for f at 12 km/h. c gives a"
-        " passing speed of 20: the train slows for c's far signal, and goes to 20"
-        " once the train ahead is out of d and the signal leaves stop.",
-        blocks("abcdef", c={"passing_speed": 20}),
+        " passing speed of 20 and is one-way, so a train may wait there: the"
+        " train slows for c's far signal, and goes to 20 once the train ahead is"
+        " out of d and the signal leaves stop.",
+        blocks("abcdef", c={"passing_speed": 20, "one_way": "A-to-B"}),
         {EXPRESS: "a", LOCAL: "d"},
         stock={LOCAL: {"max_speed": 12.0}},
     )

@@ -1,5 +1,5 @@
-"""A train is sent around one that has no request, by a longer way where there
-is one: a train with no request moves only when a person gives it one.
+"""A train with no request on the shortest way of another holds it up: the
+other train takes the shortest ways alone (#2291).
 
 Where there is no way round, the refusal names that train:
 `tests/system/test_safety_conditions.py`, boundary condition 1.
@@ -33,7 +33,9 @@ def bypass() -> Layout:
     )
 
 
-def test_a_train_takes_a_longer_way_around_a_train_with_no_request() -> None:
+def test_a_train_with_no_request_on_the_shortest_way_holds_up_the_other() -> None:
+    """`runner` waits, refused `held` on `short`, where `parked` stands, and
+    does not go round by `a` and `b`."""
     assembly = assemble_live(
         bypass(),
         stock(runner=600, parked=600),
@@ -51,5 +53,9 @@ def test_a_train_takes_a_longer_way_around_a_train_with_no_request() -> None:
     )
     ticks(assembly, 20)
 
-    entered = [line["into"] for line in events(assembly.trace, "move_granted")]
-    assert entered == ["a", "b", "dest"]
+    assert events(assembly.trace, "move_granted") == []
+    refused = events(assembly.trace, "grant_refused")[-1]
+    assert (refused["reason"], refused["obstacles"]) == (
+        "held",
+        [{"resource": "short", "holder": "parked"}],
+    )

@@ -30,6 +30,7 @@ from tc49.dispatcher import Dispatcher
 from tc49.lib.rejection import PlacementRefusal
 from tc49.lib.roster import Roster
 from tc49.lib.scenario import TrainSpec
+from tests.dispatcher.test_deadlock_check import single_line
 from tests.harness import events, kept_pieces, load, minted, power, press, stock, ticks
 
 PLACEMENT_WANTED = "tc49/dispatch/placement_wanted"
@@ -177,10 +178,10 @@ def test_a_placement_into_a_block_another_route_claims_is_refused_while_on() -> 
     """The other half: a block on another train's route is not free, locked
     yet or not, and standing a train there would put it in front of a train
     the dispatcher is sending through. The route runs on ahead of its locks,
-    which is the claim kept track alone would miss."""
-    layout, _roster, _ = load("crossover-yard/meet")
-    on = assemble_live(layout, STOCK, two_trains())
-    press(on, REQUEST_WANTED, {"train": "freight_1", "dest": ["yard_e.A"]})
+    which is the claim kept track alone would miss. On a single line the
+    route runs on to the far station, its next stopping place."""
+    on = assemble_live(single_line(), STOCK, {"railcar_3": TrainSpec("W1", "A-to-B")})
+    press(on, REQUEST_WANTED, {"train": "railcar_3", "dest": ["E1.A"]})
     route = last(on, "route_chosen")["route"]
     ahead = [
         block
@@ -649,15 +650,15 @@ def test_a_placement_into_a_committed_block_is_dropped() -> None:
     request (ADR-0049) and never another's, so what is refused here is a
     claim the gesture has no way to release.
     """
-    layout, _roster, _ = load("crossover-yard/meet")
-    # `shunter` is short enough for either yard block, so the fit rule cannot
-    # do this test's work for it.
+    layout = single_line()
+    # `shunter` is short enough for any block, so the fit rule cannot do
+    # this test's work for it.
     stood = {
-        "freight_1": TrainSpec("yard_w", "A-to-B"),
-        "shunter": TrainSpec("dn_e", "B-to-A"),
+        "railcar_3": TrainSpec("W1", "A-to-B"),
+        "shunter": TrainSpec("E2", "B-to-A"),
     }
     assembly = assemble_live(layout, STOCK, stood)
-    press(assembly, REQUEST_WANTED, {"train": "freight_1", "dest": ["yard_e.A"]})
+    press(assembly, REQUEST_WANTED, {"train": "railcar_3", "dest": ["E1.A"]})
     press(assembly, *power(OFF))
 
     picture = last(assembly, "allocation")
@@ -673,7 +674,7 @@ def test_a_placement_into_a_committed_block_is_dropped() -> None:
 
     assert placements(assembly) == []
     assert refusals(assembly) == [("shunter", target, PlacementRefusal.NOT_FREE)]
-    assert last(assembly, "allocation")["trains"]["shunter"] == "dn_e"
+    assert last(assembly, "allocation")["trains"]["shunter"] == "E2"
 
 
 # -- taking a train off the layout ------------------------------------------

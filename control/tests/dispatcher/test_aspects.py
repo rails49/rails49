@@ -470,24 +470,30 @@ each_failure_past_the_locks = pytest.mark.parametrize(
 def test_a_signal_shows_stop_over_a_train_refused_its_next_move(
     fails: Callable[[Assembly], None], recovers: Callable[[Assembly], None]
 ) -> None:
-    """`yard_e`, past what `freight_1` has locked, cannot be finished through,
-    so the dispatcher refuses the move into `dn_e` though the train holds it. No
-    signal along its route says it may go, and it keeps its locks. The signals
-    return with the grant, in the sweep that follows the failure ending
-    (#1160)."""
+    """`yard_e`, past what `freight_1` has locked, is out of use, so the
+    dispatcher refuses the leg into it. The train runs on into `dn_e`, the end
+    of its route, and stands there. No signal along its route says it may go,
+    and it keeps its locks. The signals return with the grant, in the sweep
+    that follows the failure ending (#1160)."""
     assembly = under_way()
     fails(assembly)
     arrives_in_dn_w(assembly)
+    press(assembly, *settled("dn_w.B"))
+    reading(assembly, OCCUPIED, "dn_e")
 
-    assert granted(assembly) == ["dn_w"]
-    assert events(assembly.trace, "grant_refused")[-1]["reason"] == "unsafe"
+    assert granted(assembly) == ["dn_w", "dn_e"]
+    refused = events(assembly.trace, "grant_refused")[-1]
+    assert (refused["reason"], refused["obstacles"]) == (
+        "held",
+        [{"resource": "yard_e", "holder": ""}],
+    )
     assert proceed(assembly) == {}
     assert kept_for(assembly.dispatcher, "dn_e") == "freight_1"
 
     recovers(assembly)
 
-    assert granted(assembly) == ["dn_w", "dn_e"]
-    assert proceed(assembly) == {"dn_w.B": "clear", "dn_e.B": "caution"}
+    assert granted(assembly) == ["dn_w", "dn_e", "yard_e"]
+    assert proceed(assembly) == {"dn_e.B": "caution"}
 
 
 @each_failure_past_the_locks
@@ -533,21 +539,23 @@ def test_a_trace_line_keeps_the_inventory_field_order() -> None:
 
 def test_a_block_the_train_still_occupies_is_not_locked_ahead() -> None:
     """`t1` is recorded in yard_w before dn_w.A reads clear, so the track
-    behind it stays kept. Sent back to dn_e by up_w, it is refused: nothing
-    is kept ahead of it while it is still kept behind (difference 11), and
-    no signal says it may go."""
+    behind it stays kept. Sent back to dn_e by dn_w, on the track kept
+    behind it, it is refused: nothing is kept ahead of it while it is still
+    kept behind (difference 11), and no signal says it may go."""
     assembly = back_to_dn_e()
 
     assert events(assembly.trace, "move_granted")[-1]["into"] == "yard_w"
     refused = events(assembly.trace, "grant_refused")[-1]
     assert refused["reason"] == "held"
-    assert {each["resource"] for each in refused["obstacles"]} == {"west_ladder.to_dn"}
+    assert {each["resource"] for each in refused["obstacles"]} == {
+        "crossover.dn_straight"
+    }
     assert proceed(assembly) == {}
 
 
 def back_to_dn_e() -> Assembly:
     """`t1` run from yard_e toward yard_w and recorded there by early
-    readings, before dn_w.A reads clear, then sent back to dn_e by up_w. The
+    readings, before dn_w.A reads clear, then sent back to dn_e. The
     readings are yard_w's entry sensor and then its far sensor: the far
     sensor's reading counts only once the head is in (#1492, the order of a
     move's sensors)."""

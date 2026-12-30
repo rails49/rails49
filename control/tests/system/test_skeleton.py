@@ -225,10 +225,12 @@ def assert_routes_leave_by_their_departure_end(layout: Layout, trace: str) -> No
     states another block had its end supplied by the dispatcher, and the
     train's previous committed route says which — it leaves the train facing
     away from the end it entered through, or, into a terminal block, by the
-    one end it can leave by (#135).
+    one end it can leave by (#135). A route that grows is told again whole,
+    from the same first transit.
     """
     submitted = {line["id"]: line for line in events(trace, "request_submitted")}
     ran: dict[str, list[str]] = {}  # train -> the last route committed for it
+    told: set[str] = set()
     for chosen in events(trace, "route_chosen"):
         route, line = chosen["route"], submitted[chosen["id"]]
         train, depart = line["train"], line["depart"]
@@ -236,6 +238,9 @@ def assert_routes_leave_by_their_departure_end(layout: Layout, trace: str) -> No
         if len(route) == 1:  # degenerate: an empty route crosses nothing
             continue
         ran[train] = route
+        if chosen["id"] in told:
+            continue
+        told.add(chosen["id"])
         origin, first = route[0], route[1]
         if "." not in depart:
             end = f"{origin}.{depart}"
@@ -306,7 +311,7 @@ def test_a_drag_mid_route_runs_from_the_block_its_train_arrives_in() -> None:
     """
     layout, _roster, _ = load("crossover-yard/meet")
     trace = second_request(layout, "dn_w.B", ("yard_w.B",))
-    [chosen] = events(trace, "route_chosen", rid="freight-2")
+    chosen = events(trace, "route_chosen", rid="freight-2")[-1]
     assert chosen["route"] == [
         "yard_e",
         "east_ladder.from_dn",
@@ -320,19 +325,19 @@ def test_a_drag_mid_route_runs_from_the_block_its_train_arrives_in() -> None:
     assert_routes_leave_by_their_departure_end(layout, trace)
 
 
-def test_a_drag_mid_route_to_an_end_out_of_reach_is_answered_at_admission() -> None:
-    """The same drag to up_w.A instead. Behind an active route the origin
-    is not a future choice at all — a route is fixed once chosen (ADR-0002) —
-    so admission derives yard_e, derives the end, and finds no route: the
-    operator is answered as the request arrives rather than later, when the
-    train has finished a request nobody can now redirect.
+def test_a_drag_mid_route_to_an_end_out_of_reach_is_answered_at_the_launch() -> None:
+    """The same drag to up_w.A instead. It comes while the route before it
+    does not yet reach yard_e, so where it starts is not known and admission
+    takes it (#2291). The launch stage, from yard_e, finds no way and rejects
+    it `unreachable`.
     """
     layout, _roster, _ = load("crossover-yard/meet")
     trace = second_request(layout, "dn_w.B", ("up_w.A",))
-    assert admission_answer(trace, "freight-2") == (
-        "request_rejected",
-        Reason.UNREACHABLE,
-    )
+    assert admission_answer(trace, "freight-2") == ("request_admitted", None)
+    [rejected] = events(trace, "request_rejected", rid="freight-2")
+    assert rejected["reason"] == Reason.UNREACHABLE
+    [done] = events(trace, "request_completed", rid="freight-1")
+    assert rejected["time"] == done["time"]
     assert events(trace, "route_chosen", rid="freight-2") == []
     assert_routes_leave_by_their_departure_end(layout, trace)
 
@@ -360,7 +365,7 @@ def test_an_idle_trains_request_departs_by_the_end_it_states() -> None:
         ),
     )
     trace = run(layout, stock(freight=600), scenario)
-    [chosen] = events(trace, "route_chosen", rid="freight-2")
+    chosen = events(trace, "route_chosen", rid="freight-2")[0]
     assert chosen["route"][:2] == ["dn_e", "crossover.dn_straight"]
     assert events(trace, "request_completed", rid="freight-2")
 

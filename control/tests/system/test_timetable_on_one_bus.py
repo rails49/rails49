@@ -574,7 +574,7 @@ def test_an_entry_with_a_via_is_one_request_through_it_and_dwells_where_it_ends(
         [["up_e.A", "up_e.B"]],
     )
     assert "via" not in west and "via" not in back
-    (chosen,) = [
+    *_, chosen = [
         payload
         for payload in railroad.said("route_chosen", started)
         if payload["id"] == through["id"]

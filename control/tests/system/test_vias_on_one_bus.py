@@ -158,7 +158,7 @@ def test_a_loop_through_a_via_back_to_the_trains_own_block_runs_once() -> None:
     submit(assembly, "t-1", "home.A", ["s1.A"])
     ticks(assembly, 30)
 
-    [chosen] = events(assembly.trace, "route_chosen", rid="t-1")
+    chosen = events(assembly.trace, "route_chosen", rid="t-1")[-1]
     assert chosen["route"][::2] == ["home", "east", "s1", "west", "home"]
     assert [line["into"] for line in events(assembly.trace, "move_granted")] == [
         "east",
@@ -219,7 +219,7 @@ def test_nothing_is_published_for_the_request_as_the_train_passes_the_via() -> N
 
     about = [line["event"] for line in events(assembly.trace, rid="t-1")]
     chosen, completed = about.index("route_chosen"), about.index("request_completed")
-    assert set(about[chosen + 1 : completed]) == {"move_granted"}
+    assert set(about[chosen + 1 : completed]) <= {"move_granted", "route_chosen"}
     assert about[completed + 1 :] == []
 
 
@@ -281,8 +281,9 @@ def test_a_route_back_onto_the_trains_own_tail_waits_for_the_tail() -> None:
 
 def test_a_route_back_into_the_trains_block_over_one_transit_waits_for_it() -> None:
     """On a balloon of one block, joined end to end by one transit, the route
-    comes back into `x` while the train stands in it. The launch is refused
-    `held`, naming `x` and no holder, and nothing moves."""
+    comes back into `x` while the train stands in it. The leg is given, its
+    first move is refused `held`, naming `x` and no holder, and nothing
+    moves."""
     layout = Layout.from_document(
         {
             "layout": "balloon",
@@ -311,7 +312,9 @@ def test_a_route_back_into_the_trains_block_over_one_transit_waits_for_it() -> N
     assert {(line["reason"], str(line["obstacles"])) for line in refused} == {
         ("held", str([{"resource": "x", "holder": ""}]))
     }
-    assert events(assembly.trace, "route_chosen", rid="t-1") == []
+    assert [line["route"] for line in events(assembly.trace, "route_chosen")] == [
+        ["x", "loop.t", "x"]
+    ]
     assert events(assembly.trace, "move_granted") == []
 
 

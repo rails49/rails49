@@ -124,12 +124,11 @@ def test_concurrent_pair_held_simultaneously_and_undeclared_pairs_never() -> Non
 
 
 def test_shared_destination_refusal_names_the_committed_train() -> None:
-    # SAFETY.md boundary condition: two active trains committed to the same
-    # block can never both appear in a witness ordering, so the second
-    # launch is refused unsafe — naming the block and the train already
-    # committed to it, though nothing there is locked yet. On reversing-loops-v0 the
-    # two trains approach station_a_1 over different connections (blue 2 and
-    # the yellow), so nothing else refuses first.
+    # Two trains going to the same block can never both arrive, so the
+    # second is refused unsafe, naming the train going there with the block
+    # it stands in, though nothing at station_a_1 is kept yet. On
+    # reversing-loops-v0 the two trains approach station_a_1 over different
+    # connections (blue 2 and the yellow), so nothing else refuses first.
     layout = AssetStore(ASSETS).get("reversing-loops-v0")
     assert isinstance(layout, Layout)
     scenario = Scenario(
@@ -148,25 +147,26 @@ def test_shared_destination_refusal_names_the_committed_train() -> None:
     assert events(trace, "request_completed", rid="t_blue-1")
     refused = events(trace, "grant_refused", rid="t_yellow-1")
     assert refused[0]["reason"] == "unsafe"
-    assert refused[0]["obstacles"][0] == {"resource": "station_a_1", "holder": "t_blue"}
+    assert refused[0]["obstacles"] == [{"resource": "station_c_1", "holder": "t_blue"}]
 
 
-def test_route_blindness_is_fixed_by_congestion_aware_costing() -> None:
-    # Before congestion-aware costing (#33) t2's launch did not see t1 across
-    # its first candidate, waited behind it and finished a transit later.
-    # Costing counts the blocks of t1's committed route, so t2 takes the up
-    # line at the first candidate. See the scenario file.
+def test_between_equal_legs_the_one_by_the_smallest_block_names_is_given() -> None:
+    # t2's two legs tie at two transits, and the one over the crossover into
+    # dn_e goes by the smaller block names. It is given though t1's way runs
+    # through dn_e, so t1 waits in dn_w until t2 has left dn_e (#2291). See
+    # the scenario file.
     layout, _roster, scenario = load("crossover-yard/route-blindness")
     trace = run(layout, _roster, scenario)
-    assert {line["id"] for line in events(trace, "request_completed")} == {
-        "t1-1",
+    first = events(trace, "route_chosen", rid="t2-1")[0]
+    assert first["route"] == ["up_w", "crossover.up_to_dn", "dn_e"]
+    assert [line["id"] for line in events(trace, "request_completed")] == [
         "t2-1",
-    }
-    # Two transits each, run in parallel, the second granted as the head is in:
-    # at the default 30 s delays the last head is in 60 simulated seconds in,
-    # and its entry sensor clears, and the far sensor reads, two clearing delays
-    # after that.
-    assert final_time(trace) == 120.0
+        "t1-1",
+    ]
+    assert {
+        (line["reason"], line["obstacles"][0]["holder"])
+        for line in events(trace, "grant_refused", rid="t1-1")
+    } == {("held", "t2")}
 
 
 def test_transits_are_never_held_across_a_wait() -> None:

@@ -105,7 +105,7 @@ def test_an_obstructed_arrival_block_holds_back_only_the_request_that_needs_it()
 
     # The set names the obstructed block first and still finishes, at the
     # other one.
-    [chosen] = events(trace, "route_chosen", rid="flexible-1")
+    chosen = events(trace, "route_chosen", rid="flexible-1")[-1]
     assert arrival_block(chosen) == "east_2"
 
 
@@ -156,7 +156,7 @@ def test_a_train_may_re_enter_blocks_its_previous_request_released() -> None:
         "shuttle-1",
         "shuttle-2",
     }
-    out, back = events(trace, "route_chosen")
+    out, back = {line["id"]: line for line in events(trace, "route_chosen")}.values()
     assert back["route"] == list(reversed(out["route"]))
 
     # Every step of the return route beyond its origin is ground the outward
@@ -204,10 +204,10 @@ def test_starvation_shows_up_in_max_latency_and_the_run_still_drains() -> None:
 def test_a_train_that_cannot_finish_stops_only_itself() -> None:
     # Boundary condition 7, live rather than from a scenario file, since a
     # failure is what a detector does to a running railroad. stuck is under way
-    # for C6 when C3b, on its route and held by nobody, reads occupied. The
+    # for C6 when C3b, on its way and held by nobody, reads occupied. The
     # drain ends with its move, a person turns the power on, and it waits at
-    # CE2 naming the block. running, on track clear of it, launches and
-    # finishes.
+    # CE1, the end of its route, refused the leg over the block `held` (#2291).
+    # running, on track clear of it, launches and finishes.
     layout, roster, _ = load("reversing-loops/saturation")
     stuck, running = "t1", "t3"
     trains = {
@@ -217,7 +217,6 @@ def test_a_train_that_cannot_finish_stops_only_itself() -> None:
     assembly = assemble_live(layout, roster, trains)
     press(assembly, *power(ON))
     press(assembly, REQUEST_WANTED, {"train": stuck, "dest": ["C6.A"]})
-    assert "C3b" in events(assembly.trace, "route_chosen")[-1]["route"]
 
     press(assembly, *settled("C3b.A"))
     ticks(assembly, 5)
@@ -231,7 +230,7 @@ def test_a_train_that_cannot_finish_stops_only_itself() -> None:
     }
     assert events(assembly.trace, "request_completed", rid=submitted[running])
     assert not events(assembly.trace, "request_completed", rid=submitted[stuck])
-    assert assembly.bus.last_values[ALLOCATION]["trains"][stuck] == "CE2"
+    assert assembly.bus.last_values[ALLOCATION]["trains"][stuck] == "CE1"
     last = events(assembly.trace, "grant_refused", rid=submitted[stuck])[-1]
-    assert last["reason"] == "unsafe"
+    assert last["reason"] == "held"
     assert last["obstacles"] == [{"resource": "C3b", "holder": ""}]
