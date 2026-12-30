@@ -1,4 +1,5 @@
-"""Golden numbers for the named scenarios (#31, docs/bench/BENCHMARKS.md).
+"""Golden numbers for the named scenarios (#31) and the activity runs
+(docs/bench/BENCHMARKS.md).
 
 Golden numbers are viable here, which they usually are not, for a specific
 reason: every metric is in simulated seconds — the simulator's fixed
@@ -14,9 +15,10 @@ change to a golden states its reason in the commit.
 
 To re-record after an intended change:
 
-    TC49_REGEN_GOLDENS=1 uv run pytest tests/test_benchmarks.py
+    TC49_REGEN_GOLDENS=1 uv run pytest tests/bench/test_benchmarks.py
 
-then read the diff before committing it.
+then read the diff before committing it. BENCHMARKS.md has the numbers of the
+activity runs in a table, which changes with them.
 """
 
 import json
@@ -25,6 +27,7 @@ from pathlib import Path
 
 import pytest
 
+from tc49.bench.activity import RUN_S, STATIONS, activity, run
 from tc49.bench.cli import bench
 from tc49.bench.metrics import Metrics, metrics
 from tc49.bench.runner import run_scenario
@@ -90,14 +93,31 @@ def golden_path(scenario_id: str) -> Path:
     return EXPECTED / f"{scenario_id.replace('/', '-')}.json"
 
 
-@pytest.mark.parametrize("scenario_id", NAMED_SCENARIOS)
-def test_named_scenario_matches_its_golden_numbers(scenario_id: str) -> None:
-    measured = record(scenario_id)
-    path = golden_path(scenario_id)
+def assert_golden(path: Path, measured: dict[str, object]) -> None:
     if os.environ.get("TC49_REGEN_GOLDENS"):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(measured, indent=2) + "\n")
     assert json.loads(path.read_text()) == measured
+
+
+@pytest.mark.parametrize("scenario_id", NAMED_SCENARIOS)
+def test_named_scenario_matches_its_golden_numbers(scenario_id: str) -> None:
+    assert_golden(golden_path(scenario_id), record(scenario_id))
+
+
+@pytest.mark.parametrize("layout_id", sorted(STATIONS))
+def test_activity_run_matches_its_golden_numbers(layout_id: str) -> None:
+    measured = activity(run(layout_id, seed=0), RUN_S)
+    assert_golden(
+        EXPECTED / f"activity-{layout_id}.json",
+        {
+            "layout": layout_id,
+            "seed": 0,
+            "moving": round(measured.moving, 4),
+            "arrivals": measured.arrivals,
+            "longest_stand": measured.longest_stand,
+        },
+    )
 
 
 def test_batch_trace_is_pinned_byte_identical() -> None:
