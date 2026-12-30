@@ -1,0 +1,132 @@
+# Single Line with Loops — a single line with a reversing loop at each end and
+# three passing stations, for the activity run (docs/bench/BENCHMARKS.md).
+#
+# Trains run both ways over the line, and pass each other in P1, P2 and P3.
+# Each loop holds a station of four tracks. A train leaves its track by either
+# end and comes back onto the line in the other direction.
+#
+#                /= P1a =\        /= P2a =\        /= P3a =\
+#   (N1-N4)= L1 =+       += L2 =+       += L3 =+       += L4 =(S1-S4)
+#                \= P1b =/        \= P2b =/        \= P3b =/
+#
+# The line is drawn folded in the middle, so P2 stands on end and both loops are
+# on the left. The A of each block on the line is its end towards the N tracks.
+#
+# The addresses name no hardware. Each turnout has one of its own.
+
+drawing: single-line-loops
+units: mm
+max_train_length: 1000
+
+symbols:
+  # The north loop: its turnout on the line, and the ladders at both ends of its
+  # tracks.
+  N1: {kind: block, at: [0, 2], rot: 90, length: 1200}
+  N2: {kind: block, at: [2, 2], rot: 90, length: 1200}
+  N3: {kind: block, at: [4, 2], rot: 90, length: 1200}
+  N4: {kind: block, at: [6, 2], rot: 90, length: 1200}
+  n_loop: {kind: turnout, at: [13, 5], flip: true, connection: north_loop, addr: '1'}
+  n_a_1: {kind: turnout, at: [7, 0], rot: 180, connection: north_loop, addr: '2'}
+  n_a_2: {kind: turnout, at: [5, 0], rot: 180, connection: north_loop, addr: '3'}
+  n_a_3: {kind: turnout, at: [3, 0], rot: 180, connection: north_loop, addr: '4'}
+  n_a_bend: {kind: pin, at: [2, 0]}
+  n_b_1: {kind: turnout, at: [7, 9], flip: true, connection: north_loop, addr: '5'}
+  n_b_2: {kind: turnout, at: [5, 9], flip: true, connection: north_loop, addr: '6'}
+  n_b_3: {kind: turnout, at: [3, 9], flip: true, connection: north_loop, addr: '7'}
+  n_b_bend: {kind: pin, at: [2, 9]}
+
+  L1: {kind: block, at: [15, 5], length: 1200}
+
+  p1_north: {kind: turnout, at: [21, 5], addr: '8'}
+  P1a: {kind: block, at: [24, 5], length: 1200}
+  P1b: {kind: block, at: [24, 3], length: 1200}
+  p1_south: {kind: turnout, at: [31, 5], flip: true, addr: '9'}
+
+  L2: {kind: block, at: [33, 5], length: 1200}
+
+  p2_north: {kind: turnout, at: [40, 7], rot: 90, addr: '10'}
+  P2a: {kind: block, at: [40, 10], rot: 90, length: 1200}
+  P2b: {kind: block, at: [42, 10], rot: 90, length: 1200}
+  p2_south: {kind: turnout, at: [40, 17], flip: true, rot: 90, addr: '11'}
+
+  L3: {kind: block, at: [33, 20], rot: 180, length: 1200}
+
+  p3_north: {kind: turnout, at: [31, 20], rot: 180, addr: '12'}
+  P3a: {kind: block, at: [24, 20], rot: 180, length: 1200}
+  P3b: {kind: block, at: [24, 22], rot: 180, length: 1200}
+  p3_south: {kind: turnout, at: [21, 20], flip: true, rot: 180, addr: '13'}
+
+  L4: {kind: block, at: [15, 20], rot: 180, length: 1200}
+
+  # The south loop, as the north one.
+  S1: {kind: block, at: [0, 17], rot: 90, length: 1200}
+  S2: {kind: block, at: [2, 17], rot: 90, length: 1200}
+  S3: {kind: block, at: [4, 17], rot: 90, length: 1200}
+  S4: {kind: block, at: [6, 17], rot: 90, length: 1200}
+  s_loop: {kind: turnout, at: [13, 20], flip: true, connection: south_loop, addr: '14'}
+  s_a_1: {kind: turnout, at: [7, 15], rot: 180, connection: south_loop, addr: '15'}
+  s_a_2: {kind: turnout, at: [5, 15], rot: 180, connection: south_loop, addr: '16'}
+  s_a_3: {kind: turnout, at: [3, 15], rot: 180, connection: south_loop, addr: '17'}
+  s_a_bend: {kind: pin, at: [2, 15]}
+  s_b_1: {kind: turnout, at: [7, 24], flip: true, connection: south_loop, addr: '18'}
+  s_b_2: {kind: turnout, at: [5, 24], flip: true, connection: south_loop, addr: '19'}
+  s_b_3: {kind: turnout, at: [3, 24], flip: true, connection: south_loop, addr: '20'}
+  s_b_bend: {kind: pin, at: [2, 24]}
+
+wires:
+  - [L1.A, n_loop.toe]
+  - [n_loop.diverging, n_a_1.toe]
+  - [n_a_1.diverging, N4.A]
+  - [n_a_1.straight, n_a_2.toe]
+  - [n_a_2.diverging, N3.A]
+  - [n_a_2.straight, n_a_3.toe]
+  - [n_a_3.diverging, N2.A]
+  - [n_a_3.straight, n_a_bend.P]
+  - [n_a_bend.P, N1.A]
+  - [n_loop.straight, n_b_1.toe]
+  - [n_b_1.diverging, N4.B]
+  - [n_b_1.straight, n_b_2.toe]
+  - [n_b_2.diverging, N3.B]
+  - [n_b_2.straight, n_b_3.toe]
+  - [n_b_3.diverging, N2.B]
+  - [n_b_3.straight, n_b_bend.P]
+  - [n_b_bend.P, N1.B]
+
+  - [L1.B, p1_north.toe]
+  - [p1_north.straight, P1a.A]
+  - [p1_north.diverging, P1b.A]
+  - [P1a.B, p1_south.straight]
+  - [P1b.B, p1_south.diverging]
+  - [p1_south.toe, L2.A]
+
+  - [L2.B, p2_north.toe]
+  - [p2_north.straight, P2a.A]
+  - [p2_north.diverging, P2b.A]
+  - [P2a.B, p2_south.straight]
+  - [P2b.B, p2_south.diverging]
+  - [p2_south.toe, L3.A]
+
+  - [L3.B, p3_north.toe]
+  - [p3_north.straight, P3a.A]
+  - [p3_north.diverging, P3b.A]
+  - [P3a.B, p3_south.straight]
+  - [P3b.B, p3_south.diverging]
+  - [p3_south.toe, L4.A]
+
+  - [L4.B, s_loop.toe]
+  - [s_loop.diverging, s_a_1.toe]
+  - [s_a_1.diverging, S4.A]
+  - [s_a_1.straight, s_a_2.toe]
+  - [s_a_2.diverging, S3.A]
+  - [s_a_2.straight, s_a_3.toe]
+  - [s_a_3.diverging, S2.A]
+  - [s_a_3.straight, s_a_bend.P]
+  - [s_a_bend.P, S1.A]
+  - [s_loop.straight, s_b_1.toe]
+  - [s_b_1.diverging, S4.B]
+  - [s_b_1.straight, s_b_2.toe]
+  - [s_b_2.diverging, S3.B]
+  - [s_b_2.straight, s_b_3.toe]
+  - [s_b_3.diverging, S2.B]
+  - [s_b_3.straight, s_b_bend.P]
+  - [s_b_bend.P, S1.B]
