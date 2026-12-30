@@ -136,7 +136,7 @@ state went with it (#2212):
 `strategy.py` holds three functions the dispatcher calls:
 
 ```python
-def launch(req: Request, origin: str, depart: str, state: ReadOnlyState) -> Launched | Refused | None: ...
+def launch(req: Request, origin: str, depart: str, state: ReadOnlyState, closed: Set[str]) -> Launched | Refused | None: ...
 def grant(train: str, state: ReadOnlyState) -> Move | Refused: ...
 def reach_ahead(train: str, state: ReadOnlyState) -> list[str]: ...
 ```
@@ -144,7 +144,8 @@ def reach_ahead(train: str, state: ReadOnlyState) -> list[str]: ...
 `launch` tries up to `k` candidate routes and takes the first whose post-launch
 state is safe. It is handed the origin and the departure end to route from
 rather than reading either off the request: which end a train leaves by is the
-dispatcher's answer (DISPATCH.md, requests). `Launched` carries the route;
+dispatcher's answer (DISPATCH.md, requests). `closed` is the blocks that do not
+admit the train's kind and that the request does not name. `Launched` carries the route;
 `Refused` carries the reason and one `{resource, holder}` obstacle
 per blocked candidate, the payload of `grant_refused`. `None` means no candidate
 route exists (the request is rejected `unreachable`). `grant` gates the next

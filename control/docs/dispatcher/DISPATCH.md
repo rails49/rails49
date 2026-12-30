@@ -193,13 +193,14 @@ need different information:
   ([ADR-0002](../adr/0002-fixed-route-per-request.md)), so the block it
   arrives at and the end it leaves the train facing are both settled and a
   drag on a moving train is answered as it is asked. Reachability is a pure
-  function of layout, origin, departure end, vias, arrival ends, train length
-  and the railroad's `short_blocks`: route selection prunes only on fit, which
-  that setting lifts, and on the rule against a repeat, congestion enters
-  solely as a sort key and `k` only caps the list. The setting is the one input
-  that changes at run time: a person who turns it off between admission and
-  the launch can leave an admitted request with no route, and the launch
-  attempt rejects it `unreachable`. **Otherwise reachability waits for the
+  function of layout, origin, departure end, the request's vias and arrival
+  ends, the train's length and kind and the railroad's `short_blocks`: route
+  selection prunes only on fit, which that setting lifts, on the kinds a block
+  admits, on the direction of a one-way block and on the rule against a repeat,
+  congestion enters solely as a sort key and `k` only caps the list. The
+  setting changes at run time, and a join changes a train's length and kind:
+  either, between admission and the launch, can leave an admitted request with
+  no route, and the launch attempt rejects it `unreachable`. **Otherwise reachability waits for the
   launch attempt only when a predecessor is still pending** — so
   `request_rejected` can also be published at the first launch attempt, and
   rejection is not purely an admission-time answer. The departure block is
@@ -383,7 +384,7 @@ in, the held block.
   Another join naming the train named is cancelled `no_join` after that.
 - On `train_joined` the dispatcher reads the roster again, once, and
   replaces its copy of the joining train: a request for it is admitted and
-  routed with the joined length. It forgets the train named. A store that
+  routed with the joined length and kind. It forgets the train named. A store that
   does not answer leaves the copy it had. The joined train keeps its name,
   colour, priority and leading end, and a request chained after the join
   departs from the held block, as after any arrival.
@@ -403,6 +404,13 @@ The route chooser:
    through a shorter block
    ([#1287](https://github.com/rails49/control/issues/1287)). Rules 11 to 13 of
    [RULES.md](RULES.md) say when the track behind a train sent so opens.
+   Beyond the origin, a route has only blocks that **admit** the train's kind
+   and blocks the request names in `dest` or in a via, a pruned end's block
+   included. A light engine is routed over any block. A route enters a
+   **one-way** block only by the end its direction starts at, also where the
+   request names the block, and so does a join's last move. The origin is asked
+   neither, so a train a person placed there may leave
+   ([#2290](https://github.com/rails49/rails49/issues/2290)).
 3. Leave out any route with a block **out of use** beyond its origin, before
    the budget `k` is spent, so another route is found. Where that leaves none
    and step 2 found one, the launch is refused `held`, naming the first such
