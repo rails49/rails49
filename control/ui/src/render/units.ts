@@ -93,6 +93,10 @@ export const BLOCK = {
     y: (1 + BODY.h) / 2 - 0.21,
     size: 0.3,
   },
+  /** The arrow of a one-way block, for trains that leave by B: beside the
+   *  stub, on the side the signal does not take, clear of the widest lit
+   *  track. `barb` is how far each stroke of its head runs back and out. */
+  oneWay: { tail: 5.12, tip: 5.68, y: 0.84, barb: 0.1, weight: 0.4 * W },
 };
 
 /** Terminal, 1×1: a stub from the pin to the buffer stop's bar, which is wider

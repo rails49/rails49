@@ -319,6 +319,16 @@ export const symbols = css`
     pointer-events: none;
   }
 
+  /* The arrow of a one-way block: a thin line beside the track, where the mark
+     of a train's facing is a filled head on it. */
+  .one-way {
+    fill: none;
+    stroke: var(--track);
+    stroke-width: ${BLOCK.oneWay.weight};
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
   .buffer {
     stroke-width: ${TERMINAL.bar.w};
   }
