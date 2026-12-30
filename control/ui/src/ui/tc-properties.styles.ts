@@ -8,6 +8,24 @@ export const propertiesStyles = css`
     margin-bottom: 0.7rem;
   }
 
+  /* A group of boxes, its legend set as the label of a field is. */
+  fieldset {
+    margin: 0 0 0.7rem;
+    padding: 0;
+    border: none;
+  }
+
+  legend {
+    margin-bottom: var(--sl-spacing-3x-small);
+    padding: 0;
+    font-size: var(--sl-input-label-font-size-medium);
+    color: var(--sl-input-label-color);
+  }
+
+  fieldset sl-checkbox {
+    margin-right: 1rem;
+  }
+
   h3 {
     margin: 1rem 0 0.4rem;
     font-size: 0.75rem;

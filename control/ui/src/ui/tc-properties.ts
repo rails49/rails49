@@ -28,9 +28,10 @@
  * where the person who knows them is (ADR-0022, ADR-0063). An end left empty
  * carries no signal rather than one with an empty address, and is watched
  * under `<block>.<end>` rather than under nothing. A block is also asked for
- * its passing speed, its stopping speed and its stop position, one set for
- * both directions. An empty speed and the far sensor are what a block that
- * gives none has, and are written out of the document.
+ * its train types, its direction, and its passing speed, stopping speed and
+ * stop position, one set for both directions. Every type, both directions, an
+ * empty speed and the far sensor are what a block that gives none has, and are
+ * written out of the document.
  *
  * Transit names are not edited here. A drawing can still write one on a
  * symbol's leg and derivation honours it, but the dialog does not offer it: a
@@ -53,15 +54,30 @@ import {
   motorised,
   named,
   symbolTrouble,
+  type OneWay,
   type SymbolSpec,
 } from "../model/drawing.js";
-import { STOPPING_SPEED_KMH, lengthTrouble, speedTrouble } from "../model/rules.js";
+import {
+  STOPPING_SPEED_KMH,
+  TRAIN_TYPES,
+  admitsTrouble,
+  lengthTrouble,
+  speedTrouble,
+  type TrainType,
+} from "../model/rules.js";
 import { PINS, type Kind } from "../symbols.generated.js";
 import { speedProfiles } from "./speed-profiles.js";
 import { propertiesStyles } from "./tc-properties.styles.js";
 
 /** A block's two speeds, the keys its spec holds them under. */
 type SpeedKey = "passing_speed" | "stopping_speed";
+
+const TYPE_WORDS: Record<TrainType, string> = {
+  passenger: "Passenger",
+  freight: "Freight",
+  mixed: "Mixed",
+  special: "Special",
+};
 
 /** What the dialog hands back: a new name where it changed, the spec, and
  *  for a motorised symbol whether its address is reported (ADR-0097). */
@@ -187,6 +203,11 @@ export class TcProperties extends LitElement {
     return speedTrouble(kmh);
   }
 
+  /** Why a block's train types will not do, or `null` where they will. */
+  private get admitsTrouble(): string | null {
+    return admitsTrouble(this.draft.admits ?? TRAIN_TYPES);
+  }
+
   private perKind() {
     if (this.draft.kind === "block") return this.block();
     if (this.draft.kind === "portal") {
@@ -229,7 +250,7 @@ export class TcProperties extends LitElement {
 
   private block() {
     return html`
-      ${this.length()}
+      ${this.length()} ${this.trainTypes()} ${this.direction()}
       ${PINS.block.map((end) => this.signal(end))}
       ${PINS.block.map((end) => this.sensor(end))}
       ${this.speed("passing_speed", "Passing speed", "no limit")}
@@ -280,6 +301,57 @@ export class TcProperties extends LitElement {
           };
         }}
       ></sl-input>
+    `;
+  }
+
+  /** The train types a block allows, a box each. All four checked is what a
+   *  block that gives none has, and is written out of the document. */
+  private trainTypes() {
+    const admits: readonly TrainType[] = this.draft.admits ?? TRAIN_TYPES;
+    const trouble = this.admitsTrouble;
+    return html`
+      <fieldset>
+        <legend>Train types</legend>
+        ${TRAIN_TYPES.map(
+          (type) => html`
+            <sl-checkbox
+              ?checked=${admits.includes(type)}
+              @sl-change=${(event: Event) => {
+                const { checked } = event.target as HTMLInputElement;
+                const { admits: _gone, ...rest } = this.draft;
+                const kept = TRAIN_TYPES.filter((one) =>
+                  one === type ? checked : admits.includes(one),
+                );
+                this.draft =
+                  kept.length === TRAIN_TYPES.length ? rest : { ...rest, admits: kept };
+              }}
+              >${TYPE_WORDS[type]}</sl-checkbox
+            >
+          `,
+        )}
+        ${trouble === null ? nothing : html`<p class="hint">${trouble}</p>`}
+      </fieldset>
+    `;
+  }
+
+  /** The direction trains run through a block. Both is what a block that gives
+   *  none has, and is written out of the document. */
+  private direction() {
+    return html`
+      <sl-select
+        label="Direction"
+        hoist
+        .value=${live(this.draft.one_way ?? "both")}
+        @sl-change=${(event: Event) => {
+          const { value } = event.target as HTMLSelectElement;
+          const { one_way: _gone, ...rest } = this.draft;
+          this.draft = value === "both" ? rest : { ...rest, one_way: value as OneWay };
+        }}
+      >
+        <sl-option value="both">Both directions</sl-option>
+        <sl-option value="A-to-B">A to B</sl-option>
+        <sl-option value="B-to-A">B to A</sl-option>
+      </sl-select>
     `;
   }
 
@@ -362,12 +434,13 @@ export class TcProperties extends LitElement {
 
   private apply(): void {
     if (this.editing === null) return;
-    // A name the drawing will not take, or a length or speed the store will
-    // not, leaves the dialog open holding it, so it can be corrected where it
-    // was typed (ADR-0023).
+    // A name the drawing will not take, or a length, train types or a speed
+    // the store will not, leaves the dialog open holding it, so it can be
+    // corrected where it was entered (ADR-0023).
     if (
       this.nameTrouble !== null ||
       this.lengthTrouble !== null ||
+      this.admitsTrouble !== null ||
       this.speedTroubleOf("passing_speed") !== null ||
       this.speedTroubleOf("stopping_speed") !== null
     ) {

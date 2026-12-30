@@ -48,6 +48,27 @@ function field(dialog: TcProperties, label: string): SlInput {
   )!;
 }
 
+function select(dialog: TcProperties, label: string): SlSelect {
+  return [...dialog.renderRoot.querySelectorAll<SlSelect>("sl-select")].find(
+    (one) => one.label === label,
+  )!;
+}
+
+/** Choose an option, the way a press on it reaches the select. */
+async function chosen(dialog: TcProperties, label: string, value: string): Promise<void> {
+  select(dialog, label).value = value;
+  select(dialog, label).dispatchEvent(new CustomEvent("sl-change"));
+  await dialog.updateComplete;
+}
+
+/** A select's options, each its value and its words. */
+function options(dialog: TcProperties, label: string): (string | null)[][] {
+  return [...select(dialog, label).querySelectorAll("sl-option")].map((one) => [
+    one.getAttribute("value"),
+    one.textContent!.trim(),
+  ]);
+}
+
 /** Whether a field is marked as holding what the dialog will not take. */
 function refused(dialog: TcProperties, label: string): boolean {
   return field(dialog, label).classList.contains("refused");
@@ -180,7 +201,8 @@ describe("a reported address", () => {
 
   it("is not offered to a block", async () => {
     const dialog = await opened("b1", { kind: "block", length: 1000 });
-    expect(dialog.renderRoot.querySelector("sl-checkbox")).toBeNull();
+    const boxes = [...dialog.renderRoot.querySelectorAll("sl-checkbox")];
+    expect(boxes.map((one) => one.textContent!.trim())).not.toContain("Reported");
     expect(await applied(dialog)).not.toHaveProperty("reported");
   });
 });
@@ -408,13 +430,7 @@ describe("a block's speeds and stop position", () => {
   const SPEED = "a speed is a number of km/h above 0 and at most 500";
 
   function position(dialog: TcProperties): SlSelect {
-    return dialog.renderRoot.querySelector<SlSelect>("sl-select")!;
-  }
-
-  async function chosen(dialog: TcProperties, value: string): Promise<void> {
-    position(dialog).value = value;
-    position(dialog).dispatchEvent(new CustomEvent("sl-change"));
-    await dialog.updateComplete;
+    return select(dialog, "Stop position");
   }
 
   it("shows a block that gives none as no limit, 30 and the far sensor", async () => {
@@ -423,13 +439,8 @@ describe("a block's speeds and stop position", () => {
     expect(field(dialog, "Passing speed").placeholder).toBe("no limit");
     expect(field(dialog, "Stopping speed").value).toBe("");
     expect(field(dialog, "Stopping speed").placeholder).toBe("30");
-    expect(position(dialog).label).toBe("Stop position");
     expect(position(dialog).value).toBe("far");
-    const options = [...position(dialog).querySelectorAll("sl-option")].map((one) => [
-      one.getAttribute("value"),
-      one.textContent!.trim(),
-    ]);
-    expect(options).toEqual([
+    expect(options(dialog, "Stop position")).toEqual([
       ["far", "At the far sensor"],
       ["centered", "Centered"],
     ]);
@@ -440,7 +451,7 @@ describe("a block's speeds and stop position", () => {
     const dialog = await opened("b1", { kind: "block", length: 1000 });
     await typed(dialog, "Passing speed", "40");
     await typed(dialog, "Stopping speed", "25");
-    await chosen(dialog, "centered");
+    await chosen(dialog, "Stop position", "centered");
     expect((await applied(dialog)).spec).toEqual({
       kind: "block",
       length: 1000,
@@ -476,7 +487,7 @@ describe("a block's speeds and stop position", () => {
     });
     await typed(dialog, "Passing speed", "");
     await typed(dialog, "Stopping speed", "");
-    await chosen(dialog, "far");
+    await chosen(dialog, "Stop position", "far");
     expect((await applied(dialog)).spec).toEqual({ kind: "block", length: 1000 });
   });
 
@@ -512,6 +523,125 @@ describe("a block's speeds and stop position", () => {
       stopping: { B: 40 },
     } as SymbolSpec);
     expect(fields(dialog).some((label) => label.includes("Stopping distance"))).toBe(false);
+  });
+});
+
+/** The train types a block allows, one box each (DRAWING.md). All four are what
+ *  a block that gives none allows, and are left out of the spec. */
+describe("a block's train types", () => {
+  function boxes(dialog: TcProperties): SlCheckbox[] {
+    return [...dialog.renderRoot.querySelectorAll<SlCheckbox>("sl-checkbox")];
+  }
+
+  /** The words of the checked boxes. */
+  function checked(dialog: TcProperties): string[] {
+    return boxes(dialog)
+      .filter((box) => box.checked)
+      .map((box) => box.textContent!.trim());
+  }
+
+  async function ticked(dialog: TcProperties, ...words: string[]): Promise<void> {
+    for (const word of words) {
+      const box = boxes(dialog).find((one) => one.textContent!.trim() === word)!;
+      box.checked = !box.checked;
+      box.dispatchEvent(new CustomEvent("sl-change"));
+      await dialog.updateComplete;
+    }
+  }
+
+  function words(dialog: TcProperties): string {
+    return dialog.renderRoot.querySelector("fieldset")!.textContent!;
+  }
+
+  const NONE = "a block allows at least one train type";
+
+  it("are all checked on a block that gives none, and none is written", async () => {
+    const dialog = await opened("b1", { kind: "block", length: 1000 });
+    expect(dialog.renderRoot.querySelector("legend")!.textContent).toBe("Train types");
+    expect(checked(dialog)).toEqual(["Passenger", "Freight", "Mixed", "Special"]);
+    expect(words(dialog)).not.toContain(NONE);
+    expect((await applied(dialog)).spec).toEqual({ kind: "block", length: 1000 });
+  });
+
+  it("are written as the ones left checked", async () => {
+    const dialog = await opened("b1", { kind: "block", length: 1000 });
+    await ticked(dialog, "Special", "Freight");
+    expect((await applied(dialog)).spec).toEqual({
+      kind: "block",
+      length: 1000,
+      admits: ["passenger", "mixed"],
+    });
+  });
+
+  it("show the ones the block was opened on and are written back as they were", async () => {
+    const spec: SymbolSpec = {
+      kind: "block",
+      length: 1000,
+      at: [2, 4],
+      admits: ["mixed", "freight"],
+    };
+    const dialog = await opened("b1", spec);
+    expect(checked(dialog)).toEqual(["Freight", "Mixed"]);
+    expect((await applied(dialog)).spec).toEqual(spec);
+  });
+
+  it("are left out of the spec again once all four are checked", async () => {
+    const dialog = await opened("b1", {
+      kind: "block",
+      length: 1000,
+      admits: ["passenger", "freight"],
+    });
+    await ticked(dialog, "Mixed", "Special");
+    expect((await applied(dialog)).spec).toEqual({ kind: "block", length: 1000 });
+  });
+
+  it("are refused with none checked, beside the boxes", async () => {
+    const dialog = await opened("b1", {
+      kind: "block",
+      length: 1000,
+      admits: ["passenger"],
+    });
+    await ticked(dialog, "Passenger");
+    expect(words(dialog)).toContain(NONE);
+    expect(applying(dialog)).toEqual([]);
+
+    await ticked(dialog, "Special");
+    expect(words(dialog)).not.toContain(NONE);
+    expect(applying(dialog).map((one) => one.spec.admits)).toEqual([["special"]]);
+  });
+});
+
+/** The direction trains run through a block. Both is what a block that gives
+ *  none has, and is left out of the spec. */
+describe("a block's direction", () => {
+  it("is both ways on a block that gives none, and none is written", async () => {
+    const dialog = await opened("b1", { kind: "block", length: 1000 });
+    expect(select(dialog, "Direction").value).toBe("both");
+    expect(options(dialog, "Direction")).toEqual([
+      ["both", "Both directions"],
+      ["A-to-B", "A to B"],
+      ["B-to-A", "B to A"],
+    ]);
+    expect((await applied(dialog)).spec).toEqual({ kind: "block", length: 1000 });
+  });
+
+  it.each(["A-to-B", "B-to-A"] as const)("is written as %s", async (one_way) => {
+    const dialog = await opened("b1", { kind: "block", length: 1000 });
+    await chosen(dialog, "Direction", one_way);
+    expect((await applied(dialog)).spec).toEqual({ kind: "block", length: 1000, one_way });
+  });
+
+  it("is shown as the block was opened on and written back", async () => {
+    const spec: SymbolSpec = { kind: "block", length: 1000, at: [2, 4], one_way: "B-to-A" };
+    const dialog = await opened("b1", spec);
+    expect(select(dialog, "Direction").value).toBe("B-to-A");
+    expect((await applied(dialog)).spec).toEqual(spec);
+  });
+
+  it("is left out of the spec again on Both directions", async () => {
+    const dialog = await opened("b1", { kind: "block", length: 1000, one_way: "A-to-B" });
+    await chosen(dialog, "Direction", "both");
+    expect((await applied(dialog)).spec).toEqual({ kind: "block", length: 1000 });
   });
 });
 
