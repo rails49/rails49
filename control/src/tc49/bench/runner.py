@@ -22,7 +22,7 @@ from bus.bus import InProcessBus, Payload
 from bus.clock import Clock
 from bus.inventory import ON
 
-from tc49.dispatcher import Dispatcher, FullRoute, Incremental, Strategy
+from tc49.dispatcher import Dispatcher
 from tc49.lib.layout import Layout
 from tc49.lib.roster import Roster
 from tc49.lib.scenario import Scenario, TrainSpec
@@ -42,16 +42,6 @@ a run of the scenario's requests was. Nothing is protected by its being
 unguessable: the collision the nonce prevents needs a second scheduler
 process, and a bench run has one.
 """
-
-StrategyFactory = Callable[[Layout, int], Strategy]
-
-DEFAULT_K = 2  # BENCHMARKS.md records its golden numbers at this budget
-
-STRATEGIES: dict[str, StrategyFactory] = {
-    "FullRoute": FullRoute,
-    "Incremental": Incremental,
-}
-
 
 FIXTURES = "bench"
 """The directory inside a checkout holding the harness's inputs: the drawings
@@ -147,7 +137,6 @@ class Assembly:
     simulator: Simulator
     layout: Layout
     roster: Roster
-    k: int
     _out: io.StringIO
     clock: Clock
 
@@ -178,8 +167,6 @@ def assemble(
     layout: Layout,
     roster: Roster,
     scenario: Scenario,
-    make_strategy: StrategyFactory = FullRoute,
-    k: int = DEFAULT_K,
     *,
     make_bus: Callable[[Clock], InProcessBus] = InProcessBus,
 ) -> Assembly:
@@ -192,16 +179,14 @@ def assemble(
     stood = placement(scenario.trains)
     simulator = powered(bus, Simulator(bus, layout, clock, stood))
     Scheduler(bus, layout, facing(scenario.trains), scenario.requests, nonce=NONCE)
-    dispatcher = Dispatcher(bus, layout, roster, stood, make_strategy(layout, k))
-    return Assembly(bus, dispatcher, simulator, layout, roster, k, out, clock)
+    dispatcher = Dispatcher(bus, layout, roster, stood)
+    return Assembly(bus, dispatcher, simulator, layout, roster, out, clock)
 
 
 def assemble_live(
     layout: Layout,
     roster: Roster,
     trains: dict[str, TrainSpec] | None = None,
-    make_strategy: StrategyFactory = Incremental,
-    k: int = DEFAULT_K,
     retained: dict[str, Payload] | None = None,
     *,
     make_bus: Callable[[Clock], InProcessBus] = InProcessBus,
@@ -222,13 +207,6 @@ def assemble_live(
     own: the suite's runs, and the baseline a replay is measured against. A
     run an operator drives is passed none — it comes up with an empty layout
     and held, and the trains arrive as gestures (ADR-0039).
-
-    Locking is incremental here, where `assemble` keeps the `FullRoute`
-    baseline (#165). It is what the panel's locked route means: an increment
-    is the next transit with the block beyond it, so the locked stretch creeps
-    along the committed route and its length says how far the train may go
-    (ui/PANEL.md). Claiming a whole route up front is a measurement baseline,
-    not the behaviour to hand an operator on a shared railroad.
 
     `retained` is what a broker was already holding when these apps came up
     (#123): each row is on its topic before anything subscribes, so an app
@@ -262,21 +240,17 @@ def assemble_live(
     TraceTap(bus, out, clock)
     simulator = powered(bus, Simulator(bus, layout, clock, stood))
     Scheduler(bus, layout, facing(document), nonce=NONCE)
-    dispatcher = Dispatcher(
-        bus, layout, roster, stood, make_strategy(layout, k), reread, add_train, join
-    )
-    return Assembly(bus, dispatcher, simulator, layout, roster, k, out, clock)
+    dispatcher = Dispatcher(bus, layout, roster, stood, reread, add_train, join)
+    return Assembly(bus, dispatcher, simulator, layout, roster, out, clock)
 
 
 def run_scenario(
     layout: Layout,
     roster: Roster,
     scenario: Scenario,
-    make_strategy: StrategyFactory = FullRoute,
-    k: int = DEFAULT_K,
     event_limit: int = 100_000,
 ) -> str:
     """Wire everything on one bus, run to quiescence, return the trace."""
-    assembly = assemble(layout, roster, scenario, make_strategy, k)
+    assembly = assemble(layout, roster, scenario)
     assembly.simulator.run(event_limit)
     return assembly.trace

@@ -14,9 +14,7 @@ from bus.bus import InProcessBus, Payload
 from bus.clock import Clock
 from bus.inventory import ON
 
-from tc49.bench.runner import DEFAULT_K
-from tc49.dispatcher import Dispatcher, FullRoute, Incremental
-from tests.dispatcher.test_aspects import each_strategy
+from tc49.dispatcher import Dispatcher
 from tests.dispatcher.test_lock_rules import REQUEST_SUBMITTED, SET, deliver
 from tests.dispatcher.test_search import LOOP
 from tests.harness import POWER, settled, stock
@@ -24,14 +22,12 @@ from tests.kept_track import occupied_by
 
 ALIGN = "tc49/layout/align"
 
-Strategy = type[Incremental | FullRoute]
-
 
 class Stopped:
     """`l` stopped across the turnout with its request `stub`–`down`
     submitted, and everything the dispatcher has published."""
 
-    def __init__(self, strategy: Strategy) -> None:
+    def __init__(self) -> None:
         self.bus = InProcessBus(Clock())
         self._said: list[tuple[str, Payload]] = []
         self.dispatcher = Dispatcher(
@@ -39,7 +35,6 @@ class Stopped:
             LOOP.layout,
             stock(l=250),
             {"l": "up"},
-            strategy(LOOP.layout, DEFAULT_K),
         )
         for topic in ("tc49/dispatch/#", ALIGN):
             self.bus.subscribe(topic, lambda t, p: self._said.append((t, p)))
@@ -73,21 +68,15 @@ class Stopped:
         ]
 
 
-@each_strategy
-def test_the_first_request_ends_with_the_train_across_the_turnout(
-    strategy: Strategy,
-) -> None:
-    stopped = Stopped(strategy)
+def test_the_first_request_ends_with_the_train_across_the_turnout() -> None:
+    stopped = Stopped()
 
     assert [p["id"] for p in stopped.said("request_completed")] == ["l-1"]
     assert occupied_by(stopped.dispatcher, "l") == ["up", "points.to_up", "stub"]
 
 
-@each_strategy
-def test_the_other_transit_is_refused_and_its_points_are_not_asked_for(
-    strategy: Strategy,
-) -> None:
-    stopped = Stopped(strategy)
+def test_the_other_transit_is_refused_and_its_points_are_not_asked_for() -> None:
+    stopped = Stopped()
 
     [refused] = stopped.said("grant_refused")
     assert refused["id"] == "l-2"
@@ -96,14 +85,11 @@ def test_the_other_transit_is_refused_and_its_points_are_not_asked_for(
     assert stopped.aligned() == ["points.to_up"]
 
 
-@each_strategy
-def test_the_request_launches_once_the_transit_behind_opens(
-    strategy: Strategy,
-) -> None:
+def test_the_request_launches_once_the_transit_behind_opens() -> None:
     """`up` opens at the clear of `up.A`, and `points.to_up` at the clear of
     `stub.B`, its entry sensor: then the way out over `points.to_down` is
     kept (difference 11)."""
-    stopped = Stopped(strategy)
+    stopped = Stopped()
 
     stopped.reads("up.A", False)
     assert [p["id"] for p in stopped.said("route_chosen")] == ["l-1"]

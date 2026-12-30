@@ -20,7 +20,6 @@ import pytest
 
 from tc49.bench.replay import Replay, arrival_ends
 from tc49.bench.runner import Assembly, assemble, assemble_live
-from tc49.dispatcher import Incremental
 from tc49.lib.scenario import TrainSpec
 from tests.harness import events, kept_pieces, load
 
@@ -157,15 +156,9 @@ def test_the_replayed_run_is_the_one_the_document_produced() -> None:
     The departure end is the one thing a gesture cannot state, so it is the
     one field left out of the comparison. That is the difference a browser
     has too.
-
-    The document assembly is given `Incremental` because that is what a live
-    run locks with (#165), and the difference under test is how the trains
-    arrived — through a gesture or through a constructor — not which locking
-    discipline they then ran under. `assemble`'s own default stays the
-    `FullRoute` baseline.
     """
     layout, roster, scenario = load(SCENARIO)
-    document = assemble(layout, roster, scenario, Incremental)
+    document = assemble(layout, roster, scenario)
     document.simulator.run()
 
     replay = replayed()

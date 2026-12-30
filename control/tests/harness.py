@@ -21,7 +21,6 @@ from bus.inventory import DRAINING
 
 from tc49.bench.runner import (
     Assembly,
-    StrategyFactory,
     assemble,
     assemble_live,
     find_assets,
@@ -45,7 +44,6 @@ __all__ = [
     "ROOT",
     "Assembly",
     "Store",
-    "StrategyFactory",
     "a_railroad",
     "actives",
     "build",

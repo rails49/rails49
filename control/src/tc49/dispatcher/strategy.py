@@ -1,12 +1,9 @@
-"""The strategies: Strategy and the FullRoute baseline (ADR-0005), on the
-rules' module.
+"""Which track the dispatcher asks the rules' module for.
 
-A strategy answers three questions against the dispatcher's state:
-``launch`` — a route for a pending request from the origin and departure end
-the dispatcher hands it, with what its discipline asks to keep first;
-``grant`` — an active train's next move; ``reach_ahead`` — its second block.
-Each returns what to ask the rules' module for and writes nothing: the state
-it is handed is ``ReadOnlyState``. It asks the module's rules on the table:
+``launch`` — a route for a waiting request from the origin and departure end
+the dispatcher hands it; ``grant`` — an active train's next move;
+``reach_ahead`` — its second block. Each reads ``ReadOnlyState``, returns what
+to ask for and writes nothing. It asks the module's rules on the table:
 rules 1 and 4 for each piece it asks for, and rule 5 for each train it
 tells. It tells the deadlock check what rule 6 says. Rule numbers are
 those of `docs/dispatcher/RULES.md`.
@@ -41,15 +38,18 @@ if TYPE_CHECKING:
     from tc49.dispatcher.dispatch import Request
 
 
+K = 2
+"""How many candidate routes a launch tries (DISPATCH.md, route selection)."""
+
+
 @dataclass(frozen=True)
 class Launched:
     route: Route
     k_tried: int  # candidates examined up to and including the committed one
-    to_keep: list[str]  # pieces to keep first, in crossing order
 
 
 class ReadOnlyState(Protocol):
-    """What a strategy reads of the dispatcher's state, and nothing it could
+    """What this module reads of the dispatcher's state, and nothing it could
     write: the rules' table, and five fields of the state's own."""
 
     @property
@@ -69,32 +69,6 @@ class ReadOnlyState(Protocol):
 
     @property
     def named_by_join(self) -> AbstractSet[str]: ...
-
-
-class Strategy(Protocol):
-    @property
-    def k(self) -> int:
-        """How many candidate routes a launch tries."""
-        ...
-
-    def launch(
-        self, req: Request, origin: str, depart: str, state: ReadOnlyState
-    ) -> Launched | Refused | None:
-        """Try to launch; None means no candidate routes exist (unreachable).
-
-        The departure end comes from the dispatcher rather than off the
-        request: which end a train leaves by is admission's question and
-        not the strategy's."""
-        ...
-
-    def grant(self, train: str, state: ReadOnlyState) -> Move | Refused:
-        """The active train's next move, or why it must wait."""
-        ...
-
-    def reach_ahead(self, train: str, state: ReadOnlyState) -> list[str]:
-        """What to keep beyond the block the train was last told into:
-        its second block with the transit into it, or [] where it gets none."""
-        ...
 
 
 def _active(state: ReadOnlyState, train: str) -> Active:
@@ -159,17 +133,10 @@ def _parked(state: ReadOnlyState, train: str) -> frozenset[str]:
 
 
 def _launchable(
-    layout: Layout,
-    k: int,
-    req: Request,
-    origin: str,
-    depart: str,
-    state: ReadOnlyState,
-    no_repeat: bool = False,
+    req: Request, origin: str, depart: str, state: ReadOnlyState
 ) -> list[Route] | Refused | None:
     """The whole routes a launch may try through the request's vias, or what
-    it answers without trying one. With `no_repeat`, only those that hold no
-    block or transit twice.
+    it answers without trying one.
 
     The search leaves out the blocks `_blocks_left_out` gives. None is unreachable,
     which the request is rejected for, and it is asked with those blocks left
@@ -180,7 +147,7 @@ def _launchable(
 
     The routes come first that cross no block kept for a train with no
     request: such a train moves only when a person gives it a request, so
-    `k` is spent on routes that can run without it. Where none is left, the
+    `K` is spent on routes that can run without it. Where none is left, the
     routes are those through it, and the refusal names it (#1684).
     """
     length = state.roster[req.train]
@@ -190,17 +157,16 @@ def _launchable(
 
     def routes_around(left_out: AbstractSet[str]) -> list[Route]:
         found = candidates(
-            layout,
+            state.layout,
             origin,
             depart,
             req.arrivals,
             length,
-            k,
+            K,
             busy,
             left_out,
             vias=[frozenset(via) for via in req.vias],
             short_blocks=state.short_blocks,
-            no_repeat=no_repeat,
         )
         return [Route(route.blocks, route.transits) for route in found]
 
@@ -273,150 +239,81 @@ def _increment_obstacle(
     return None
 
 
-class FullRoute:
-    """The baseline: launch asks for the entire route or refuses; grant walks
-    the route kept, asking only that the block it moves into reads `clear`
-    (rule 4)."""
+def launch(
+    req: Request, origin: str, depart: str, state: ReadOnlyState
+) -> Launched | Refused | None:
+    """The first of the routes that may be tried whose state after the launch
+    is safe, or why each may not start. None means there is no route at all.
 
-    def __init__(self, layout: Layout, k: int) -> None:
-        self._layout = layout
-        self._k = k
-
-    @property
-    def k(self) -> int:
-        return self._k
-
-    def launch(
-        self, req: Request, origin: str, depart: str, state: ReadOnlyState
-    ) -> Launched | Refused | None:
-        routes = _launchable(
-            self._layout, self._k, req, origin, depart, state, no_repeat=True
-        )
-        if routes is None or isinstance(routes, Refused):
-            return routes
-        reason = ""
-        obstacles: list[dict[str, str]] = []
-        for tried, route in enumerate(routes, start=1):
-            blocking = next(
-                (
-                    found
-                    for piece in route.crossing_order()
-                    if (found := _obstacle(state.table, req.train, piece)) is not None
-                ),
-                None,
+    The dispatcher says which end the train leaves by, and not the request."""
+    routes = _launchable(req, origin, depart, state)
+    if routes is None or isinstance(routes, Refused):
+        return routes
+    chain = state.table.chains[req.train]
+    reason = ""
+    obstacles: list[dict[str, str]] = []
+    for tried, route in enumerate(routes, start=1):
+        blocking = _increment_obstacle(state, req.train, route, 0)
+        if blocking is None:
+            # The first move follows the launch once its transit is set
+            # (#1425), so the state to check is the one after its grant.
+            pieces = (*chain.pieces, route.transits[0], route.blocks[1])
+            if _safe_with(state, req.train, route, 1, pieces):
+                return Launched(route, tried)
+            blocking = (
+                Refusal.UNSAFE,
+                *_unsafe_obstacle(route.blocks[1:], state, req.train),
             )
-            if blocking is None:
-                return Launched(route, tried, route.crossing_order())
-            reason = reason or blocking[0]
-            obstacles.append({"resource": blocking[1], "holder": blocking[2]})
-        return Refused(req.train, reason, obstacles)
+        reason = reason or blocking[0]
+        obstacles.append({"resource": blocking[1], "holder": blocking[2]})
+    return Refused(req.train, reason, obstacles)
 
-    def grant(self, train: str, state: ReadOnlyState) -> Move | Refused:
-        active = _active(state, train)
-        route, i = active.route, active.at
-        blocking = _increment_obstacle(state, train, route, i)
-        if blocking is not None:
-            return Refused(
-                train, blocking[0], [{"resource": blocking[1], "holder": blocking[2]}]
-            )
+
+def grant(train: str, state: ReadOnlyState) -> Move | Refused:
+    """The active train's next move, or why it must wait."""
+    chain = state.table.chains[train]
+    active = _active(state, train)
+    route, i = active.route, active.at
+    transit, into = route.transits[i], route.blocks[i + 1]
+    blocking = _increment_obstacle(state, train, route, i)
+    if blocking is None:
         standing = _standing_refusal(train, state)
         if standing is not None:
             return standing
-        asked = _asked(state.table.chains[train], route, i)
-        return Move(route.blocks[i], route.transits[i], route.blocks[i + 1], asked)
-
-    def reach_ahead(self, train: str, state: ReadOnlyState) -> list[str]:
-        """Nothing: the launch asked for the whole route."""
-        return []
-
-
-class Incremental:
-    """Each grant asks for the next transit plus block, gated by the
-    route-aware banker's safety check. A launch tries up to `k` candidates
-    and takes the first whose state after the launch is safe.
-
-    The second increment is asked for separately, while the move runs
-    (`reach_ahead`), and not required (ADR-0029): a train that gets it keeps
-    two blocks beyond where it stands and its signal shows `clear`, one that
-    does not `caution`."""
-
-    def __init__(self, layout: Layout, k: int) -> None:
-        self._layout = layout
-        self._k = k
-
-    @property
-    def k(self) -> int:
-        return self._k
-
-    def launch(
-        self, req: Request, origin: str, depart: str, state: ReadOnlyState
-    ) -> Launched | Refused | None:
-        routes = _launchable(self._layout, self._k, req, origin, depart, state)
-        if routes is None or isinstance(routes, Refused):
-            return routes
-        chain = state.table.chains[req.train]
-        reason = ""
-        obstacles: list[dict[str, str]] = []
-        for tried, route in enumerate(routes, start=1):
-            increment = [route.transits[0], route.blocks[1]]
-            blocking = _increment_obstacle(state, req.train, route, 0)
-            if blocking is None:
-                # The first move follows the launch once its transit is set
-                # (#1425), so the state to check is the one after its grant.
-                pieces = (*chain.pieces, *increment)
-                if _safe_with(state, req.train, route, 1, pieces):
-                    return Launched(route, tried, increment)
-                blocking = (
-                    Refusal.UNSAFE,
-                    *_unsafe_obstacle(route.blocks[1:], state, req.train),
-                )
-            reason = reason or blocking[0]
-            obstacles.append({"resource": blocking[1], "holder": blocking[2]})
-        return Refused(req.train, reason, obstacles)
-
-    def grant(self, train: str, state: ReadOnlyState) -> Move | Refused:
-        chain = state.table.chains[train]
-        active = _active(state, train)
-        route, i = active.route, active.at
-        transit, into = route.transits[i], route.blocks[i + 1]
-        blocking = _increment_obstacle(state, train, route, i)
-        if blocking is None:
-            standing = _standing_refusal(train, state)
-            if standing is not None:
-                return standing
-            asked = _asked(chain, route, i)
-            if _safe_with(state, train, route, i + 1, (*chain.pieces, *asked)):
-                return Move(route.blocks[i], transit, into, asked)
-            blocking = (
-                Refusal.UNSAFE,
-                *_unsafe_obstacle(route.blocks[i + 1 :], state, train),
-            )
-        return Refused(
-            train, blocking[0], [{"resource": blocking[1], "holder": blocking[2]}]
+        asked = _asked(chain, route, i)
+        if _safe_with(state, train, route, i + 1, (*chain.pieces, *asked)):
+            return Move(route.blocks[i], transit, into, asked)
+        blocking = (
+            Refusal.UNSAFE,
+            *_unsafe_obstacle(route.blocks[i + 1 :], state, train),
         )
+    return Refused(
+        train, blocking[0], [{"resource": blocking[1], "holder": blocking[2]}]
+    )
 
-    def reach_ahead(self, train: str, state: ReadOnlyState) -> list[str]:
-        """The second increment of a train told into a block: the transit
-        and block after it. [] where the train keeps them already, the route
-        ends in that block, or they are obstructed or unsafe. Never a refusal:
-        an empty answer is what the `caution` aspect reports.
 
-        The safety check is the one the move passed, with the train at the far
-        block and keeping the increment beyond it: an ordinary grant made early
-        (ADR-0026), so an ordinary check."""
-        chain = state.table.chains[train]
-        active = _active(state, train)
-        route, i = active.route, active.at
-        if i + 1 >= len(route.blocks):
-            return []  # the route ends in the block the move enters
-        transit, into = route.transits[i], route.blocks[i + 1]
-        if chain.pieces[chain.told : chain.told + 1] == (transit,):
-            return []
-        if _increment_obstacle(state, train, route, i) is not None:
-            return []
-        if not _safe_with(state, train, route, i, (*chain.pieces, transit, into)):
-            return []
-        return [transit, into]
+def reach_ahead(train: str, state: ReadOnlyState) -> list[str]:
+    """The second increment of a train told into a block: the transit
+    and block after it. [] where the train keeps them already, the route
+    ends in that block, or they are obstructed or unsafe. Never a refusal:
+    an empty answer is what the `caution` aspect reports.
+
+    The safety check is the one the move passed, with the train at the far
+    block and keeping the increment beyond it: an ordinary grant made early
+    (ADR-0026), so an ordinary check."""
+    chain = state.table.chains[train]
+    active = _active(state, train)
+    route, i = active.route, active.at
+    if i + 1 >= len(route.blocks):
+        return []  # the route ends in the block the move enters
+    transit, into = route.transits[i], route.blocks[i + 1]
+    if chain.pieces[chain.told : chain.told + 1] == (transit,):
+        return []
+    if _increment_obstacle(state, train, route, i) is not None:
+        return []
+    if not _safe_with(state, train, route, i, (*chain.pieces, transit, into)):
+        return []
+    return [transit, into]
 
 
 def rule_6_told(layout: Layout, kept: Sequence[str], at: str | None) -> list[str]:

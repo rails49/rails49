@@ -18,8 +18,8 @@ import pytest
 from bus.bus import InProcessBus, Payload
 from bus.clock import Clock
 
-from tc49.bench.runner import DEFAULT_K, Assembly, assemble_live, placement
-from tc49.dispatcher import Dispatcher, FullRoute, Incremental
+from tc49.bench.runner import Assembly, assemble_live, placement
+from tc49.dispatcher import Dispatcher
 from tc49.lib.layout import Layout
 from tc49.lib.roster import Colour, Roster, Train
 from tc49.lib.scenario import Scenario, TrainSpec
@@ -348,9 +348,7 @@ def test_a_payload_that_is_not_an_object_at_all_is_dropped() -> None:
     bus = InProcessBus(Clock())
     seen: list[Payload] = []
     bus.subscribe("tc49/dispatch/request_rejected", lambda _, p: seen.append(p))
-    Dispatcher(
-        bus, layout, roster, placement(scenario.trains), FullRoute(layout, DEFAULT_K)
-    )
+    Dispatcher(bus, layout, roster, placement(scenario.trains))
     bus.publish(REQUESTS, cast(Payload, "freight_1 to yard_e"))
     bus.drain()
     assert seen == []
@@ -525,9 +523,7 @@ def test_no_cars_is_answered_for_a_train_learned_from_the_store() -> None:
     bus.subscribe(
         "tc49/dispatch/request_rejected", lambda _, payload: rejected.append(payload)
     )
-    Dispatcher(
-        bus, layout, built, {}, Incremental(layout, DEFAULT_K), reread=lambda: store
-    )
+    Dispatcher(bus, layout, built, {}, reread=lambda: store)
     bus.publish(PLACEMENT_WANTED, {"train": "ore", "block": "yard_w"})
     bus.publish(REQUESTS, ORE)
     bus.drain()

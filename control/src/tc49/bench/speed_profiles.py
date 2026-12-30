@@ -15,8 +15,7 @@ from dataclasses import dataclass, field
 from bus.bus import InProcessBus, Payload
 from bus.clock import Clock
 
-from tc49.bench.runner import DEFAULT_K
-from tc49.dispatcher import Dispatcher, Incremental
+from tc49.dispatcher import Dispatcher
 from tc49.layout import LayoutInterface, momentum
 from tc49.lib.layout import STOPPING_SPEED_KMH, Layout, block_of
 from tc49.lib.roster import (
@@ -247,9 +246,7 @@ class Line:
             {train: f"{block}.A-to-B" for train, block in standing.items()},
             nonce="speed",
         )
-        Dispatcher(
-            self._bus, layout, roster, dict(standing), Incremental(layout, DEFAULT_K)
-        )
+        Dispatcher(self._bus, layout, roster, dict(standing))
         self._bus.subscribe("tc49/layout/state/wanted/traction/#", self._written)
         self._say("tc49/layout/driving_wanted", {"driving": driving})
         self._say("tc49/layout/power_wanted", {"power": "on"})

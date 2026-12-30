@@ -439,8 +439,7 @@ def chosen(payload: object) -> Chosen | None:
     much of one a consumer needs is its own — the scheduler wants the first
     block and the transit off it, and stops there.
 
-    `k_tried` is left behind with them: it is the sweep's own record, on the
-    trace for the benchmark to count and read by nothing.
+    `k_tried` is left behind with them: it is on the trace and read by nothing.
     """
     rid = readable_id(payload)
     if rid is None:

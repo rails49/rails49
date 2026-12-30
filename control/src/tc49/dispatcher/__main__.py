@@ -10,10 +10,8 @@ Two flags, the ones a compose service passes: where the broker is, and where
 the store serves the documents of the railroad it comes up on. Which railroad
 is not one of them: the store records which is loaded, the binding of the
 layout interface starts on that and this app follows the row it publishes
-(ADR-0072, decision 5). Neither the wait period nor the route budget is one
-either — nothing outside this process has an opinion about how long it waits
-with nothing arriving, or about how many candidates a launch tries, and
-`bench` is where a budget is a number somebody varies.
+(ADR-0072, decision 5). The wait period is not one either — nothing outside
+this process has an opinion about how long it waits with nothing arriving.
 
 The startup order is `lib/startup.py`'s, and this app runs all three of its
 steps. Two documents, the layout and the roster: the roster is the whole
@@ -47,7 +45,6 @@ from collections.abc import Callable
 from bus.mqtt import MqttBus, address
 
 from tc49.dispatcher.dispatch import ALLOCATION, Dispatcher
-from tc49.dispatcher.strategy import Incremental
 from tc49.lib.documents import (
     Documents,
     adding_train,
@@ -80,12 +77,6 @@ has one writing role (ADR-0035), so what the broker holds under this is this
 app's whatever wrote it, and a reload drops the lot before rebuilding
 (ADR-0060). Everything else under `tc49/dispatch/` is an event and carries no
 retained value to drop."""
-
-ROUTES = 2
-"""The candidate route budget a launch tries, `k` (DISPATCH.md). A constant
-and not a flag: a deployed railroad has no reason to run on a different one,
-and varying it is `bench`'s — its sweep is what a golden number is recorded
-at."""
 
 
 def to_stderr(line: str) -> None:
@@ -146,18 +137,12 @@ def serve(
         # No placement of its own: a run an operator drives comes up on
         # whatever picture the broker kept — one a restart or a rebuild under
         # the same name left (ADR-0071) — and otherwise with an empty layout,
-        # every train arriving as a gesture (ADR-0039). The strategy is
-        # Incremental, which is what the panel's kept route means — the
-        # kept stretch creeping along the committed route, and its length
-        # saying how far the train may go (#165, ui/PANEL.md). Claiming a
-        # whole route up front is a measurement baseline, not the behaviour to
-        # hand an operator on a shared railroad.
+        # every train arriving as a gesture (ADR-0039).
         Dispatcher(
             bus,
             layout,
             roster,
             {},
-            Incremental(layout, ROUTES),
             reread=reread_roster(documents, loaded.name, log),
             add_train=adding_train(documents, loaded.name, log),
             join=joining_trains(documents, loaded.name, log),

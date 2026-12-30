@@ -10,7 +10,6 @@ from bus.bus import Payload
 from bus.inventory import DRAINING, OFF, ON
 
 from tc49.bench.runner import Assembly, assemble, assemble_live
-from tc49.dispatcher import FullRoute, Incremental
 from tc49.dispatcher.dispatch import State
 from tc49.dispatcher.routing import Route, candidates
 from tc49.dispatcher.rules import (
@@ -266,9 +265,7 @@ def test_the_grant_and_the_state_topic_tell_the_same_story() -> None:
 
     grants = {
         str(line["aspect"])
-        for line in events(
-            run(*load("reversing-loops-v0/saturation"), Incremental), "move_granted"
-        )
+        for line in events(run(*load("reversing-loops-v0/saturation")), "move_granted")
     }
     assert grants == {"caution", "clear"}, "the runs must show both"
 
@@ -291,8 +288,8 @@ class Bare:
     power on, and no `layout` or simulator: the test says which transits are
     set, and none is to begin with."""
 
-    def __init__(self, strategy: type[Incremental | FullRoute] = Incremental) -> None:
-        self.bus, self.dispatcher, self._said = a_bus_dispatcher(strategy)
+    def __init__(self) -> None:
+        self.bus, self.dispatcher, self._said = a_bus_dispatcher()
         self.set()
 
     def set(self, *transits: str) -> None:
@@ -345,7 +342,7 @@ def test_the_state_topic_carries_the_whole_picture_and_only_on_a_change() -> Non
     at once. Republishing an unchanged map would say nothing, so it does not
     happen: consecutive values always differ."""
     layout, _roster, scenario = load("reversing-loops-v0/saturation")
-    trace = run(layout, _roster, scenario, Incremental)
+    trace = run(layout, _roster, scenario)
     published = [line["aspects"] for line in events(trace, "aspects")]
 
     assert published, "the run published no aspects at all"
@@ -359,16 +356,14 @@ STOOD = {
     "express_2": TrainSpec("up_e", "B-to-A"),
 }
 
-each_strategy = pytest.mark.parametrize("strategy", [Incremental, FullRoute])
 
-
-def under_way(strategy: type[Incremental | FullRoute]) -> Assembly:
+def under_way() -> Assembly:
     """`freight_1` granted its move out of `yard_w`, on its way to `yard_e` by
     `dn_w` and `dn_e`, with the power on and the invariants checked. Its nose
     is shown at `yard_w.B`, the sensor it leaves by (difference 12)."""
     layout, roster, _ = load("crossover-yard/meet")
-    assembly = assemble_live(layout, roster, STOOD, strategy)
-    check(assembly, strategy)
+    assembly = assemble_live(layout, roster, STOOD)
+    check(assembly)
     press(assembly, REQUEST_WANTED, {"train": "freight_1", "dest": ["yard_e.A"]})
     press(assembly, *settled("yard_w.B"))
     return assembly
@@ -395,13 +390,10 @@ def arrives_in_dn_w(assembly: Assembly) -> None:
     press(assembly, *settled("yard_w.B", False))
 
 
-@each_strategy
-def test_a_train_whose_block_read_clear_in_a_drain_goes_on_with_the_power(
-    strategy: type[Incremental | FullRoute],
-) -> None:
+def test_a_train_whose_block_read_clear_in_a_drain_goes_on_with_the_power() -> None:
     """Drained and its detector dropped: the power coming back grants its next
     move, and the signals along its route show (#1164)."""
-    assembly = under_way(strategy)
+    assembly = under_way()
     press(assembly, *power(DRAINING))
     arrives_in_dn_w(assembly)
     reading(assembly, VACATED, "dn_w")
@@ -411,13 +403,10 @@ def test_a_train_whose_block_read_clear_in_a_drain_goes_on_with_the_power(
     assert proceed(assembly) == {"dn_w.B": "clear", "dn_e.B": "caution"}
 
 
-@each_strategy
-def test_a_train_whose_block_read_clear_with_the_power_on_is_granted(
-    strategy: type[Incremental | FullRoute],
-) -> None:
+def test_a_train_whose_block_read_clear_with_the_power_on_is_granted() -> None:
     """The arrival block drops before the origin clears. A clear reading
     disputes nothing, so the move ends and the next is granted (#1164)."""
-    assembly = under_way(strategy)
+    assembly = under_way()
     arrives_in_dn_w(assembly)
     reading(assembly, VACATED, "dn_w")
 
@@ -425,13 +414,10 @@ def test_a_train_whose_block_read_clear_with_the_power_on_is_granted(
     assert assembly.bus.last_values[DISPUTED]["blocks"] == []
 
 
-@each_strategy
-def test_a_placement_leaves_nothing_showing_from_the_old_route(
-    strategy: type[Incremental | FullRoute],
-) -> None:
+def test_a_placement_leaves_nothing_showing_from_the_old_route() -> None:
     """A person says where the train stands. Its request goes with the
     placement (ADR-0049), so nothing of the route is left lit (#1160)."""
-    assembly = under_way(strategy)
+    assembly = under_way()
     arrives_in_dn_w(assembly)
     reading(assembly, VACATED, "dn_w")
 
@@ -441,14 +427,11 @@ def test_a_placement_leaves_nothing_showing_from_the_old_route(
     assert proceed(assembly) == {}
 
 
-@each_strategy
-def test_a_locked_block_that_reads_occupied_stops_every_signal_of_the_train(
-    strategy: type[Incremental | FullRoute],
-) -> None:
+def test_a_locked_block_that_reads_occupied_stops_every_signal_of_the_train() -> None:
     """A locomotive put on a block the train has locked: rule 5 tells the
     train nothing, so every signal over its route shows `stop`. The aspects
     return when it reads clear (#1160)."""
-    assembly = under_way(strategy)
+    assembly = under_way()
     before = proceed(assembly)
     assert before["yard_w.B"] == "clear"
     assert kept_for(assembly.dispatcher, "dn_e") == "freight_1"
@@ -460,13 +443,10 @@ def test_a_locked_block_that_reads_occupied_stops_every_signal_of_the_train(
     assert proceed(assembly) == before
 
 
-@each_strategy
-def test_a_train_waits_under_stop_at_a_locked_block_that_reads_occupied(
-    strategy: type[Incremental | FullRoute],
-) -> None:
+def test_a_train_waits_under_stop_at_a_locked_block_that_reads_occupied() -> None:
     """It reaches the block before the locomotive and stands there, under
     `stop` rather than `caution`, until the block reads clear (#1160)."""
-    assembly = under_way(strategy)
+    assembly = under_way()
     reading(assembly, OCCUPIED, "dn_e")
     reading(assembly, OCCUPIED, "dn_w")
 
@@ -506,11 +486,11 @@ def test_a_signal_shows_stop_over_a_train_refused_its_next_move(
     fails: Callable[[Assembly], None], recovers: Callable[[Assembly], None]
 ) -> None:
     """`yard_e`, past what `freight_1` has locked, cannot be finished through,
-    so `Incremental` refuses the move into `dn_e` though the train holds it. No
+    so the dispatcher refuses the move into `dn_e` though the train holds it. No
     signal along its route says it may go, and it keeps its locks. The signals
     return with the grant, in the sweep that follows the failure ending
     (#1160)."""
-    assembly = under_way(Incremental)
+    assembly = under_way()
     fails(assembly)
     arrives_in_dn_w(assembly)
 
@@ -531,7 +511,7 @@ def test_a_train_on_its_way_keeps_its_signals_until_it_is_refused(
 ) -> None:
     """A refusal is what puts them to `stop`, and nothing asks for the next move
     until the one under way has ended (#1160)."""
-    assembly = under_way(Incremental)
+    assembly = under_way()
     before = proceed(assembly)
 
     fails(assembly)
@@ -539,33 +519,10 @@ def test_a_train_on_its_way_keeps_its_signals_until_it_is_refused(
     assert proceed(assembly) == before
 
 
-@each_failure_past_the_locks
-def test_a_train_that_holds_the_failed_block_is_granted_nothing(
-    fails: Callable[[Assembly], None], recovers: Callable[[Assembly], None]
-) -> None:
-    """`FullRoute` holds the whole route, `yard_e` among it, so rule 5
-    refuses the move into `dn_e` and no signal says it may go. The move is
-    granted, and the signals return, once the failure ends."""
-    assembly = under_way(FullRoute)
-    fails(assembly)
-    arrives_in_dn_w(assembly)
-
-    assert granted(assembly) == ["dn_w"]
-    assert proceed(assembly) == {}
-
-    recovers(assembly)
-
-    assert granted(assembly) == ["dn_w", "dn_e"]
-    assert proceed(assembly) == {"dn_w.B": "clear", "dn_e.B": "caution"}
-
-
-@each_strategy
-def test_a_crossing_train_whose_origin_reads_clear_keeps_its_signals(
-    strategy: type[Incremental | FullRoute],
-) -> None:
+def test_a_crossing_train_whose_origin_reads_clear_keeps_its_signals() -> None:
     """The ordinary railroad: a train between two blocks is not disputed, so
     the signals ahead of it stand (#1160)."""
-    assembly = under_way(strategy)
+    assembly = under_way()
     before = proceed(assembly)
 
     reading(assembly, VACATED, "yard_w")
@@ -576,7 +533,7 @@ def test_a_crossing_train_whose_origin_reads_clear_keeps_its_signals(
 
 def test_a_trace_line_keeps_the_inventory_field_order() -> None:
     layout, _roster, scenario = load("crossover-yard/meet")
-    trace = run(layout, _roster, scenario, Incremental)
+    trace = run(layout, _roster, scenario)
     granted = next(line for line in trace.splitlines() if '"move_granted"' in line)
     assert list(json.loads(granted)) == [
         "time",
@@ -610,10 +567,8 @@ def back_to_dn_e() -> Assembly:
     sensor's reading counts only once the head is in (#1492, the order of a
     move's sensors)."""
     layout, roster = LAYOUTS["crossover-yard"], ROSTERS["crossover-yard"]
-    assembly = assemble_live(
-        layout, roster, {"t1": TrainSpec("yard_e", "B-to-A")}, Incremental
-    )
-    check(assembly, Incremental)
+    assembly = assemble_live(layout, roster, {"t1": TrainSpec("yard_e", "B-to-A")})
+    check(assembly)
     press(assembly, REQUEST_WANTED, {"train": "t1", "dest": ["dn_e.A", "yard_w.B"]})
     ticks(assembly, 2)
     press(assembly, *settled("yard_w.B"))

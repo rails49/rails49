@@ -32,13 +32,10 @@ def candidates(
     *,
     vias: Sequence[AbstractSet[str]] = (),
     short_blocks: bool = False,
-    no_repeat: bool = False,
 ) -> list[Route]:
-    """`vias` in route order, each a set of block ends; empty means none. With
-    `no_repeat` no block or transit comes twice in the whole route."""
+    """`vias` in route order, each a set of block ends; empty means none."""
     points = (*vias, frozenset(arrivals))
     routes: dict[Route, None] = {}  # drops a route found twice, keeps found order
-    loops = bool(vias) and not no_repeat
 
     def extend(
         exit_end: str,
@@ -49,14 +46,13 @@ def candidates(
     ) -> None:
         """`point` indexes the point the route heads for from the last one,
         and `start` the block of that last point."""
-        since = 0 if no_repeat else start
         for transit, end_across in layout.transits_at(exit_end):
             block_across = block_of(end_across)
             arrives = end_across in points[point]
-            closes = loops and arrives and block_across == blocks[start]
-            if transit in transits[since:]:
+            closes = bool(vias) and arrives and block_across == blocks[start]
+            if transit in transits[start:]:
                 continue  # none twice between two consecutive points
-            if block_across in blocks[since:] and not closes:
+            if block_across in blocks[start:] and not closes:
                 continue  # ... but with a via, may end in the block it began in
             if not short_blocks and layout.blocks[block_across] < train_length:
                 continue  # the train must fit every block of the route

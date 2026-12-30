@@ -24,8 +24,8 @@ from typing import Any
 
 from bus.bus import InProcessBus, Payload
 
-from tc49.bench.runner import DEFAULT_K, placement
-from tc49.dispatcher import Dispatcher, FullRoute
+from tc49.bench.runner import placement
+from tc49.dispatcher import Dispatcher
 from tc49.dispatcher.dispatch import (
     ALLOCATION,
     ASPECTS,
@@ -109,9 +109,7 @@ def restarted(
             },
         )
     bus = retaining(kept)
-    dispatcher = Dispatcher(
-        bus, layout, roster, placement(scenario.trains), FullRoute(layout, DEFAULT_K)
-    )
+    dispatcher = Dispatcher(bus, layout, roster, placement(scenario.trains))
     said: list[Payload] = []
     bus.subscribe(
         "tc49/#", lambda topic, payload: said.append({"event": topic, **payload})
@@ -549,9 +547,7 @@ def test_it_subscribes_before_it_publishes_anything() -> None:
     """
     layout, roster, scenario = load("crossover-yard/meet")
     bus = Recording()
-    Dispatcher(
-        bus, layout, roster, placement(scenario.trains), FullRoute(layout, DEFAULT_K)
-    )
+    Dispatcher(bus, layout, roster, placement(scenario.trains))
     subscribed_before_publishing(bus)
 
 
@@ -593,7 +589,7 @@ def test_a_restart_stands_a_train_in_a_block_shorter_than_it() -> None:
     bus = retaining({ALLOCATION: MOVED})
     shortened = replace(layout, blocks={"up_w": 3200, "dn_e": 1000})
 
-    dispatcher = Dispatcher(bus, shortened, roster, {}, FullRoute(shortened, DEFAULT_K))
+    dispatcher = Dispatcher(bus, shortened, roster, {})
 
     assert placed(dispatcher) == {"express_2": "up_w", "freight_1": "dn_e"}
 

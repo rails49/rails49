@@ -13,8 +13,8 @@ the power on. Nothing drives a train, so a request started stays started.
 from bus.bus import Handler, InProcessBus, Payload
 from bus.clock import Clock
 
-from tc49.bench.runner import DEFAULT_K, NONCE, facing, placement
-from tc49.dispatcher import Dispatcher, Incremental
+from tc49.bench.runner import NONCE, facing, placement
+from tc49.dispatcher import Dispatcher
 from tc49.scheduler import Scheduler
 from tests.harness import load, power
 
@@ -79,7 +79,6 @@ def test_after_a_dispatcher_restart_the_train_is_dispatched_again() -> None:
             layout,
             roster,
             placement(scenario.trains),
-            Incremental(layout, DEFAULT_K),
         )
         return process
 

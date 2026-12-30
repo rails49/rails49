@@ -3,8 +3,7 @@
 # connection. Two trains swapping ends each need the block the other stands in:
 # naive incremental locking deadlocks here; the safety check must refuse the
 # launches instead, quiescing the run. Property-test layout only — excluded
-# from benchmarks (docs/bench/BENCHMARKS.md), since both locking strategies
-# serialise on it.
+# from benchmarks (docs/bench/BENCHMARKS.md).
 #
 #     west_stop |]=== west ===[ gap ]=== east ===[| east_stop
 #

@@ -12,8 +12,7 @@ from typing import Any
 
 from tc49.bench.replay import Replay
 from tc49.bench.runner import Assembly, assemble, assemble_live
-from tc49.dispatcher import FullRoute, Incremental
-from tests.harness import StrategyFactory, events, load
+from tests.harness import events, load
 from tests.invariants import POINTS_BEHIND_A_PROCEED, check
 
 SCENARIO = "reversing-loops/loop"
@@ -35,10 +34,10 @@ ROUND_THE_LOOP = [
 ]
 
 
-def assembled(strategy: StrategyFactory) -> Assembly:
-    """The scenario handed to the apps, run to quiescence under `strategy`."""
-    assembly = assemble(*load(SCENARIO), strategy)
-    check(assembly, strategy, NO_WANTED_POINT)
+def assembled() -> Assembly:
+    """The scenario handed to the apps, run to quiescence."""
+    assembly = assemble(*load(SCENARIO))
+    check(assembly, NO_WANTED_POINT)
     assembly.simulator.run()
     return assembly
 
@@ -63,26 +62,17 @@ def outcomes(assembly: Assembly) -> list[tuple[str, Any]]:
     ]
 
 
-def test_under_incremental_the_route_comes_to_cw_twice_and_both_trains_finish() -> None:
-    run = assembled(Incremental)
+def test_the_route_comes_to_cw_twice_and_both_trains_finish() -> None:
+    run = assembled()
 
     assert routes(run)["t1"] == ROUND_THE_LOOP
     assert outcomes(run) == [("request_completed", None)] * 2
 
 
-def test_the_full_route_baseline_offers_no_route_and_rejects_the_loop() -> None:
-    run = assembled(FullRoute)
-
-    assert "t1" not in routes(run)
-    rejected = events(run.trace, "request_rejected")
-    assert [line["reason"] for line in rejected] == ["unreachable"]
-    assert len(events(run.trace, "request_completed")) == 1
-
-
 def test_replayed_as_gestures_it_chooses_the_route_it_chose_assembled() -> None:
     layout, roster, scenario = load(SCENARIO)
     replay = assemble_live(layout, roster)
-    check(replay, Incremental, NO_WANTED_POINT)
+    check(replay, NO_WANTED_POINT)
     Replay(replay.bus, scenario)
     ticks = 0
 
@@ -93,4 +83,4 @@ def test_replayed_as_gestures_it_chooses_the_route_it_chose_assembled() -> None:
 
     replay.simulator.run_live(3600.0, sleep=lambda _: None, stop=done)
 
-    assert routes(replay) == routes(assembled(Incremental))
+    assert routes(replay) == routes(assembled())

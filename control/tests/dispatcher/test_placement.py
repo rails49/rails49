@@ -25,8 +25,8 @@ from bus.bus import InProcessBus, Payload
 from bus.clock import Clock
 from bus.inventory import OFF, ON
 
-from tc49.bench.runner import DEFAULT_K, Assembly, assemble_live
-from tc49.dispatcher import Dispatcher, FullRoute, Incremental
+from tc49.bench.runner import Assembly, assemble_live
+from tc49.dispatcher import Dispatcher
 from tc49.lib.rejection import PlacementRefusal
 from tc49.lib.roster import Roster
 from tc49.lib.scenario import TrainSpec
@@ -176,10 +176,10 @@ def test_a_placement_into_a_free_block_is_accepted_while_on() -> None:
 def test_a_placement_into_a_block_another_route_claims_is_refused_while_on() -> None:
     """The other half: a block on another train's route is not free, locked
     yet or not, and standing a train there would put it in front of a train
-    the dispatcher is sending through. Under `Incremental` the route runs on
-    ahead of its locks, which is the claim kept track alone would miss."""
+    the dispatcher is sending through. The route runs on ahead of its locks,
+    which is the claim kept track alone would miss."""
     layout, _roster, _ = load("crossover-yard/meet")
-    on = assemble_live(layout, STOCK, two_trains(), Incremental)
+    on = assemble_live(layout, STOCK, two_trains())
     press(on, REQUEST_WANTED, {"train": "freight_1", "dest": ["yard_e.A"]})
     route = last(on, "route_chosen")["route"]
     ahead = [
@@ -295,7 +295,7 @@ def test_a_placement_over_an_outstanding_move_retires_the_request_at_once() -> N
     under a train somebody has moved by hand.
     """
     layout, _roster, _ = load("crossover-yard/meet")
-    assembly = assemble_live(layout, STOCK, two_trains(), FullRoute)
+    assembly = assemble_live(layout, STOCK, two_trains())
     press(assembly, REQUEST_WANTED, {"train": "freight_1", "dest": ["yard_e.A"]})
     press(assembly, *power(OFF))
     picture = last(assembly, "allocation")
@@ -366,7 +366,7 @@ def test_a_crossing_train_put_back_where_it_stands_ends_its_requests(
     end, ends with it, so the placement ends none and opens the told track
     (difference 19)."""
     layout, _roster, _ = load("crossover-yard/meet")
-    assembly = assemble_live(layout, STOCK, two_trains(), FullRoute)
+    assembly = assemble_live(layout, STOCK, two_trains())
     press(assembly, REQUEST_WANTED, {"train": "freight_1", "dest": ["yard_e.A"]})
     press(assembly, REQUEST_WANTED, {"train": "freight_1", "dest": ["up_w.A"]})
     first, second = minted(assembly, "freight_1"), minted(assembly, "freight_1", 2)
@@ -388,7 +388,7 @@ def test_a_crossing_train_put_back_where_it_stands_ends_its_requests(
         (second, reason),
     ]
     told = ["west_ladder.to_dn", "dn_w"]
-    ahead = ["crossover.dn_to_up", "up_e", "east_ladder.from_up", "yard_e"]
+    ahead = ["crossover.dn_to_up", "up_e"]
     released = events(assembly.trace[start:], "track_opened")
     assert sorted(r for line in released for r in line["pieces"]) == sorted(
         told if held else told + ahead
@@ -424,15 +424,14 @@ def test_a_standing_train_put_back_where_it_stands_stays_as_it_was(
 
 def test_a_placement_into_a_block_the_trains_own_route_holds_succeeds() -> None:
     """Cancelling first is what makes the placement possible rather than
-    merely permitted. Under `FullRoute` a launch locks the whole route, so
-    every block the train was going to run through is one `free` would refuse
-    — for a claim belonging to the very request the gesture is ending.
+    merely permitted: a block kept ahead of the train is one `free` would
+    refuse — for a claim belonging to the very request the gesture is ending.
 
     This is the derailment: the train stopped somewhere along its route, and
     the person says where.
     """
     layout, _roster, _ = load("crossover-yard/meet")
-    assembly = assemble_live(layout, STOCK, two_trains(), FullRoute)
+    assembly = assemble_live(layout, STOCK, two_trains())
     press(assembly, REQUEST_WANTED, {"train": "freight_1", "dest": ["yard_e.A"]})
     route = last(assembly, "route_chosen")["route"]
     press(assembly, *power(OFF))
@@ -639,9 +638,9 @@ def test_a_train_adoption_placed_nowhere_can_be_put_on_the_layout(
 def test_a_placement_into_a_committed_block_is_dropped() -> None:
     """A resource is claimed when it is committed — on a route the
     dispatcher has chosen, with no lock on it yet — and that is the weaker of
-    the two claims a route carries (GLOSSARY.md), not no claim at all. Under
-    `Incremental` a fixed route runs on ahead of its locks, so reading
-    kept track alone would call those blocks free.
+    the two claims a route carries (GLOSSARY.md), not no claim at all. A
+    fixed route runs on ahead of its locks, so reading kept track alone would
+    call those blocks free.
 
     Placing a train into one strands the request that owns it: the route is
     fixed (ADR-0002), and the placed train is idle, so its standing lock is a
@@ -657,7 +656,7 @@ def test_a_placement_into_a_committed_block_is_dropped() -> None:
         "freight_1": TrainSpec("yard_w", "A-to-B"),
         "shunter": TrainSpec("dn_e", "B-to-A"),
     }
-    assembly = assemble_live(layout, STOCK, stood, Incremental)
+    assembly = assemble_live(layout, STOCK, stood)
     press(assembly, REQUEST_WANTED, {"train": "freight_1", "dest": ["yard_e.A"]})
     press(assembly, *power(OFF))
 
@@ -666,7 +665,7 @@ def test_a_placement_into_a_committed_block_is_dropped() -> None:
     ahead = [
         block for block in committed["route"][::2] if block not in kept_pieces(picture)
     ]
-    assert ahead, "Incremental committed no block beyond its locks"
+    assert ahead, "the route has no block beyond its locks"
     target = ahead[0]
     assert layout.blocks[target] >= 600, "the fit rule would drop this anyway"
 
@@ -934,7 +933,7 @@ def built(
     bus.subscribe(
         "tc49/dispatch/train_placed", lambda _, payload: placed.append(payload)
     )
-    Dispatcher(bus, layout, roster, {}, Incremental(layout, DEFAULT_K), reread=reread)
+    Dispatcher(bus, layout, roster, {}, reread=reread)
     bus.drain()
     return bus, placed
 

@@ -1,4 +1,4 @@
-"""The walking skeleton: crossover-yard/meet end-to-end under FullRoute."""
+"""The walking skeleton: crossover-yard/meet end-to-end."""
 
 import io
 import json
@@ -8,7 +8,7 @@ from bus.bus import InProcessBus
 from bus.clock import Clock
 
 from tc49.bench.runner import NONCE, placement, powered
-from tc49.dispatcher import Dispatcher, FullRoute
+from tc49.dispatcher import Dispatcher
 from tc49.lib.layout import Layout, block_of, departure_end, transit_ends
 from tc49.lib.rejection import Reason
 from tc49.lib.scenario import RequestSpec, Scenario, TrainSpec
@@ -87,9 +87,7 @@ def test_short_blocks_admits_and_grants_into_a_shorter_block() -> None:
         (RequestSpec("leviathan", "up_w.B", ("yard_e",)),),
         nonce=NONCE,
     )
-    dispatcher = Dispatcher(
-        bus, layout, stock(leviathan=2000), stood, FullRoute(layout, 2)
-    )
+    dispatcher = Dispatcher(bus, layout, stock(leviathan=2000), stood)
     simulator.run()
     trace = out.getvalue()
     [admitted] = events(trace, "request_admitted", rid="leviathan-1")
@@ -498,7 +496,7 @@ def test_a_level_re_asserted_is_an_at_least_once_no_op() -> None:
     layout, _roster, scenario = load("crossover-yard/meet")
     bus = InProcessBus(Clock())
     seen: list[str] = []
-    Dispatcher(bus, layout, _roster, placement(scenario.trains), FullRoute(layout, 2))
+    Dispatcher(bus, layout, _roster, placement(scenario.trains))
     bus.subscribe(
         "tc49/dispatch/#",
         lambda topic, payload: seen.append(json.dumps([topic, payload])),

@@ -28,8 +28,8 @@ from bus.bus import InProcessBus, Payload
 from bus.clock import Clock
 from bus.inventory import DRAINING, OFF, ON
 
-from tc49.bench.runner import DEFAULT_K, Assembly, placement
-from tc49.dispatcher import Dispatcher, FullRoute
+from tc49.bench.runner import Assembly, placement
+from tc49.dispatcher import Dispatcher
 from tests.harness import (
     POWER,
     actives,
@@ -94,9 +94,7 @@ def dispatcher_on(bus: InProcessBus) -> Dispatcher:
     """The dispatcher of the usual railroad, on the bus it is given, with its
     trains stood where the scenario document stands them."""
     layout, roster, scenario = load("crossover-yard/meet")
-    dispatcher = Dispatcher(
-        bus, layout, roster, placement(scenario.trains), FullRoute(layout, DEFAULT_K)
-    )
+    dispatcher = Dispatcher(bus, layout, roster, placement(scenario.trains))
     bus.drain()
     return dispatcher
 

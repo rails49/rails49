@@ -16,8 +16,8 @@ from bus.bus import InProcessBus, Payload
 from bus.clock import Clock
 from bus.inventory import OFF
 
-from tc49.bench.runner import DEFAULT_K, Assembly, assemble_live
-from tc49.dispatcher import Dispatcher, FullRoute, Incremental
+from tc49.bench.runner import Assembly, assemble_live
+from tc49.dispatcher import Dispatcher
 from tc49.lib.scenario import TrainSpec
 from tests.harness import events, kept_pieces, load, power, press, settled, stock, ticks
 from tests.invariants import check
@@ -47,8 +47,8 @@ def off() -> Assembly:
 
 def on() -> Assembly:
     layout, _roster, _ = load("crossover-yard/meet")
-    assembly = assemble_live(layout, STOCK, standing(), FullRoute)
-    check(assembly, FullRoute)
+    assembly = assemble_live(layout, STOCK, standing())
+    check(assembly)
     return assembly
 
 
@@ -305,7 +305,6 @@ def with_store(
         layout,
         stock(freight_1=1100),
         {"freight_1": "yard_w"},
-        Incremental(layout, DEFAULT_K),
         add_train=add_train,
     )
     bus.publish(SPLIT_WANTED, {"train": "freight_1", "split": True})

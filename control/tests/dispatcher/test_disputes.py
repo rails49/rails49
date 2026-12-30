@@ -31,8 +31,8 @@ import pytest
 from bus.bus import InProcessBus, Payload
 from bus.inventory import AT, DRAINING, OFF, ON, Refusal
 
-from tc49.bench.runner import DEFAULT_K, Assembly, placement
-from tc49.dispatcher import Dispatcher, FullRoute, Incremental
+from tc49.bench.runner import Assembly, placement
+from tc49.dispatcher import Dispatcher
 from tc49.dispatcher.dispatch import ALLOCATION
 from tc49.lib.scenario import TrainSpec
 from tests.dispatcher.test_aspects import granted, under_way
@@ -86,9 +86,7 @@ def restored(
             },
         )
     bus = retaining(kept)
-    dispatcher = Dispatcher(
-        bus, layout, roster, placement(scenario.trains), FullRoute(layout, DEFAULT_K)
-    )
+    dispatcher = Dispatcher(bus, layout, roster, placement(scenario.trains))
     bus.drain()
     return bus, dispatcher
 
@@ -183,9 +181,7 @@ def test_the_opening_statement_carries_the_set() -> None:
     stale = {"blocks": ["dn_w"]}
     layout, roster, scenario = load("crossover-yard/meet")
     bus = retaining({ALLOCATION: MOVED, DISPUTED: stale})
-    Dispatcher(
-        bus, layout, roster, placement(scenario.trains), FullRoute(layout, DEFAULT_K)
-    )
+    Dispatcher(bus, layout, roster, placement(scenario.trains))
     bus.drain()
 
     assert disputed(bus) == {"blocks": []}
@@ -354,12 +350,12 @@ def held_in(block: str) -> tuple[object, object]:
     return Refusal.HELD, [{"resource": block, "holder": ""}]
 
 
-def standing_in_dn_w(strategy: type[Incremental | FullRoute]) -> Assembly:
+def standing_in_dn_w() -> Assembly:
     """`freight_1` on its way to `yard_e` by `dn_w` and `dn_e`, holding `dn_e`,
     and standing in `dn_w` with its tail seen in: a hand on `dn_e` held it
     there. Then its entry sensor reads occupied again, a train driven in
     behind it (#1441), and `dn_w` is disputed."""
-    assembly = under_way(strategy)
+    assembly = under_way()
     press(assembly.bus, *settled("dn_e.A"))
     press(assembly.bus, *settled("dn_w.A"))
     press(assembly.bus, *settled("yard_w.B", False))  # difference 12
@@ -370,15 +366,14 @@ def standing_in_dn_w(strategy: type[Incremental | FullRoute]) -> Assembly:
     return assembly
 
 
-@pytest.mark.parametrize("strategy", [Incremental, FullRoute])
-def test_a_train_in_a_block_disputed_behind_it_is_told_its_move_once_it_reads_clear(
-    strategy: type[Incremental | FullRoute],
-) -> None:
+def test_a_train_in_a_block_disputed_behind_it_is_told_its_move_once_it_reads_clear() -> (
+    None
+):
     """`dn_w` is disputed by its entry sensor, behind the train. The hand
     leaves `dn_e`, and the train is told nothing while `dn_w` is disputed
     (rule 5). Once `dn_w.A` reads clear it is told its move with its route,
     with no press."""
-    assembly = standing_in_dn_w(strategy)
+    assembly = standing_in_dn_w()
     state = assembly.dispatcher.state
     route = actives(state)["freight_1"].route
 

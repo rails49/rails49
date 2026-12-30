@@ -5,8 +5,8 @@
 # carry many scenarios. Format per docs/LAYOUT.md.
 #
 # This one is the meet: two trains starting nose-to-nose on the up line, each
-# needing the other's end of the railroad. Full-route locking serialises them;
-# incremental locking should route one over the crossover onto the down line.
+# needing the other's end of the railroad. The dispatcher routes one over the
+# crossover onto the down line.
 
 scenario: meet
 layout: crossover-yard

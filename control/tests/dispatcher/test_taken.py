@@ -15,7 +15,7 @@ from bus.clock import Clock
 from bus.inventory import DRAINING
 
 from tc49.bench.runner import Assembly
-from tc49.dispatcher import Dispatcher, FullRoute
+from tc49.dispatcher import Dispatcher
 from tests.dispatcher.test_out_of_use import (
     YARD,
     crossing_into_dn_w,
@@ -97,7 +97,7 @@ def test_a_row_the_bus_already_holds_counts_from_the_constructor() -> None:
     layout = drawing("single-track-meet")
     bus = Reordering(Clock(), TAKEN)
     bus.publish(TAKEN, row("runner"))
-    dispatcher = Dispatcher(bus, layout, stock(), {}, FullRoute(layout, 2))
+    dispatcher = Dispatcher(bus, layout, stock(), {})
 
     assert dispatcher.state.held == {"runner"}
 
@@ -106,7 +106,7 @@ def test_a_stale_row_loses_to_the_later_one() -> None:
     clock = Clock()
     layout = drawing("single-track-meet")
     bus = Reordering(clock, TAKEN)
-    dispatcher = Dispatcher(bus, layout, stock(), {}, FullRoute(layout, 2))
+    dispatcher = Dispatcher(bus, layout, stock(), {})
 
     clock.advance(10.0)
     bus.publish(TAKEN, row("runner"))

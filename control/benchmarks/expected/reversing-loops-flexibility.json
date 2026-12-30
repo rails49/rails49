@@ -1,46 +1,21 @@
 {
   "scenario": "reversing-loops/flexibility",
-  "k": 2,
-  "strategies": {
-    "FullRoute": {
-      "status": "stalled",
-      "makespan": null,
-      "seconds": 120.0,
-      "completed": 1,
-      "rejected": 0,
-      "mean_latency": 120.0,
-      "max_latency": 120.0,
-      "mean_utilization": 0.8571,
-      "moves_per_minute": 1.0,
-      "stalls": [
-        {
-          "id": "fixed-1",
-          "reason": "held",
-          "resource": "C2",
-          "holder": "resident",
-          "candidates_blocked": 2
-        }
-      ]
-    },
-    "Incremental": {
-      "status": "stalled",
-      "makespan": null,
-      "seconds": 120.0,
-      "completed": 1,
-      "rejected": 0,
-      "mean_latency": 120.0,
-      "max_latency": 120.0,
-      "mean_utilization": 0.8571,
-      "moves_per_minute": 1.0,
-      "stalls": [
-        {
-          "id": "fixed-1",
-          "reason": "unsafe",
-          "resource": "C2",
-          "holder": "resident",
-          "candidates_blocked": 2
-        }
-      ]
+  "status": "stalled",
+  "makespan": null,
+  "seconds": 120.0,
+  "completed": 1,
+  "rejected": 0,
+  "mean_latency": 120.0,
+  "max_latency": 120.0,
+  "mean_utilization": 0.8571,
+  "moves_per_minute": 1.0,
+  "stalls": [
+    {
+      "id": "fixed-1",
+      "reason": "unsafe",
+      "resource": "C2",
+      "holder": "resident",
+      "candidates_blocked": 2
     }
-  }
+  ]
 }

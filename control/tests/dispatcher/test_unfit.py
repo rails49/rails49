@@ -13,8 +13,7 @@ from typing import Any
 
 from bus.bus import InProcessBus
 
-from tc49.bench.runner import DEFAULT_K
-from tc49.dispatcher import Dispatcher, FullRoute
+from tc49.dispatcher import Dispatcher
 from tc49.dispatcher.dispatch import ALLOCATION, UNFIT
 from tests.harness import load, retaining
 
@@ -42,7 +41,7 @@ def rebuilt(
     bus = retaining({} if picture is None else {ALLOCATION: picture})
     rows: list[Any] = []
     bus.subscribe(UNFIT, lambda _, payload: rows.append(payload["trains"]))
-    Dispatcher(bus, layout, roster, {}, FullRoute(layout, DEFAULT_K))
+    Dispatcher(bus, layout, roster, {})
     bus.drain()
     return bus, rows
 

@@ -39,8 +39,8 @@ from bus.bus import InProcessBus, Payload
 from bus.clock import Clock
 from bus.inventory import leaf
 
-from tc49.bench.runner import DEFAULT_K, NONCE, facing, placement
-from tc49.dispatcher import Dispatcher, Incremental
+from tc49.bench.runner import NONCE, facing, placement
+from tc49.dispatcher import Dispatcher
 from tc49.lib.clock_row import FastClockRow
 from tc49.lib.fast_clock import FastClock, KeptClock
 from tc49.lib.scenario import TrainSpec
@@ -140,7 +140,7 @@ class Railroad:
             fast=lambda: clock,
         )
         Scheduler(self.bus, layout, facing(STANDS), nonce=NONCE, store=self.store)
-        Dispatcher(self.bus, layout, roster, stood, Incremental(layout, DEFAULT_K))
+        Dispatcher(self.bus, layout, roster, stood)
         checked(self.bus, layout, roster)
         self.bus.drain()
 

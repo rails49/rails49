@@ -1,8 +1,7 @@
 """`tc49 bench <scenario>`, `tc49 layout show <layout>`, `tc49 serve`,
 `tc49 readings`, `tc49 generate`, `tc49 speed-profiles`.
 
-`bench` runs one named scenario under both locking strategies and prints the
-comparison.
+`bench` runs one named scenario and prints its metrics.
 `readings` is a person's keyboard as a client of the broker: with each app
 in a process of its own there is nothing holding both, so the person publishing
 the rows a detector will publish connects to the broker like the camera that
@@ -56,14 +55,7 @@ from bus.mqtt import BROKER_EXAMPLE, MqttBus, address
 
 from tc49.bench.detector import CLIENT_ID, serve
 from tc49.bench.metrics import Metrics, Stall, metrics
-from tc49.bench.runner import (
-    DEFAULT_K,
-    STRATEGIES,
-    find_assets,
-    find_root,
-    load,
-    run_scenario,
-)
+from tc49.bench.runner import find_assets, find_root, load, run_scenario
 from tc49.bench.speed_profiles import (
     FIGURE_PATH,
     PDF_PATH,
@@ -89,53 +81,38 @@ Keyed by the path each takes inside a checkout, so one command writes them
 all and one flag says which checkout (ADR-0014)."""
 
 
-def bench(
-    scenario_id: str, k: int = DEFAULT_K, root: Path | None = None
-) -> dict[str, tuple[str, Metrics]]:
-    """One scenario under every strategy: (trace, metrics) per strategy.
+def bench(scenario_id: str, root: Path | None = None) -> tuple[str, Metrics]:
+    """One scenario's trace and its metrics.
 
     Over the fixtures the checkout carries, found rather than configured: a
     benchmark reads the documents BENCHMARKS.md records its numbers against,
     and what a person keeps in their own store is none of its business
     (#320)."""
-    layout, roster, scenario = load(AssetStore(root or find_assets()), scenario_id)
-    results: dict[str, tuple[str, Metrics]] = {}
-    for name, strategy in STRATEGIES.items():
-        trace = run_scenario(layout, roster, scenario, strategy, k)
-        results[name] = (trace, metrics(trace))
-    return results
+    trace = run_scenario(*load(AssetStore(root or find_assets()), scenario_id))
+    return trace, metrics(trace)
 
 
-def format_comparison(
-    scenario_id: str, k: int, results: dict[str, tuple[str, Metrics]]
-) -> str:
-    """The comparison table, plus a stall diagnosis for any stalled run."""
-    names = list(results)
-    rows: list[tuple[str, list[str]]] = [
-        ("status", [results[n][1].status for n in names]),
-        ("makespan", [_secs(results[n][1].makespan) for n in names]),
-        ("latency mean", [_secs(results[n][1].mean_latency) for n in names]),
-        ("latency max", [_secs(results[n][1].max_latency) for n in names]),
-        ("utilization", [_ratio(results[n][1].mean_utilization) for n in names]),
-        ("moves/min", [_ratio(results[n][1].moves_per_minute) for n in names]),
-        ("completed", [str(len(results[n][1].completed)) for n in names]),
-        ("rejected", [str(len(results[n][1].rejected)) for n in names]),
-        ("cancelled", [str(len(results[n][1].cancelled)) for n in names]),
-        ("seconds", [_secs(results[n][1].seconds) for n in names]),
+def format_metrics(scenario_id: str, m: Metrics) -> str:
+    """The table of metrics, plus a stall diagnosis for a stalled run."""
+    rows = [
+        ("status", m.status),
+        ("makespan", _secs(m.makespan)),
+        ("latency mean", _secs(m.mean_latency)),
+        ("latency max", _secs(m.max_latency)),
+        ("utilization", _ratio(m.mean_utilization)),
+        ("moves/min", _ratio(m.moves_per_minute)),
+        ("completed", str(len(m.completed))),
+        ("rejected", str(len(m.rejected))),
+        ("cancelled", str(len(m.cancelled))),
+        ("seconds", _secs(m.seconds)),
     ]
     width = max(len(label) for label, _ in rows) + 2
-    column = max(max(len(n) for n in names), 11) + 2
+    column = max(len(value) for _, value in rows) + 2
 
-    lines = [f"{scenario_id}  (k = {k})", ""]
-    lines.append(" " * width + "".join(n.rjust(column) for n in names))
-    for label, values in rows:
-        lines.append(label.rjust(width) + "".join(v.rjust(column) for v in values))
-
-    for name in names:
-        for stall in results[name][1].stalls:
-            lines.append(f"\n{name}: {_diagnosis(stall)}")
-        for rid in results[name][1].rejected:
-            lines.append(f"\n{name}: {rid} rejected — the run never attempted it")
+    lines = [scenario_id, ""]
+    lines += [label.rjust(width) + value.rjust(column) for label, value in rows]
+    lines += [f"\n{_diagnosis(stall)}" for stall in m.stalls]
+    lines += [f"\n{rid} rejected — the run never attempted it" for rid in m.rejected]
     return "\n".join(lines) + "\n"
 
 
@@ -223,16 +200,7 @@ def command_line() -> argparse.ArgumentParser:
     bench_parser = commands.add_parser("bench", help="run one named scenario")
     bench_parser.add_argument("scenario", help="e.g. crossover-yard/meet")
     bench_parser.add_argument(
-        "-k",
-        type=int,
-        default=DEFAULT_K,
-        help=f"candidate route budget (default {DEFAULT_K}; goldens are at the default)",
-    )
-    bench_parser.add_argument(
-        "--trace",
-        metavar="STRATEGY",
-        choices=list(STRATEGIES),
-        help="also dump that strategy's JSONL event trace",
+        "--trace", action="store_true", help="also dump the JSONL event trace"
     )
 
     serve_parser = commands.add_parser(
@@ -395,10 +363,10 @@ def ending_as_ctrl_c_does(taken: int = signal.SIGTERM) -> Generator[None]:
 def main(argv: list[str] | None = None, out: TextIO = sys.stdout) -> int:
     args = command_line().parse_args(argv)
     if args.command == "bench":
-        results = bench(args.scenario, args.k)
-        out.write(format_comparison(args.scenario, args.k, results))
+        trace, measured = bench(args.scenario)
+        out.write(format_metrics(args.scenario, measured))
         if args.trace:
-            out.write(results[args.trace][0])
+            out.write(trace)
         return 0
 
     if args.command == "readings":

@@ -16,10 +16,8 @@ the block left only once the head is in the next.
 
 from typing import Any
 
-import pytest
 from bus.bus import Payload
 
-from tc49.dispatcher import FullRoute, Incremental
 from tc49.dispatcher.rules import broken
 from tc49.lib.layout import block_of
 from tests.dispatcher.test_lock_rules import a_bus_dispatcher, deliver, drains
@@ -31,14 +29,12 @@ PLACEMENT_WANTED = "tc49/dispatch/placement_wanted"
 CANCEL_WANTED = "tc49/dispatch/cancel_wanted"
 ARRIVAL_WANTED = "tc49/dispatch/arrival_wanted"
 
-STRATEGIES = [Incremental, FullRoute]
-
 
 class Railroad:
     """The dispatcher, and a railroad that answers what it grants."""
 
-    def __init__(self, strategy: type[Incremental | FullRoute] = Incremental) -> None:
-        self.bus, self.dispatcher, self.said = a_bus_dispatcher(strategy)
+    def __init__(self) -> None:
+        self.bus, self.dispatcher, self.said = a_bus_dispatcher()
         self.answered = 0
 
     def deliver(self, topic: str, payload: Payload, answer: bool = True) -> None:
@@ -84,18 +80,15 @@ class Railroad:
         return self.leaf("move_granted")
 
 
-def stuck_yard_e(strategy: type[Incremental | FullRoute]) -> Railroad:
+def stuck_yard_e() -> Railroad:
     """`yard_e` reads occupied, with nothing claiming it."""
-    railroad = Railroad(strategy)
+    railroad = Railroad()
     railroad.deliver(*settled("yard_e.A"))
     return railroad
 
 
-@pytest.mark.parametrize("strategy", STRATEGIES)
-def test_a_block_that_reads_occupied_is_not_entered(
-    strategy: type[Incremental | FullRoute],
-) -> None:
-    railroad = stuck_yard_e(strategy)
+def test_a_block_that_reads_occupied_is_not_entered() -> None:
+    railroad = stuck_yard_e()
     railroad.request("r-1", "yard_w.B", "yard_e.A")
 
     assert "yard_e" not in [p["into"] for p in railroad.granted()]
@@ -110,11 +103,8 @@ def test_a_block_that_reads_occupied_is_not_entered(
     assert kept_for(railroad.dispatcher, "yard_e") == "freight_1"
 
 
-@pytest.mark.parametrize("strategy", STRATEGIES)
-def test_a_cancelled_request_does_not_enter_it_either(
-    strategy: type[Incremental | FullRoute],
-) -> None:
-    railroad = stuck_yard_e(strategy)
+def test_a_cancelled_request_does_not_enter_it_either() -> None:
+    railroad = stuck_yard_e()
     railroad.request("r-1", "yard_w.B", "yard_e.A")
     railroad.deliver(CANCEL_WANTED, {"id": "r-1"})
 
@@ -150,14 +140,11 @@ def test_a_clear_behind_before_the_head_is_in_releases_nothing_until_it_is() -> 
     assert len(railroad.granted()) == 2
 
 
-@pytest.mark.parametrize("strategy", STRATEGIES)
-def test_an_exit_sensor_occupied_at_the_grant_then_clear_releases_the_block(
-    strategy: type[Incremental | FullRoute],
-) -> None:
+def test_an_exit_sensor_occupied_at_the_grant_then_clear_releases_the_block() -> None:
     """`yard_w.B` drops out under `freight_1` and reads occupied again before the
     grant: it stands occupied at the grant, and clear from there is the tail out
     (#806)."""
-    railroad = Railroad(strategy)
+    railroad = Railroad()
     railroad.deliver(*settled("yard_w.B", False))
     railroad.deliver(*settled("yard_w.B"))
     railroad.request("r-1", "yard_w.B", "yard_e.A", answer=False)

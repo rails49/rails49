@@ -2,7 +2,7 @@
 module. Each lays the track out as a strip in mm, puts stock on it, feeds
 the readings the stock makes as it runs, in the order it makes them, and
 asserts which piece opens at which reading. Scenario 7 asserts what the
-deadlock check is told at each question a strategy puts to it."""
+deadlock check is told at each question `strategy.py` puts to it."""
 
 from dataclasses import dataclass
 from typing import Any
@@ -39,7 +39,7 @@ from tc49.dispatcher.rules import (
     turning,
 )
 from tc49.dispatcher.safety import safe
-from tc49.dispatcher.strategy import Incremental, Launched
+from tc49.dispatcher.strategy import Launched, grant, launch, reach_ahead
 from tc49.lib.layout import Layout, is_block, piece_ends
 from tests.dispatcher.test_strategy import Stand
 
@@ -483,22 +483,19 @@ def test_what_the_deadlock_check_is_told_for_two_trains_on_a_single_line(
     strip.place("b", "E2")
     strip.place("a", "W1")
     strip.set("west.w1", "west.w2", "m12.t", "m23.t", "east.e1", "east.e2")
-    strategy = Incremental(layout, 2)
 
     def state() -> Stand:
         return Stand(strip.table, {"a": 400, "b": 400})
 
     to_w2 = Request("b-1", "b", "E2.A", ("W2.B",), 0)
-    to_e1 = strategy.launch(
-        Request("a-1", "a", "W1.B", ("E1.A",), 0), "W1", "W1.B", state()
-    )
+    to_e1 = launch(Request("a-1", "a", "W1.B", ("E1.A",), 0), "W1", "W1.B", state())
     assert isinstance(to_e1, Launched)
     strip.launch("a", "a-1", to_e1.route)
-    assert isinstance(strategy.grant("a", state()), Move)
+    assert isinstance(grant("a", state()), Move)
     strip.grant("a")
-    assert strategy.reach_ahead("a", state()) == ["m12.t", "M2"]
+    assert reach_ahead("a", state()) == ["m12.t", "M2"]
     strip.reach("a")
-    assert strategy.launch(to_w2, "E2", "E2.A", state()) == Refused(
+    assert launch(to_w2, "E2", "E2.A", state()) == Refused(
         "b", "unsafe", [{"resource": "M2", "holder": "a"}]
     )
     asked = list(told)
@@ -512,7 +509,7 @@ def test_what_the_deadlock_check_is_told_for_two_trains_on_a_single_line(
     strip.advance("a", 6100)
     strip.complete("a")
     del told[:]
-    launched = strategy.launch(to_w2, "E2", "E2.A", state())
+    launched = launch(to_w2, "E2", "E2.A", state())
 
     a_ahead = ["m12.t", "M2", "m23.t", "M3", "east.e1", "E1"]
     in_m1 = ({"a": "M1"}, {"a": a_ahead}, ["E2"])

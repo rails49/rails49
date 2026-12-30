@@ -25,7 +25,6 @@ import pytest
 from bus.bus import Payload
 
 from tc49.bench.runner import Assembly, assemble_live
-from tc49.dispatcher import FullRoute, Incremental
 from tc49.dispatcher.safety import safe
 from tc49.dispatcher.strategy import state_view
 from tc49.lib.roster import Roster
@@ -69,7 +68,7 @@ ROUTE = ["up_e", "crossover.dn_to_up", "dn_w", "west_ladder.to_dn", "yard_w"]
 LAST = "west_ladder.to_dn"
 
 
-def railroad(strategy: type[Incremental | FullRoute] = Incremental) -> Assembly:
+def railroad() -> Assembly:
     """`ore` in `yard_w` and `goods` in `up_e`, the invariants checked."""
     layout, _, _ = load("crossover-yard/meet")
     assembly = assemble_live(
@@ -79,9 +78,8 @@ def railroad(strategy: type[Incremental | FullRoute] = Incremental) -> Assembly:
             "ore": TrainSpec("yard_w", "A-to-B"),
             "goods": TrainSpec("up_e", "B-to-A"),
         },
-        strategy,
     )
-    check(assembly, strategy)
+    check(assembly)
     return assembly
 
 

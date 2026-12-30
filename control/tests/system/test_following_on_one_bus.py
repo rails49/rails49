@@ -13,7 +13,6 @@ stop is each next move granted as the head reaches its block.
 import pytest
 
 from tc49.bench.runner import assemble_live
-from tc49.dispatcher import Incremental
 from tc49.lib.scenario import TrainSpec
 from tests.harness import events, kept_pieces, occupying, press, stock, ticks
 from tests.invariants import check
@@ -86,9 +85,7 @@ def test_a_train_runs_from_a_to_d_with_no_stop_short_of_ds_far_sensor(
 def test_the_same_run_on_the_simulator() -> None:
     layout = line()
     roster = stock(**{TRAIN: 500})
-    assembly = assemble_live(
-        layout, roster, {TRAIN: TrainSpec("a", "A-to-B")}, Incremental
-    )
+    assembly = assemble_live(layout, roster, {TRAIN: TrainSpec("a", "A-to-B")})
     check(assembly)
     press(
         assembly,

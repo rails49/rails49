@@ -14,9 +14,6 @@ back through it by another that conflicts with the first.
 
 from typing import Any
 
-import pytest
-
-from tc49.dispatcher import FullRoute, Incremental
 from tc49.lib.scenario import RequestSpec, Scenario, TrainSpec
 from tests.harness import events, load, run, stock
 
@@ -30,7 +27,7 @@ LOOP = [
 through it."""
 
 
-def trace_of(strategy: type[Incremental | FullRoute], *requests: str) -> str:
+def trace_of(*requests: str) -> str:
     """The trace of a batch run with each of `requests` submitted:
     `looper` from A1 to A2, `crosser` from A1 to CW, `mover` from C4 to A2."""
     stood = {
@@ -50,7 +47,7 @@ def trace_of(strategy: type[Incremental | FullRoute], *requests: str) -> str:
         {train: stood[train] for train in requests},
         tuple(asked[train] for train in requests),
     )
-    return run(layout, stock(**dict.fromkeys(requests, 250)), scenario, strategy)
+    return run(layout, stock(**dict.fromkeys(requests, 250)), scenario)
 
 
 def named(line: dict[str, Any]) -> str:
@@ -80,7 +77,7 @@ def test_an_incremental_launch_aligns_the_first_transit_and_the_one_ahead() -> N
     """The launch locks the first transit, and the sweep of the first grant
     locks the increment ahead before it publishes the grant: both are aligned
     before the first `move_granted`."""
-    spans = aligned_before_each_grant(trace_of(Incremental, "looper"))
+    spans = aligned_before_each_grant(trace_of("looper"))
 
     assert spans[0] == LOOP[:2]
 
@@ -89,7 +86,7 @@ def test_a_grant_aligns_only_the_transit_it_locks_ahead() -> None:
     """Each later grant is over a transit aligned when it was locked ahead,
     and its sweep aligns the next one. The way back through j1 is held back, so the
     grant before it aligns nothing."""
-    spans = aligned_before_each_grant(trace_of(Incremental, "looper"))
+    spans = aligned_before_each_grant(trace_of("looper"))
 
     assert spans[1:3] == [[LOOP[2]], []]
 
@@ -98,7 +95,7 @@ def test_a_grant_that_newly_locks_its_transit_aligns_it_before_the_grant() -> No
     """`crosser` holds j1 while `mover` is refused the transit through it.
     The grant that locks it at last aligns it, once, before its
     `move_granted`."""
-    trace = trace_of(Incremental, "crosser", "mover")
+    trace = trace_of("crosser", "mover")
     transit = "j1.A2_A__CE2_B"
     found = [
         (line["event"], line.get("train"))
@@ -116,16 +113,12 @@ def test_a_grant_that_newly_locks_its_transit_aligns_it_before_the_grant() -> No
     assert [named(line) for line in events(trace, "align")].count(transit) == 1
 
 
-@pytest.mark.parametrize("strategy", [Incremental, FullRoute])
-def test_the_way_back_through_a_junction_waits_for_the_way_out_to_be_released(
-    strategy: type[Incremental | FullRoute],
-) -> None:
+def test_the_way_back_through_a_junction_waits_for_the_way_out_to_be_released() -> None:
     """The way back through j1 conflicts with the way out. Its `align` is
     the first `align` after the `track_opened` that frees the way out, and
     none comes before. Its `track_kept` comes between, in the order the spec
-    gives a transition's results, and with FullRoute so does the opening of
-    CE1, at a reading of its own (difference 1)."""
-    trace = lines(trace_of(strategy, "looper"))
+    gives a transition's results (difference 1)."""
+    trace = lines(trace_of("looper"))
     freed = next(
         at
         for at, line in enumerate(trace)
@@ -141,10 +134,7 @@ def test_the_way_back_through_a_junction_waits_for_the_way_out_to_be_released(
     assert all(line["event"] != "align" for line in trace[freed + 1 : back[0]])
 
 
-@pytest.mark.parametrize("strategy", [Incremental, FullRoute])
-def test_every_transit_of_the_loop_is_aligned_once(
-    strategy: type[Incremental | FullRoute],
-) -> None:
-    aligned = [named(line) for line in events(trace_of(strategy, "looper"), "align")]
+def test_every_transit_of_the_loop_is_aligned_once() -> None:
+    aligned = [named(line) for line in events(trace_of("looper"), "align")]
 
     assert aligned == LOOP

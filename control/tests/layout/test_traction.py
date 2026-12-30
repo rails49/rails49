@@ -25,8 +25,8 @@ from bus.bus import InProcessBus, Payload
 from bus.clock import Clock
 from bus.inventory import AUTOMATIC
 
-from tc49.bench.runner import DEFAULT_K, NONCE, facing, placement
-from tc49.dispatcher import Dispatcher, Incremental
+from tc49.bench.runner import NONCE, facing, placement
+from tc49.dispatcher import Dispatcher
 from tc49.layout import LayoutInterface
 from tc49.lib.roster import Car, Colour, Coupled, Roster, Train
 from tc49.lib.speed_curve import curve_topic
@@ -682,9 +682,7 @@ def runs_every_move(binding: type[InProcessBus]) -> None:
         bus, layout, addressed, clock, position=stood, sensor_silence_s=60.0
     )
     Scheduler(bus, layout, facing(scenario.trains), nonce=NONCE)
-    dispatcher = Dispatcher(
-        bus, layout, addressed, stood, Incremental(layout, DEFAULT_K)
-    )
+    dispatcher = Dispatcher(bus, layout, addressed, stood)
     checked(bus, layout, addressed)
     switches(bus, AUTOMATIC)
     bus.publish(POWER_WANTED, {"power": "on"})

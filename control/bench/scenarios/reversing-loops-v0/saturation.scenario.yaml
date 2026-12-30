@@ -2,10 +2,9 @@
 # #31).
 #
 # Five trains, three workings each, every request in at the start. Batch arrivals
-# make makespan the drain time and contention maximal, which is where the two
-# locking strategies are supposed to separate.
+# make makespan the drain time and contention maximal.
 #
-# Five is the ceiling, per BENCHMARKS.md's axis note: `reversing-loops` has six
+# Five is the ceiling, per BENCHMARKS.md: `reversing-loops` has six
 # station tracks, and at six every arrival block would be a permanent obstacle
 # at the start. At five there is exactly one free track, so the whole workload
 # is a rotation — each train moves into the slot the train ahead of it has just
@@ -18,15 +17,14 @@
 # working states a departure block and the rest state only an end.
 #
 # `|dest| = 2` throughout — one track, either way round, BENCHMARKS.md's
-# continuity point and the column every other is read against. Before
-# congestion-aware costing (#33) it was also what kept the run alive at the
-# default `k = 2`: at `|dest| = 6` every train tried station_c_1 then
+# continuity point. Before congestion-aware costing (#33) it was also what
+# kept the run alive at `k = 2`: at `|dest| = 6` every train tried station_c_1 then
 # station_c_2 and nothing else — the lexicographic bias BENCHMARKS.md predicted
 # — and the run stalled outright at once. Costing removed that bias and carried
 # the rotation to 11 of 15 workings; the aging rule (#34) removed the residue
 # (older trains parking on the last free station-A tracks for good), and the
 # widened workload now drains fully (test_benchmarks.py). The committed
-# scenario stays at `|dest| = 2` for the continuity column.
+# scenario stays at `|dest| = 2`.
 #
 # Departure ends alternate deliberately rather than uniformly. At station-C the
 # east end of a track is served by a blue line and the west end by the yellow,

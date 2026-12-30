@@ -13,8 +13,8 @@ from bus.bus import InProcessBus, Payload
 from bus.clock import Clock
 from bus.inventory import DRAINING, ON
 
-from tc49.bench.runner import DEFAULT_K, placement
-from tc49.dispatcher import Dispatcher, FullRoute, Incremental
+from tc49.bench.runner import placement
+from tc49.dispatcher import Dispatcher
 from tc49.dispatcher.rules import Table as RulesTable
 from tc49.dispatcher.rules import broken as rules_broken
 from tc49.lib.layout import Layout
@@ -28,9 +28,7 @@ UNREADABLE_READING = "tc49/layout/state/settled/sensor/up_e.A"
 ends in is what finds the table broken, ahead of the request behind it."""
 
 
-def a_bus_dispatcher(
-    strategy: type[Incremental | FullRoute] = Incremental,
-) -> tuple[InProcessBus, Dispatcher, list[tuple[str, Payload]]]:
+def a_bus_dispatcher() -> tuple[InProcessBus, Dispatcher, list[tuple[str, Payload]]]:
     """A dispatcher on a bus of its own over `crossover-yard/meet`, with the
     power on, every transit set as if no point ever moved (#1425), and
     everything it publishes: its own topics, and every drain it asks
@@ -43,7 +41,6 @@ def a_bus_dispatcher(
         layout,
         roster,
         placement(scenario.trains),
-        strategy(layout, DEFAULT_K),
     )
     for topic in ("tc49/dispatch/#", POWER_WANTED):
         bus.subscribe(topic, lambda topic, payload: said.append((topic, payload)))
@@ -196,5 +193,5 @@ def test_the_dispatcher_opens_with_no_rule_broken() -> None:
     stand (ADR-0032)."""
     layout, roster, scenario = load("crossover-yard/meet")
     bus = InProcessBus(Clock())
-    Dispatcher(bus, layout, roster, placement(scenario.trains), Incremental(layout, 2))
+    Dispatcher(bus, layout, roster, placement(scenario.trains))
     assert bus.last_values[BROKEN]["rules"] == []

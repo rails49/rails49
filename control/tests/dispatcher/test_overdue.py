@@ -16,7 +16,7 @@ from bus.clock import Clock
 from bus.inventory import DRAINING
 
 from tc49.bench.runner import Assembly
-from tc49.dispatcher import Dispatcher, FullRoute
+from tc49.dispatcher import Dispatcher
 from tc49.dispatcher.dispatch import State
 from tc49.lib.payload import moving
 from tests.dispatcher.test_out_of_use import drawing
@@ -191,7 +191,7 @@ def first_moving(retained: dict[str, Payload]) -> bool:
     layout, roster, scenario = load(MEET)
     bus = retaining(RESTORED | retained)
     stood = {train: spec.at for train, spec in scenario.trains.items()}
-    Dispatcher(bus, layout, roster, stood, FullRoute(layout, 2))
+    Dispatcher(bus, layout, roster, stood)
     return moving(bus.last_values.get(MOVING))
 
 
@@ -218,7 +218,7 @@ def test_a_stale_row_loses_to_the_later_one() -> None:
     clock = Clock()
     layout = drawing("single-track-meet")
     bus = Reordering(clock, OVERDUE)
-    dispatcher = Dispatcher(bus, layout, stock(), {}, FullRoute(layout, 2))
+    dispatcher = Dispatcher(bus, layout, stock(), {})
 
     clock.advance(10.0)
     bus.publish(OVERDUE, row("runner"))

@@ -13,8 +13,7 @@ Every grant is `safe()`-checked before it commits, so arrival order picks
 among safe options and never reaches an unsafe state. What is kept for each
 train is published at startup — from the last picture where the bus binding
 has kept one across a restart, and from the placement the run was built with
-where it has not (#123). The strategy of `strategy.py` says which track to
-ask for.
+where it has not (#123). `strategy.py` says which track to ask for.
 
 The dispatcher holds requests and the bus, and no rule. Each payload becomes
 a call to one of the rules' module's transitions, and what the transition
@@ -91,7 +90,6 @@ from tc49.dispatcher.rules import (
     granting,
     joined,
     joining,
-    keeping,
     launching,
     marking,
     nose_in,
@@ -109,7 +107,7 @@ from tc49.dispatcher.rules import (
     withdrawing,
 )
 from tc49.dispatcher.rules import moving as moving_now
-from tc49.dispatcher.strategy import Launched, Strategy
+from tc49.dispatcher.strategy import Launched, grant, launch, reach_ahead
 from tc49.lib.cancellation import Reason as Cancellation
 from tc49.lib.layout import (
     FACINGS,
@@ -236,7 +234,7 @@ def emptied_reason(pruned: Sequence[Mapping[str, object]]) -> Reason:
 @dataclass
 class State:
     """The dispatcher's state: the rules' table and what else it reads.
-    `State` satisfies `strategy.ReadOnlyState`, which the strategies read it
+    `State` satisfies `strategy.ReadOnlyState`, which `strategy.py` reads it
     through."""
 
     layout: Layout
@@ -549,7 +547,6 @@ class Dispatcher:
         layout: Layout,
         roster: Roster,
         placement: dict[str, str],
-        strategy: Strategy,
         reread: Callable[[], Roster | None] | None = None,
         add_train: Callable[[str, Callable[[], bool]], None] | None = None,
         join: Callable[[str, str, str, str], bool] | None = None,
@@ -588,7 +585,6 @@ class Dispatcher:
         and the first allocation row lists none (#1528).
         """
         self._bus = bus
-        self._strategy = strategy
         self._reread = reread
         self._add_train = add_train
         # The trains a split made whose store add is still wanted.
@@ -2109,7 +2105,7 @@ class Dispatcher:
                 # a join names stays where it is.
                 continue
             req = self._request(active)
-            result = self._strategy.grant(train, state)
+            result = grant(train, state)
             if isinstance(result, Refused):
                 self._refused_grant(req, result)
             else:
@@ -2177,11 +2173,9 @@ class Dispatcher:
                 and self._held_step(depart, req.arrivals) is not None
             ):
                 # Standing in the block before: a route of that block alone.
-                result = Launched(Route((origin,), ()), 0, [])
+                result = Launched(Route((origin,), ()), 0)
             else:
-                result = self._strategy.launch(
-                    self._to_launch(req), origin, depart, state
-                )
+                result = launch(self._to_launch(req), origin, depart, state)
             if result is None:
                 self._requests.remove(req)
                 self._reject(req.id, Reason.UNREACHABLE)
@@ -2240,7 +2234,7 @@ class Dispatcher:
                 self._take(result)
 
     def _to_launch(self, req: Request) -> Request:
-        """The request a strategy launches: a join's ends in the block before
+        """The request `launch` is asked: a join's ends in the block before
         the held one (`_approach`), any other request as it is."""
         if req.join is None:
             return req
@@ -2274,16 +2268,15 @@ class Dispatcher:
             blocked = into in stuck(state.table)
             if train in state.overdue or train in state.named_by_join or blocked:
                 continue
-            if not self._strategy.reach_ahead(train, state):
+            if not reach_ahead(train, state):
                 continue
             result = reaching(state.table, train)
             if not any(isinstance(each, Refused) for each in result[1]):
                 self._take(result)
 
     def _launch(self, req: Request, launched: Launched, depart: str) -> None:
-        """A route taken (`rules.launching`): `route_chosen`, what the
-        strategy says to keep first (`rules.keeping`), and the first move,
-        told at once where its transit is already on `state/set` and
+        """A route taken (`rules.launching`): `route_chosen` and the first
+        move, told at once where its transit is already on `state/set` and
         otherwise in the sweep that follows the row listing it (#1425). A
         launch the table refuses is a refusal, and no route is chosen. A
         join's route of one block, from the block before the held one by
@@ -2305,20 +2298,6 @@ class Dispatcher:
             "route_chosen",
             {"id": req.id, "route": chosen, "k_tried": launched.k_tried},
         )
-        if launched.to_keep[2:]:
-            # Beyond the first move: the first move is kept first, so that
-            # each piece after it joins the head of the train's track. A
-            # piece rule 1 refuses, a transit that conflicts with one the
-            # train keeps behind it, ends the keeping there; the rest is kept
-            # as the train runs.
-            self._take(reaching(self._state.table, req.train))
-            for piece in launched.to_keep[2:]:
-                if piece in self._state.table.chains[req.train].pieces:
-                    continue
-                kept = keeping(self._state.table, req.train, piece)
-                if any(isinstance(each, Refused) for each in kept[1]):
-                    break
-                self._take(kept)
         if route.transits:
             self._granted(req, granting(self._state.table, req.train))
 

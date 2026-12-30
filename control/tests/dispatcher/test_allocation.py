@@ -14,7 +14,6 @@ from typing import Any
 
 from bus.inventory import OFF, ON
 
-from tc49.dispatcher import Incremental
 from tests.harness import events, kept_pieces, live, load, power, press, run
 
 
@@ -82,7 +81,7 @@ def test_a_completed_request_leaves_the_picture() -> None:
 def test_the_picture_is_republished_only_when_it_changes() -> None:
     """Same discipline as the aspects topic: a last value that repeats itself
     is a line in every trace and a frame to every client, for no news."""
-    trace = run(*load("crossover-yard/meet"), Incremental)
+    trace = run(*load("crossover-yard/meet"))
     said = [
         json.dumps({key: value for key, value in picture.items() if key != "time"})
         for picture in pictures(trace)
@@ -94,7 +93,7 @@ def test_the_locks_are_the_table_as_the_dispatcher_holds_it() -> None:
     """The picture is a projection, not a second copy: at every point in the
     run it agrees with the lock and release events that made it."""
     layout, _roster, scenario = load("crossover-yard/meet")
-    trace = run(layout, _roster, scenario, Incremental)
+    trace = run(layout, _roster, scenario)
     held: dict[str, str] = {}
     for line in events(trace):
         if line["event"] == "track_kept":
@@ -143,7 +142,7 @@ def test_a_started_request_names_the_block_its_train_stands_in_by_index() -> Non
     """`standing` is the index in `route` of the block `trains` names for
     the request's train, in every picture from `route_chosen` to the
     request's end, and a request with no route has none."""
-    trace = run(*load("crossover-yard/meet"), Incremental)
+    trace = run(*load("crossover-yard/meet"))
     routed = 0
     for picture in pictures(trace):
         for request in picture["requests"]:
@@ -161,7 +160,7 @@ def test_standing_moves_with_trains_and_not_at_the_grant() -> None:
     """With a move outstanding the train is recorded in the block it leaves,
     so `standing` changes in the picture where `trains` changes for that
     train and in no other."""
-    trace = run(*load("crossover-yard/meet"), Incremental)
+    trace = run(*load("crossover-yard/meet"))
     moved = 0
     for before, after in pairwise(pictures(trace)):
         was = {each["id"]: each for each in before["requests"] if "route" in each}
@@ -193,7 +192,7 @@ def test_a_request_refused_at_launch_carries_why_until_it_launches() -> None:
     retained picture, as the event carried it, and goes once it launches.
     In the starvation scenario waiter is refused `unsafe` while squatter
     sits idle in the block it wants, and launches once squatter leaves."""
-    trace = run(*load("single-track-meet/starvation"), Incremental)
+    trace = run(*load("single-track-meet/starvation"))
     refused = events(trace, "grant_refused", rid="waiter-1")[0]
     assert refused["reason"] == "unsafe"
 
@@ -208,7 +207,7 @@ def test_a_request_refused_at_launch_carries_why_until_it_launches() -> None:
 def test_an_underway_request_refused_its_next_move_carries_why_until_granted() -> None:
     """The same for a train stopped mid-route: refused its next move, it
     carries the refusal, and the move granted takes it away."""
-    trace = run(*load("reversing-loops/saturation"), Incremental)
+    trace = run(*load("reversing-loops/saturation"))
     lines = events(trace)
     started: set[str] = set()
     for at, line in enumerate(lines):

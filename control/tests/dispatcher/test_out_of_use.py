@@ -22,7 +22,7 @@ from bus.clock import Clock
 from bus.inventory import DRAINING, ON, Aspect, Refusal
 
 from tc49.bench.runner import Assembly, assemble_live
-from tc49.dispatcher import Dispatcher, FullRoute, Incremental
+from tc49.dispatcher import Dispatcher
 from tc49.dispatcher.dispatch import State
 from tc49.dispatcher.routing import Route, candidates
 from tc49.dispatcher.rules import Table, aspects, keeping, launching, placing
@@ -52,9 +52,6 @@ CANCEL_WANTED = "tc49/dispatch/cancel_wanted"
 MEET = "single-track-meet"
 YARD = "crossover-yard"
 
-Strategy = type[Incremental | FullRoute]
-STRATEGIES: list[Strategy] = [Incremental, FullRoute]
-
 
 def drawing(name: str) -> Layout:
     layout = AssetStore(ASSETS).get(name)
@@ -62,20 +59,17 @@ def drawing(name: str) -> Layout:
     return layout
 
 
-def railroad(
-    name: str, strategy: Strategy = Incremental, **at: tuple[str, str]
-) -> Assembly:
+def railroad(name: str, **at: tuple[str, str]) -> Assembly:
     """`name` with each train of 600 stood at a `(block, facing)`, power on."""
     return assemble_live(
         drawing(name),
         stock(**{train: 600 for train in at}),
         {train: TrainSpec(*spec) for train, spec in at.items()},
-        strategy,
     )
 
 
-def runner_in_the_west(strategy: Strategy = Incremental) -> Assembly:
-    return railroad(MEET, strategy, runner=("west_1", "A-to-B"))
+def runner_in_the_west() -> Assembly:
+    return railroad(MEET, runner=("west_1", "A-to-B"))
 
 
 def row(*sensors: str) -> Payload:
@@ -113,9 +107,8 @@ def held(block: str, holder: str = "") -> tuple[object, object]:
 # -- no grant in, and no route through ---------------------------------------
 
 
-@pytest.mark.parametrize("strategy", STRATEGIES)
-def test_a_route_around_the_block_is_the_one_launched(strategy: Strategy) -> None:
-    assembly = runner_in_the_west(strategy)
+def test_a_route_around_the_block_is_the_one_launched() -> None:
+    assembly = runner_in_the_west()
     lists(assembly, "loop_dn.A")
     wants(assembly, "runner", "east_1.A")
 
@@ -123,14 +116,11 @@ def test_a_route_around_the_block_is_the_one_launched(strategy: Strategy) -> Non
     assert "loop_dn" not in routes(assembly)[0]
 
 
-@pytest.mark.parametrize("strategy", STRATEGIES)
-def test_a_request_whose_only_route_crosses_the_block_waits_for_it(
-    strategy: Strategy,
-) -> None:
+def test_a_request_whose_only_route_crosses_the_block_waits_for_it() -> None:
     """It is not rejected: `None` from a launch means unreachable, and this
     request is waiting on a failed sensor. The sensor returning is the whole
     of what launches it."""
-    assembly = runner_in_the_west(strategy)
+    assembly = runner_in_the_west()
     lists(assembly, "e_main.B")
     wants(assembly, "runner", "east_1.A")
 
@@ -145,11 +135,8 @@ def test_a_request_whose_only_route_crosses_the_block_waits_for_it(
     assert "e_main" in routes(assembly)[0]
 
 
-@pytest.mark.parametrize("strategy", STRATEGIES)
-def test_a_request_whose_destination_is_the_block_waits_the_same_way(
-    strategy: Strategy,
-) -> None:
-    assembly = runner_in_the_west(strategy)
+def test_a_request_whose_destination_is_the_block_waits_the_same_way() -> None:
+    assembly = runner_in_the_west()
     lists(assembly, "east_1.B")
     wants(assembly, "runner", "east_1.A")
 
@@ -162,13 +149,10 @@ def test_a_request_whose_destination_is_the_block_waits_the_same_way(
     assert routes(assembly)[0][-1] == "east_1"
 
 
-@pytest.mark.parametrize("strategy", STRATEGIES)
-def test_with_every_route_barred_the_first_route_names_the_block(
-    strategy: Strategy,
-) -> None:
+def test_with_every_route_barred_the_first_route_names_the_block() -> None:
     """Both loops listed: the refusal names the first such block on the route
     the unfiltered search puts first, and there is one obstacle."""
-    assembly = runner_in_the_west(strategy)
+    assembly = runner_in_the_west()
     lists(assembly, "loop_dn.A", "loop_up.B")
     wants(assembly, "runner", "east_1.A")
 
@@ -187,7 +171,7 @@ def test_the_budget_is_spent_on_routes_that_can_run() -> None:
 
 
 def test_the_origin_is_not_one_of_the_blocks_a_route_is_left_out_for() -> None:
-    """Leaving the origin is the strategy's refusal, so `candidates` answers
+    """Leaving the origin is `launch`'s refusal, so `candidates` answers
     the same with the origin in the set as without it."""
     layout = drawing(YARD)
     found = candidates(
@@ -200,13 +184,10 @@ def test_the_origin_is_not_one_of_the_blocks_a_route_is_left_out_for() -> None:
 
 
 @pytest.mark.parametrize("sensor", ["w_main.B", "w_main.A"])
-@pytest.mark.parametrize("strategy", STRATEGIES)
-def test_an_idle_train_standing_in_the_block_launches_nothing(
-    strategy: Strategy, sensor: str
-) -> None:
+def test_an_idle_train_standing_in_the_block_launches_nothing(sensor: str) -> None:
     """And a person may still place it elsewhere. The sensor `unknown` is
     the one it leaves by, or the one behind it (rule 5)."""
-    assembly = railroad(MEET, strategy, runner=("w_main", "A-to-B"))
+    assembly = railroad(MEET, runner=("w_main", "A-to-B"))
     lists(assembly, sensor)
     wants(assembly, "runner", "east_1.A")
 
@@ -231,15 +212,10 @@ def standing(layout: Layout, *blocks: str) -> Route:
     raise AssertionError(f"no route through {blocks}")
 
 
-@pytest.mark.parametrize("strategy", STRATEGIES)
-def test_a_committed_train_waits_with_its_route_and_others_run(
-    strategy: Strategy,
-) -> None:
+def test_a_committed_train_waits_with_its_route_and_others_run() -> None:
     """No reroute, and the train elsewhere is granted. The sensor returning
     carries the waiting train on with no press."""
-    assembly = railroad(
-        YARD, strategy, runner=("yard_w", "A-to-B"), other=("up_e", "B-to-A")
-    )
+    assembly = railroad(YARD, runner=("yard_w", "A-to-B"), other=("up_e", "B-to-A"))
     wants(assembly, "runner", "yard_e.A")
     state = assembly.dispatcher.state
     route = actives(state)["runner"].route
@@ -268,11 +244,8 @@ def test_a_committed_train_waits_with_its_route_and_others_run(
     assert "runner" not in actives(state)
 
 
-@pytest.mark.parametrize("strategy", STRATEGIES)
-def test_a_person_can_cancel_the_request_of_a_train_waiting_for_the_block(
-    strategy: Strategy,
-) -> None:
-    assembly = railroad(YARD, strategy, runner=("yard_w", "A-to-B"))
+def test_a_person_can_cancel_the_request_of_a_train_waiting_for_the_block() -> None:
+    assembly = railroad(YARD, runner=("yard_w", "A-to-B"))
     wants(assembly, "runner", "yard_e.A")
     lists(assembly, "dn_e.B")
     ticks(assembly, 8)
@@ -445,7 +418,7 @@ def test_a_row_the_bus_already_holds_counts_from_the_first_event() -> None:
     the drain that delivers the subscription is not sent into the block."""
     layout = drawing(MEET)
     bus = retaining({UNKNOWN_SENSORS: row("w_main.A")})
-    dispatcher = Dispatcher(bus, layout, stock(), {}, FullRoute(layout, 2))
+    dispatcher = Dispatcher(bus, layout, stock(), {})
 
     assert out_of_use(dispatcher.state) == {"w_main"}
 
@@ -457,7 +430,7 @@ def test_a_stale_row_loses_to_the_later_one() -> None:
     clock = Clock()
     layout = drawing(MEET)
     bus = Reordering(clock, UNKNOWN_SENSORS)
-    dispatcher = Dispatcher(bus, layout, stock(), {}, FullRoute(layout, 2))
+    dispatcher = Dispatcher(bus, layout, stock(), {})
 
     clock.advance(10.0)
     bus.publish(UNKNOWN_SENSORS, row("e_main.A"))

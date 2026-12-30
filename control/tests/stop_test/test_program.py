@@ -23,8 +23,8 @@ from bus.bus import InProcessBus, Payload
 from bus.clock import Clock
 from bus.inventory import AUTOMATIC, MANUAL
 
-from tc49.bench.runner import DEFAULT_K, NONCE
-from tc49.dispatcher import Dispatcher, Incremental
+from tc49.bench.runner import NONCE
+from tc49.dispatcher import Dispatcher
 from tc49.layout import LayoutInterface
 from tc49.layout.momentum import STEP_S
 from tc49.lib.layout import Layout
@@ -142,9 +142,7 @@ class Railroad:
             sensor_silence_s=600.0,
         )
         Scheduler(self.bus, self.layout, {TRAIN: f"{first}.{facing}"}, nonce=NONCE)
-        Dispatcher(
-            self.bus, self.layout, roster, stood, Incremental(self.layout, DEFAULT_K)
-        )
+        Dispatcher(self.bus, self.layout, roster, stood)
         checked(self.bus, self.layout, roster)
         switches(self.bus, MANUAL)
         self.bus.publish(POWER_WANTED, {"power": "on"})
