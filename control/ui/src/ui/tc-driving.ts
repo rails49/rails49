@@ -464,9 +464,9 @@ export class TcDriving extends LitElement {
    * Where the train is and where it is going: *at* the block it stands in,
    * *next* the first block of the road ahead and *to* the last, the two
    * outlined as the run view outlines a block — solid where the lock is held,
-   * dashed where the route is chosen, the claim's word in the block's
-   * `aria-label`. A train crossing a transit stands in no block, and says so;
-   * with no road ahead, *next* and *to* read *—*.
+   * dashed where the route is chosen or the block expected, the claim's word
+   * in the block's `aria-label`. A train crossing a transit stands in no block,
+   * and says so; with no road ahead, *next* and *to* read *—*.
    */
   private blocks(cab: Cab) {
     const next = cab.ahead[0];

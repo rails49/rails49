@@ -88,10 +88,10 @@ export function lights(legs: ReadonlyMap<string, { claim?: Claim }> | undefined)
   return [...(legs?.values() ?? [])].some(({ claim }) => claim !== "expected");
 }
 
-/** One block a train has ahead of it on the route it is committed to, and
- *  how strong a claim the dispatcher has on it. The two words a route is lit
- *  in, in a list rather than on a picture: what a person driving by hand
- *  reads off the road in front of them (ui/THROTTLE.md). */
+/** One block a train has ahead of it on the route it is committed to or on the
+ *  expected rest after it, and how strong a claim the dispatcher has on it. The
+ *  words a route is lit in, in a list rather than on a picture: what a person
+ *  driving by hand reads off the road in front of them (ui/THROTTLE.md). */
 export interface Ahead {
   block: string;
   claim: Claim;
@@ -1722,15 +1722,16 @@ export class Panel {
   }
 
   /**
-   * The blocks each train has ahead of it on the route it is committed to,
-   * in the order it would run them, with how strong a claim the dispatcher
-   * has on each: `locked` where it is kept for the train ahead of it and the
-   * train may move, `committed` where the route is chosen and the block is
-   * not kept yet. Counted from `standing`, or from the route's start before a
-   * picture gives it. A block kept under or behind the train, or met earlier
-   * on this list, is kept for that earlier visit and is `committed` here.
+   * The blocks each train has ahead of it on the route it is committed to and
+   * on the expected rest after it, in the order it would run them, with how
+   * strong a claim the dispatcher has on each: `locked` where it is kept for
+   * the train ahead of it and the train may move, `committed` where the route
+   * is chosen and the block is not kept yet, `expected` after the route.
+   * Counted from `standing`, or from the route's start before a picture gives
+   * it. A block kept under or behind the train, or met earlier on this list,
+   * is kept for that earlier visit and is `committed` here.
    *
-   * The same two words and the same ledger the picture lights a route with
+   * The same words and the same ledger the picture lights a route with
    * (ui/PANEL.md), read a train at a time because a person driving by hand
    * is reading one train's road. The train's own block is not in it — what
    * is ahead begins past where it stands — and a train with no committed
@@ -1744,17 +1745,16 @@ export class Panel {
       const route = request.route ?? [];
       const at = request.standing ?? 0;
       const met = new Set(this.under.get(request.train) ?? []);
-      found.set(
-        request.train,
-        route
-          .slice(at + 1)
-          .filter((resource) => resource in this.layout.blocks)
-          .map((block) => {
-            const locked = this.keeper.get(block) === request.train && !met.has(block);
-            met.add(block);
-            return { block, claim: locked ? ("locked" as const) : ("committed" as const) };
-          }),
-      );
+      const blocks = (resources: string[]) =>
+        resources.filter((resource) => resource in this.layout.blocks);
+      found.set(request.train, [
+        ...blocks(route.slice(at + 1)).map((block) => {
+          const locked = this.keeper.get(block) === request.train && !met.has(block);
+          met.add(block);
+          return { block, claim: locked ? ("locked" as const) : ("committed" as const) };
+        }),
+        ...blocks(request.expected ?? []).map((block) => ({ block, claim: "expected" as const })),
+      ]);
     }
     return found;
   }

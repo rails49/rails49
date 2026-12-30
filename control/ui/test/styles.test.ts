@@ -918,18 +918,18 @@ describe("the stock view's divider", () => {
 
 /**
  * The driving view's *next* and *to* (#1409): outlined solid where the
- * dispatcher holds the lock and dashed where the route is only chosen, as the
- * run view outlines a block, and in ink, the train colour being the run
+ * dispatcher holds the lock and dashed where the route is only chosen or
+ * expected, as the run view outlines a block, and in ink, the train colour being the run
  * view's alone.
  */
 describe("the blocks ahead in the driving view", () => {
-  it("are outlined solid where locked and dashed where committed, in ink", () => {
+  it("are outlined solid where locked and dashed where committed or expected, in ink", () => {
     const locked = rule(drivingStyles.cssText, ".block.locked");
     expect(locked).toContain("border-color: var(--ink);");
     expect(locked).not.toContain("dashed");
-    const committed = rule(drivingStyles.cssText, ".block.committed");
-    expect(committed).toContain("border-color: var(--ink);");
-    expect(committed).toContain("border-style: dashed;");
+    const chosen = rule(drivingStyles.cssText, ".block.committed,\n  .block.expected");
+    expect(chosen).toContain("border-color: var(--ink);");
+    expect(chosen).toContain("border-style: dashed;");
   });
 });
 

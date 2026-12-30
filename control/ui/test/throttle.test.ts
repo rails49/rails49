@@ -1608,6 +1608,31 @@ describe("the blocks", () => {
     controls.remove();
   });
 
+  /** `goods` is at the end of its route, and expected to go on to `b` and
+   *  back (#2287). */
+  it("read next and to off what is expected after the route", async () => {
+    const shell = await driving();
+    await held(shell);
+    await said(shell, ALLOCATION, {
+      ...PICTURE,
+      requests: [
+        {
+          id: "r1",
+          train: "goods",
+          depart: "a.B",
+          dest: ["a.B"],
+          route: ["a"],
+          expected: ["j.over", "b", "k.back", "a"],
+          standing: 0,
+        },
+      ],
+    });
+    expect(rows(shell)).toEqual(["a", "b", "a"]);
+    for (const row of ["next", "to"]) {
+      expect(part(shell, `.blocks .block.${row}`)!.classList).toContain("expected");
+    }
+  });
+
   it("read crossing a transit with no block, and — with nothing ahead", async () => {
     const shell = await driving();
     await held(shell);
