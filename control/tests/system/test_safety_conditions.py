@@ -27,8 +27,8 @@ from tests.harness import (
     settled,
     ticks,
 )
-from tests.kept_track import placed_in
 
+ALLOCATION = "tc49/dispatch/state/allocation"
 REQUEST_WANTED = "tc49/schedule/request_wanted"
 
 
@@ -74,7 +74,7 @@ def coexisting_commitments(trace: str) -> list[tuple[str, str]]:
 
 def test_pessimism_about_idle_trains_refuses_the_launch_outright() -> None:
     # Boundary condition 1. The first increment runner needs (w_main) is free,
-    # so kept track alone would let it go; safe() refuses on e_main, three
+    # so kept track alone would let it go; the check refuses on e_main, three
     # steps down the route, because an idle train's block is permanently
     # unavailable. The consequence is the point: runner never moves at all, so
     # it never reaches the position from which the two would wedge each other.
@@ -122,7 +122,7 @@ def test_overlapping_arrival_sets_commit_to_different_blocks() -> None:
     }
     assert committed == {"first-1": "east_1", "second-1": "east_2"}
     # And the refusal half: no block is ever the destination of two open
-    # commitments at once, which is what safe() guarantees by refusing the
+    # commitments at once, which the check guarantees by refusing the
     # second launch while the first is active.
     assert coexisting_commitments(trace) == []
 
@@ -149,7 +149,7 @@ def test_a_completed_train_obstructs_exactly_as_a_parked_one_does() -> None:
 
 def test_a_train_may_re_enter_blocks_its_previous_request_released() -> None:
     # Boundary condition 5. A route is a simple path, so what self-intersects
-    # is the train across two requests — and `feasible` checks blocks against
+    # is the train across two requests — and the check holds blocks against
     # other trains only, so its own recent footprint is not an obstacle.
     trace = trace_of("crossover-yard/revisit")
     assert {line["id"] for line in events(trace, "request_completed")} == {
@@ -231,7 +231,7 @@ def test_a_train_that_cannot_finish_stops_only_itself() -> None:
     }
     assert events(assembly.trace, "request_completed", rid=submitted[running])
     assert not events(assembly.trace, "request_completed", rid=submitted[stuck])
-    assert placed_in(assembly.dispatcher, stuck) == "CE2"
+    assert assembly.bus.last_values[ALLOCATION]["trains"][stuck] == "CE2"
     last = events(assembly.trace, "grant_refused", rid=submitted[stuck])[-1]
     assert last["reason"] == "unsafe"
     assert last["obstacles"] == [{"resource": "C3b", "holder": ""}]

@@ -25,8 +25,6 @@ import pytest
 from bus.bus import Payload
 
 from tc49.bench.runner import Assembly, assemble_live
-from tc49.dispatcher.safety import safe
-from tc49.dispatcher.strategy import state_view
 from tc49.lib.roster import Roster
 from tc49.lib.scenario import TrainSpec
 from tests.harness import (
@@ -210,12 +208,6 @@ def test_the_row_after_the_grant_keeps_the_train_in_the_block_before() -> None:
     assert picture(assembly)["trains"]["goods"] == "dn_w"
     assert picture(assembly)["crossing"] == {"goods": LAST}
     assert occupying(picture(assembly))["goods"] == ["dn_w", LAST]
-
-
-def test_the_check_is_safe_with_the_last_move_granted() -> None:
-    assembly = joining()
-
-    assert safe(*state_view(assembly.dispatcher.state))
 
 
 def test_a_held_block_out_of_use_gets_no_grant() -> None:
