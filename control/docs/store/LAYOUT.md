@@ -743,12 +743,10 @@ Two structural facts fall out of the model and surprise people:
   other — that is a pass-through, and it is how a train at station-C reaches
   the yellow line.
 - **A reversing loop has a signature: a path from a block end back to that same
-  end.** On `reversing-loops` `line_yellow.A` reaches `station_a_2.A`, and
-  leaving `station_a_2.B` returns to `line_yellow.A`. A train goes out, through
-  the station, and comes back facing the other way without ever backing up. A
-  request with no via cannot use it — no block comes twice between two points
-  of a request, and the way back would revisit `line_yellow` — so turning a
-  train is two requests, or one with a via in the station. Autoreverse
+  end.** On `reversing-loops` `CW.A` reaches `A2.A`, and leaving `A2.B` returns
+  to `CW.A`. A train goes out, through the station, and comes back facing the
+  other way without ever backing up. One request turns a train: one in `CW` that
+  leaves by `A` and asks for `CW.A` runs round the loop and back. Autoreverse
   wiring is an electrical concern of the railroad and leaves no trace in either
   document.
 

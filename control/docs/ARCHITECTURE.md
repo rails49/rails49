@@ -172,13 +172,14 @@ src/tc49/
                               each train, one function for each rule of
                               RULES.md, and the transitions; no bus work
                               (dispatcher/INTERNALS.md)
-                strategy.py   launch, grant, reach_ahead — which track to
-                              ask the rules' module for
-                routing.py    candidates(layout, origin, depart_end,
-                              arrivals, train_length, k) — k-shortest over
-                              every arrival end merged, DISPATCH.md's
-                              ordering
-                safety.py     safe()
+                legs.py       Legs — the stopping places, and the legs a
+                              train can take from where it is, in the order
+                              they are offered
+                finishing.py  the finishing order: the search for one, and
+                              whether one is left once a train is given a
+                              leg; pure
+                going_on.py   GoingOn — which trains start, which leg a train
+                              is given next, and the finishing order kept
                 __main__.py   `python -m tc49.dispatcher --broker … --store
                               … [--saved …]`, the command line a container
                               runs: the railroad's layout and roster off the
@@ -338,8 +339,8 @@ Routing sits outside `Layout` so that `Layout` stays a data structure rather
 than growing a policy. The [layout-format
 prototype](https://github.com/rails49/rails49/tree/prototype/layout-format/prototype/layout-format)
 had `route()` as a method, which was right for a throwaway and wrong here:
-route choice is a pluggable policy per #3, and the layout should not know
-about it. That is also why `routing.py` belongs to the dispatcher while
+which leg a train may take is the dispatcher's, and the layout should not know
+about it. That is also why `legs.py` belongs to the dispatcher while
 `layout.py` is shared.
 
 ## Documentation layout

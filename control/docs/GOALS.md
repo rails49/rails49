@@ -89,18 +89,19 @@ The rolling stock traveling or parked on the tracks, in three levels
   car whose model's kind says so.
 - A **train** is an ordered list of cars, each coupled one way round or the
   other. Its length is the sum of its parts, its kind is derived from the cars
-  it hauls, and it carries a **priority**. A train at rest covers exactly one
-  block; while crossing it covers the transit and, until its tail has left,
-  the block behind as well. It must fit in every block of its
-  route, and it fits a block when it is no longer than the block. A route
-  through a shorter block is refused. A placement is not judged on length:
+  it hauls, and it carries a **priority**. A train at rest covers its block
+  and nothing else where it fits there; while crossing it covers the transit
+  and, until its tail has left, the block behind as well. It must fit in every
+  block of its route, and it fits a block when it is no longer than the block. A
+  route through a shorter block is refused. A placement is not judged on length:
   it says where a train stands, and the length is what a request is planned
   with. A railroad's settings may let a route end in or pass through a
   shorter block. Exceptions for one block or one
-  request are intended and not designed. A train let into a block shorter than itself would keep whatever
-  its tail has not been shown to leave, turnouts included, and what lies behind
-  it could not be reached while it stands there. It is outside the deadlock
-  argument until the check is extended to it.
+  request are intended and not designed. A train let into a block shorter than
+  itself keeps whatever its tail has not been shown to leave, turnouts
+  included, and what lies behind it cannot be reached while it stands there. A
+  train sent to such a block takes the block behind it as well
+  ([DISPATCH.md](dispatcher/DISPATCH.md#legs)).
 
 A railroad **owns** its stock: its **roster** is the cars it has and the trains
 made up from them, whether any of them is on the layout or not
@@ -198,10 +199,9 @@ answer and only ever the dispatcher's
 
 Accepts requests by finding and allocating routes, deadlock-free and with high
 throughput — the research core, in [DISPATCH.md](dispatcher/DISPATCH.md) and
-[SAFETY.md](dispatcher/SAFETY.md). A route is chosen when the train starts
-moving and never changed
-([ADR-0002](adr/0002-fixed-route-per-request.md)); only the track kept for it
-grows as it runs.
+[SAFETY.md](dispatcher/SAFETY.md). A train runs from one stopping place to the
+next. Its route is fixed only up to there and grows by one leg at a time, and a
+leg is given only where every train that has set off can still arrive.
 
 **Incrementally** is the point. An express running Milano to Zürich without
 intermediate stops crosses many blocks, and keeping all of them for it at
@@ -273,9 +273,11 @@ checked against these twelve properties
    The request of a train whose nose was past the sensor it left by at a
    restart does not end by arrival until a person places the train again.
 10. A train is placed only in a block that is kept for no other train and is
-    on no other train's remaining route. Sensor readings do not enter, and a
-    placement in a disputed block ends the dispute. The route clause is there
-    for the deadlock check.
+    on no other train's remaining route. A route reaches only as far as its
+    last leg: a block another train is expected to use after that may be
+    placed in. Sensor readings do not enter, and a placement in a disputed
+    block ends the dispute. The route clause is there because a train runs the
+    leg it was given to its end.
 11. [GLOSSARY.md](../GLOSSARY.md)'s **Moving**, as it stands.
 12. A piece is kept for a train only while the train may be on it or has been
     told, or is about to be told, it may run onto it. On a join's last move,
@@ -304,10 +306,11 @@ How far ahead track is kept for it is what the train's signal says:
 | two or more | `clear` | passes the next block at that block's passing speed |
 
 So one block ahead is enough to move — a train can at least reach the next
-block, and may have to wait there — and **two is what lets it pass**. Two is
-also the most that is ever asked for: a third block ahead shows the same aspect
-as the second, so it buys nothing and holds track another train may be waiting
-for ([ADR-0026](adr/0026-two-blocks-ahead-is-full-speed.md)). A disputed
+block, and may have to wait there — and **two is what lets it pass**
+([ADR-0026](adr/0026-two-blocks-ahead-is-full-speed.md)). A third shows the
+same aspect as the second and holds track another train may be waiting for, so
+more than two are kept only where the train would otherwise stop across a
+junction ([DISPATCH.md](dispatcher/DISPATCH.md#locking)). A disputed
 block does not count as kept ahead, since no train is told into it. A train
 that is refused its next move shows `stop`.
 
@@ -320,11 +323,10 @@ second block once kept stays kept
 ([#2093](https://github.com/rails49/rails49/issues/2093)).
 
 A request may name **vias**, in route order. A via is a set of block ends the
-request's route goes through without the request ending there. It is not a
-stop: nothing ends there, nothing is published there, and a dwell does not
-apply there. A route may hold a block or a transit more than once, but not
-between two consecutive points of its request: the start, each via and the
-arrival.
+request's route goes through without the request ending there. A dwell does not
+apply there. A route may come to a block or a transit more than once, with a
+via or without: one request turns a train in a reversing loop, or sends it
+round and back into its own block.
 
 The waiting requests are a **list** a person can see, and the dispatcher
 serves them in its order: an earlier request gets the first claim, and a later

@@ -54,7 +54,7 @@ Working trains start on station tracks, of which `reversing-loops` has seven —
 `sw16` stands in station-C track 3 and splits it, so station-C has four and
 station-A three. **Six trains is the ceiling for that reason**: at seven, every
 station track holds an idle train, every arrival block is therefore a permanent
-obstacle at every `|dest|`, `safe()` refuses every launch, and the run quiesces
+obstacle at every `|dest|`, no train starts, and the run quiesces
 `stalled` at once. That measures the stall detector, not throughput. At six a
 free station track always exists.
 
@@ -67,21 +67,16 @@ reaching both ends of every station-A track, and every one of them reaches
 every station-C track, so at `|dest| = 6` a train has all three to choose
 between.
 
-**The lexicographic bias, and its fix.** Every candidate ties at two transits,
-so before congestion-aware costing (#33) the lexicographic tie-break alone
-ordered them and every train tried `C1`, then `C2`, first.
-`reversing-loops-v0/saturation` (#31) written at `|dest| = 6` **stalled
-outright**, because both tracks every train tried first were occupied and the
-rotation never started. Costing removes the bias: tied candidates are ordered
-by how many of their blocks other trains hold or are committed to
-([DISPATCH.md](../dispatcher/DISPATCH.md#route-selection)), so equidistant
-arrival tracks spread rather than concentrate.
+Where a request names several tracks of a station, its routes are therefore
+equally long and chance picks between them
+([DISPATCH.md](../dispatcher/DISPATCH.md#which-leg-a-train-is-given)), so trains
+spread over the arrival tracks.
 
 A batch run has nobody to order the waiting requests
 ([ADR-0080](../adr/0080-the-waiting-requests-are-a-list-a-person-orders.md)),
-so the workload widened to `|dest| = 6` completes 13 of its 18 workings on
-`reversing-loops`: two trains park in the two halves of track 3, each in the
-way of the other's next working (#2291).
+so the workload widened to `|dest| = 6` completes 16 of its 18 workings on
+`reversing-loops`: a train that has run its last working stands in one half of
+track 3, in the way of the train in the other half, which has two left.
 The committed scenario stays at `|dest| = 2`.
 
 ## Termination
@@ -94,9 +89,10 @@ dispatcher is deterministic and event-driven, and a sweep runs wherever a
 lock frees — no events means no change, forever. The stop rule is
 the simulator's pacing, not bus contract; a hardware adapter never terminates.
 
-If requests remain pending when the trace ends, [SAFETY.md](../dispatcher/SAFETY.md) leaves
-exactly one possible cause: a permanent obstacle — an idle train parked across
-every candidate route. The run's `stalled` status and its diagnosis are
+If requests remain pending when the trace ends, the cause is one that
+[SAFETY.md](../dispatcher/SAFETY.md#what-the-argument-does-not-cover) names. In
+these scenarios it is an idle train on every route of the request. The run's
+`stalled` status and its diagnosis are
 **derived from the trace**, not stored: a stalled request is one
 `request_admitted` and then never answered at all — neither
 `request_completed`, nor `request_rejected`, nor `request_cancelled`
@@ -106,8 +102,7 @@ which block (`resource`), how many obstacles it named (`obstacles`, the list's l
 ([BUS.md](../../../bus/docs/BUS.md#event-inventory)). Stalled runs are excluded from
 makespan aggregates.
 
-This turns the conditional-liveness proviso of SAFETY.md from a paragraph into
-a visible, tested output. Any *other* cause of quiescence is a policy bug:
+Any *other* cause of quiescence is a policy bug:
 property 1 of [ARCHITECTURE.md](../ARCHITECTURE.md#tests) checks that no train
 comes to rest on its way. The simulator's event budget survives only as a
 backstop against a live-lock bug, never as the normal stop condition.
@@ -200,5 +195,5 @@ exists any more.
 ### The `k` axis
 
 [ADR-0007](../adr/0007-requests-name-a-set-of-arrival-ends.md) is argued on that
-sweep, which varied `k`, the number of routes a launch may try. `k` is 2
-([DISPATCH.md](../dispatcher/DISPATCH.md#route-selection)).
+sweep, which varied `k`, the number of routes a launch may try. There is no `k`
+any more.

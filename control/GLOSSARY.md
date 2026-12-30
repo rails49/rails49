@@ -562,8 +562,7 @@ _Avoid_: destination (a request has no single one), arrival side, platform
 **Via**:
 A set of block ends a request's route goes through without the request ending
 there, written as arrival ends are. A request names any number of them, in
-order. It is not a stop: nothing ends there, nothing is published there, and a
-dwell does not apply there.
+order. A **leg** ends there, and a dwell does not apply there.
 _Avoid_: way point, waypoint, intermediate stop
 
 **Route**:
