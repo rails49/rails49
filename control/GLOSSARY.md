@@ -201,9 +201,12 @@ _Avoid_: state, straight/curved, normal/reversed, leg (one way through the
 symbol)
 
 **Leg**:
-One of a symbol's own transits, named on its kind: a turnout's `straight` and
-`diverging`, a slip's `a`, `b` and `slip`. No kind's legs are named for its
-positions ([DRAWING.md](docs/store/DRAWING.md#hardware-ids)).
+Of a symbol: one of its own transits, named on its kind: a turnout's
+`straight` and `diverging`, a slip's `a`, `b` and `slip`. No kind's legs are
+named for its positions ([DRAWING.md](docs/store/DRAWING.md#hardware-ids)).
+Of a route: the part from where the train stands, or where the leg before
+ends, to the next **stopping place**, via or destination. A route grows by one
+leg at a time.
 _Avoid_: symbol transit, branch
 
 **Way**:
@@ -564,11 +567,24 @@ dwell does not apply there.
 _Avoid_: way point, waypoint, intermediate stop
 
 **Route**:
-A train's full path for a request: an alternating sequence of blocks and
-transits, fixed when the train starts moving. It is a strict pass-through. No
-block or transit comes twice between two consecutive points of its request
+A train's path for a request: an alternating sequence of blocks and
+transits. It grows by one **leg** at a time and is fixed up to where it ends.
+No block or transit comes twice between two consecutive points of its request
 ([DISPATCH.md](docs/dispatcher/DISPATCH.md#semantics)).
 _Avoid_: itinerary, journey, plan
+
+**Stopping place**:
+A block at least as long as the **maximum train length** that is one of
+these: a block without which the track plan still holds together, a terminal
+block, or a one-way block. On its way a train stops only at stopping places,
+vias and its destination.
+_Avoid_: siding, halt
+
+**Finishing order**:
+Legs one after the other, from stopping place to stopping place, that bring
+every train under way to its destination. The dispatcher keeps the last one it
+found, and gives a leg only where it leaves a shorter one.
+_Avoid_: witness, safe sequence
 
 **Split**:
 A person marks a standing train "Split". When the train gives up that block,
@@ -604,8 +620,8 @@ _Avoid_: a block reads occupied, a block reads clear, a train occupies a block
 (say covers, or kept for), vacated (say open)
 
 **Committed**:
-Of a resource: on the part of a chosen route still ahead of its train, with no
-lock on it yet. Of a route: chosen, and so fixed
+Of a resource: on the part of a train's route still ahead of it, with no lock
+on it yet. Of a route: given up to where it ends, and so fixed that far
 ([DISPATCH.md](docs/dispatcher/DISPATCH.md#locking)).
 _Avoid_: planned, plan, pending (a request pends, a resource does not)
 
@@ -704,9 +720,9 @@ until a person places it again
 _Avoid_: stoppage, hang
 
 **Active / idle train**:
-A train is active while it has a committed route, launched and not yet
-completed, and idle otherwise, whether or not a request for it is pending
-([SAFETY.md](docs/dispatcher/SAFETY.md#state)).
+A train is active while its request is under way: it has been given its first
+leg and has not yet arrived. It is idle otherwise, whether or not a request
+for it is pending ([SAFETY.md](docs/dispatcher/SAFETY.md#state)).
 _Avoid_: running/stopped, busy/free
 
 **Sweep**:

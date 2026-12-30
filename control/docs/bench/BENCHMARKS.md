@@ -79,8 +79,9 @@ arrival tracks spread rather than concentrate.
 
 A batch run has nobody to order the waiting requests
 ([ADR-0080](../adr/0080-the-waiting-requests-are-a-list-a-person-orders.md)),
-so the workload widened to `|dest| = 6` completes 17 of its 18 workings on
-`reversing-loops` and leaves one waiting behind a train parked for good (#823).
+so the workload widened to `|dest| = 6` completes 13 of its 18 workings on
+`reversing-loops`: two trains park in the two halves of track 3, each in the
+way of the other's next working (#2291).
 The committed scenario stays at `|dest| = 2`.
 
 ## Termination
@@ -148,11 +149,15 @@ It reports *moving*, *arrivals* and *longest stand*
 | `dog-bone` | [#2285](https://github.com/rails49/rails49/issues/2285) | 2.40 of 5 | 214 | 180 s |
 | `dog-bone` | [#2290](https://github.com/rails49/rails49/issues/2290) | 2.40 of 5 | 214 | 180 s |
 | `single-line-loops` | [#2285](https://github.com/rails49/rails49/issues/2285) | 1.66 of 4 | 74 | 480 s |
+| `dog-bone` | [#2291](https://github.com/rails49/rails49/issues/2291) | 2.66 of 5 | 238 | 180 s |
+| `single-line-loops` | [#2291](https://github.com/rails49/rails49/issues/2291) | 2.00 of 4 | 88 | 150 s |
 
 The numbers of #2285 are those of the dispatcher that
 [#2281](https://github.com/rails49/rails49/issues/2281) replaces. With #2290
 its trains keep to the direction of a one-way block. The numbers of `dog-bone`
 stay the same: its trains start in that direction, and no route turned one.
+The numbers of #2291 are those of the dispatcher that runs from one stopping
+place to the next.
 
 ## Output
 
