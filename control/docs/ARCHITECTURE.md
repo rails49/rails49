@@ -175,11 +175,14 @@ src/tc49/
                 legs.py       Legs — the stopping places, and the legs a
                               train can take from where it is, in the order
                               they are offered
-                finishing.py  the finishing order: the search for one, and
-                              whether one is left once a train is given a
-                              leg; pure
-                going_on.py   GoingOn — which trains start, which leg a train
-                              is given next, and the finishing order kept
+                standing.py   how far ahead track is kept before a move is
+                              told
+                finishing.py  Check — the finishing order: the search for
+                              one, and whether one is left once a train is
+                              given a leg
+                going_on.py   GoingOn — which trains the finishing order
+                              covers, which leg a train is given next, and
+                              the order kept
                 __main__.py   `python -m tc49.dispatcher --broker … --store
                               … [--saved …]`, the command line a container
                               runs: the railroad's layout and roster off the

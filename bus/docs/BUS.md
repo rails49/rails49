@@ -2213,9 +2213,8 @@ Control carries it without reading it
 the run clock advances on the events it publishes, and the app components
 stay clock-free — the dispatcher grants on the events that arrive, never on
 a beat, and never learns what time it is. It is handed a stopwatch, which
-gives a length of time and never a time: its search for a finishing order ends
-1 s after a grant pass began, and a refusal for that is `grant_refused`
-`unsafe` with no obstacles
+gives a length of time and never a time, to end its search for a finishing
+order. A refusal for that is `grant_refused` `unsafe` with no obstacles
 ([DISPATCH.md](../../control/docs/dispatcher/DISPATCH.md#time-model)).
 
 **Time is the scheduler's responsibility.** A schedule says "this train,

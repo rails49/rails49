@@ -25,7 +25,7 @@ is
   `short_blocks`, ADR-0047), and the trains a listed join names. Every other
   read goes to `State.table` and the rules' module.
 
-`Request`, `Route`, `Move` and friends are internal dataclasses, the in-memory
+`Request`, `Route` and friends are internal dataclasses, the in-memory
 forms of what travels the bus as JSON. The wire vocabulary is the event
 inventory; these types are private to the implementation and the tests, which
 is why field-level schemas could be deferred.
@@ -72,7 +72,7 @@ given and one `Refused`.
 | `not_reporting` | the sensors `state/unknown_sensors` lists |
 | `set_listed` | the transits `state/set` lists |
 | `placing`, `removing` | a train placed in a block, or taken off the layout |
-| `launching` | a route `launch` chose, with the first move's transit and block |
+| `launching` | a request under way on its first leg |
 | `extending` | more route for a request under way, whose route so far does not end where the request ends |
 | `keeping` | one more piece kept for a train |
 | `granting` | the train's next move told, with the moves after it kept up to where the train stands across no transit that conflicts with another |
@@ -149,35 +149,41 @@ The legs of one layout, a function of the layout and of the request alone.
 - `stopping_places` works out the stopping places, once for a layout.
 - `Terms` is what the legs of a request depend on: its vias and arrival ends,
   the train's length, the blocks closed to its kind, `short_blocks`, the
-  request's id for chance, and how much longer than a shortest route it may
-  run. A `Spot` is where a train is on a request: its terms, the end it leaves
-  by and how many of the vias it has passed.
+  request's id for chance, and how much further from the destination than where
+  it begins a leg may end. A `Spot` is where a train is on a request: its
+  terms, the end it leaves by and how many of the vias it has passed.
 - `Leg` is a route from the block left to the place it ends in, with the `Spot`
   the train has there. `Legs.at` gives the legs from a `Spot`, in the order they
   are offered. `Legs` keeps what it found, without the request's id, so it does
   not grow with the number of requests.
-- `moves_to_stand` says how many moves ahead track is locked before the next
-  one is told ([DISPATCH.md](DISPATCH.md#locking)).
+
+### `standing.py`
+
+`moves_to_stand` says how many moves ahead track is locked before the next one
+is told ([DISPATCH.md](DISPATCH.md#locking)).
 
 ### `finishing.py`
 
-The search for a finishing order. It is pure and keeps nothing. A `Board` is
-what the check is told: the pieces each train holds, and the `Spot` of each
-train to be brought to its destination. `finishing` gives the kept order where
-it still works, and otherwise another, for as many trains as it can.
-`for_all` gives an order for every train on the board or none, and `giving` the
-order left once a train is given a leg. Each is handed a function that says
-whether its time is up, and raises `OutOfTime` once it is.
+`Check`, the search for a finishing order. A `Board` is what the check is told:
+the pieces each train holds, and the `Spot` of each train to be brought to its
+destination. `finishing` gives the kept order where it still works, and
+otherwise another, for as many trains as it can. `search` gives an order for
+every train on the board or none, and `giving` the order left once a train is
+given a leg. The check is handed a function that says whether the time is up,
+and raises `OutOfTime` once it is. It keeps the boards it found to have no order
+and the searches that were cut off
+([DISPATCH.md](DISPATCH.md#time-model)). What a search answers does not depend
+on what is remembered.
 
 ### `going_on.py`
 
-`GoingOn` keeps the finishing order and nothing else of a run. The grant pass
-(`Dispatcher._granting`) calls it, handing it what it may read as `Now`:
+`GoingOn` keeps the finishing order, and the check with what it remembers. The
+sweep (`Dispatcher._granting`) calls it, handing it what it may read as `Now`:
 
 | Call | Gives |
 | --- | --- |
-| `keep` | nothing: at the start of the pass, the kept order tried again. It starts the 1 s of the pass |
-| `start` | the waiting trains that start, each with its `Spot` |
+| `keep` | nothing: at the start of the sweep, the kept order tried again. It starts the time the searches have |
+| `cover` | the waiting trains the order comes to cover, each with its `Spot` |
 | `offer` | the leg a train may be given, with the order it leaves; a `Refused`; or `None` where no route leads on, and the request is rejected `unreachable` |
 | `give` | nothing: the order of an `Offer`, kept once the rules' module took the leg |
 | `expected` | the legs the kept order has for a train, for `expected` on `state/allocation` |
