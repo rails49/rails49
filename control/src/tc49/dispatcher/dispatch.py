@@ -61,7 +61,7 @@ from bus.bus import Bus, Payload
 from bus.inventory import DRAINING, OFF, ON, split_device
 
 from tc49.dispatcher.going_on import GoingOn, Now, Offer, stands_still
-from tc49.dispatcher.legs import Spot, Terms, closed_to, moves_to_stand, place_of
+from tc49.dispatcher.legs import Spot, Terms, closed_to, place_of
 from tc49.dispatcher.rules import (
     Active,
     Align,
@@ -111,6 +111,7 @@ from tc49.dispatcher.rules import (
     withdrawing,
 )
 from tc49.dispatcher.rules import moving as moving_now
+from tc49.dispatcher.standing import moves_to_stand
 from tc49.lib.cancellation import Reason as Cancellation
 from tc49.lib.layout import (
     FACINGS,
@@ -2314,7 +2315,7 @@ class Dispatcher:
     def _next_move(self, req: Request) -> tuple[Table, list[Result]]:
         """The next move of the train of `req` (`rules.granting`), with the
         track kept up to where it next stands across no transit that
-        conflicts with another (`legs.moves_to_stand`)."""
+        conflicts with another (`standing.moves_to_stand`)."""
         table = self._state.table
         chain = table.chains[req.train]
         active = chain.active
