@@ -275,6 +275,9 @@ whose sensor reads occupied
 sensor of B7 to read clear". A holder of `""` on a block out of use, either
 of its sensors on `state/unknown_sensors`: "waits for a sensor of B7 to
 report" ([#1254](https://github.com/rails49/control/issues/1254)). The same note serves `unsafe`, `held` and `transit_conflict`.
+An `unsafe` refusal with no `obstacles` is a check that ran out of time, and
+reads "waits: no safe order found in time"
+([#2287](https://github.com/rails49/rails49/issues/2287)).
 
 **A request of a train a throttle holds says *driven by a throttle***, on the
 same second line, before any "waits for" sentence, for as long as

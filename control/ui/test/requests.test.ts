@@ -661,6 +661,12 @@ describe("a refused request's note", () => {
     ]);
   });
 
+  /** `unsafe` with no obstacles is the check having run out of time (#2287). */
+  it("says no safe order was found where an unsafe refusal names nothing in the way", async () => {
+    const { element } = await serving([goods([])]);
+    expect(notes(element)).toEqual(["waits: no safe order found in time"]);
+  });
+
   it("shows on an underway row, and goes with the next picture without it", async () => {
     const standing: Listed = {
       ...EXPRESS,

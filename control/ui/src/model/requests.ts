@@ -49,7 +49,8 @@ export interface Listed {
 
 /** Why a request waits, as `grant_refused` said it (BUS.md): the reason, and
  *  each block or transit in the way with the train holding it, `""` for a
- *  block that reads occupied with no train in it. */
+ *  block that reads occupied with no train in it. None on `unsafe` where the
+ *  check ran out of time. */
 export interface Refused {
   reason: string;
   obstacles: { resource: string; holder: string }[];
@@ -104,7 +105,7 @@ export function requestRows(
     ...(via === undefined || via.length === 0 ? {} : { via }),
     state: route === undefined ? "waiting" : "underway",
     ...(after === undefined ? {} : { after }),
-    ...(refused === undefined || refused.obstacles.length === 0
+    ...(refused === undefined || (refused.obstacles.length === 0 && refused.reason !== "unsafe")
       ? {}
       : { note: waitsFor(refused, listed, standsIn, outOfUse) }),
     ...(join === undefined ? {} : { join }),
@@ -125,6 +126,8 @@ export function requestRows(
  *   on that block's sensor, holder `""` too (#1504);
  * - a block out of use, holder `""` too, waits for a sensor of it to report
  *   (#1254).
+ *
+ * `unsafe` with no obstacles is a check that ran out of time (BUS.md).
  */
 function waitsFor(
   refused: Refused,
@@ -132,6 +135,7 @@ function waitsFor(
   standsIn: (holder: string, resource: string) => string,
   outOfUse: ReadonlySet<string>,
 ): string[] {
+  if (refused.obstacles.length === 0) return ["waits: no safe order found in time"];
   const passing = new Set<string>();
   const parked = new Map<string, string>();
   const clearing = new Set<string>();
