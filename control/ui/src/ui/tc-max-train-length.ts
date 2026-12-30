@@ -38,7 +38,6 @@ export class TcMaxTrainLength extends LitElement {
       >
         <sl-input
           type="number"
-          class=${trouble === null ? "" : "refused"}
           label="Length"
           placeholder="The longest train on the roster counts"
           help-text=${trouble ?? "In mm."}

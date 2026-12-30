@@ -65,7 +65,7 @@ def standing(at: int, told: Sequence[str], ahead: Sequence[str] = ()) -> Table:
         reached=len(told) - 1,
         void=False,
         placed=False,
-        active=Active("t-1", LOOP, at),
+        active=Active("t-1", LOOP, at, whole=True),
     )
     return replace(table, chains={"t": chain})
 
@@ -97,7 +97,7 @@ def test_the_tail_leaving_a_block_the_first_time_opens_it() -> None:
         void=False,
         placed=False,
         ended=False,
-        active=Active("t-1", LOOP, 2),
+        active=Active("t-1", LOOP, 2, whole=True),
     )
     table = Table(
         layout,

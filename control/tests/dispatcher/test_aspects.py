@@ -53,7 +53,7 @@ def a_state(layout: Layout, route: Route, ahead: int) -> State:
     each with the transit into it, the power on and every transit set."""
     table = Table(layout, set_transits=frozenset(route.transits))
     table, _ = placing(table, "t", route.blocks[0])
-    table, _ = launching(table, "t", "t-1", route)
+    table, _ = launching(table, "t", "t-1", route, whole=True)
     for i in range(ahead):
         table, _ = keeping(table, "t", route.transits[i])
         table, _ = keeping(table, "t", route.blocks[i + 1])

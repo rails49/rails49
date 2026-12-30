@@ -47,17 +47,6 @@ class FrozenDict[K, V](dict[K, V]):
     clear = pop = popitem = setdefault = update = _unchangeable
 
 
-class FrozenList[T](list[T]):
-    """A list that cannot be changed in place and hashes by its items. It
-    compares equal to a list with the same items."""
-
-    def __hash__(self) -> int:  # pyright: ignore[reportIncompatibleVariableOverride]
-        return hash(tuple(self))
-
-    __setitem__ = __delitem__ = __iadd__ = __imul__ = _unchangeable
-    append = extend = insert = pop = remove = reverse = sort = clear = _unchangeable
-
-
 @dataclass(frozen=True)
 class Route:
     blocks: tuple[str, ...]  # origin .. arrival block
@@ -88,33 +77,8 @@ class Route:
         return tuple(found)
 
 
-@dataclass(frozen=True)
-class Move:
-    from_block: str
-    transit: str
-    into: str
-    kept: Sequence[str]  # pieces newly kept for this move
-
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "kept", frozen_list(self.kept))
-
-
-def frozen_list[T](items: Sequence[T]) -> FrozenList[T]:
-    return items if isinstance(items, FrozenList) else FrozenList(items)
-
-
 def frozen_map[K, V](items: Mapping[K, V]) -> FrozenDict[K, V]:
     return items if isinstance(items, FrozenDict) else FrozenDict(items)
-
-
-def frozen_lists[T](
-    items: Mapping[str, Sequence[T]],
-) -> Mapping[str, FrozenList[T]]:
-    if isinstance(items, FrozenDict) and all(
-        isinstance(listed, FrozenList) for listed in items.values()
-    ):
-        return items  # pyright: ignore[reportReturnType]
-    return FrozenDict({key: frozen_list(listed) for key, listed in items.items()})
 
 
 @dataclass(frozen=True)
@@ -195,7 +159,7 @@ class Active:
     route: Route
     at: int = 0
     join: Join | None = None
-    whole: bool = True
+    whole: bool = field(kw_only=True)
 
     @property
     def at_last_block(self) -> bool:
@@ -516,17 +480,9 @@ def rule_6_told(
         and (not chain.ended or not active.at_last_block)
     ):
         return places[train]
-    layout = table.layout
-    told = set(chain.pieces)
-    for piece in chain.pieces:
-        if not is_block(piece):
-            connection = piece.partition(".")[0]
-            told.update(
-                other
-                for name in layout.connections[connection].transits
-                if layout.conflicts(piece, other := f"{connection}.{name}")
-            )
-    return frozenset(told)
+    return frozenset(chain.pieces).union(
+        *(table.layout.conflicting(p) for p in chain.pieces if not is_block(p))
+    )
 
 
 def rule_7_cancel(chain: Chain) -> tuple[Chain, tuple[str, ...]]:
@@ -1116,7 +1072,8 @@ def launching(
     request_id: str,
     route: Route,
     join: Join | None = None,
-    whole: bool = True,
+    *,
+    whole: bool,
 ) -> tuple[Table, list[Result]]:
     """The request `request_id` of `train` under way on `route`, from the
     last block the train was placed in or told into, with `join` its join's
@@ -1148,7 +1105,7 @@ def launching(
         if isinstance(along, Refused):
             return table, [along]
         at = along
-    active = Active(request_id, route, at, join, whole)
+    active = Active(request_id, route, at, join, whole=whole)
     return _judged(table, _with(new, train, _on_route(table, chain, active)), [])
 
 
@@ -1299,7 +1256,7 @@ def completing(table: Table, train: str) -> tuple[Table, list[Result]]:
         active is None
         or not active.whole
         or not chain.ended
-        or active.at + 1 != len(active.route.blocks)
+        or not active.at_last_block
     ):
         raise ValueError(f"the request of {train} has not arrived")
     return _with(table, train, replace(chain, active=None)), []
@@ -1335,7 +1292,7 @@ def joining(table: Table, train: str) -> tuple[Table, list[Result]]:
         chain.joining is not None
         or not active.whole
         or not chain.ended
-        or active.at + 1 != len(active.route.blocks)
+        or not active.at_last_block
     ):
         return table, []
     if not rule_5_may_be_told(table, train):

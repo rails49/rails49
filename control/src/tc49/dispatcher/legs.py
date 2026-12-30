@@ -209,6 +209,11 @@ class Legs:
             self._ahead[spot] = frozenset(pieces)
         return self._ahead[spot]
 
+    def reach(self, spot: Spot) -> frozenset[str]:
+        """The blocks and transits the train may take from `spot`, those it
+        ends on included."""
+        return self.ahead(spot).union(*self.last_places(spot.terms))
+
     def last_places(self, terms: Terms) -> frozenset[frozenset[str]]:
         """The blocks the train takes at each place a request with `terms`
         can end at, entered from each block it can come from."""

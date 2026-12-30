@@ -120,10 +120,8 @@ class Check:
         moved = board.after(train, leg)
 
         def reach(each: str) -> frozenset[str]:
-            if each not in moved.going:
-                return frozenset()
-            spot = moved.going[each]
-            return self._legs.ahead(spot).union(*self._legs.last_places(spot.terms))
+            spot = moved.going.get(each)
+            return frozenset() if spot is None else self._legs.reach(spot)
 
         mine = reach(train)
         return sorted(
