@@ -32,7 +32,7 @@ class Board:
             going.pop(train, None)
         else:
             going[train] = leg.then
-        return Board({**self.held, train: frozenset({leg.place})}, going)
+        return Board({**self.held, train: leg.place}, going)
 
     def holder(self, train: str, leg: Leg) -> str | None:
         """A train other than `train` that holds a piece of `leg` past its
@@ -90,7 +90,7 @@ def in_the_way(legs: Legs, board: Board, train: str, leg: Leg) -> list[str]:
         if each not in moved.going:
             return frozenset()
         spot = moved.going[each]
-        return legs.ahead(spot) | spot.terms.last_places
+        return legs.ahead(spot).union(*legs.last_places(spot.terms))
 
     mine = reach(train)
     return sorted(
@@ -122,7 +122,7 @@ def _search(legs: Legs, board: Board, limit: int | None) -> Order | None:
     todo: list[tuple[Board, Order]] = [(board, ())]
     while todo:
         board, order = todo.pop()
-        if not _last_places_suffice(board):
+        if not _last_places_suffice(legs, board):
             continue
         board, order = _home(legs, board, order)
         if limit is not None and len(order) + len(board.going) >= limit:
@@ -180,24 +180,26 @@ def _straight_home(legs: Legs, board: Board, train: str) -> tuple[Leg, ...] | No
                     seen.add(leg.then)
                     todo.append((moved, (*taken, leg)))
                 continue
-            in_their_way = any(leg.place in legs.ahead(board.going[o]) for o in others)
-            if not in_their_way and _last_places_suffice(moved):
+            in_their_way = any(
+                not leg.place.isdisjoint(legs.ahead(board.going[o])) for o in others
+            )
+            if not in_their_way and _last_places_suffice(legs, moved):
                 return (*taken, leg)
     return None
 
 
-def _last_places_suffice(board: Board) -> bool:
+def _last_places_suffice(legs: Legs, board: Board) -> bool:
     """Whether each train going can have a last place of its own on which no
     train stands for good. If not, no order works."""
     choices = sorted(
         (
             [
                 place
-                for place in spot.terms.last_places
+                for place in legs.last_places(spot.terms)
                 if all(
                     other == train or other in board.going
                     for other, pieces in board.held.items()
-                    if place in pieces
+                    if not place.isdisjoint(pieces)
                 )
             ]
             for train, spot in board.going.items()
@@ -207,7 +209,8 @@ def _last_places_suffice(board: Board) -> bool:
 
     def give(n: int, taken: frozenset[str]) -> bool:
         return n == len(choices) or any(
-            place not in taken and give(n + 1, taken | {place}) for place in choices[n]
+            place.isdisjoint(taken) and give(n + 1, taken | place)
+            for place in choices[n]
         )
 
     return give(0, frozenset())

@@ -38,13 +38,15 @@ from tc49.lib.layout import Layout, block_of, opposite_end
 @dataclass(frozen=True)
 class Now:
     """What the choice reads of the dispatcher at one moment: the rules'
-    table, the trains a listed join names, and each train whose route does not
+    table, the trains a listed join names, each train whose route does not
     reach its destination yet and that no listed join names, the highest
-    priority first, with where it is on its request."""
+    priority first, with where it is on its request, and each train with a
+    request under way with the blocks it takes where its route ends."""
 
     table: Table
     named_by_join: frozenset[str]
     going: Mapping[str, Spot]
+    places: Mapping[str, frozenset[str]]
 
 
 @dataclass(frozen=True)
@@ -124,7 +126,8 @@ def _board(now: Now, going: Mapping[str, Spot]) -> Board:
     destinations."""
     table, named = now.table, now.named_by_join
     return Board(
-        {train: rule_6_told(table, train, named) for train in table.chains}, going
+        {train: rule_6_told(table, train, named, now.places) for train in table.chains},
+        going,
     )
 
 
@@ -150,9 +153,10 @@ def _closed(table: Table, train: str, leg: Leg, board: Board) -> Refused | None:
     for block in leg.route.blocks:
         if block in out_of_use:
             return held(block, "")
-    holder = claimant(table, leg.place, train)
-    if holder is not None:
-        return held(leg.place, holder)
+    for block in sorted(leg.place):
+        holder = claimant(table, block, train)
+        if holder is not None:
+            return held(block, holder)
     holder = board.holder(train, leg)
     if holder is not None:
         piece = next(p for p in leg.pieces if p in board.held[holder])

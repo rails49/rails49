@@ -81,6 +81,15 @@ def _crossed(layout: Layout, piece: str) -> bool:
     return any(other != piece and layout.conflicts(piece, other) for other in others)
 
 
+def place_of(layout: Layout, length: int, route: Route) -> frozenset[str]:
+    """The blocks a train `length` mm long takes where `route` ends: the last,
+    and the one before as well where the train is longer than the last."""
+    last = route.arrival_block
+    if len(route.blocks) > 1 and layout.blocks[last] < length:
+        return frozenset({last, route.blocks[-2]})
+    return frozenset({last})
+
+
 @dataclass(frozen=True)
 class Terms:
     """What the legs of a request depend on, fixed when it starts. `points`
@@ -92,11 +101,6 @@ class Terms:
     length: int
     closed: frozenset[str]
     short_blocks: bool
-
-    @property
-    def last_places(self) -> frozenset[str]:
-        """The blocks the request can end in."""
-        return frozenset(block_of(end) for end in self.points[-1])
 
 
 class Spot(NamedTuple):
@@ -111,15 +115,13 @@ class Spot(NamedTuple):
 @dataclass(frozen=True)
 class Leg:
     """A leg: `route` from the block left to the place, whether it ends at the
-    destination, and where the train is on its request at its end."""
+    destination, where the train is on its request at its end, and the blocks
+    it takes there (`place_of`)."""
 
     route: Route
     arrives: bool
     then: Spot
-
-    @property
-    def place(self) -> str:
-        return self.route.arrival_block
+    place: frozenset[str]
 
     @property
     def pieces(self) -> tuple[str, ...]:
@@ -154,6 +156,7 @@ class Legs:
         self._at: dict[Spot, tuple[Leg, ...]] = {}
         self._distance: dict[Spot, int | None] = {}
         self._ahead: dict[Spot, frozenset[str]] = {}
+        self._last_places: dict[Terms, frozenset[frozenset[str]]] = {}
 
     def at(self, spot: Spot) -> tuple[Leg, ...]:
         """The legs from `spot` that lie on a shortest route to the
@@ -195,6 +198,21 @@ class Legs:
                         todo.append(leg.then)
             self._ahead[spot] = frozenset(pieces)
         return self._ahead[spot]
+
+    def last_places(self, terms: Terms) -> frozenset[frozenset[str]]:
+        """The blocks the train takes at each place a request with `terms`
+        can end at, entered from each block it can come from."""
+        if terms not in self._last_places:
+            self._last_places[terms] = frozenset(
+                place_of(
+                    self.layout,
+                    terms.length,
+                    Route((block_of(behind), block_of(end)), (transit,)),
+                )
+                for end in terms.points[-1]
+                for transit, behind in self.layout.transits_at(end)
+            )
+        return self._last_places[terms]
 
     def distance(self, spot: Spot) -> int | None:
         """How many blocks the train enters from `spot` to its destination on
@@ -247,7 +265,9 @@ class Legs:
                 route = Route((*blocks, block_of(entry)), (*transits, transit))
                 into = (*entries, entry)
                 if after != passed or arrives or block_of(entry) in self.places:
-                    yield Leg(route, arrives, Spot(terms, opposite_end(entry), after))
+                    then = Spot(terms, opposite_end(entry), after)
+                    place = place_of(self.layout, terms.length, route)
+                    yield Leg(route, arrives, then, place)
                 else:
                     todo.append(
                         (opposite_end(entry), route.blocks, route.transits, into, after)

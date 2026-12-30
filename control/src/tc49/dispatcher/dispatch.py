@@ -61,7 +61,7 @@ from bus.bus import Bus, Payload
 from bus.inventory import DRAINING, OFF, ON, split_device
 
 from tc49.dispatcher.going_on import GoingOn, Now, Offer
-from tc49.dispatcher.legs import Spot, Terms, closed_to, moves_to_stand
+from tc49.dispatcher.legs import Spot, Terms, closed_to, moves_to_stand, place_of
 from tc49.dispatcher.rules import (
     Active,
     Align,
@@ -2210,15 +2210,17 @@ class Dispatcher:
         """What the choice of the next leg reads now (`going_on.Now`)."""
         state = self._state
         going: dict[str, Spot] = {}
+        places: dict[str, frozenset[str]] = {}
         for train in self._by_priority():
             active = self._active(train)
             assert active is not None
-            if active.whole or train in state.named_by_join:
-                continue
             req = self._request(active)
             assert req.spot is not None  # set when it started
+            places[train] = place_of(state.layout, req.spot.terms.length, active.route)
+            if active.whole or train in state.named_by_join:
+                continue
             going[train] = req.spot
-        return Now(state.table, state.named_by_join, going)
+        return Now(state.table, state.named_by_join, going, places)
 
     def _extend(self, req: Request, publish: bool) -> bool:
         """The next leg of the request under way, from the end of its route,
