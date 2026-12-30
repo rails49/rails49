@@ -1382,7 +1382,7 @@
     },
     {
       "title": "9. Behind a slower train: the far signal leaves stop",
-      "note": "Asked from a to d, while a train in d leaves for f at 12 km/h. c gives a passing speed of 20: the train slows for c's far signal, and goes to 20 once the train ahead is out of d and the signal leaves stop.",
+      "note": "Asked from a to d, while a train in d leaves for f at 12 km/h. c gives a passing speed of 20 and is one-way, so a train may wait there: the train slows for c's far signal, and goes to 20 once the train ahead is out of d and the signal leaves stop.",
       "rows": [
         [0.0, 1205, 1.0, 80.0, "caution"],
         [0.5, 1209, 11.0, 80.0, "caution"],

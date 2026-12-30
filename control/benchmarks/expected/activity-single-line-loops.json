@@ -1,7 +1,7 @@
 {
   "layout": "single-line-loops",
   "seed": 0,
-  "moving": 1.6639,
-  "arrivals": 74,
-  "longest_stand": 480.0
+  "moving": 2.0,
+  "arrivals": 88,
+  "longest_stand": 150.0
 }

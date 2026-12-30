@@ -51,7 +51,7 @@ def test_bench_reports_the_stall_diagnosis_instead_of_a_makespan() -> None:
     assert "—" in printed  # no makespan for a stalled run
     assert "fixed-1 stalled" in printed
     assert "'east_1' held by 'squatter'" in printed
-    assert "2 obstacle(s) named" in printed
+    assert "1 obstacle(s) named" in printed
 
 
 @pytest.mark.parametrize("argv", [["sweep"], ["bench", "-k", "2", "a/b"]])

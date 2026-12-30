@@ -2,7 +2,7 @@
 waiting for each other.
 
 Scenarios 1 and 2 of #2174, the tests of rule 6 of `docs/dispatcher/RULES.md`,
-differences 9 and 10, and scenario 7 of that doc. That a failure stops one
+difference 10, and scenario 7 of that doc. That a failure stops one
 train and not the others is in `test_out_of_use.py` and
 `tests/system/test_safety_conditions.py`.
 """
@@ -206,19 +206,6 @@ def test_a_long_train_at_rest_with_its_tail_on_a_transit() -> None:
     assert railroad.told("b") == ["W"]
 
 
-def test_the_block_behind_a_train_on_a_move_is_told_until_it_opens() -> None:
-    """Difference 9: `a` is on its move into Y, and `b` is not told into Z
-    while X is kept behind `a`. X opens at X.B's `clear` with the nose in Y."""
-    railroad = a_block_behind(length=500)
-    railroad.wants("b", "W.B", "X.A")
-
-    assert railroad.told("b") == []
-
-    railroad.reads("X.B clear")
-
-    assert railroad.told("b") == ["Z"]
-
-
 # -- scenario 7 ---------------------------------------------------------------
 
 
@@ -243,8 +230,8 @@ def single_line() -> Layout:
 
 def test_two_trains_on_a_single_line() -> None:
     """Scenario 7: `a` runs from W1 to E1. `b`, to run from E2 to W2, would
-    meet it on the line. It waits `unsafe`, naming `a`, and starts once `a`
-    has arrived."""
+    meet it on the line. It waits `held`, naming `a`, which comes the other
+    way, and starts once `a` has arrived."""
     assembly = assemble_live(
         single_line(),
         stock(a=400, b=400),
@@ -259,7 +246,7 @@ def test_two_trains_on_a_single_line() -> None:
         )
 
     refused = events(assembly.trace, "grant_refused")[-1]
-    assert refused["reason"] == Refusal.UNSAFE
+    assert refused["reason"] == Refusal.HELD
     assert {each["holder"] for each in refused["obstacles"]} == {"a"}
 
     ticks(assembly, 60)

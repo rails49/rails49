@@ -217,7 +217,7 @@ def test_power_on_sweeps_on_the_statement_itself() -> None:
     assert leaves(assembly, "route_chosen") == []
 
     press(assembly, *power(ON))
-    assert ids(assembly, "route_chosen") == [minted(assembly, "freight_1")]
+    assert set(ids(assembly, "route_chosen")) == {minted(assembly, "freight_1")}
 
 
 def test_power_on_after_a_drain_carries_on_what_was_granted() -> None:
@@ -233,7 +233,7 @@ def test_power_on_after_a_drain_carries_on_what_was_granted() -> None:
     ticks(assembly, 20)
 
     assert len(leaves(assembly, "move_granted")) > 1
-    assert ids(assembly, "route_chosen") == [minted(assembly, "freight_1")]
+    assert set(ids(assembly, "route_chosen")) == {minted(assembly, "freight_1")}
     assert ids(assembly, "request_completed") == [minted(assembly, "freight_1")]
 
 
@@ -260,7 +260,7 @@ def test_a_queue_built_while_off_leaves_in_the_order_it_accumulated() -> None:
         minted(assembly, "express_2"),
         minted(assembly, "freight_1", 2),
     ]
-    assert ids(assembly, "route_chosen") == queued
+    assert list(dict.fromkeys(ids(assembly, "route_chosen"))) == queued
     assert set(ids(assembly, "request_completed")) == set(queued)
 
 
@@ -305,6 +305,7 @@ def test_a_stranded_train_keeps_its_locks_and_its_crossing_entry() -> None:
     press(assembly, REQUEST_WANTED, {"train": "freight_1", "dest": ["yard_e.A"]})
     crossing = crossings(assembly.dispatcher)
     locks = kept(assembly.dispatcher)
+    chosen = leaves(assembly, "route_chosen")
     assert crossing  # a train is between two blocks
 
     press(assembly, *power(OFF))
@@ -313,7 +314,7 @@ def test_a_stranded_train_keeps_its_locks_and_its_crossing_entry() -> None:
     assert crossings(assembly.dispatcher) == crossing
     assert kept(assembly.dispatcher) == locks
     assert len(leaves(assembly, "move_granted")) == 1
-    assert len(leaves(assembly, "route_chosen")) == 1
+    assert leaves(assembly, "route_chosen") == chosen
     assert leaves(assembly, "request_rejected") == []
 
 

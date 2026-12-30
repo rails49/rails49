@@ -179,10 +179,13 @@ def test_saturation_widened_to_six_arrival_ends_leaves_one_working_to_order() ->
     That account is `reversing-loops-v0`'s history and its counts are v0's.
     ADR-0080 retired the aging rule: the waiting requests are a list a person
     orders, and the person is the bound refusal counts were. A batch run has
-    nobody to order it, so on the railroad on the bench the widened workload
-    completes seventeen of its eighteen workings, and
-    `t1-3` is left waiting on `C3b`, where a later train parked for good. A
-    stall and not a deadlock: no train is part-way along its route.
+    nobody to order it. Since a train takes the shortest way and, between
+    equal ones, the one by the smallest block names (#2291), `t4` parks in
+    `C3b` and then `t5` in `C3a`, the two halves of track 3, each in the way
+    of the other's next working. Neither is under way, so the deadlock check
+    does not hold either back. The widened workload completes thirteen of its
+    eighteen workings. A stall and not a deadlock: no train is part-way along
+    its route.
 
     Two of the eighteen workings are the track-3 shunt, `C3b` to `C3a`, which
     the rotation cannot avoid — station-C has four station tracks and station-A three,
@@ -217,8 +220,14 @@ def test_saturation_widened_to_six_arrival_ends_leaves_one_working_to_order() ->
     assert sum(a is not b for a, b in zip(scenario.requests, widened.requests)) == 16
     m = metrics(run_scenario(layout, _roster, widened))
     assert m.status == "stalled"
-    assert len(m.completed) == 17
-    assert [(stall.id, stall.resource) for stall in m.stalls] == [("t1-3", "C3b")]
+    assert len(m.completed) == 13
+    assert [(stall.id, stall.resource) for stall in m.stalls] == [
+        ("t1-3", "A1"),
+        ("t4-2", "C3a"),
+        ("t4-3", ""),
+        ("t5-3", "C3b"),
+        ("t6-3", "C2"),
+    ]
 
 
 def test_the_obstacle_scenario_stalls_and_names_the_obstacle() -> None:

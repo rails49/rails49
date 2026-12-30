@@ -416,18 +416,19 @@ def by_hand(trace: str) -> list[list[dict[str, Any]]]:
 
 def test_a_throw_is_dropped_on_a_kept_transit_and_on_a_route_ahead() -> None:
     """On `reversing-loops`, `mover` is sent from C4 to C6 and keeps up to
-    A1. `110` is on j2's transit out of C4, which is kept; `113` on j3's
-    transit into C6, on the route ahead of the kept track. Both are dropped.
-    `107` is on j4, on neither, and goes through."""
+    A1. `110` is on j2's transit out of C4, which is kept; `102` on j1's
+    transit into CE1, the end of its first leg, on the route ahead of the
+    kept track. Both are dropped. `107` is on j4, on neither, and goes
+    through."""
     assembly = live("reversing-loops/positions")
     check(assembly, without=NO_WANTED_POINT)
     press(
         assembly, "tc49/schedule/request_wanted", {"train": "mover", "dest": ["C6.A"]}
     )
     assert kept_for(assembly.dispatcher, "j2.C4_A__CE2_A") == "mover"
-    assert kept_for(assembly.dispatcher, "j3.C3b_B__C6_A") is None
+    assert kept_for(assembly.dispatcher, "j1.A1_A__CE1_B") is None
 
-    for addr in ("110", "113", "107"):
+    for addr in ("110", "102", "107"):
         press(assembly, POINT_WANTED, {"addr": addr, "position": "thrown"})
 
     assert by_hand(assembly.trace) == [
@@ -560,22 +561,22 @@ def test_the_picture_at_each_step_of_one_run() -> None:
     assert railroad.picture["requests"] == []
 
 
-def test_a_placement_in_a_block_on_another_train_s_remaining_route_is_refused() -> None:
-    """Property 10's route clause: yard_e is on `freight_1`'s route and not
-    yet kept for it."""
+def test_a_placement_in_a_block_beyond_another_train_s_route_is_accepted() -> None:
+    """Property 10's route clause: yard_e is beyond `freight_1`'s route,
+    which ends at dn_e, its next stopping place (#2291). The placement is
+    accepted, and `freight_1` is expected nowhere further while express_2
+    stands there."""
     railroad = under_way()
-    assert "yard_e" not in railroad.kept()
+    assert railroad.picture["requests"][0]["route"][-1] == "dn_e"
     start = len(railroad.messages)
 
     railroad.deliver(PLACEMENT_WANTED, {"train": "express_2", "block": "yard_e"})
 
     assert railroad.since(start, "tc49/dispatch/placement_refused", *EVENTS) == [
-        (
-            "placement_refused",
-            {"train": "express_2", "block": "yard_e", "reason": "not_free"},
-        )
+        ("track_opened", {"train": "express_2", "pieces": ["up_e"]}),
+        ("train_placed", {"train": "express_2", "block": "yard_e"}),
     ]
-    assert railroad.picture["trains"]["express_2"] == "up_e"
+    assert railroad.picture["requests"][0]["expected"] == []
 
 
 def test_a_removal_opens_everything_kept_and_disputes_a_block_still_occupied() -> None:

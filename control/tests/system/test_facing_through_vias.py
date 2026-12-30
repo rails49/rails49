@@ -56,7 +56,7 @@ def test_a_loop_back_into_the_trains_own_block_leaves_it_turned() -> None:
     press(assembly, REQUEST_WANTED, {"train": TRAIN, "dest": ["home"], "via": ["la"]})
     ticks(assembly, 40)
 
-    [chosen] = events(assembly.trace, "route_chosen")
+    chosen = events(assembly.trace, "route_chosen")[-1]
     assert chosen["route"][::2] == ["home", "stem", "la", "lb", "stem", "home"]
     assert len(events(assembly.trace, "request_completed")) == 1
     assert facing(assembly) == "home.B-to-A"
@@ -69,7 +69,8 @@ def test_a_request_chained_after_the_loop_departs_by_the_end_the_train_faces() -
     press(assembly, REQUEST_WANTED, {"train": TRAIN, "dest": ["yard"]})
     ticks(assembly, 60)
 
-    first, second = events(assembly.trace, "route_chosen")
+    routes = {line["id"]: line for line in events(assembly.trace, "route_chosen")}
+    first, second = routes.values()
     assert second["id"] != first["id"]
     assert second["route"][::2] == ["home", "yard"]
     assert len(events(assembly.trace, "request_completed")) == 2
@@ -97,7 +98,7 @@ def test_a_train_sent_twice_through_a_block_in_one_request_ends_facing_right() -
     press(assembly, REQUEST_WANTED, {"train": TRAIN, "dest": ["yard"], "via": ["la"]})
     ticks(assembly, 50)
 
-    [chosen] = events(assembly.trace, "route_chosen")
+    chosen = events(assembly.trace, "route_chosen")[-1]
     assert chosen["route"][::2] == ["home", "stem", "la", "lb", "stem", "home", "yard"]
     assert len(events(assembly.trace, "request_completed")) == 1
     assert facing(assembly) == "yard.B-to-A"

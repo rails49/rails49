@@ -293,7 +293,7 @@ def test_a_chained_request_departs_by_the_end_opposite_the_one_it_came_in_by() -
     ticks(assembly, 12)
 
     assert ids(assembly, "request_completed") == ["freight_1-1", "freight_1-2"]
-    [chained] = events(assembly.trace, "route_chosen", rid="freight_1-2")
+    chained = events(assembly.trace, "route_chosen", rid="freight_1-2")[0]
     assert chained["route"][:2] == ["dn_w", "crossover.dn_straight"]
 
 
@@ -310,7 +310,7 @@ def test_a_chained_request_after_a_terminal_block_departs_by_its_connected_end()
 
     assert leaves(assembly, "request_rejected") == []
     assert ids(assembly, "request_completed") == ["freight_1-1", "freight_1-2"]
-    [chained] = events(assembly.trace, "route_chosen", rid="freight_1-2")
+    chained = events(assembly.trace, "route_chosen", rid="freight_1-2")[0]
     assert chained["route"][:2] == ["yard_e", "east_ladder.from_dn"]
     granted = events(assembly.trace, "move_granted", rid="freight_1-2")
     assert granted[0]["transit"] == "east_ladder.from_dn"

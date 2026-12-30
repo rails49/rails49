@@ -281,7 +281,7 @@ def test_a_drag_made_once_the_cancel_is_asked_departs_where_the_train_stopped() 
     assert [(c["id"], c["reason"]) for c in cancellations(assembly)] == [
         (first, "revoked")
     ]
-    [chosen] = events(assembly.trace, "route_chosen", rid=second)
+    chosen = events(assembly.trace, "route_chosen", rid=second)[0]
     assert chosen["route"][:2] == ["dn_w", "crossover.dn_straight"]
     assert [line["id"] for line in leaves(assembly, "request_completed")] == [second]
 
@@ -306,7 +306,7 @@ def test_a_drag_admitted_after_the_cancelled_request_retired_departs_too() -> No
     ticks(assembly, 12)
 
     assert [c["id"] for c in cancellations(assembly)] == [first]
-    [chosen] = events(assembly.trace, "route_chosen", rid=second)
+    chosen = events(assembly.trace, "route_chosen", rid=second)[0]
     assert chosen["route"][:2] == ["dn_w", "crossover.dn_straight"]
     assert [line["id"] for line in leaves(assembly, "request_completed")] == [second]
 
@@ -326,7 +326,7 @@ def test_a_drag_chained_before_the_cancel_is_asked_is_cancelled_with_it() -> Non
         (first, "revoked"),
         (second, "revoked"),
     ]
-    assert [line["id"] for line in leaves(assembly, "route_chosen")] == [first]
+    assert {line["id"] for line in leaves(assembly, "route_chosen")} == {first}
 
 
 def test_a_drag_chained_after_a_waiting_request_is_cancelled_with_it() -> None:
