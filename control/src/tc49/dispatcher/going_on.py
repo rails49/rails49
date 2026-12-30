@@ -18,7 +18,7 @@ It reads the rules' table and what the dispatcher passes it, and keeps the
 finishing order alone.
 """
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from itertools import combinations
 
@@ -27,6 +27,7 @@ from bus.inventory import Refusal
 from tc49.dispatcher.finishing import (
     Board,
     Order,
+    OutOfTime,
     finishing,
     for_all,
     giving,
@@ -48,6 +49,14 @@ from tc49.lib.layout import Layout, block_of, opposite_end
 
 DETOUR = 4
 """How many blocks more than a shortest route a longer way may enter."""
+
+SECONDS = 1.0
+"""How long the searches of one grant pass may take, together."""
+
+
+def stands_still() -> float:
+    """A stopwatch that stands still: the searches never run out of time."""
+    return 0.0
 
 
 @dataclass(frozen=True)
@@ -78,24 +87,36 @@ class GoingOn:
     """The legs of one layout with its stopping places, and the last finishing
     order. The trains it covers are those going."""
 
-    def __init__(self, layout: Layout, longest: int) -> None:
+    def __init__(
+        self, layout: Layout, longest: int, stopwatch: Callable[[], float]
+    ) -> None:
         """`longest` is the maximum train length, which makes a block long
-        enough to be a stopping place."""
+        enough to be a stopping place. `stopwatch` gives seconds, read as
+        differences alone."""
         self._legs = Legs(layout, stopping_places(layout, longest))
         self._order: Order = ()
+        self._stopwatch = stopwatch
+        self._began = stopwatch()
 
     def reaches(self, spot: Spot) -> bool:
         """Whether any route leads from `spot` to the destination."""
         return self._legs.reaches(spot)
 
     def keep(self, now: Now) -> None:
-        """The order kept where it still holds, or found again for the trains
-        going that it covers. A train it no longer covers waits as if it had
-        not started."""
+        """Once a grant pass, at its start, from which its searches have
+        `SECONDS`. The order kept where it still holds, or found again for
+        the trains going that it covers. A train it no longer covers waits as
+        if it had not started. Where the time runs out before an order is
+        found, the order stays as it was for the trains still going, so that
+        it covers them at the next pass and the search is tried again."""
+        self._began = self._stopwatch()
         covered = {train for train, _ in self._order}
         going = {t: where for t, where in now.going.items() if t in covered}
         kept = tuple(step for step in self._order if step[0] in going)
-        self._order = finishing(self._legs, _board(now, going), kept)
+        try:
+            self._order = finishing(self._legs, _board(now, going), kept, self._late)
+        except OutOfTime:
+            self._order = kept
 
     def start(self, now: Now, waiting: Mapping[str, Spot]) -> dict[str, Spot]:
         """The trains of `waiting`, each with where it stands on its request,
@@ -105,15 +126,29 @@ class GoingOn:
         stand where it may go, then with those that stand where these may
         go. Where no train is under way and none of them starts, every
         combination of them is tried, the smaller first, by the shortest legs
-        and then by legs up to `DETOUR` blocks longer."""
+        and then by legs up to `DETOUR` blocks longer. Where the time runs
+        out, the trains started so far start, and the rest wait."""
+        started: dict[str, Spot] = {}
+        try:
+            self._start(now, waiting, started)
+        except OutOfTime:
+            pass
+        return started
+
+    def _start(
+        self, now: Now, waiting: Mapping[str, Spot], started: dict[str, Spot]
+    ) -> None:
+        """`start`, which puts each train that starts in `started` once the
+        order kept covers it."""
         covered = {train for train, _ in self._order}
         going = {t: where for t, where in now.going.items() if t in covered}
         held = _board(now, {}).held
-        started: dict[str, Spot] = {}
         for train, spot in waiting.items():
             group = {train: spot}
             while train not in started:
-                order = for_all(self._legs, _board(now, {**going, **started, **group}))
+                order = for_all(
+                    self._legs, _board(now, {**going, **started, **group}), self._late
+                )
                 if order is not None:
                     started |= group
                     self._order = order
@@ -136,7 +171,7 @@ class GoingOn:
                 group |= more
         under_way = any(chain.active for chain in now.table.chains.values())
         if started or now.going or under_way:
-            return started
+            return
         for detour in (0, DETOUR):
             spots = {
                 train: spot._replace(terms=replace(spot.terms, detour=detour))
@@ -145,17 +180,20 @@ class GoingOn:
             for n in range(1, len(spots) + 1):
                 for trains in combinations(spots, n):
                     group = {train: spots[train] for train in trains}
-                    order = for_all(self._legs, _board(now, group))
+                    order = for_all(self._legs, _board(now, group), self._late)
                     if order is not None:
                         self._order = order
-                        return group
-        return started
+                        started |= group
+                        return
 
     def offer(self, now: Now, train: str, spot: Spot) -> Offer | Refused | None:
         """The first leg of `train` from `spot` that may be given, with the
         order it leaves; else why the first leg may not be; None where no
         route leads on from there. A train on a longer way that the order
-        covers takes its next leg in the order, so that it does not circle."""
+        covers takes its next leg in the order, so that it does not circle.
+        Where the time runs out and no leg may be given, the refusal is
+        `unsafe` with no obstacles: the next leg of the order kept needs no
+        search, and every other leg is refused."""
         legs = self._legs.at(spot)
         if not legs:
             return None
@@ -167,10 +205,17 @@ class GoingOn:
         }
         board = _board(now, {**going, train: spot})
         first: Refused | None = None
+        out_of_time = False
         for leg in legs:
             refused = _closed(now.table, train, leg, board)
             if refused is None:
-                order = giving(self._legs, board, train, leg, self._order)
+                try:
+                    order = giving(
+                        self._legs, board, train, leg, self._order, self._late
+                    )
+                except OutOfTime:
+                    out_of_time = True
+                    continue
                 if order is not None:
                     return Offer(train, leg, order)
                 standing = recorded_in(now.table)
@@ -183,6 +228,8 @@ class GoingOn:
                     ],
                 )
             first = first or refused
+        if out_of_time:
+            return Refused(train, Refusal.UNSAFE, [])
         return first
 
     def give(self, offer: Offer) -> None:
@@ -192,6 +239,10 @@ class GoingOn:
     def expected(self, train: str) -> tuple[Leg, ...]:
         """The legs of `train` in the order kept, () where it covers none."""
         return tuple(leg for each, leg in self._order if each == train)
+
+    def _late(self) -> bool:
+        """Whether the searches of this pass have had their time."""
+        return self._stopwatch() - self._began >= SECONDS
 
 
 def _board(now: Now, going: Mapping[str, Spot]) -> Board:

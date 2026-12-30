@@ -60,7 +60,7 @@ from dataclasses import dataclass, field, replace
 from bus.bus import Bus, Payload
 from bus.inventory import DRAINING, OFF, ON, split_device
 
-from tc49.dispatcher.going_on import GoingOn, Now, Offer
+from tc49.dispatcher.going_on import GoingOn, Now, Offer, stands_still
 from tc49.dispatcher.legs import Spot, Terms, closed_to, moves_to_stand, place_of
 from tc49.dispatcher.rules import (
     Active,
@@ -569,6 +569,7 @@ class Dispatcher:
         reread: Callable[[], Roster | None] | None = None,
         add_train: Callable[[str, Callable[[], bool]], None] | None = None,
         join: Callable[[str, str, str, str], bool] | None = None,
+        stopwatch: Callable[[], float] = stands_still,
     ) -> None:
         """The railroad's `roster` is the stock: every train it owns, whether
         anything places it or not. `placement` is train to block, and it is
@@ -596,6 +597,11 @@ class Dispatcher:
         whether it did (`_joined`). It is handed the joining train, the
         train joined, and the end of each that met the other. None joins
         nothing, which is the bench's: "joined" then changes nothing.
+
+        `stopwatch` gives seconds, read as differences alone: the search for
+        a finishing order ends 1 s after the grant pass began (`GoingOn`).
+        The default stands still, so the search never ends early; the process
+        (`__main__.py`) hands it one that runs.
 
         Where the bus holds a kept `state/allocation` row, each request it
         lists is cancelled `revoked`, in the row's order; then each train comes
@@ -627,7 +633,7 @@ class Dispatcher:
         # train keeps a block and gets no request.
         self._kinds = {name: train.kind for name, train in roster.trains.items()}
         longest = layout.max_train_length or max(roster.lengths().values(), default=0)
-        self._going_on = GoingOn(layout, longest)
+        self._going_on = GoingOn(layout, longest, stopwatch)
         # The stamps held against the state topics this app consumes, which
         # are `state/power`, `state/unknown_sensors`, `state/overdue`,
         # `state/set` and `state/taken` (#240). Two power
