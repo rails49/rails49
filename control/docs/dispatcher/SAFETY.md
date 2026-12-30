@@ -1,292 +1,179 @@
 # Safety
 
-How the dispatcher stays deadlock-free. The algorithm choice is recorded
-in [ADR-0003](../adr/0003-route-aware-bankers-safety-check.md) and justified
-against the literature in the
-[deadlock-avoidance survey](../research/deadlock-avoidance-survey.md);
-terminology follows [GLOSSARY.md](../../GLOSSARY.md) and the dispatch model
-[DISPATCH.md](DISPATCH.md).
+How the dispatcher gives trains track so that every train that has set off
+arrives. The dispatch model is [DISPATCH.md](DISPATCH.md), and terminology
+follows [GLOSSARY.md](../../GLOSSARY.md). Known theory is in the
+[deadlock-avoidance survey](../research/deadlock-avoidance-survey.md).
 
 ## Two independent guarantees
 
-Keeping these apart matters — the safety check is routinely misread as a
-collision mechanism, and it is not one.
+The check below is not a collision mechanism.
 
 - **Collision safety** is the track kept for each train, by rules 1 and 2 of
   [RULES.md](RULES.md). This is what keeps two trains off the same track, and
-  it holds regardless of what the safety check believes.
-- **Deadlock freedom** is the safety check below. It never tells a train
-  anything — it only vetoes grants that the rules would otherwise allow.
+  it holds whatever the check says.
+- **Deadlock freedom** is the check. It tells a train nothing. It refuses legs
+  that the rules would allow.
 
-A consequence worth stating: real trains straddle the boundary, and a short
-one can stand between the two blocks' sensors on the connection's points;
-rules 11 to 13 of [RULES.md](RULES.md) handle both without the dispatcher
-knowing how long the train is. The simulator publishes the same readings on its own fixed delays
-([ADR-0047](../adr/0047-the-dispatcher-grants-on-events-and-the-boundary-leaves-the-contract.md)),
-so the two behave identically.
+A real train stands across the boundary between two blocks, and a short one
+can stand between the two blocks' sensors on the connection's points. Rules 11
+to 13 of [RULES.md](RULES.md) handle both, and they use no train length.
 
 ## State
 
-The check is told what rule 6 of [RULES.md](RULES.md) says
-([#2174](https://github.com/rails49/rails49/issues/2174)). `strategy.py` works
-it out from the rules' module. No train length is used.
+An **active** train has a request under way: it has been given its first leg
+and has not arrived. Every other train is **idle**, whether or not a request
+for it is pending.
 
-- **Active** trains have a request under way: launched, not yet completed.
-- **Idle** trains are all the rest — parked, whether or not a request for them
-  is pending. Nothing in the dispatcher will move one, so *every piece kept for
-  it is permanently unavailable*.
-- For an active train `t`: `cur(t)` is the block it was last told into; on a
-  move, the block it is crossing *into*. `rem(t)` is the rest of its route
-  after `cur(t)`, its transits between its blocks, ending at `dest(t)`.
-  `held(t)` is every other piece kept for it, blocks and transits, ahead or
-  behind.
-- A kept transit is told with the transits it conflicts with. A train whose
-  route needs one of them is ordered after the train that keeps the transit
-  (difference 10 of [RULES.md](RULES.md#what-the-rules-change)).
-- The train asking is told with the pieces kept for it and the pieces it asks
-  for, at a launch, a grant and a reach ahead.
-- An active train is told as going nowhere in three cases: rule 5 of
-  [RULES.md](RULES.md) refuses its next move; its move was stopped because a
-  sensor the move reads went `unknown`; a listed join names it. It leaves the
-  check as a train that cannot finish does, and its block and every piece kept
-  for it are idle obstacles.
-- A block with a sensor `unknown`, and a disputed block kept for no train, are
-  `still`: no train is told into them (rule 4), and the check counts them as it
-  counts the idle trains' pieces.
+What the check is told of a train is rule 6 of [RULES.md](RULES.md):
 
-`cur(t)` for a train on a move is the block the move enters, because "frozen"
-means *stops as soon as it physically can*, and that is in that block. The
-block it left stays in `held(t)` until a reading opens it (rule 13), so a
-grant to another train that needs that block can be put off until then
-(difference 9). A long train at rest keeps the pieces its tail covers, the
-block behind or a transit, and they are in `held(t)` as well.
+- A train that runs a leg counts where the leg ends: on the block it ends in,
+  and on the block before as well where the train is longer than that block.
+  The track it still runs over is not told, nor the track behind it.
+- A train at rest counts on every piece kept for it, those under its tail
+  included. A kept transit is told with the transits it conflicts with. An
+  active train is at rest once it has come to the end of its route so far.
 
-`held(t)` is read off the kept track, so the check describes the state it is
-handed whatever asked for it.
+The check brings to their destinations the active trains whose route does not
+reach there yet, and the trains that start. For each it knows the end it leaves
+its block by and the vias still to come. Every other train stands for good
+where it counts: an idle train, cars left by a split, and an active train that
+has its last leg. So does the train a listed join names, and it counts where it
+stands even while it runs.
+
+The check is not told that a block is disputed or a sensor `unknown`. No leg is
+given over such a block
+([DISPATCH.md](DISPATCH.md#which-leg-a-train-is-given)), and rules 4 and 5 keep
+trains out of it. A train a throttle holds counts as any other.
 
 ## The check
 
-```
-safe(state):
-  # memoized over S ⊆ active — the set of trains assumed already finished
-  frozen(t, S)   = ⋃ {{cur(u)} ∪ held(u) : u ∈ active, u ∉ S ∪ {t}}
+A finishing order is a list of legs that brings each of these trains to its
+destination, one leg after the other while nothing else moves. A leg can come
+next where no other train holds a piece of it past its first block. After it
+its train holds the block it ends in, with the block before where the train is
+longer, and nothing else. A train that has arrived stays there for good. The
+legs are those a train is offered
+([DISPATCH.md](DISPATCH.md#which-leg-a-train-is-given)).
 
-  feasible(t, S) = every piece b in rem(t) satisfies
-       b ∉ frozen(t, S)                         # frozen active trains:
-                                                #   where they stand, and
-                                                #   what is kept for them
-     ∧ b ∉ {dest(u) : u ∈ S}                    # finishers, parked
-     ∧ b ∉ idle ∪ still                         # permanent obstacles:
-                                                #   idle trains' pieces, and
-                                                #   blocks no train is told
-                                                #   into
+The dispatcher keeps the last order it found. A leg passes the check in one of
+three ways:
 
-  safe_from(S) = (S == active)
-              or ∃ t ∈ active \ S: feasible(t, S) ∧ safe_from(S ∪ {t})
+1. It is the train's next leg in the kept order, and the rest of that order
+   still works with the train at the end of the leg. The rest is kept. This
+   needs no search.
+2. The kept order covers the train, and a search finds another order from
+   there, with fewer legs than the kept one. That one is kept.
+3. The kept order does not cover the train, and a search finds an order for
+   this train and the ones covered. That one is kept.
 
-  return safe_from(∅)
-```
+The kept order says who can go after whom. It is not a schedule: a train that
+can take a leg by way 2 does not wait for its turn.
 
-Transits appear as any piece. A transit on `rem(t)` is feasible only where no
-frozen train keeps it or a transit it conflicts with. Rule 1 still refuses, at
-the grant, a transit that conflicts with a kept one. The check orders the
-trains so that no grant leads to a wait on one: a transit kept ahead
-([ADR-0029](../adr/0029-a-lock-held-ahead-is-a-block-the-check-must-see.md)),
-and one a waiting train's tail is on, are told the same way.
-
-The check is asked of a `safety_view`. Where `safe()` over all active trains
-holds, that is all of them. Where it does not, `finishable` finds the largest
-set of active trains that can all finish, with the rest frozen where they stand
-and holding what they hold; ties go to the first set in sorted order, so runs
-stay reproducible. A train outside the set, other than the one asking, leaves
-the view, and the blocks it stands in and holds join the idle blocks. The train
-asking stays in the view, judged against the set.
-
-Complexity is `O(2ⁿ · n · L)` for `n` active trains with remaining routes of
-length `≤ L`. At model-railroad train counts this is a few thousand route
-walks per event. If `n` ever grows past comfort, the polynomial — and more
-conservative — orderings of Reveliotis et al. are the fallback; see the
-survey's §2. The search for `finishable` runs only after `safe()` is false, so
-a run with no failure costs one call of `safe()` for it.
+The search tries the positions the trains can come to, and their number grows
+fast with the number of trains. It ends after 1 s
+([DISPATCH.md](DISPATCH.md#time-model)). Two things keep it short. Where two
+trains can end only on the same track, or a train only where another stands for
+good, there is no order and nothing is searched. A train that can go straight
+to its destination, and ends where no other train under way may pass, goes
+first and is not searched over.
 
 ## When it runs
 
-Tentatively apply the grant, evaluate `safe()` on the resulting state, and
-commit the grant only if it holds. A refused train stays parked holding its
-standing block lock, and is reconsidered at every subsequent grant phase.
+- At the start of each grant pass the kept order is tried with the trains where
+  they count now. Where it does not work, another is looked for: for all the
+  trains it covers, or else for as many of them as can arrive, taken by
+  priority. A train left out waits as if it had not started. It is given a leg
+  by way 3 alone.
+- At each start: an order for the trains covered and the ones that start
+  ([DISPATCH.md](DISPATCH.md#which-trains-start)).
+- At each leg, the first one included.
 
-- **Every incremental grant** (next transit + next block).
-- **Every launch**, which is itself an allocation — see route selection below.
-- **Never on release.** Freeing resources cannot invalidate a witness
-  (Lemma 2), so a release needs no check.
-
-## Route selection
-
-Launching a request is safety-checked against candidate routes rather than a
-single one, so a request can route *around* a blockage — or, since a request
-names a set of arrival ends, *finish somewhere else* — instead of waiting for
-it:
-
-```
-launch(req, k):
-  for route in candidates(req, k):     # deterministic order
-      if safe(state with req active on route):
-          commit route; launch; return
-  stay pending
-```
-
-`candidates(req, k)` yields at most `k` routes in the order fixed by the
-dispatch policy — routes to **every** surviving arrival end merged into one
-list, fewest transits, then fewest congested blocks, then a lexicographic
-tie-break, and only routes whose every block fits the train
-([DISPATCH.md](DISPATCH.md#route-selection)). `k` is one budget over that
-merged list, not a budget per arrival end. The congestion count is a function
-of the dispatcher's state and only reorders candidates; nothing in the safety
-argument depends on the order routes are tried.
-
-Where a request names vias, a candidate runs through one end of each, in
-order, and may come to a block or transit more than once: it repeats nothing
-only between two consecutive points of the request. The check is unchanged:
-it is handed the remaining route, and a block that comes twice on it is asked
-about twice, with the same answer.
-
-The route is fixed once chosen, so
-[ADR-0002](../adr/0002-fixed-route-per-request.md) is untouched — and so is
-everything above. Committing the route commits one arrival end with it, which
-is why `dest(t)` in `feasible` is single-valued for every *active* train
-however many ends its request named. The set exists only in the pending queue;
-the safety check never sees it.
+A move on a leg already given is not checked, and neither is track that opens.
 
 ## Why it is deadlock-free
 
-**Lemma 1 (a waiting train is told what it keeps).** A train can wait with
-pieces kept behind it: a tail on a transit or in the block behind, as a train
-longer than its block does, or a block not yet opened behind a train on a move.
-Every piece kept for a train is told to the check, and each transit with the
-transits it conflicts with, so a circular wait through any of them is one the
-check sees. No piece drops out of the analysis.
+Every train that has set off arrives, but for what the next section names.
 
-**Lemma 2 (release monotonicity).** If a state is safe with witness ordering
-`W`, any state reached by releasing resources is safe with the *same* `W`.
-Feasibility only ever requires certain blocks to be unoccupied, and releases
-only unoccupy blocks.
+1. **An order exists when a train starts.** A train starts only where an order
+   is found that covers it and every train covered before it, and that order is
+   kept. Trains that start together are covered by one order. For a train on a
+   longer way it is an order of its longer legs. So the order is there before
+   the first leg is given.
+2. **Each leg leaves a shorter order.** The next leg of the kept order leaves
+   the rest of it, one leg less. Any other leg of a covered train is given only
+   where a search finds an order with fewer legs than the kept one. So no train
+   circles. Only a train that is new to the order makes it longer.
+3. **The first leg of the kept order can always be given.** No train at rest
+   holds a piece of it, and no other train's leg ends on it. Only a train that
+   runs over it can still be in the way. That train runs to the end of its own
+   leg, its tail clears, and the leg is given. It needs no search, so it is
+   given after the 1 s as well.
 
-**Invariant — every reachable state is safe, until a failure.** The empty
-dispatch is trivially safe. Every transition is a checked grant (safe by
-construction), a checked launch (likewise), or a physical advance and release
-(safe by Lemma 2). By induction no unsafe state is reachable by these. A
-deadlocked state is unsafe: in a circular wait no train can be first in any
-ordering, since each needs a block held by a train frozen behind it. Hence no
-deadlock.
+A train runs its leg to the end because nothing stands on it. When the leg is
+given no train at rest holds a piece of it, no other leg ends on it and no
+train comes the other way. After that no other train is given a leg that ends
+on it or comes the other way on it. So a train on its leg waits only for a
+train ahead of it that runs the same way, and it does not stop across a
+junction while it waits ([DISPATCH.md](DISPATCH.md#locking)).
 
-A failure is the one thing outside that induction: a block that comes to read
-occupied on a train's route, or a train placed where another must pass. The
-dispatcher dispatches on the state it knows, so a failure can leave trains
-unable to finish, and that is accepted.
+While no train is new to it, the order loses a leg with each leg given, and
+when it is empty every train has its last leg.
 
-**After a failure** the argument covers the trains that can still finish. The
-trains of `finishable` are safe with the rest frozen, which are permanent
-obstacles to them, and the invariant and Progress below hold over that set. A
-grant is checked against the whole set with the train asking added, so no grant
-makes the set smaller, and a train outside it joins by being granted. The other
-trains wait, and nothing here says that they finish: they may stand in a circular
-wait of their own. What frees them is the block reading clear or a person
-moving a train.
+## What the argument does not cover
 
-**Progress.** In any reachable state with an unfinished train, take a witness
-ordering `t₁…tₖ`. Every piece on `rem(t₁)` is open or kept for `t₁` itself,
-which is what `feasible(t₁, ∅)` establishes now that `frozen` covers what is
-kept for the other trains and not only where they stand. So
-`t₁`'s next transit and block are grantable, and granting them preserves
-safety — `t₁` remains the head of the same witness. The dispatcher re-examines
-waiting trains at every grant phase, so the grant is eventually issued. Each advance
-strictly decreases total remaining route length, a natural number, so every
-active train reaches its destination.
-
-**Outside the guarantee: a route that ends in a block shorter than the
-train.** `safe()` parks a finished train on its last block alone, and no input
-says that it also covers the block behind. A train on a route through that
-block can be granted into a wait for it, until a person gives the first train
-a new request (scenario 3 of
-[#2174](https://github.com/rails49/rails49/issues/2174)). Once the train has
-arrived, what it covers is told as any train's at rest, so no later grant is
-made on the wrong belief.
-
-**A join** is in this argument a request that ends in the block before the
-one the train it names stands in (*Boundary conditions*). The one move that
-follows needs only the last transit and ends with one train fewer, so it
-takes no block from another train and adds no wait.
-
-**Liveness is conditional.** The above covers trains that are *active*. A
-pending request whose every candidate route crosses an idle train's block will
-never launch, because that block is permanently unavailable. So the guarantee
-is:
-
-> Every accepted request completes, **provided** every train blocking a
-> pending request eventually receives a request of its own.
-
-Discharging that proviso is the scheduler's job, not the dispatcher's.
+- **A train longer than the maximum train length.** The stopping places are
+  worked out for that length. A longer train can stand on more than its
+  stopping place and leave another train under way with no way to arrive. It
+  causes no accident: the track under it is kept for it.
+- **Requests that contradict each other.** One train is to end on X by way of
+  Y, and another on Y by way of X. No order covers both. A train that cannot
+  start waits until a person changes a request.
+- **A person's act that leaves no order for all**, such as a placement, a
+  cancel, a split or a join. The trains that cannot arrive wait as if they had
+  not started, and the others go on. A train left out goes on once an order
+  covers it again.
+- **A train with no request in the way.** It moves only when it gets one. A
+  request whose every route leads through its block does not start until then.
+- **How long a train waits.** Others can keep starting, and can keep taking the
+  one track a train asks for. A train that needs a block that is disputed or
+  out of use waits until that ends, and so does one that can only go after it.
+  Max per-request latency measures the wait
+  ([DISPATCH.md](DISPATCH.md#metrics)). A person shortens it by reordering the
+  request list or by allowing more tracks.
 
 ## Boundary conditions
 
-Each of these falls out of the definitions rather than being special-cased,
-and each is worth a test.
+Each of these follows from the sections above, and each but the join has a
+test.
 
-- **Optimism about idle trains is unsound.** If `safe()` treated an idle
-  train's block as free on the grounds that it will move eventually, it could
-  advance a train into a position where the two later wedge each other — the
-  cycle is manufactured by the optimism. Pessimism means the blocked train
-  never launches, so it never gets into that position.
-- **An arrival block held by an idle train is unroutable-to** until that train
-  leaves. Two trains cannot park in one block, so this is correct rather than
-  merely conservative. What arrival-end sets change is only how often it
-  matters: the request is held back when *every* one of its arrival blocks is
-  obstructed, not when one is.
-- **Shared destinations.** Two active trains committed to the same block can
-  never both appear in a witness ordering — the second finds the block parked
-  on — so `safe()` refuses to launch the second while the first is active. Two
-  *requests* whose arrival sets overlap are not shared destinations: each
-  commits to one end at launch, and the second is free to commit to a different
-  block. This is the throughput the sets were added for, and it is bought
-  entirely in route selection — the check above is unchanged.
-- **Completion is a non-event for the proof.** A train leaving the active set
-  changes nothing, because `dest(u)` already modeled its block as permanently
-  held; it simply becomes an idle obstacle under a different name.
-- **Self-intersecting routes.** A route may revisit a block it released
-  earlier. `feasible` handles this already: blocks are checked against *other*
-  trains only.
-- **Starvation is not deadlock.** The argument guarantees that some train
-  always advances and that all active trains finish; it does not bound how
-  long a particular train waits. That is measured by max per-request latency
-  ([DISPATCH.md](DISPATCH.md)). The remedy is a person reordering the
-  request list
-  ([ADR-0080](../adr/0080-the-waiting-requests-are-a-list-a-person-orders.md)),
-  which is orthogonal to safety: the order only chooses which *safe* grant is
-  tried first and can never make an unsafe grant reachable.
-- **A join is a request that ends in the block before.** A join's train is
-  checked, locked and granted as far as the block before the one the train
-  it names stands in, and that train's block is an idle obstacle as any.
-  The one move that follows needs only the last transit, and it ends with one
-  train fewer: the two trains become one in the held block. It is granted
-  only once the train stands in the block before, the held block's lock
-  stays with the train named, and until the request ends the train stays in
-  the check as one that has arrived in the block before, releasing nothing
-  ([#2134](https://github.com/rails49/rails49/issues/2134)). While a join is
-  listed the train it names is granted no move, so an active one is frozen
-  where it stands with what it holds
-  ([#2132](https://github.com/rails49/rails49/issues/2132)).
-- **A train that cannot finish stops only itself.** Where a train's route
-  crosses a permanent obstacle or another stuck train's block, `safe()` over
-  all active trains is false for every grant to every train. So the trains
-  outside `finishable` leave the check: only they, and any train needing what
-  they stand in or hold, wait. The train asking is refused `unsafe` if its own
-  route is blocked, naming what blocks it. Where nothing has failed the set is
-  every active train and the check is unchanged.
+- **An idle train stands for good.** Were its block counted as open because the
+  train will move some day, another train could go to where the two then stand
+  in each other's way. As it is, that train does not set off.
+- **An arrival block held by an idle train** cannot be reached until that train
+  leaves. A request that names another block at the same distance goes there.
+- **Shared destinations.** Two trains that can end only on the same block are
+  in no order together, so the second does not start while the first is under
+  way. Two requests whose arrival ends overlap can be in one order, each ending
+  on a block of its own.
+- **A completion changes nothing.** The order counts a train that arrives as
+  standing for good.
+- **A route may come back to a block it has left.** A leg is compared with what
+  other trains hold, not with its own train's track.
+- **Starvation is not deadlock.** The argument says that every train that has
+  set off arrives. It does not say when.
+- **A train that cannot arrive stops only itself** and the trains that need the
+  track it stands on. The order covers the others.
+- **A join is a request that ends in the block before** the one the train it
+  names stands in. Its last move needs only the last transit and leaves one
+  train fewer, so it takes no block from another train. Until "joined" its
+  train counts in the block before
+  ([DISPATCH.md](DISPATCH.md#requests)).
 
 ## Rigor
 
 Deadlock freedom is established by the written argument on this page. Each
-boundary condition above is backed by a test, one scenario per condition
+boundary condition above but the join is backed by one scenario
 (`tests/system/test_safety_conditions.py`), and a Hypothesis property over the
 real assembly on the bus checks that every train that sets off arrives
 (`tests/system/test_properties.py`). Formal or mechanized verification is out
