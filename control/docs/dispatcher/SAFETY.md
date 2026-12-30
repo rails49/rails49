@@ -287,7 +287,7 @@ and each is worth a test.
 
 Deadlock freedom is established by the written argument on this page. Each
 boundary condition above is backed by a test, one scenario per condition
-(`tests/system/test_safety_conditions.py`), and the safety invariant is checked
-by a Hypothesis property over the real assembly on the bus
+(`tests/system/test_safety_conditions.py`), and a Hypothesis property over the
+real assembly on the bus checks that every train that sets off arrives
 (`tests/system/test_properties.py`). Formal or mechanized verification is out
 of scope.

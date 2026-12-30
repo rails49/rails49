@@ -1,15 +1,14 @@
 """A person's gestures and detector faults, at any moment, over the assembly.
 
-The four properties of ARCHITECTURE.md draw placements and request sequences
+The three properties of ARCHITECTURE.md draw placements and request sequences
 and then let the railroad run. The railroad also gets a person's gestures at
 any moment, and detector readings no train caused, and the bugs those inputs
 made were found by review rather than by a test (#806, #836, #811, #791).
 This drives them as a Hypothesis state machine over the live assembly: each
 step is one gesture, one reading or one turn of the live loop, and after
 every message the bus delivers the rules on kept track hold (#1042), and a
-train granted a move has no permanent obstacle on what is left of its route
-(#1150): a reading or a placement can leave `safe()` false, so it is not what
-holds here. The invariants over what the bus shows hold too
+train granted a move has no train with no request on what is left of its route
+(#1150). The invariants over what the bus shows hold too
 (`tests/invariants.py`, ADR-0096), and no allocation names one block for two
 trains.
 
@@ -38,7 +37,6 @@ from hypothesis.stateful import (
 )
 
 from tc49.dispatcher.rules import broken
-from tc49.dispatcher.strategy import state_view
 from tc49.lib.layout import Layout
 from tc49.lib.roster import Roster
 from tc49.lib.scenario import TrainSpec
@@ -46,7 +44,6 @@ from tests.generate import ENDS, LAYOUTS, ROSTERS, fixture_yaml, scenarios
 from tests.harness import (
     Assembly,
     Store,
-    actives,
     assemble_live,
     press,
     settled,
@@ -97,11 +94,16 @@ def assembled(
         assert broken(assembly.dispatcher.state.table) == [], f"after {topic} {payload}"
 
     def grant(topic: str, payload: Payload) -> None:
-        state = assembly.dispatcher.state
-        train = str(payload["train"])
-        if train in actives(state):
-            _cur, rem, idle, _held = state_view(state)
-            assert not set(rem[train]) & set(idle), f"after granting {payload}"
+        picture = assembly.bus.last_values[ALLOCATION]
+        started = {row["train"]: row for row in picture["requests"] if "route" in row}
+        row = started.get(payload["train"])
+        if row is None:
+            return
+        ahead = set(row["route"][row["standing"] + 1 :])
+        for train, track in picture["kept"].items():
+            # A join's route ends in the block of the train it names.
+            if train not in started and train != row.get("join"):
+                assert not ahead & set(track["pieces"]), f"{train}, after {payload}"
 
     def one_train_a_block(topic: str, payload: Payload) -> None:
         blocks = list(payload["trains"].values())

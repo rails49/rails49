@@ -106,10 +106,10 @@ which block (`resource`), how many candidates it blocked (the list's length)
 makespan aggregates.
 
 This turns the conditional-liveness proviso of SAFETY.md from a paragraph into
-a visible, tested output. The same detector powers property 2 in
-[ARCHITECTURE.md](../ARCHITECTURE.md#tests): any *other* cause of quiescence is a
-policy bug. The simulator's event budget survives only as a backstop against
-a live-lock bug, never as the normal stop condition.
+a visible, tested output. Any *other* cause of quiescence is a policy bug:
+property 1 of [ARCHITECTURE.md](../ARCHITECTURE.md#tests) checks that no train
+comes to rest on its way. The simulator's event budget survives only as a
+backstop against a live-lock bug, never as the normal stop condition.
 
 ## Named scenarios
 

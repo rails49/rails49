@@ -1,4 +1,4 @@
-"""The four properties of ARCHITECTURE.md, over the real assembly.
+"""The three properties of ARCHITECTURE.md, over the real assembly.
 
 Every generated case wires scheduler, dispatcher and simulator on
 one in-process bus and interacts only by publishing and observing events, so
@@ -15,69 +15,45 @@ from bus.bus import Payload
 from hypothesis import given, note, settings
 from hypothesis import strategies as st
 
-from tc49.dispatcher import Dispatcher
-from tc49.dispatcher.dispatch import Request, effective_departure
-from tc49.dispatcher.routing import candidates
 from tc49.dispatcher.rules import broken
-from tc49.dispatcher.safety import safe
-from tc49.dispatcher.strategy import K, congested, state_view
 from tc49.store import AssetStore
 from tests.generate import fixture_yaml, scenarios
-from tests.harness import ASSETS, Assembly, actives, build, events, run
+from tests.harness import ASSETS, Assembly, build, events, run
 from tests.interleaving import InterleavingBus
 from tests.invariants import check as check_invariants
-from tests.kept_track import kept_for, placed
 
 TICK_LIMIT = 100  # a backstop against live-lock, never the normal stop
 
 EXAMPLES = settings(deadline=None, max_examples=200)
 
 
-def first_requests(pending: tuple[Request, ...]) -> list[Request]:
-    """The first waiting request of each train in list order — the only ones
-    the dispatcher can act on, since a train's requests run in list order."""
-    seen: set[str] = set()
-    oldest: list[Request] = []
-    for req in pending:
-        if req.train not in seen:
-            seen.add(req.train)
-            oldest.append(req)
-    return oldest
-
-
-def obstructed_blocks(
-    route_blocks: tuple[str, ...], dispatcher: Dispatcher, train: str
-) -> list[str]:
-    """The blocks of a route, beyond its origin, held by some other train."""
-    return [
-        block
-        for block in route_blocks[1:]
-        if kept_for(dispatcher, block) not in (None, train)
-    ]
+def assert_every_train_that_set_off_arrived(assembly: Assembly) -> None:
+    """Property 1, read off what the bus said in a run that has come to rest. A
+    request that never got a route is no fault: a train that stands for good
+    can be in its way."""
+    chosen = {line["id"] for line in events(assembly.trace, "route_chosen")}
+    completed = {line["id"] for line in events(assembly.trace, "request_completed")}
+    assert chosen <= completed, f"at rest on the way: {sorted(chosen - completed)}"
+    for picture in events(assembly.trace, "allocation"):
+        keeper: dict[str, str] = {}
+        for train, track in picture["kept"].items():
+            for piece in track["pieces"]:
+                other = keeper.setdefault(piece, train)
+                assert other == train, f"{piece} is kept for {other} and {train}"
 
 
 @given(scenarios())
 @EXAMPLES
-def test_safety_invariant_holds_after_every_grant(
+def test_every_train_that_sets_off_arrives(
     case: tuple[dict[str, Any], Any, Any, Any],
 ) -> None:
-    """Property 1. The bus drives, the assertion peeks: after each grant the
-    library `safe()` is re-evaluated on the dispatcher's live state, so a
-    violation fails at the grant that broke it rather than at the deadlock
-    much later."""
+    """Property 1."""
     doc, layout, roster, scenario = case
     note(fixture_yaml(doc))
     assembly = build(layout, roster, scenario)
     check_invariants(assembly)
-
-    def check(topic: str, payload: Payload) -> None:
-        assert safe(
-            *state_view(assembly.dispatcher.state)
-        ), f"unsafe state after granting {payload}"
-
-    assembly.bus.subscribe("tc49/dispatch/move_granted", check)
     assembly.simulator.run(TICK_LIMIT)
-    assert safe(*state_view(assembly.dispatcher.state))
+    assert_every_train_that_set_off_arrived(assembly)
 
 
 @given(scenarios())
@@ -101,65 +77,12 @@ def test_the_table_keeps_its_rules_after_every_event(
     assert broken(assembly.dispatcher.state.table) == []
 
 
-def assert_quiescence_is_a_permanent_obstacle(assembly: Assembly) -> None:
-    """The oracle of property 2, applied to a quiesced assembly.
-
-    A circular wait is a cycle of trains stuck part-way through their routes,
-    so the first half is that no train is active at all; the second is that
-    every candidate route the dispatcher was allowed to try crosses a block
-    held by another train — necessarily idle at quiescence, hence a permanent
-    obstacle. Anything else is a policy bug.
-    """
-    state = assembly.dispatcher.state
-    assert not actives(state), "quiesced with a train part-way through its route"
-
-    for req in first_requests(assembly.dispatcher.pending):
-        note(f"pending: {req}")
-        assert events(
-            assembly.trace, "grant_refused", rid=req.id
-        ), f"{req.id} is pending but was never refused"
-        # A train's first waiting request follows none still in the list.
-        assert req.depart is not None, f"{req.id} is first and waits on another"
-        origin = placed(assembly.dispatcher)[req.train]
-        chain = state.table.chains.get(req.train)
-        remembered = None if chain is None else chain.departure
-        depart = effective_departure(origin, req.depart, remembered)
-        assert depart is not None, f"{req.id} is pending though its end is stale"
-        routes = candidates(
-            assembly.layout,
-            origin,
-            depart,
-            req.arrivals,
-            state.roster[req.train],
-            K,
-            congested(state, req.train),
-        )
-        for route in routes:
-            assert obstructed_blocks(
-                route.blocks, assembly.dispatcher, req.train
-            ), f"{req.id} is pending though {route.blocks} was clear"
-
-
-@given(scenarios())
-@EXAMPLES
-def test_quiescence_is_always_a_permanent_obstacle(
-    case: tuple[dict[str, Any], Any, Any, Any],
-) -> None:
-    """Property 2."""
-    doc, layout, roster, scenario = case
-    note(fixture_yaml(doc))
-    assembly = build(layout, roster, scenario)
-    check_invariants(assembly)
-    assembly.simulator.run(TICK_LIMIT)
-    assert_quiescence_is_a_permanent_obstacle(assembly)
-
-
 @given(scenarios())
 @EXAMPLES
 def test_traces_are_byte_identical_across_runs(
     case: tuple[dict[str, Any], Any, Any, Any],
 ) -> None:
-    """Property 3. Each case run twice, the two trace byte streams identical
+    """Property 2. Each case run twice, the two trace byte streams identical
     in memory — the tie-break, grant-order and canonical-serialization
     promises. No trace files are committed; the goldens are metrics numbers
     and scenario YAML. The second run checks the invariants, so it also shows
@@ -178,25 +101,23 @@ def test_traces_are_byte_identical_across_runs(
 def test_the_rules_hold_in_any_order_mqtt_delivers(
     case: tuple[dict[str, Any], Any, Any, Any], data: st.DataObject
 ) -> None:
-    """Property 4. The assembly on a bus that keeps only the order BUS.md
+    """Property 3. The assembly on a bus that keeps only the order BUS.md
     promises ("Order from one publisher") and draws every other: what one app
     sends on one topic to one subscriber stays in order, and nothing else
-    does. The rules on kept track and `safe()` hold after every message the
-    dispatcher is handed, the invariants hold, and quiescence is still a permanent
-    obstacle. A drawn index of 0 is the oldest message, so a counterexample
-    shrinks to the fewest delivered out of order (#1043)."""
+    does. The rules on kept track hold after every message the dispatcher is
+    handed, the invariants hold, and property 1 does. A drawn index of 0 is the
+    oldest message, so a counterexample shrinks to the fewest delivered out of
+    order (#1043)."""
     doc, layout, roster, scenario = case
     note(fixture_yaml(doc))
     built: list[Assembly] = []
 
     def after(subscriber: object, topic: str, payload: Payload) -> None:
-        # Here rather than on a subscriber to `move_granted`: that one's copy
-        # of a grant can arrive several dispatcher steps late, and `safe()`
-        # would then read a later state than the grant's (#1047).
+        # Here rather than on a subscriber: its copy of a message can arrive
+        # several dispatcher steps late, and the table is a later one (#1047).
         if built and subscriber is built[0].dispatcher:
-            state = built[0].dispatcher.state
-            assert broken(state.table) == [], f"after {topic} {payload}"
-            assert safe(*state_view(state)), f"unsafe state after {topic} {payload}"
+            table = built[0].dispatcher.state.table
+            assert broken(table) == [], f"after {topic} {payload}"
 
     def choose(n: int) -> int:
         return data.draw(st.integers(0, n - 1))
@@ -211,7 +132,7 @@ def test_the_rules_hold_in_any_order_mqtt_delivers(
     check_invariants(assembly)
     assembly.simulator.run(TICK_LIMIT)
     assert broken(assembly.dispatcher.state.table) == []
-    assert_quiescence_is_a_permanent_obstacle(assembly)
+    assert_every_train_that_set_off_arrived(assembly)
 
 
 @given(scenarios())

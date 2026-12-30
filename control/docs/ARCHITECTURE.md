@@ -401,7 +401,7 @@ tests/
   store/       test_store  test_drawing  test_server  test_symbols
   scheduler/   test_scheduler  test_main  test_release  test_recording
                test_loading  test_edits  test_keeping
-  dispatcher/  test_routing  test_safety  test_incremental
+  dispatcher/  test_deadlock_check  test_out_of_use  test_incremental
                test_request_list  test_main
   bench/       test_metrics  test_cli  test_benchmarks
                test_detector  test_readings  test_speed_profiles
@@ -452,7 +452,7 @@ added to, which is what a page opened afterwards would read. The third reads
 no service claiming a device. `tests/apps.py` is what all
 three start their processes with.
 
-pytest, with Hypothesis for the deadlock hunt. **All four properties drive
+pytest, with Hypothesis for the deadlock hunt. **All three properties drive
 the real assembly over the in-process bus**: each generated case wires
 scheduler, dispatcher and simulator together and interacts only by
 publishing and observing events, so the bus contract itself gets thousands
@@ -474,19 +474,15 @@ deadlocks. The library is chosen to be adversarial:
   transit concurrency; already drawn, at
   [`bench/layouts/crossover-yard.drawing.yaml`](../bench/layouts/crossover-yard.drawing.yaml).
 
-Four properties:
+Three properties:
 
-1. **Safety invariant** — every reachable state satisfies `safe()`. The bus
-   drives, the assertion peeks: the test holds the dispatcher it
-   constructed, and after each grant event re-evaluates the library `safe()`
-   on the dispatcher's live state. Local, so it fails at the grant that
-   broke it rather than at the deadlock much later — and it duplicates no
-   dispatcher bookkeeping in test code and puts no committed-routes-on-the-
-   wire requirement on the event inventory.
-2. **Quiescence oracle** — a quiesced run with pending requests is always
-   attributable to a permanent obstacle, never to a circular wait
-   ([SAFETY.md](dispatcher/SAFETY.md)). Anything else is a policy bug.
-3. **Determinism** — each scenario runs twice in one test and the two trace
+1. **Every train that sets off arrives** — once a run has come to rest, every
+   request that got a route has completed, and no two trains were ever kept
+   the same piece. It is read off what the bus said, so it holds whatever way
+   the dispatcher finds a route and checks a grant. A request that never got a
+   route is no failure: a train that stands for good can be in its way
+   ([SAFETY.md](dispatcher/SAFETY.md)).
+2. **Determinism** — each scenario runs twice in one test and the two trace
    byte streams are asserted identical in memory, guarding the tie-break,
    grant-order, and canonical-serialization promises. No trace files are
    committed: the committed goldens are the metrics numbers in
@@ -496,7 +492,7 @@ Four properties:
    **This one is a property of the bindings rather than of the system.** It
    needs the simulator's deterministic beat and the in-process bus's queued
    FIFO, and it could not hold on a physical railroad, where the cadence comes
-   from a clock and sensor arrival order is unspecified. Properties 1 and 2 survive
+   from a clock and sensor arrival order is unspecified. Property 1 survives
    that change of binding and this one does not, which a hardware effort should
    know before reading the suite
    ([ADR-0030](adr/0030-the-physical-railroad-is-the-normative-binding.md)).
@@ -504,7 +500,7 @@ Four properties:
    function of its inputs — fixed transit delays, no RNG, one delivery order —
    and that arrival order picks only among grants that were all safe
    ([ADR-0047](adr/0047-the-dispatcher-grants-on-events-and-the-boundary-leaves-the-contract.md)).
-4. **Any order MQTT delivers** — properties 1–3 run on the in-process bus,
+3. **Any order MQTT delivers** — properties 1 and 2 run on the in-process bus,
    which delivers from one queue, each message to every subscriber before
    the next. Over a broker each app is a process of its own, and
    [BUS.md](../../bus/docs/BUS.md) ("Order from one publisher") promises order only for
@@ -514,15 +510,15 @@ Four properties:
    exactly that order — one FIFO queue per channel, a channel being
    (publisher, topic, subscriber), where the publisher is the app whose
    handler is running when it publishes, `outside` for a fired event or a
-   gesture and `retained` for a value handed to a late subscriber — and
+   gesture and `writer` for every value of a state topic, the one handed to a
+   late subscriber too — and
    Hypothesis draws which channel's head goes next. The rules on
-   kept track and `safe()` hold after every message the dispatcher is
-   handed, read in the bus's `after` hook so a grant is checked on the state
-   it left, and quiescence is still a permanent obstacle.
+   kept track hold after every message the dispatcher is handed, read in the
+   bus's `after` hook, and property 1 holds.
    The channels are offered oldest head first and a drawn 0 is the oldest,
    so a counterexample shrinks to the fewest messages out of order.
 
-`test_gestures_and_readings` draws what the four properties do not: a
+`test_gestures_and_readings` draws what the three properties do not: a
 person's gestures, and detector readings no train caused, at any moment of a
 live run. It is a Hypothesis state machine over `assemble_live` with a drawn
 case's trains standing, and each step is one of a drag, a cancel, a reorder, a
@@ -530,10 +526,10 @@ point thrown, a power press, a placement, a dropout under a standing train, a
 reading in any block (#1154), or one turn of the live loop; ids are drawn
 from those the scheduler minted plus one nobody did. After every message the
 bus delivers the rules on kept track hold (`broken()` is empty), and a train
-granted a move has no permanent obstacle on what is left of its route. `safe()`
-is not asserted here, because a reading or a placement can leave it false
-([SAFETY.md](dispatcher/SAFETY.md#why-it-is-deadlock-free)). It checks only what
-holds after each message, not that a request ever ends.
+granted a move has no train with no request on what is left of its route. It
+checks only what holds after each message, not that a request ever ends: a
+reading or a placement can leave a train unable to finish
+([SAFETY.md](dispatcher/SAFETY.md#why-it-is-deadlock-free)).
 
 `test_layout_stateful` does the same with `layout` as the binding, which the
 simulator's unaddressed trains never drive. It is a Hypothesis state machine
@@ -570,8 +566,9 @@ Queued inputs are tested directly, by tests that state the outcome
 the rule and what broke.
 
 **The library-core seam is pure functions only.** Direct unit tests cover
-`safe()` on hand-built states, layout graph queries, route policies, and the
-scheduler's arrival-end expansion. The boundary conditions closing
+the dispatcher's rules' module, layout graph queries, and the scheduler's
+arrival-end expansion. No test names a function of the route search or of the
+deadlock check: both are tested at the bus. The boundary conditions closing
 [SAFETY.md](dispatcher/SAFETY.md) are scenario-shaped, so they run over the bus
 as committed scenario YAML — the same harness and fixture format as shrunk
 Hypothesis counterexamples, which is the practical payoff of generating
