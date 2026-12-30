@@ -1,10 +1,9 @@
 """The Hypothesis generator: scenario documents over the fixed layout library.
 
-Deadlock is a property of request interleaving, not of exotic topology
-(ARCHITECTURE.md, tests), so the layouts are hand-written and fixed and the
-search pressure goes on placements and chained request sequences. Arrival-end
-*sets* are drawn too, and shrink toward singletons, so a counterexample
-reduces to the tightest request that still breaks.
+The layouts are hand-written and fixed (`tests/cases.py` draws the layout too),
+and the search pressure goes on placements and chained request sequences.
+Arrival-end *sets* are drawn too, and shrink toward singletons, so a
+counterexample reduces to the tightest request that still breaks.
 
 What is drawn is a scenario document — the very mapping a
 ``*.scenario.yaml`` file holds — and it is validated by the asset store on
