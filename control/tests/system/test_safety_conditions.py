@@ -206,7 +206,7 @@ def test_a_train_that_cannot_finish_stops_only_itself() -> None:
     # failure is what a detector does to a running railroad. stuck is under way
     # for C6 when C3b, on its way and held by nobody, reads occupied. The
     # drain ends with its move, a person turns the power on, and it waits at
-    # CE1, the end of its route, refused the leg over the block `held` (#2291).
+    # CE1, the end of its route, refused the leg over the block `held`.
     # running, on track clear of it, launches and finishes.
     layout, roster, _ = load("reversing-loops/saturation")
     stuck, running = "t1", "t3"
