@@ -1,7 +1,7 @@
-"""A train with no request on the shortest way of another holds it up: the
-other train takes the shortest ways alone (#2291).
+"""A train with no request on the shortest route of another holds it up: the
+other train takes the shortest routes alone, and none round the idle train.
 
-Where there is no way round, the refusal names that train:
+Where there is no route round, the refusal names that train:
 `tests/system/test_safety_conditions.py`, boundary condition 1.
 """
 
@@ -33,7 +33,7 @@ def bypass() -> Layout:
     )
 
 
-def test_a_train_with_no_request_on_the_shortest_way_holds_up_the_other() -> None:
+def test_a_train_with_no_request_on_the_shortest_route_holds_up_the_other() -> None:
     """`runner` waits, refused `held` on `short`, where `parked` stands, and
     does not go round by `a` and `b`."""
     assembly = assemble_live(

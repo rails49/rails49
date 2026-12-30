@@ -205,8 +205,8 @@ Of a symbol: one of its own transits, named on its kind: a turnout's
 `straight` and `diverging`, a slip's `a`, `b` and `slip`. No kind's legs are
 named for its positions ([DRAWING.md](docs/store/DRAWING.md#hardware-ids)).
 Of a route: the part from where the train stands, or where the leg before
-ends, to the next **stopping place**, via or destination. A route grows by one
-leg at a time.
+ends, to the next **stopping place**, via or destination
+([DISPATCH.md](docs/dispatcher/DISPATCH.md#route-selection)).
 _Avoid_: symbol transit, branch
 
 **Way**:
@@ -568,22 +568,21 @@ _Avoid_: way point, waypoint, intermediate stop
 
 **Route**:
 A train's path for a request: an alternating sequence of blocks and
-transits. It grows by one **leg** at a time and is fixed up to where it ends.
-No block or transit comes twice between two consecutive points of its request
+transits. It grows by one **leg** at a time and is fixed up to where it ends
 ([DISPATCH.md](docs/dispatcher/DISPATCH.md#semantics)).
 _Avoid_: itinerary, journey, plan
 
 **Stopping place**:
-A block at least as long as the **maximum train length** that is one of
-these: a block without which the track plan still holds together, a terminal
-block, or a one-way block. On its way a train stops only at stopping places,
-vias and its destination.
+A block where a train on its way may stop: one at least as long as the
+**maximum train length** that is also a block without which the track plan
+still holds together, a terminal block, or a one-way block
+([DISPATCH.md](docs/dispatcher/DISPATCH.md#route-selection)).
 _Avoid_: siding, halt
 
 **Finishing order**:
 Legs one after the other, from stopping place to stopping place, that bring
-every train under way to its destination. The dispatcher keeps the last one it
-found, and gives a leg only where it leaves a shorter one.
+every train under way to its destination
+([SAFETY.md](docs/dispatcher/SAFETY.md#the-check)).
 _Avoid_: witness, safe sequence
 
 **Split**:

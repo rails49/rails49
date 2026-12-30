@@ -181,8 +181,8 @@ def test_saturation_widened_to_six_arrival_ends_completes_thirteen_of_eighteen()
     That account is `reversing-loops-v0`'s history and its counts are v0's.
     ADR-0080 retired the aging rule: the waiting requests are a list a person
     orders, and the person is the bound refusal counts were. A batch run has
-    nobody to order it. Since a train takes the shortest way and, between
-    equal ones, the one by the smallest block names (#2291), `t4` parks in
+    nobody to order it. Since a train takes the shortest route and, between
+    equal ones, the one by the smallest block names, `t4` parks in
     `C3b` and then `t5` in `C3a`, the two halves of track 3, each in the way
     of the other's next working. Neither is under way, so the deadlock check
     does not hold either back. The widened workload completes thirteen of its

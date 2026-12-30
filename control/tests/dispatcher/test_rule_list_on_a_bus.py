@@ -563,7 +563,7 @@ def test_the_picture_at_each_step_of_one_run() -> None:
 
 def test_a_placement_in_a_block_beyond_another_train_s_route_is_accepted() -> None:
     """Property 10's route clause: yard_e is beyond `freight_1`'s route,
-    which ends at dn_e, its next stopping place (#2291). The placement is
+    which ends at dn_e, its next stopping place. The placement is
     accepted, and `freight_1` is expected nowhere further while express_2
     stands there."""
     railroad = under_way()

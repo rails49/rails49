@@ -328,7 +328,7 @@ def test_a_drag_mid_route_runs_from_the_block_its_train_arrives_in() -> None:
 def test_a_drag_mid_route_to_an_end_out_of_reach_is_answered_at_the_launch() -> None:
     """The same drag to up_w.A instead. It comes while the route before it
     does not yet reach yard_e, so where it starts is not known and admission
-    takes it (#2291). The launch stage, from yard_e, finds no way and rejects
+    takes it. The launch stage, from yard_e, finds no route and rejects
     it `unreachable`.
     """
     layout, _roster, _ = load("crossover-yard/meet")

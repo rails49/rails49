@@ -1,4 +1,4 @@
-"""A train runs from one stopping place to the next (#2291), at the bus.
+"""A train runs from one stopping place to the next, at the bus.
 
 Its route grows by one leg at a time, and a leg is given only where an order
 remains in which every train under way arrives.
