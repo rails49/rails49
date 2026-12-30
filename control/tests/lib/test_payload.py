@@ -228,10 +228,9 @@ def test_a_chosen_route_reads_as_the_id_and_the_names_in_order() -> None:
         {
             "id": "freight_1-1",
             "route": ["yard_w", "west_ladder.to_dn", "dn_w"],
-            "k_tried": 2,
         }
     ) == Chosen("freight_1-1", ("yard_w", "west_ladder.to_dn", "dn_w"))
-    assert chosen({"id": "freight_1-1", "route": ["yard_w"], "k_tried": 0}) == Chosen(
+    assert chosen({"id": "freight_1-1", "route": ["yard_w"]}) == Chosen(
         "freight_1-1", ("yard_w",)
     )
 

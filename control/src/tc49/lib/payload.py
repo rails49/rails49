@@ -421,25 +421,19 @@ def granted_aspect(payload: object) -> str | None:
 
 @dataclass(frozen=True)
 class Chosen:
-    """The request a launch fixed a route for, and the route it fixed:
-    the alternating sequence of block and transit names, a single block for
-    the degenerate already-there case."""
+    """A request and its route from its start to its end so far: block and
+    transit names in turn, a single block for the degenerate already-there
+    case."""
 
     id: str
     route: tuple[str, ...]
 
 
 def chosen(payload: object) -> Chosen | None:
-    """The route choice the payload names, or None where it names none.
+    """The route a `route_chosen` payload names, or None where it names none.
 
-    The route is read as a sequence of names and not as a path: that the
-    entries alternate, that each names something, and that the something is
-    reachable are the layout's questions and the chooser's, and a reader that
-    asked them would be re-deriving the route rather than reading it. How
-    much of one a consumer needs is its own — the scheduler wants the first
-    block and the transit off it, and stops there.
-
-    `k_tried` is left behind with them: it is on the trace and read by nothing.
+    The names are not checked: they may not alternate, and the layout may not
+    hold them.
     """
     rid = readable_id(payload)
     if rid is None:

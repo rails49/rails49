@@ -347,9 +347,7 @@ def test_a_granted_move_nose_first_into_a_terminal_block_faces_the_buffer() -> N
 
 
 def chose(bus: InProcessBus, request: str, route: list[str]) -> None:
-    bus.publish(
-        "tc49/dispatch/route_chosen", {"id": request, "route": route, "k_tried": 1}
-    )
+    bus.publish("tc49/dispatch/route_chosen", {"id": request, "route": route})
     bus.drain()
 
 
@@ -628,7 +626,7 @@ def test_facing_is_published_only_when_it_moves() -> None:
     bus.publish("tc49/dispatch/request_admitted", {"id": "freight_1-1", "dest": []})
     bus.publish(
         "tc49/dispatch/route_chosen",
-        {"id": "freight_1-1", "route": ["yard_w"], "k_tried": 0},
+        {"id": "freight_1-1", "route": ["yard_w"]},
     )
     bus.drain()
     assert len(seen) == 1
@@ -1871,7 +1869,6 @@ def test_a_leaf_the_scheduler_does_not_act_on_is_ignored() -> None:
         {
             "id": "express_2-1",
             "route": ["up_e", "east_ladder.from_up", "yard_e"],
-            "k_tried": 1,
         },
     )
     announce(bus, "track_kept", {"train": "freight_1", "pieces": ["dn_w"]})

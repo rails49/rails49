@@ -226,14 +226,12 @@ def bypass() -> Layout:
     )
 
 
-def launch_around(
-    parked: str, requested: frozenset[str] = frozenset()
-) -> Launched | Refused | None:
-    """`runner` in `home` asks for `dest`, with `parked` standing in `parked`;
-    `requested` are the trains with a request."""
+def launch_around(parked: str) -> Launched | Refused | None:
+    """`runner` in `home` asks for `dest`, with `parked` standing in `parked`,
+    which has no request."""
     layout = bypass()
     table = keep(keep(Table(layout), "runner", "home"), "parked", parked)
-    state = Stand(all_clear(table), {"runner": 600, "parked": 600}, given=requested)
+    state = Stand(all_clear(table), {"runner": 600, "parked": 600}, given=frozenset())
     request = Request("r-1", "runner", "home.B", ("dest.A",), 0)
     return launch(request, "home", "home.B", state)
 
@@ -244,7 +242,6 @@ def test_a_longer_route_around_a_train_with_no_request_is_launched() -> None:
 
     assert isinstance(launched, Launched)
     assert launched.route.blocks == ("home", "a", "b", "dest")
-    assert launched.k_tried == 1
 
 
 def test_with_no_route_around_it_the_refusal_names_the_train() -> None:
@@ -253,15 +250,6 @@ def test_with_no_route_around_it_the_refusal_names_the_train() -> None:
 
     assert isinstance(refused, Refused)
     assert {"resource": "dest", "holder": "parked"} in refused.obstacles
-
-
-def test_a_train_with_a_request_of_its_own_is_not_steered_around() -> None:
-    """Restates `test_routes_around_idle_trains.py`: it moves on by itself,
-    so the shortest route is tried first."""
-    launched = launch_around("short", frozenset({"runner", "parked"}))
-
-    assert isinstance(launched, Launched)
-    assert launched.k_tried == 2
 
 
 # -- restated from test_stuck_trains.py ---------------------------------------
@@ -827,7 +815,6 @@ def test_the_route_search_leaves_out_a_disputed_block_with_no_train_in_it() -> N
 
     assert isinstance(launched, Launched)
     assert launched.route.blocks == ("home", "a", "b", "dest")
-    assert launched.k_tried == 1
 
 
 def test_a_request_whose_every_route_crosses_a_disputed_block_waits_held() -> None:

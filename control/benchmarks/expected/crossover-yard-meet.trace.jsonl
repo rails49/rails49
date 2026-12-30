@@ -21,12 +21,12 @@
 {"time":0.0,"event":"unfit","at":0.0,"trains":[]}
 {"time":0.0,"event":"broken","at":0.0,"rules":[]}
 {"time":0.0,"event":"request_admitted","id":"freight_1-1","dest":["yard_e.A"],"via":[],"pruned":[{"end":"yard_e.B","reason":"no_entry"}]}
-{"time":0.0,"event":"route_chosen","id":"freight_1-1","route":["yard_w","west_ladder.to_dn","dn_w","crossover.dn_straight","dn_e","east_ladder.from_dn","yard_e"],"k_tried":1}
+{"time":0.0,"event":"route_chosen","id":"freight_1-1","route":["yard_w","west_ladder.to_dn","dn_w","crossover.dn_straight","dn_e","east_ladder.from_dn","yard_e"]}
 {"time":0.0,"event":"track_kept","train":"freight_1","pieces":["west_ladder.to_dn","dn_w"]}
 {"time":0.0,"event":"align","connection":"west_ladder","transit":"to_dn","points":[]}
 {"time":0.0,"event":"allocation","at":0.0,"trains":{"express_2":"up_e","freight_1":"yard_w"},"crossing":{},"kept":{"express_2":{"pieces":["up_e"],"told":1},"freight_1":{"pieces":["yard_w","west_ladder.to_dn","dn_w"],"told":1}},"requests":[{"id":"freight_1-1","train":"freight_1","depart":"yard_w.B","dest":["yard_e.A"],"via":[],"route":["yard_w","west_ladder.to_dn","dn_w","crossover.dn_straight","dn_e","east_ladder.from_dn","yard_e"],"standing":0}],"split":[]}
 {"time":0.0,"event":"request_admitted","id":"express_2-1","dest":["yard_w.B"],"via":[],"pruned":[{"end":"yard_w.A","reason":"no_entry"}]}
-{"time":0.0,"event":"route_chosen","id":"express_2-1","route":["up_e","crossover.up_straight","up_w","west_ladder.to_up","yard_w"],"k_tried":1}
+{"time":0.0,"event":"route_chosen","id":"express_2-1","route":["up_e","crossover.up_straight","up_w","west_ladder.to_up","yard_w"]}
 {"time":0.0,"event":"track_kept","train":"express_2","pieces":["crossover.up_straight","up_w"]}
 {"time":0.0,"event":"align","connection":"crossover","transit":"up_straight","points":[]}
 {"time":0.0,"event":"allocation","at":0.0,"trains":{"express_2":"up_e","freight_1":"yard_w"},"crossing":{},"kept":{"express_2":{"pieces":["up_e","crossover.up_straight","up_w"],"told":1},"freight_1":{"pieces":["yard_w","west_ladder.to_dn","dn_w"],"told":1}},"requests":[{"id":"freight_1-1","train":"freight_1","depart":"yard_w.B","dest":["yard_e.A"],"via":[],"route":["yard_w","west_ladder.to_dn","dn_w","crossover.dn_straight","dn_e","east_ladder.from_dn","yard_e"],"standing":0},{"id":"express_2-1","train":"express_2","depart":"up_e.A","dest":["yard_w.B"],"via":[],"route":["up_e","crossover.up_straight","up_w","west_ladder.to_up","yard_w"],"standing":0}],"split":[]}
@@ -120,7 +120,7 @@
 {"time":150.0,"event":"settled/sensor","at":150.0,"addr":"yard_e.A","occupancy":"clear"}
 {"time":150.0,"event":"track_opened","train":"freight_1","pieces":["east_ladder.from_dn"]}
 {"time":150.0,"event":"request_completed","id":"freight_1-1"}
-{"time":150.0,"event":"route_chosen","id":"freight_1-2","route":["yard_e","east_ladder.from_dn","dn_e","crossover.dn_straight","dn_w"],"k_tried":1}
+{"time":150.0,"event":"route_chosen","id":"freight_1-2","route":["yard_e","east_ladder.from_dn","dn_e","crossover.dn_straight","dn_w"]}
 {"time":150.0,"event":"track_kept","train":"freight_1","pieces":["east_ladder.from_dn","dn_e"]}
 {"time":150.0,"event":"align","connection":"east_ladder","transit":"from_dn","points":[]}
 {"time":150.0,"event":"track_kept","train":"freight_1","pieces":["crossover.dn_straight","dn_w"]}

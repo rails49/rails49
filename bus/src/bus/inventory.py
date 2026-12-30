@@ -139,7 +139,7 @@ TOPICS: dict[str, Topic] = {
     "tc49/dispatch/request_rejected": Topic(("id", "reason")),
     "tc49/dispatch/request_completed": Topic(("id",)),
     "tc49/dispatch/request_cancelled": Topic(("id", "reason")),
-    "tc49/dispatch/route_chosen": Topic(("id", "route", "k_tried")),
+    "tc49/dispatch/route_chosen": Topic(("id", "route")),
     "tc49/dispatch/move_granted": Topic(("id", "train", "transit", "into", "aspect")),
     "tc49/dispatch/grant_refused": Topic(("id", "reason", "obstacles")),
     "tc49/dispatch/track_kept": Topic(("train", "pieces")),

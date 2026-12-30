@@ -162,7 +162,6 @@ def test_route_blindness_is_fixed_by_congestion_aware_costing() -> None:
         "t1-1",
         "t2-1",
     }
-    assert [line["k_tried"] for line in events(trace, "route_chosen")] == [1, 1]
     # Two transits each, run in parallel, the second granted as the head is in:
     # at the default 30 s delays the last head is in 60 simulated seconds in,
     # and its entry sensor clears, and the far sensor reads, two clearing delays

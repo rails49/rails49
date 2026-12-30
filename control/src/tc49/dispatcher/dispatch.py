@@ -2161,9 +2161,7 @@ class Dispatcher:
                 # this phase. The train did not move, so the request chained
                 # after it leaves the way this one would have.
                 self._requests.remove(req)
-                self._publish(
-                    "route_chosen", {"id": req.id, "route": [origin], "k_tried": 0}
-                )
+                self._publish("route_chosen", {"id": req.id, "route": [origin]})
                 self._publish("request_completed", {"id": req.id})
                 self._ending(req, depart)
                 continue
@@ -2173,7 +2171,7 @@ class Dispatcher:
                 and self._held_step(depart, req.arrivals) is not None
             ):
                 # Standing in the block before: a route of that block alone.
-                result = Launched(Route((origin,), ()), 0)
+                result = Launched(Route((origin,), ()))
             else:
                 result = launch(self._to_launch(req), origin, depart, state)
             if result is None:
@@ -2294,10 +2292,7 @@ class Dispatcher:
         chosen = route.interleaved()
         if join is not None:
             chosen += [join.transit, join.held]
-        self._publish(
-            "route_chosen",
-            {"id": req.id, "route": chosen, "k_tried": launched.k_tried},
-        )
+        self._publish("route_chosen", {"id": req.id, "route": chosen})
         if route.transits:
             self._granted(req, granting(self._state.table, req.train))
 
