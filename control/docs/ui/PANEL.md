@@ -776,6 +776,14 @@ roster lacks. The arrow is 0.42 long and 0.34 wide, so the arrow stays the
 larger mark and shows where the train goes next. The dot is drawn after the
 arrow. Its place is `headPlace` in `ui/src/model/scene.ts`.
 
+**A one-way block has an arrow of its own**, in the direction trains run through
+it. It is the drawing's and not the run's: the editor draws the same one
+([EDITOR.md](EDITOR.md#symbol-geometry)), and it is there with no train in the
+block and on a drawing shown grey. It is a thin line with an open head beside
+the track, outside the block's rectangle and in the track's colour, so it does
+not read as the arrow of a train, which is filled and lies on the track inside
+the rectangle.
+
 **Point positions are read off `wanted/point`.** `layout` writes a retained
 `tc49/layout/state/wanted/point/<addr>` row, `addr` and `position`, for each
 point every `align` names, a route's and a person's throw alike

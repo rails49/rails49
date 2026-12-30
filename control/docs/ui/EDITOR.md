@@ -404,7 +404,7 @@ written in look's `Mod+S` form and shown for the platform.
     views  Run  ·  Throttle  ·  Stock  ·  Edit
     View   Zoom out −  ·  Zoom in +  ·  Fit 0  ·  Netlist N
     File   Export SVG…
-    Edit   Undo ⌘Z  ·  Redo ⇧⌘Z
+    Edit   Undo ⌘Z  ·  Redo ⇧⌘Z  ·  Maximum train length
 
 The run view's rail is the views and the three `View` commands; the driving
 control is on the band, the railroad's mode being no one view's
@@ -457,9 +457,9 @@ height and width it turns at are look's
 What is dead and what is alive is not the rail's to decide. Rotate, Flip and Delete are dead on an empty
 selection, Rotate and Flip on one holding only widgets, Properties on anything
 but one symbol that has some or one widget, Undo and Redo
-at the ends of the snapshot stack, and Export SVG… with nothing to export. The
-zoom commands are dead in neither view: both draw on the one canvas, and an
-empty sheet still zooms. Those rules
+at the ends of the snapshot stack, and Export SVG… and Maximum train length
+with no drawing open. The zoom commands are dead in neither view: both draw on
+the one canvas, and an empty sheet still zooms. Those rules
 are `model/commands.ts` with a test and no DOM, which is the rule
 [below](#tests): the model owns the document, a component owns the DOM, and a
 rule that is neither is a module in `model/`. The keyboard asks the same module
@@ -470,7 +470,8 @@ an arm fails to compile rather than drawing a live button that does nothing
 (#102).
 
 Export SVG… writes the drawing to a file; what it writes is under
-[Files](#files).
+[Files](#files). Maximum train length opens a dialog of its own
+([Maximum train length](#maximum-train-length)).
 
 ## Canvas
 
@@ -485,6 +486,10 @@ ghost and the rubber band; **run** has the live state painted over the
 drawing, which arrives as data and is [PANEL.md](PANEL.md)'s. Two components
 was an accident of build order, and its price was that the run view had no
 zoom and no fit at all ([#168](https://github.com/rails49/control/issues/168)).
+
+A one-way block has an arrow beside its track, in the direction trains run
+through it ([Symbol geometry](#symbol-geometry)). It comes from the drawing, so
+both modes draw it and an exported file has it.
 
 **What a press means is the view's, not the canvas's.** Each hands over a
 gesture machine (`model/machine.ts`) — the editor's `Gesture`
@@ -820,6 +825,14 @@ having just shown both — would read as a fault in the drawing rather than a
 fact about it. An invalid drawing is no answer at all, and every
 signal stays.
 
+**A one-way block has an arrow** at the end trains leave by, pointing the way
+they run: at B for `A-to-B` and at A for `B-to-A`. It lies beside the stub, on
+the side the signal does not take, and turns and flips with the block. It is a
+line 0.56G long and 0.4W wide with an open head, in the track's colour, which it
+keeps when the block is selected or lit. A block without `one_way` has none. The
+mark of a train's facing on a run is a filled head on the track inside the
+rectangle ([PANEL.md](PANEL.md)).
+
 **Terminal**, 1×1, pin at `(0, 0.5)`. A track stub from the pin to a
 vertical bar 0.6G tall and 1.2W wide: the buffer stop. The stub is cut square
 at both ends. At the bar the cut keeps it from bulging past it; at the pin the
@@ -1060,7 +1073,8 @@ portal-label questions that rare layout editing does not justify.
 
 ### Properties
 
-The right-click dialog edits, per kind: a block's name, its length, the address
+The right-click dialog edits, per kind: a block's name, its length, its train
+types and direction, the address
 of the signal at each of its ends and the name each end's sensor is known by,
 its passing speed, stopping speed and stop position, a portal's label, a turnout's or a slip's address, and whether that address is
 reported.
@@ -1092,6 +1106,16 @@ A kind left with nothing to set opens no dialog: an empty modal is worse than
 none, so a pin, a terminal and a fixed crossing are offered only the transforms.
 New names are minted short — `b1`, `sw1`, `n1`, `e1`, `p1` — a key being read in
 the wire list far more than anywhere else.
+
+`Train types` and `Direction` say which trains run through a block and which way
+([DRAWING.md](../store/DRAWING.md#train-types-one-way-blocks-and-maximum-train-length)).
+`Train types` is a box for each of `Passenger`, `Freight`, `Mixed` and
+`Special`. All four are checked on a block that gives none, and checking all
+four writes `admits` out of the document; otherwise the checked ones are
+written. With none checked the reason stands under the boxes and Apply does
+nothing. `Direction` is `Both directions`, `A to B` or `B to A`, the last two
+written as `one_way: A-to-B` and `one_way: B-to-A`; `Both directions`, which a
+block that gives none shows, is written out of the document.
 
 A block is asked for one address per end, `Signal at A` and `Signal at B`: a
 signal is fixed wiring standing at one end, so what it answers to is typed here
@@ -1196,6 +1220,16 @@ legs is refused, naming both ([DRAWING.md](../store/DRAWING.md)). The dialog
 does not offer it: a derived transit is named for the two block ends it joins,
 and those names carry the context. Dropping the field is what leaves a fixed
 crossing with nothing to set at all.
+
+### Maximum train length
+
+`Maximum train length` on the rail edits the drawing's `max_train_length`
+([DRAWING.md](../store/DRAWING.md#train-types-one-way-blocks-and-maximum-train-length),
+GLOSSARY.md, **Maximum train length**). Its dialog has one field, in mm. An
+empty field is written out of the document, and its placeholder says that the
+longest train on the roster counts. A length that is not a positive whole number
+is refused beside the field, as a block's is. The change is an edit of the
+drawing: Undo takes it back, and track power freezes it.
 
 ### Junctions
 
