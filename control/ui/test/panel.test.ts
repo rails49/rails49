@@ -1130,6 +1130,27 @@ describe("the expected rest of a route", () => {
     expect(model.blocks().get("c")).toEqual({ state: "expected", train: "t1" });
   });
 
+  it("follows the route on the road ahead, a visit at a time", () => {
+    const model = panel();
+    feed(model, picture());
+    expect(model.ahead().get("t1")).toEqual([
+      { block: "b", claim: "committed" },
+      { block: "c", claim: "expected" },
+    ]);
+    feed(
+      model,
+      picture(
+        { standing: 2, expected: ["jt.back", "c", "sw.side", "a", "sw.main", "b"] },
+        { trains: { t1: "b" }, kept: { t1: { pieces: ["b"], told: 1 } } },
+      ),
+    );
+    expect(model.ahead().get("t1")).toEqual([
+      { block: "c", claim: "expected" },
+      { block: "a", claim: "expected" },
+      { block: "b", claim: "expected" },
+    ]);
+  });
+
   /** `route_chosen` carries no `expected`, so what the picture said of it
    *  no longer follows the route. */
   it("goes when the route grows on route_chosen, until the next picture", () => {

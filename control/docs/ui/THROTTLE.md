@@ -129,12 +129,15 @@ layout at every panel width, 360–440 px
 
 **The blocks** are three rows, each a small upper-case label and a block name
 in a monospace pill: *at* the block the train stands in, or *crossing a
-transit* while it stands in none; *next* the first block of its committed
-route past the one it stands in; *to* the last, the same block as *next* where
-there is one. *Next* and *to* are outlined in ink as the run view outlines a
+transit* while it stands in none; *next* the first block past the one it
+stands in, on its `route` followed by its `expected`, the way the dispatcher
+expects it to go on; *to* the last block of the two, the same block as *next*
+where there is one. *Next* and *to* are outlined in ink as the run view outlines a
 block: solid where it is kept for the train ahead of it and the train may move,
-dashed where the route is chosen and the claim has not been made yet. With no
-route ahead both read *—*. Neither claim is derived here; both are read off the
+dashed where the route is chosen and the claim has not been made yet, and
+dashed where the block is expected
+([#2287](https://github.com/rails49/rails49/issues/2287)). With no
+block ahead both read *—*. No claim is derived here; each is read off the
 same ledger the picture is lit from ([PANEL.md](PANEL.md)).
 
 **The signal** is an SBB system L main signal over its distant signal, as
@@ -834,7 +837,9 @@ signal has two main lamps, green over red, and four distant lamps, that
 `caution` lights the main green and both ambers, `clear` the main green and
 both greens and `stop` the main red and no distant lamp, read off `aspect` at
 Forward and `tailAspect` at Reverse, and nothing with no aspect, that *at*, *next* and
-*to* read `C2`, `CE2`, `A2` for a cab in `C2` with `CE2, X, A2` ahead, *at*
+*to* read `C2`, `CE2`, `A2` for a cab in `C2` with `CE2, X, A2` ahead, that
+*next* and *to* read the first and the last block of `expected` for a train at
+the end of its route, *at*
 reads *crossing a transit* with no block and *next* and *to* *—* with nothing
 ahead, that the picture is the train's photo with the name over it
 and *Trains*, and the icon with the name under it and no name chip where

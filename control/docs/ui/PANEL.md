@@ -665,8 +665,9 @@ picture, and the whole of it lights. A later one, as the route grows, takes the
 place of the route before and keeps its `standing`, and `expected` is gone
 until the next picture. Track the train still occupies and its route comes to
 again ahead of it draws occupied, the stronger of its two claims. The
-throttle's road ahead is counted from `standing` too, and a block there
-that the train holds for an earlier visit reads committed, not locked.
+throttle's road ahead is counted from `standing` too and goes on with
+`expected`, and a block on the route that the train holds for an earlier visit
+reads committed there, not locked.
 Without the wires a route through a junction reads as
 scattered lit frogs, and a route across a joint (a way crossing no symbol that
 declares a transit) lights nothing at all between its two blocks.
