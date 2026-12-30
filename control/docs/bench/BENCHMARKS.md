@@ -139,23 +139,18 @@ that move while every train keeps asking for work. It has no scenario file.
 It reports *moving*, *arrivals* and *longest stand*
 ([METRICS.md](METRICS.md#the-activity-run)). With seed 0:
 
-| Layout | Recorded in | Moving | Arrivals | Longest stand |
+| Layout | Dispatcher | Moving | Arrivals | Longest stand |
 | --- | --- | --- | --- | --- |
-| `dog-bone` | [#2285](https://github.com/rails49/rails49/issues/2285) | 2.40 of 5 | 214 | 180 s |
-| `dog-bone` | [#2290](https://github.com/rails49/rails49/issues/2290) | 2.40 of 5 | 214 | 180 s |
-| `single-line-loops` | [#2285](https://github.com/rails49/rails49/issues/2285) | 1.66 of 4 | 74 | 480 s |
-| `dog-bone` | [#2291](https://github.com/rails49/rails49/issues/2291) | 2.66 of 5 | 238 | 180 s |
-| `single-line-loops` | [#2291](https://github.com/rails49/rails49/issues/2291) | 2.00 of 4 | 88 | 150 s |
-| `dog-bone` | [#2293](https://github.com/rails49/rails49/issues/2293) | 2.66 of 5 | 238 | 180 s |
-| `single-line-loops` | [#2293](https://github.com/rails49/rails49/issues/2293) | 2.00 of 4 | 88 | 150 s |
+| `dog-bone` | before | 2.40 of 5 | 214 | 180 s |
+| `dog-bone` | now | 2.66 of 5 | 238 | 180 s |
+| `single-line-loops` | before | 1.66 of 4 | 74 | 480 s |
+| `single-line-loops` | now | 2.00 of 4 | 88 | 150 s |
 
-The numbers of #2285 are those of the dispatcher that
-[#2281](https://github.com/rails49/rails49/issues/2281) replaces. With #2290
-its trains keep to the direction of a one-way block. The numbers of `dog-bone`
-stay the same: its trains start in that direction, and no route turned one.
-The numbers of #2291 are those of the dispatcher that runs from one stopping
-place to the next. With #2293 trains that want each other's tracks start
-together and chance picks between equal legs; the numbers stay the same.
+*Before* is the dispatcher that fixed a train's whole route at the start,
+recorded in [#2285](https://github.com/rails49/rails49/issues/2285). *Now* is
+the one that runs a train from one stopping place to the next
+([#2281](https://github.com/rails49/rails49/issues/2281)); its numbers are the
+golden ones.
 
 ## Output
 
