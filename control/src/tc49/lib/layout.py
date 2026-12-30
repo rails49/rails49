@@ -243,6 +243,16 @@ class Layout:
         pair = frozenset((transit_a, transit_b))
         return pair not in self.connections[conn_a].concurrent
 
+    def conflicting(self, transit_id: str) -> frozenset[str]:
+        """The other transits that exclude `transit_id`."""
+        connection, _ = self._resolve(transit_id)
+        others = (f"{connection}.{t}" for t in self.connections[connection].transits)
+        return frozenset(
+            other
+            for other in others
+            if other != transit_id and self.conflicts(transit_id, other)
+        )
+
     def _resolve(self, transit_id: str) -> tuple[str, str]:
         conn, _, transit = transit_id.partition(".")
         if (

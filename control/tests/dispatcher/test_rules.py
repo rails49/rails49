@@ -469,11 +469,11 @@ def test_a_route_back_over_a_transit_that_conflicts_with_the_one_kept_ahead_is_r
     for sensor in ("S.A", "S.B", "U.A", "U.B", "D.A", "D.B"):
         table, _ = reading(table, sensor, False)
     table, _ = set_listed(placing(table, "t", "U")[0], frozenset({"p.u"}))
-    table, _ = launching(table, "t", "r1", Route(("U", "S"), ("p.u",)))
+    table, _ = launching(table, "t", "r1", Route(("U", "S"), ("p.u",)), whole=True)
     table, _ = granting(table, "t")
     table, _ = read(table, "U.A occupied", "S.B occupied", "U.A clear", "S.A occupied")
     table, _ = completing(table, "t")
-    table, _ = launching(table, "t", "r2", Route(("S", "D"), ("p.d",)))
+    table, _ = launching(table, "t", "r2", Route(("S", "D"), ("p.d",)), whole=True)
 
     _, results = granting(table, "t")
 
@@ -639,7 +639,7 @@ def to_z() -> Route:
 
 def test_a_move_is_kept_and_aligned_and_told_once_its_transit_is_set() -> None:
     """Rules 1, 2 and 3."""
-    table, _ = launching(clear(placed()), "t", "r1", to_z())
+    table, _ = launching(clear(placed()), "t", "r1", to_z(), whole=True)
     table, kept = granting(table, "t")
     table, waits = granting(table, "t")
     table, _ = set_listed(table, frozenset({XY}))
@@ -657,7 +657,7 @@ def test_one_request_from_its_launch_to_its_end_by_arrival() -> None:
     is aligned before the telling over it, and each piece opens at the
     reading rule 13 names."""
     table, _ = set_listed(clear(placed()), frozenset({XY, YZ}))
-    table, launched = launching(table, "t", "r1", to_z())
+    table, launched = launching(table, "t", "r1", to_z(), whole=True)
     steps: list[tuple[str, list[object]]] = [("launch", list(launched))]
 
     def step(name: str, result: tuple[Table, list[Result]]) -> Table:
@@ -844,7 +844,7 @@ def told_on_request() -> Table:
     """`t` on request r1 to Z, told into Y, with the transit to Z and Z kept
     ahead."""
     table, _ = set_listed(clear(placed()), frozenset({XY, YZ}))
-    table, _ = launching(table, "t", "r1", to_z())
+    table, _ = launching(table, "t", "r1", to_z(), whole=True)
     table, _ = granting(table, "t")
     table, _ = reaching(table, "t")
     return table
@@ -888,7 +888,7 @@ def test_a_reversing_request_is_refused_while_a_told_move_has_not_ended() -> Non
     `t` still running into Y."""
     table, _ = cancelling(told_on_request(), "t")
 
-    after, results = launching(table, "t", "r2", Route(("Y", "X"), (XY,)))
+    after, results = launching(table, "t", "r2", Route(("Y", "X"), (XY,)), whole=True)
 
     assert results == [Refused("t", "held", [{"resource": "Y", "holder": ""}])]
     assert after == table
@@ -898,7 +898,7 @@ def arrived_across_x_and_y() -> Table:
     """`t` ran from X on request r1 and arrived in Y with its nose at Y.B and
     its tail still on X.B, so X stays kept behind it."""
     table, _ = set_listed(clear(placed()), frozenset({UX, XY}))
-    table, _ = launching(table, "t", "r1", Route(("X", "Y"), (XY,)))
+    table, _ = launching(table, "t", "r1", Route(("X", "Y"), (XY,)), whole=True)
     table, _ = granting(table, "t")
     table, _ = read(table, "X.B occupied", "Y.A occupied", "Y.B occupied")
     return completing(table, "t")[0]
@@ -923,7 +923,9 @@ def test_a_route_back_is_refused_while_a_sensor_of_the_block_kept_behind_is_unkn
     the track the route back runs along."""
     table, _ = not_reporting(arrived_across_x_and_y(), frozenset({"X.A"}))
 
-    after, results = launching(table, "t", "r2", Route(("Y", "X", "U"), (XY, UX)))
+    after, results = launching(
+        table, "t", "r2", Route(("Y", "X", "U"), (XY, UX)), whole=True
+    )
 
     assert results == [Refused("t", "held", [{"resource": "Y", "holder": ""}])]
     assert after == table
@@ -933,7 +935,11 @@ def test_a_route_back_runs_along_the_track_kept_behind_and_is_told_beyond_it() -
     """After a reversal the train is next told from the kept block furthest
     the new way. X is kept already, so the first move told is into U."""
     table, launched = launching(
-        arrived_across_x_and_y(), "t", "r2", Route(("Y", "X", "U"), (XY, UX))
+        arrived_across_x_and_y(),
+        "t",
+        "r2",
+        Route(("Y", "X", "U"), (XY, UX)),
+        whole=True,
     )
 
     _, told = granting(table, "t")
@@ -949,7 +955,7 @@ def test_a_route_back_runs_along_the_track_kept_behind_and_is_told_beyond_it() -
 def test_a_route_back_that_ends_on_the_track_kept_behind_is_refused() -> None:
     table = arrived_across_x_and_y()
 
-    after, results = launching(table, "t", "r2", Route(("Y", "X"), (XY,)))
+    after, results = launching(table, "t", "r2", Route(("Y", "X"), (XY,)), whole=True)
 
     assert results == [Refused("t", "held", [{"resource": "X", "holder": ""}])]
     assert after == table
@@ -971,12 +977,14 @@ def test_a_route_back_that_leaves_the_track_kept_behind_is_refused() -> None:
     for sensor in ("S.A", "S.B", "U.A", "U.B", "D.A", "D.B"):
         table, _ = reading(table, sensor, False)
     table, _ = set_listed(placing(table, "t", "U")[0], frozenset({"p.u"}))
-    table, _ = launching(table, "t", "r1", Route(("U", "S"), ("p.u",)))
+    table, _ = launching(table, "t", "r1", Route(("U", "S"), ("p.u",)), whole=True)
     table, _ = granting(table, "t")
     table, _ = read(table, "U.A occupied", "S.B occupied", "S.A occupied")
     table, _ = completing(table, "t")
 
-    after, results = launching(table, "t", "r2", Route(("S", "D"), ("p.d",)))
+    after, results = launching(
+        table, "t", "r2", Route(("S", "D"), ("p.d",)), whole=True
+    )
 
     assert results == [Refused("t", "held", [{"resource": "p.u", "holder": ""}])]
     assert after == table
@@ -986,7 +994,7 @@ def wholly_in_y() -> Table:
     """`t` ran from X on request r1 wholly into Y, short of Y.B, and was
     shown beyond Y.A. Its request has ended."""
     table, _ = set_listed(clear(placed()), frozenset({XY, YZ}))
-    table, _ = launching(table, "t", "r1", Route(("X", "Y"), (XY,)))
+    table, _ = launching(table, "t", "r1", Route(("X", "Y"), (XY,)), whole=True)
     table, _ = granting(table, "t")
     table, _ = read(table, "X.B occupied", "Y.A occupied", "X.B clear", "Y.A clear")
     return completing(table, "t")[0]
@@ -997,7 +1005,7 @@ def test_a_route_back_is_refused_with_cars_on_the_sensor_behind_the_train() -> N
     beyond."""
     table, _ = read(wholly_in_y(), "Y.A occupied")
 
-    after, results = launching(table, "t", "r2", Route(("Y", "X"), (XY,)))
+    after, results = launching(table, "t", "r2", Route(("Y", "X"), (XY,)), whole=True)
 
     assert results == [Refused("t", "held", [{"resource": "Y", "holder": ""}])]
     assert after == table
@@ -1016,7 +1024,7 @@ def test_no_move_is_told_with_cars_on_the_sensor_behind_the_train() -> None:
 
 def test_a_block_is_free_when_kept_for_no_other_train_and_on_no_other_route() -> None:
     """Property 10."""
-    table, _ = launching(clear(placed()), "t", "r1", to_z())
+    table, _ = launching(clear(placed()), "t", "r1", to_z(), whole=True)
 
     assert [free(table, block) for block in "UXYZ"] == [True, False, False, False]
     assert [free(table, block, "t") for block in "UXYZ"] == [True, True, True, True]
@@ -1033,7 +1041,7 @@ def test_a_sensor_that_has_settled_no_level_counts_as_clear() -> None:
     settled no level. A sensor on the list of `unknown` sensors does not
     count as `clear`."""
     table, _ = set_listed(placed(), frozenset({XY, YZ}))
-    table, _ = launching(table, "t", "r1", to_z())
+    table, _ = launching(table, "t", "r1", to_z(), whole=True)
     blind, _ = not_reporting(table, frozenset({"Y.A"}))
 
     _, told = granting(table, "t")
@@ -1136,7 +1144,7 @@ def joins_u() -> Table:
     table, _ = placing(u_ran_into_y(), "t", "X")
     table, _ = set_listed(table, frozenset({XY}))
     route = Route(("X",), ())
-    return launching(table, "t", "r1", route, Join(XY, "Y", "u"))[0]
+    return launching(table, "t", "r1", route, Join(XY, "Y", "u"), whole=True)[0]
 
 
 def test_a_join_tells_the_train_into_the_block_kept_for_the_standing_train() -> None:
@@ -1216,7 +1224,7 @@ def test_a_third_train_is_not_told_into_a_join_s_block_after_the_removal() -> No
     table, _ = placing(table, "v", "Z", "Z.A")
     table, _ = read(table, "Z.A clear", "Z.B clear")
     table, _ = set_listed(table, frozenset({XY, YZ}))
-    table, _ = launching(table, "v", "r2", Route(("Z", "Y"), (YZ,)))
+    table, _ = launching(table, "v", "r2", Route(("Z", "Y"), (YZ,)), whole=True)
 
     after, results = granting(table, "v")
 
@@ -1254,7 +1262,9 @@ def test_a_join_s_block_two_trains_are_told_into_opens_at_the_removal() -> None:
     table, _ = joining(joins_u(), "t")
     table, _ = placing(table, "v", "Z", "Z.A")
     table, _ = set_listed(table, frozenset({XY, YZ}))
-    table, _ = launching(table, "v", "r2", Route(("Z",), ()), Join(YZ, "Y", "u"))
+    table, _ = launching(
+        table, "v", "r2", Route(("Z",), ()), Join(YZ, "Y", "u"), whole=True
+    )
     table, told = joining(table, "v")
     assert told[-1] == Told("v", "r2", YZ, "Y", "caution", True)
 
@@ -1282,7 +1292,9 @@ def test_a_join_whose_last_move_leaves_the_other_way_turns_the_train() -> None:
     the last move is kept at the head of its track and told."""
     table, _ = placing(u_ran_into_y(), "t", "X")
     table, _ = set_listed(table, frozenset({XY}))
-    table, _ = launching(table, "u", "r1", Route(("Y",), ()), Join(XY, "X", "t"))
+    table, _ = launching(
+        table, "u", "r1", Route(("Y",), ()), Join(XY, "X", "t"), whole=True
+    )
 
     table, told = joining(table, "u")
 
@@ -1300,7 +1312,7 @@ def test_the_move_into_the_block_before_a_join_s_held_block_is_not_the_last() ->
     table, _ = placing(u_ran_into_y(), "t", "U")
     table, _ = set_listed(table, frozenset({UX, XY}))
     route = Route(("U", "X"), (UX,))
-    table, _ = launching(table, "t", "r1", route, Join(XY, "Y", "u"))
+    table, _ = launching(table, "t", "r1", route, Join(XY, "Y", "u"), whole=True)
 
     _, results = granting(table, "t")
 
@@ -1376,7 +1388,9 @@ def test_a_join_s_last_move_is_refused_where_its_transit_conflicts_with_a_kept_o
     table, _ = placing(Table(oval()), "t", "W")
     table, _ = placing(table, "u", "X")
     table, _ = keeping(table, "u", "j.b")
-    table, _ = launching(table, "t", "r1", Route(("W",), ()), Join("j.a", "X", "u"))
+    table, _ = launching(
+        table, "t", "r1", Route(("W",), ()), Join("j.a", "X", "u"), whole=True
+    )
 
     after, results = joining(table, "t")
 
@@ -1640,7 +1654,9 @@ def test_the_picture_follows_one_run_step_by_step() -> None:
         return result[0]
 
     table = step("placement", placing(table, "t", "X"))
-    table = step("launch", launching(table, "t", "r1", Route(("X", "Y"), (XY,))))
+    table = step(
+        "launch", launching(table, "t", "r1", Route(("X", "Y"), (XY,)), whole=True)
+    )
     table = step("telling", granting(table, "t"))
     table = step("X.B occupied", reading(table, "X.B", True))
     table = step("Y.A occupied", reading(table, "Y.A", True))
@@ -1701,7 +1717,7 @@ def test_a_train_turned_with_its_tail_over_the_transit_behind_is_not_crossing() 
     `standing` is the index of Y (BUS.md, `crossing` runs from the grant
     until the nose is in)."""
     table, _ = set_listed(clear(placed()), frozenset({XY}))
-    table, _ = launching(table, "t", "r1", Route(("X", "Y"), (XY,)))
+    table, _ = launching(table, "t", "r1", Route(("X", "Y"), (XY,)), whole=True)
     table, _ = granting(table, "t")
     table, _ = read(table, "X.B occupied", "Y.A occupied", "Y.B occupied")
     table, _ = completing(table, "t")
@@ -1725,7 +1741,9 @@ def test_a_throw_is_dropped_on_a_kept_transit_and_on_a_route_ahead() -> None:
     dropped from what a throw is dropped for."""
     table, _ = set_listed(clear(empty()), frozenset({UX, XY, YZ}))
     table, _ = placing(table, "t", "U")
-    table, _ = launching(table, "t", "r1", Route(("U", "X", "Y", "Z"), (UX, XY, YZ)))
+    table, _ = launching(
+        table, "t", "r1", Route(("U", "X", "Y", "Z"), (UX, XY, YZ)), whole=True
+    )
     told, _ = granting(table, "t")
     cancelled, _ = cancelling(told, "t")
     ran, _ = read(told, "U.B occupied", "X.A occupied", "U.B clear", "X.A clear")

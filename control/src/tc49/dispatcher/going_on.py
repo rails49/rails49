@@ -68,9 +68,8 @@ class Now:
 
 @dataclass(frozen=True)
 class Offer:
-    """A leg `train` may be given, and the finishing order left once it is."""
+    """A leg a train may be given, and the finishing order left once it is."""
 
-    train: str
     leg: Leg
     order: Order
 
@@ -102,8 +101,7 @@ class GoingOn:
         found, the order stays as it was for the trains still going, so that
         it covers them at the next pass and the search is tried again."""
         self._began = self._stopwatch()
-        covered = {train for train, _ in self._order}
-        going = {t: where for t, where in now.going.items() if t in covered}
+        going = self._covered(now)
         kept = tuple(step for step in self._order if step[0] in going)
         try:
             self._order = self._check.finishing(_board(now, going), kept)
@@ -133,8 +131,7 @@ class GoingOn:
     ) -> None:
         """`start`, which puts each train that starts in `started` once the
         order kept covers it."""
-        covered = {train for train, _ in self._order}
-        going = {t: where for t, where in now.going.items() if t in covered}
+        going = self._covered(now)
         held = _board(now, {}).held
         for train, spot in waiting.items():
             group = {train: spot}
@@ -145,10 +142,7 @@ class GoingOn:
                     self._order = order
                     break
                 wanted = frozenset[str]().union(
-                    *(
-                        self._legs.ahead(s).union(*self._legs.last_places(s.terms))
-                        for s in group.values()
-                    )
+                    *(self._legs.reach(where) for where in group.values())
                 )
                 more = {
                     other: where
@@ -190,10 +184,8 @@ class GoingOn:
             return None
         if spot.terms.detour:
             legs = self.expected(train)[:1] or legs
-        covered = {each for each, _ in self._order}
-        going = {
-            t: where for t, where in now.going.items() if t != train and t in covered
-        }
+        going = self._covered(now)
+        going.pop(train, None)
         board = _board(now, {**going, train: spot})
         first: Refused | None = None
         out_of_time = False
@@ -206,7 +198,7 @@ class GoingOn:
                     out_of_time = True
                     continue
                 if order is not None:
-                    return Offer(train, leg, order)
+                    return Offer(leg, order)
                 standing = recorded_in(now.table)
                 refused = Refused(
                     train,
@@ -228,6 +220,11 @@ class GoingOn:
     def expected(self, train: str) -> tuple[Leg, ...]:
         """The legs of `train` in the order kept, () where it covers none."""
         return tuple(leg for each, leg in self._order if each == train)
+
+    def _covered(self, now: Now) -> dict[str, Spot]:
+        """The trains going that the order kept covers."""
+        covered = {train for train, _ in self._order}
+        return {t: where for t, where in now.going.items() if t in covered}
 
     def _late(self) -> bool:
         """Whether the searches of this pass have had their time."""

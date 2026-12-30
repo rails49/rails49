@@ -7,10 +7,6 @@ from tc49.store import AssetStore
 from tests.harness import ASSETS, events, load, run, stock
 
 
-def final_time(trace: str) -> float:
-    return float(events(trace)[-1]["time"])
-
-
 def held_spans(trace: str, resource: str) -> list[tuple[float, float]]:
     """[start, end) spans of simulated seconds during which `resource` was
     locked."""

@@ -109,7 +109,7 @@ class Strip:
         self.table, _ = set_listed(self.table, frozenset(transits))
 
     def launch(self, train: str, request: str, route: Route) -> list[Result]:
-        self.table, results = launching(self.table, train, request, route)
+        self.table, results = launching(self.table, train, request, route, whole=True)
         return results
 
     def grant(self, train: str) -> list[Result]:

@@ -352,7 +352,7 @@ def held_all_along(layout: Layout, route: Route, listed: Iterable[str]) -> State
     transit set, with `listed` the sensors `unknown`."""
     table = Table(layout, set_transits=frozenset(route.transits))
     table, _ = placing(table, "runner", route.blocks[0])
-    table, _ = launching(table, "runner", "runner-1", route)
+    table, _ = launching(table, "runner", "runner-1", route, whole=True)
     for piece in route.crossing_order():
         table, _ = keeping(table, "runner", piece)
     table = replace(table, unknown_sensors=frozenset(listed))

@@ -963,7 +963,7 @@ def _launches(case: Case, state: State, i: int, train: str) -> Iterator[Step]:
         bool(each.turning) or railroad.piece[each.stretch[-1]] != origin
     )
     for route in routes(railroad, origin):
-        done = rules.launching(table, train, "r", route)
+        done = rules.launching(table, train, "r", route, whole=True)
         launched, results, found = _took(railroad, table, done)
         if _refused(results):
             continue
@@ -1375,7 +1375,9 @@ def _joins(case: Case, state: State) -> Iterator[Step]:
                 ):
                     continue
                 join = rules.Join(transit, held, other)
-                done = rules.launching(table, train, "j", Route((origin,), ()), join)
+                done = rules.launching(
+                    table, train, "j", Route((origin,), ()), join, whole=True
+                )
                 launched, results, faults = _took(railroad, table, done)
                 if _refused(results):
                     continue

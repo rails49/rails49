@@ -16,7 +16,7 @@ def moves_to_stand(
     track, moves = list(under), len(ahead) // 2
     for n in range(1, moves + 1):
         track = _covered(layout, length, [*track, *ahead[2 * n - 2 : 2 * n]])
-        if not any(_crossed(layout, piece) for piece in track):
+        if not any(layout.conflicting(p) for p in track if not is_block(p)):
             return n
     return moves
 
@@ -31,14 +31,3 @@ def _covered(layout: Layout, length: int, track: list[str]) -> list[str]:
             if total >= length:
                 return track[i:]
     return track
-
-
-def _crossed(layout: Layout, piece: str) -> bool:
-    """Whether `piece` is a transit that conflicts with another."""
-    if is_block(piece):
-        return False
-    connection = piece.partition(".")[0]
-    others = (
-        f"{connection}.{name}" for name in layout.connections[connection].transits
-    )
-    return any(other != piece and layout.conflicts(piece, other) for other in others)
