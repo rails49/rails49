@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from bus.inventory import Refusal
 
 from tc49.dispatcher.finishing import Board, Order, finishing, giving, in_the_way
-from tc49.dispatcher.legs import Leg, Spot, Trip, Ways, stopping_places
+from tc49.dispatcher.legs import Leg, Legs, Spot, stopping_places
 from tc49.dispatcher.rules import (
     Refused,
     Table,
@@ -40,11 +40,11 @@ class Now:
     """What the choice reads of the dispatcher at one moment: the rules'
     table, the trains a listed join names, and each train whose route does not
     reach its destination yet and that no listed join names, the highest
-    priority first, with its trip and where it is on it."""
+    priority first, with where it is on its request."""
 
     table: Table
     named_by_join: frozenset[str]
-    going: Mapping[str, tuple[Trip, Spot]]
+    going: Mapping[str, Spot]
 
 
 @dataclass(frozen=True)
@@ -63,12 +63,12 @@ class GoingOn:
     def __init__(self, layout: Layout, longest: int) -> None:
         """`longest` is the maximum train length, which makes a block long
         enough to be a stopping place."""
-        self._ways = Ways(layout, stopping_places(layout, longest))
+        self._legs = Legs(layout, stopping_places(layout, longest))
         self._order: Order = ()
 
-    def reaches(self, trip: Trip, spot: Spot) -> bool:
-        """Whether any way leads from `spot` to the destination of `trip`."""
-        return self._ways.reaches(trip, spot)
+    def reaches(self, spot: Spot) -> bool:
+        """Whether any route leads from `spot` to the destination."""
+        return self._legs.reaches(spot)
 
     def keep(self, now: Now) -> None:
         """The order kept where it still holds, or found again for the trains
@@ -77,27 +77,25 @@ class GoingOn:
         covered = {train for train, _ in self._order}
         going = {t: where for t, where in now.going.items() if t in covered}
         kept = tuple(step for step in self._order if step[0] in going)
-        self._order = finishing(self._ways, _board(now, going), kept)
+        self._order = finishing(self._legs, _board(now, going), kept)
 
-    def offer(
-        self, now: Now, train: str, trip: Trip, spot: Spot
-    ) -> Offer | Refused | None:
-        """The first leg of `train` on `trip` from `spot` that may be given,
-        with the order it leaves; else why the first leg may not be; None
-        where no way leads on from there."""
-        legs = self._ways.legs(trip, spot)
+    def offer(self, now: Now, train: str, spot: Spot) -> Offer | Refused | None:
+        """The first leg of `train` from `spot` that may be given, with the
+        order it leaves; else why the first leg may not be; None where no
+        route leads on from there."""
+        legs = self._legs.at(spot)
         if not legs:
             return None
         covered = {each for each, _ in self._order}
         going = {
             t: where for t, where in now.going.items() if t != train and t in covered
         }
-        board = _board(now, {**going, train: (trip, spot)})
+        board = _board(now, {**going, train: spot})
         first: Refused | None = None
         for leg in legs:
             refused = _closed(now.table, train, leg, board)
             if refused is None:
-                order = giving(self._ways, board, train, leg, self._order)
+                order = giving(self._legs, board, train, leg, self._order)
                 if order is not None:
                     return Offer(train, leg, order)
                 standing = recorded_in(now.table)
@@ -106,7 +104,7 @@ class GoingOn:
                     Refusal.UNSAFE,
                     [
                         {"resource": standing[other], "holder": other}
-                        for other in in_the_way(self._ways, board, train, leg)
+                        for other in in_the_way(self._legs, board, train, leg)
                     ],
                 )
             first = first or refused
@@ -121,7 +119,7 @@ class GoingOn:
         return tuple(leg for each, leg in self._order if each == train)
 
 
-def _board(now: Now, going: Mapping[str, tuple[Trip, Spot]]) -> Board:
+def _board(now: Now, going: Mapping[str, Spot]) -> Board:
     """What the check is told now, with `going` the trains it brings to their
     destinations."""
     table, named = now.table, now.named_by_join

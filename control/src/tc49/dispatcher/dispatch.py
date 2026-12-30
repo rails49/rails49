@@ -61,7 +61,7 @@ from bus.bus import Bus, Payload
 from bus.inventory import DRAINING, OFF, ON, split_device
 
 from tc49.dispatcher.going_on import GoingOn, Now, Offer
-from tc49.dispatcher.legs import Spot, Trip, closed_to
+from tc49.dispatcher.legs import Spot, Terms, closed_to
 from tc49.dispatcher.rules import (
     Active,
     Align,
@@ -209,12 +209,10 @@ class Request:
     # The blocks its `dest` and `via` name, those of pruned ends included:
     # its train is routed over them whatever its kind.
     named: frozenset[str] = frozenset()
-    # Where its train is on its trip at the end of its route so far, once it
-    # has started.
+    # Where its train is on it at the end of its route so far, once it has
+    # started. What its legs depend on (`Spot.terms`) is fixed then, so that
+    # it finishes as it began.
     spot: Spot | None = None
-    # What its legs depend on, fixed when it starts, so that it finishes as it
-    # began.
-    trip: Trip | None = None
 
 
 def resolve_departure(depart: str, origin: str) -> str:
@@ -1185,28 +1183,29 @@ class Dispatcher:
         they can leave the request with no route to any end admitted, and the
         launch rejects it `unreachable`.
         """
-        trip = self._trip(request.train, arrivals, vias, request.named)
-        return self._going_on.reaches(trip, Spot(depart, 0))
+        terms = self._terms(request.train, arrivals, vias, request.named)
+        return self._going_on.reaches(Spot(terms, depart, 0))
 
-    def _trip(
+    def _terms(
         self,
         train: str,
         arrivals: Sequence[str],
         vias: Sequence[Sequence[str]],
         named: frozenset[str],
-    ) -> Trip:
+    ) -> Terms:
         """What the legs of a request of `train` depend on now."""
-        return Trip(
+        return Terms(
             (*(frozenset(via) for via in vias), frozenset(arrivals)),
             self._state.roster[train],
             closed_to(self._state.layout, self._kinds[train], named),
             self._state.short_blocks,
         )
 
-    def _trip_of(self, req: Request) -> Trip:
-        """The trip of `req`: a join's to the block before the held one."""
+    def _terms_of(self, req: Request) -> Terms:
+        """What the legs of `req` depend on now: a join's run to the block
+        before the held one."""
         arrivals = req.arrivals if req.join is None else self._approach(req.arrivals)
-        return self._trip(req.train, arrivals, req.vias, req.named)
+        return self._terms(req.train, arrivals, req.vias, req.named)
 
     # -- what is addressed to the dispatcher --------------------------------
 
@@ -2040,7 +2039,7 @@ class Dispatcher:
 
         `short_blocks` is read for routing and admission alone: a request
         that has started goes on with the value it started with
-        (`Request.trip`), and no request ends.
+        (`Spot.terms`), and no request ends.
         """
         said = said_short_blocks(payload)
         if said is not None:
@@ -2127,7 +2126,7 @@ class Dispatcher:
                 continue
             req = self._request(active)
             if active.at_last_block and (
-                active.whole or not self._extended(req, chain.ended)
+                active.whole or not self._extend(req, chain.ended)
             ):
                 continue
             self._granted(req, granting(state.table, train))
@@ -2189,11 +2188,11 @@ class Dispatcher:
                 and self._held_step(depart, req.arrivals) is not None
             ):
                 # Standing in the block before: a route of that block alone.
-                self._launch(req, Route((origin,), ()), Spot(depart, 0), True)
+                spot = Spot(self._terms_of(req), depart, 0)
+                self._launch(req, Route((origin,), ()), spot, True)
                 continue
-            found = self._going_on.offer(
-                self._now(), req.train, self._trip_of(req), Spot(depart, 0)
-            )
+            spot = Spot(self._terms_of(req), depart, 0)
+            found = self._going_on.offer(self._now(), req.train, spot)
             if found is None:
                 self._requests.remove(req)
                 self._reject(req.id, Reason.UNREACHABLE)
@@ -2210,24 +2209,24 @@ class Dispatcher:
     def _now(self) -> Now:
         """What the choice of the next leg reads now (`going_on.Now`)."""
         state = self._state
-        going: dict[str, tuple[Trip, Spot]] = {}
+        going: dict[str, Spot] = {}
         for train in self._by_priority():
             active = self._active(train)
             assert active is not None
             if active.whole or train in state.named_by_join:
                 continue
             req = self._request(active)
-            assert req.trip is not None and req.spot is not None  # set when it started
-            going[train] = req.trip, req.spot
+            assert req.spot is not None  # set when it started
+            going[train] = req.spot
         return Now(state.table, state.named_by_join, going)
 
-    def _extended(self, req: Request, publish: bool) -> bool:
+    def _extend(self, req: Request, publish: bool) -> bool:
         """The next leg of the request under way, from the end of its route,
         given where it may be: the route grows by it and `route_chosen` says
         so. A refusal is published where `publish` asks. Gives whether a leg
         was given."""
-        assert req.trip is not None and req.spot is not None  # set when it started
-        found = self._going_on.offer(self._now(), req.train, req.trip, req.spot)
+        assert req.spot is not None  # set when it started
+        found = self._going_on.offer(self._now(), req.train, req.spot)
         if not isinstance(found, Offer):
             if publish and found is not None:
                 self._refused_grant(req, found)
@@ -2317,7 +2316,7 @@ class Dispatcher:
                 continue
             if active.at_last_block:
                 req = self._request(active)
-                if active.whole or not self._extended(req, publish=False):
+                if active.whole or not self._extend(req, publish=False):
                     continue
             result = reaching(state.table, train)
             if not any(isinstance(each, Refused) for each in result[1]):
@@ -2338,7 +2337,7 @@ class Dispatcher:
         ):
             return False
         # The request stays where it is in the list, started (ADR-0080).
-        req.spot, req.trip = spot, self._trip_of(req)
+        req.spot = spot
         self._chosen(req)
         if route.transits:
             self._granted(req, granting(self._state.table, req.train))
