@@ -27,6 +27,7 @@ from tc49.dispatcher.rules import (
     claimed_transits,
     completing,
     disputed,
+    extending,
     faced,
     free,
     granting,
@@ -724,6 +725,90 @@ def test_a_request_does_not_end_where_its_route_so_far_ends() -> None:
         completing(table, "t")
 
 
+def test_a_route_grows_with_the_train_at_rest_at_its_end() -> None:
+    """`t` stands in Y, its move ended, and is given the rest of its route.
+    The move into Z is the last, and the request completes in Z."""
+    table, _ = granting(first_stretch(), "t")
+    table, _ = read(
+        table, "X.B occupied", "Y.A occupied", "X.B clear", "Y.A clear", "Y.B occupied"
+    )
+
+    table, grown = extending(table, "t", Route(("Y", "Z"), (YZ,)), whole=True)
+    table, told = granting(table, "t")
+    with pytest.raises(ValueError):
+        completing(table, "t")
+    table, _ = read(table, "Z.A occupied", "Y.B clear", "Z.A clear")
+    table, _ = completing(table, "t")
+
+    assert grown == []
+    assert told == [
+        Kept("t", (YZ, "Z")),
+        Align("t", YZ),
+        Told("t", "r1", YZ, "Z", "caution", True),
+    ]
+    assert table.chains["t"].pieces == ("Z",)
+    assert table.chains["t"].active is None
+
+
+def test_a_route_grows_while_its_last_move_runs() -> None:
+    """`t` runs from U to Z, and each stretch after the first is given while
+    the move before it runs. The next block is kept at once, so the signal
+    shows `clear`. Only the move into Z is the last, and the request
+    completes only there."""
+    table, _ = set_listed(clear(placed("U")), frozenset({UX, XY, YZ}))
+    table, _ = launching(table, "t", "r1", Route(("U", "X"), (UX,)), whole=False)
+    told: list[object] = []
+
+    def tell(table: Table) -> Table:
+        table, results = granting(table, "t")
+        told.extend(each for each in results if isinstance(each, Told))
+        return table
+
+    table, _ = read(tell(table), "U.B occupied")
+    table, _ = extending(table, "t", Route(("X", "Y"), (XY,)), whole=False)
+    table, ahead = reaching(table, "t")
+    signal = aspects(table, "on", frozenset())["U.B"]
+    table, _ = read(table, "X.A occupied", "U.B clear", "X.A clear")
+    table, _ = read(tell(table), "X.B occupied")
+    table, _ = extending(table, "t", Route(("Y", "Z"), (YZ,)), whole=True)
+    table, _ = read(table, "Y.A occupied", "X.B clear", "Y.A clear")
+    with pytest.raises(ValueError):
+        completing(table, "t")
+    table, _ = read(tell(table), "Y.B occupied", "Z.A occupied", "Y.B clear")
+    table, _ = read(table, "Z.A clear")
+    table, _ = completing(table, "t")
+
+    assert ahead == [Kept("t", (XY, "Y")), Align("t", XY)]
+    assert signal == "clear"
+    assert told == [
+        Told("t", "r1", UX, "X", "caution", False),
+        Told("t", "r1", XY, "Y", "caution", False),
+        Told("t", "r1", YZ, "Z", "caution", True),
+    ]
+    assert table.chains["t"].active is None
+
+
+def test_the_end_a_train_leaves_by_is_settled_again_as_its_route_grows() -> None:
+    """Y is left by Y.B, and Z, a terminal block, by Z.A."""
+    table, _ = granting(first_stretch(), "t")
+    grown, _ = extending(table, "t", Route(("Y", "Z"), (YZ,)), whole=True)
+
+    assert table.chains["t"].departure == "Y.B"
+    assert grown.chains["t"].departure == "Z.A"
+
+
+def test_a_route_grows_only_under_way_not_yet_whole_and_from_its_end() -> None:
+    on_to_z = Route(("Y", "Z"), (YZ,))
+    whole, _ = extending(first_stretch(), "t", on_to_z, whole=True)
+
+    with pytest.raises(ValueError, match="no request under way"):
+        extending(placed("Y"), "t", on_to_z, whole=True)
+    with pytest.raises(ValueError, match="whole"):
+        extending(whole, "t", Route(("Z", "Y"), (YZ,)), whole=True)
+    with pytest.raises(ValueError, match="X is not where"):
+        extending(first_stretch(), "t", to_z(), whole=True)
+
+
 def test_a_train_at_the_end_of_a_route_not_whole_waits_with_its_request() -> None:
     """`t` stops at Y.B with its tail still on X.B. It keeps X and the
     transit as it does at the end of a request, and has no next move."""
@@ -739,6 +824,20 @@ def test_a_train_at_the_end_of_a_route_not_whole_waits_with_its_request() -> Non
         granting(table, "t")
     with pytest.raises(ValueError, match="no next move"):
         reaching(table, "t")
+
+
+def test_a_cancel_after_the_route_has_grown_opens_what_was_kept_and_not_told() -> None:
+    """Rule 7, first sentence: `t` runs into Y, its route grown to Z and Z
+    kept ahead."""
+    table, _ = granting(first_stretch(), "t")
+    table, _ = extending(table, "t", Route(("Y", "Z"), (YZ,)), whole=True)
+    table, _ = reaching(table, "t")
+
+    table, results = cancelling(table, "t")
+
+    assert results == [WithdrawWanted("t", XY, "Y"), Opened("t", (YZ, "Z"))]
+    assert table.chains["t"].pieces == ("X", XY, "Y")
+    assert table.chains["t"].active is None
 
 
 def told_on_request() -> Table:
@@ -1206,6 +1305,26 @@ def test_the_move_into_the_block_before_a_join_s_held_block_is_not_the_last() ->
     _, results = granting(table, "t")
 
     assert Told("t", "r1", UX, "X", "caution", False) in results
+
+
+def test_a_join_s_last_move_is_given_with_the_last_stretch_of_the_route() -> None:
+    """`t` runs from U to join `u` in Z. The move into Y ends the route, and
+    the request goes on into Z. `t` leaves Z, a terminal block, by Z.A."""
+    table, _ = placing(clear(placed("U")), "u", "Z")
+    table, _ = set_listed(table, frozenset({UX, XY, YZ}))
+    table, _ = launching(table, "t", "r1", Route(("U", "X"), (UX,)), whole=False)
+    table, _ = granting(table, "t")
+    table, _ = read(table, "U.B occupied", "X.A occupied", "U.B clear", "X.A clear")
+
+    last = Join(YZ, "Z", "u")
+    table, _ = extending(table, "t", Route(("X", "Y"), (XY,)), whole=True, join=last)
+    table, into_y = granting(table, "t")
+    table, _ = read(table, "X.B occupied", "Y.A occupied", "X.B clear", "Y.A clear")
+    table, into_z = joining(table, "t")
+
+    assert into_y[-1] == Told("t", "r1", XY, "Y", "caution", False)
+    assert into_z[-1] == Told("t", "r1", YZ, "Z", "caution", True)
+    assert table.chains["t"].departure == "Z.A"
 
 
 def test_a_join_s_last_move_is_not_told_while_the_route_is_not_whole() -> None:
