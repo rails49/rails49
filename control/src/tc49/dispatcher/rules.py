@@ -177,14 +177,16 @@ class Pictured:
 
 @dataclass(frozen=True)
 class Active:
-    """The request a train runs: its id and its route. `at` is the index in
-    `route.blocks` of the last block the train was told into on it. `join`
-    is the join's last move, from the last block of the route, or None."""
+    """The request a train runs: its id and its route so far, `whole` where
+    it ends where the request ends. `at` is the index in `route.blocks` of the
+    last block the train was told into on it. `join` is the join's last move,
+    from the last block of the whole route, or None."""
 
     request_id: str
     route: Route
     at: int = 0
     join: Join | None = None
+    whole: bool = True
 
 
 @dataclass(frozen=True)
@@ -293,7 +295,7 @@ class Told:
     """`train` told it may run over `transit` into `into` on request
     `request_id`, for `move_granted` with `aspect` and for `move` with
     `last`: whether the request ends with this move, `into` the last block
-    of its route, a join's held block included."""
+    of its whole route, a join's held block included."""
 
     train: str
     request_id: str
@@ -1058,18 +1060,24 @@ def set_listed(table: Table, transits: frozenset[str]) -> tuple[Table, list[Resu
 
 @_returns_in_order
 def launching(
-    table: Table, train: str, request_id: str, route: Route, join: Join | None = None
+    table: Table,
+    train: str,
+    request_id: str,
+    route: Route,
+    join: Join | None = None,
+    whole: bool = True,
 ) -> tuple[Table, list[Result]]:
     """The request `request_id` of `train` under way on `route`, from the
     last block the train was placed in or told into, with `join` its join's
-    last move after the route, or None. A route that leaves that block the
-    other way turns the train first (`turning`), and is refused where rule
-    14 or rule 5 refuses the turn, or where the route does not run on
-    beyond the track kept for the train (`_along`). A join with no route
-    before its last move turns the train where that move leaves the other
-    way. The end the train leaves by after the route, or
-    after the join, is settled here. A train with a request under way, or a
-    route from another block, raises `ValueError`."""
+    last move after the route, or None. `whole` says whether the route ends
+    where the request ends. A route that leaves
+    that block the other way turns the train first (`turning`), and is
+    refused where rule 14 or rule 5 refuses the turn, or where the route does
+    not run on beyond the track kept for the train (`_along`). A join with no
+    route before its last move turns the train where that move leaves the
+    other way. The end the train leaves by after the route, or after the
+    join, is settled here. A train with a request under way, or a route from
+    another block, raises `ValueError`."""
     chain = table.chains[train]
     if chain.active is not None:
         raise ValueError(f"{train} has a request under way")
@@ -1089,7 +1097,7 @@ def launching(
         if isinstance(along, Refused):
             return table, [along]
         at = along
-    active = Active(request_id, route, at, join)
+    active = Active(request_id, route, at, join, whole)
     return _judged(table, _with(new, train, _on_route(table, chain, active)), [])
 
 
@@ -1141,7 +1149,8 @@ def reaching(table: Table, train: str) -> tuple[Table, list[Result]]:
     """The next move of `train` on the route of its request kept ahead of it
     and not told: the transit and the block after the last block it was told
     into, each kept where it is not kept for it already (`keeping`). Refused
-    where rule 1 refuses either, or rule 4 the block."""
+    where rule 1 refuses either, or rule 4 the block. A train told to the end
+    of its route has no next move and raises `ValueError`."""
     new, out = _next_kept(table, train)
     if _was_refused(out):
         return table, out
@@ -1170,7 +1179,8 @@ def granting(table: Table, train: str) -> tuple[Table, list[Result]]:
     moved = replace(told.chains[train], active=replace(active, at=active.at + 1))
     depth = _depth(told, moved, standing)
     aspect = _aspect(max(depth, 1))
-    last = active.at + 2 == len(active.route.blocks) and active.join is None
+    ends = active.whole and active.join is None
+    last = ends and active.at + 2 == len(active.route.blocks)
     out.append(Told(train, active.request_id, transit, into, aspect, last))
     return _judged(table, _with(told, train, moved), out)
 
@@ -1182,6 +1192,8 @@ def _next_kept(table: Table, train: str) -> tuple[Table, list[Result]]:
     active = chain.active
     if active is None:
         raise ValueError(f"{train} has no request under way")
+    if active.at + 1 == len(active.route.blocks):
+        raise ValueError(f"{train} has no next move")
     transit, into = active.route.transits[active.at], active.route.blocks[active.at + 1]
     ahead = chain.pieces[_last_block(chain) + 1 :]
     new, kept = table, list[str]()
@@ -1201,11 +1213,16 @@ def _next_kept(table: Table, train: str) -> tuple[Table, list[Result]]:
 @_returns_in_order
 def completing(table: Table, train: str) -> tuple[Table, list[Result]]:
     """The request of `train` ended by arrival: its last move has ended in the
-    last block of its route (property 9). It keeps the end it leaves by. A
-    train whose request has not arrived raises `ValueError`."""
+    last block of its whole route (property 9). It keeps the end it leaves by.
+    A train whose request has not arrived raises `ValueError`."""
     chain = table.chains[train]
     active = chain.active
-    if active is None or not chain.ended or active.at + 1 != len(active.route.blocks):
+    if (
+        active is None
+        or not active.whole
+        or not chain.ended
+        or active.at + 1 != len(active.route.blocks)
+    ):
         raise ValueError(f"the request of {train} has not arrived")
     return _with(table, train, replace(chain, active=None)), []
 
@@ -1223,14 +1240,14 @@ def _depth(table: Table, chain: Chain, standing: int) -> int:
 
 @_returns_in_order
 def joining(table: Table, train: str) -> tuple[Table, list[Result]]:
-    """The last move of the join of the request of `train`, once the request
-    has arrived and its last move has ended: the join's transit kept where
-    rule 1 allows it, and the train told over it into the held block at
-    `caution` (rule 17) once `state/set` lists the transit (rule 3). Refused
-    where rule 5 refuses it, naming the block before, or where the held
-    block is disputed or out of use. A train not yet there, or already on
-    the last move, comes back as the table given, with no result. A request
-    with no join raises `ValueError`."""
+    """The last move of the join of the request of `train`, once the train's
+    move into the last block of its whole route has ended: the join's transit
+    kept where rule 1 allows it, and the train told over it into the held
+    block at `caution` (rule 17) once `state/set` lists the transit (rule 3).
+    Refused where rule 5 refuses it, naming the block before, or where the
+    held block is disputed or out of use. A train not yet there, or already
+    on the last move, comes back as the table given, with no result. A
+    request with no join raises `ValueError`."""
     chain = table.chains[train]
     active = chain.active
     if active is None or active.join is None:
@@ -1238,6 +1255,7 @@ def joining(table: Table, train: str) -> tuple[Table, list[Result]]:
     join = active.join
     if (
         chain.joining is not None
+        or not active.whole
         or not chain.ended
         or active.at + 1 != len(active.route.blocks)
     ):
@@ -1386,10 +1404,10 @@ def picture(table: Table) -> dict[str, Any]:
     of those pieces, from the tail, it was placed on or told onto; `trains`,
     train to the block it is recorded in; `crossing`, train to the transit it
     is crossing; `split`, the trains marked "Split"; and `requests`, the id
-    of each request under way to its `route`, a join's last transit and held
-    block included, `standing`, the index in `route` of the block `trains`
-    names, and `join_granted`, present from the telling of a join's last
-    move."""
+    of each request under way to its `route` so far, a join's last transit and
+    held block included, `standing`, the index in `route` of the block
+    `trains` names, and `join_granted`, present from the telling of a join's
+    last move."""
     chains = sorted(table.chains.items())
     requests: dict[str, dict[str, Any]] = {}
     for _, chain in chains:
